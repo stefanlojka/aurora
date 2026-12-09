@@ -10,7 +10,8 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 
 ## Most important
 
-- [ ] **CI has never run.** There is no remote, so the workflow's steps were only run locally. Push to a remote and fix whatever the image build, e2e and frontend jobs reveal.
+- [ ] **CI is running, with failures being fixed.** The first run on the private GitHub repo passed 3 of 5 jobs (lint and tests, frontend, image build). The model-gates and end-to-end jobs failed for one reason: the newest scikit-learn (1.10.0) trains the release configuration to a calibration error of 0.124, which fails the 0.1 gate, while 1.9.1 gives 0.067. The `ml` extra is now pinned exactly. Tick this once a full run is green.
+- [ ] **Python dependencies other than the ML stack are not locked** (`>=` ranges, no lock file), so any run can pick up new releases, as the scikit-learn case showed. Add a lock file or constraints file used by CI and the Docker images.
 - [ ] **ML evidence can't support claims about real documents.**
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.

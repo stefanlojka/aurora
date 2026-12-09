@@ -40,11 +40,15 @@ ocr = [
   "pillow>=11.0",
   "pypdfium2>=4.30",
 ]
+# Pinned exactly: the trained model, its calibration and the quality gates depend on these
+# versions (scikit-learn 1.10.0 trains the same configuration to ECE 0.124, against 0.067 with
+# 1.9.1, which fails the gate), and a model is a pickle that must load under the same versions
+# in the training job and the inference worker. Raise them together and re-measure.
 ml = [
-  "numpy>=1.26",
-  "scipy>=1.11",
-  "scikit-learn>=1.5",
-  "joblib>=1.4",
+  "numpy==2.5.5",
+  "scipy==1.18.1",
+  "scikit-learn==1.9.1",
+  "joblib==1.6.0",
 ]
 inference = ["aurora[core]", "aurora[ml]"]
 train = [
