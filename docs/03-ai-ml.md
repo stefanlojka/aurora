@@ -111,12 +111,13 @@ score - Validation results - Human review decision and corrections
 
 The evidence is in [evaluation/README.md](evaluation/README.md); the decisions are in ADRs [0005](adr/0005-classification-and-extraction-baselines.md), [0006](adr/0006-model-registry-and-reproducible-evaluation.md), [0007](adr/0007-human-review-and-confidence-routing.md) and [0009](adr/0009-self-hosted-inference.md). Every number below comes from the published reports.
 
-- **Data.** All documents are synthetic: `ml/datasets/synthetic.py` generates them deterministically, with versioned template sets and hash-based splits, and holds whole layouts out for testing. No real documents are used. Results on synthetic data **do not predict accuracy on real documents**.
+- **Third-party data ([ADR 0011](adr/0011-external-data-sources.md)).** CUAD contracts (CC BY 4.0) are used to measure the production model: 97.1% of contracts are recognised but none is auto-accepted, and the party rules return wrong names with high confidence ([report](evaluation/external-cuad.md)). Invoices (FATURA) and filled US federal forms for medical certificates and applications are planned.
+- **Data.** Training documents are synthetic: `ml/datasets/synthetic.py` generates them deterministically, with versioned template sets and hash-based splits, and holds whole layouts out for testing. No real documents are used. Results on synthetic data **do not predict accuracy on real documents**.
 - **Classification (§2).**
   - The TF-IDF + logistic regression baseline is implemented with sigmoid calibration. Reports include precision, recall, macro-F1, confusion matrices, calibration (ECE and overconfidence), latency, and held-out-layout results.
   - Version 1.0.0 reaches macro-F1 1.0 on the synthetic test split. Its held-out-layout score of 1.0 is optimistically biased, as disclosed in the evaluation README.
   - **The transformer comparison (step 3) has not been done.**
-- **Extraction (§3).** Rule-based with typed parsers, deterministic validation, and page, span and bounding-box provenance. Results are reported per field. Micro-F1 is 0.9486 on test and 0.9379 on held-out layouts, and some fields reach F1 0.0 on unseen layouts. Layout-aware models were not explored.
+- **Extraction (§3).** Rule-based with typed parsers, deterministic validation, and page, span and bounding-box provenance. Results are reported per field. Micro-F1 is 0.9646 on test and 0.9578 on held-out layouts, and some fields reach F1 0.0 on unseen layouts. Layout-aware models were not explored.
 - **Semantic search (§4).** Not implemented. Search is authorization-filtered PostgreSQL full-text search over OCR text, without embeddings or RAG.
 - **Lifecycle (§5).**
   - Implemented: versioned datasets, reproducible training, the registry with SHA-256 integrity, evaluation reports, gate-enforced promotion, rollback, prediction metrics by model version, and a review-rate drift alert.

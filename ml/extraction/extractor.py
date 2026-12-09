@@ -17,9 +17,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ml.extraction import parsers as p
+from ml.extraction.parties import find_labelled, find_parties
 
 # 1.1.0: IBANs split across lines and amounts inside ungrouped numbers (see docs/evaluation).
-EXTRACTOR_VERSION = "rules-1.1.0"
+# 1.2.0: contract parties come from the preamble only (ml/extraction/parties.py, ADR 0011).
+EXTRACTOR_VERSION = "rules-1.2.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -101,21 +103,10 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             R(rf"(?:contract|agreement)\s*(?:number|no\.?|reference)\s*[:.]?\s*:?\s*(?P<v>{REF})", 0.97),
             R(rf"^\s*ref\.?\s*(?P<v>{REF})\s*$", 0.85, re.IGNORECASE | re.MULTILINE),
         )),
-        FieldDef("party_a", "org", (
-            R(r"party a\s*:\s*(?P<v>[^\n]+)$", 0.96, re.IGNORECASE | re.MULTILINE),
-            # Prose wraps: a name may continue on the next line before "(the ...".
-            R(r"\bbetween\s+(?P<v>[^\n(]+?(?:\n[^\n(]+?)?)\s+(?:\(the|and)\b", 0.9),
-        )),
-        FieldDef("party_b", "org", (
-            R(r"party b\s*:\s*(?P<v>[^\n]+)$", 0.96, re.IGNORECASE | re.MULTILINE),
-            R(r"\bbetween\s+[^\n]+?\)?\s+and\s+(?P<v>[^\n(]+?(?:\n[^\n(]+?)?)\s*\(the\b", 0.9,
-              re.IGNORECASE),
-            R(r"\bbetween\s+[^\n]+?\)?\s+and\s+(?P<v>[^\n(]+?)\.\s*$", 0.88, re.IGNORECASE | re.MULTILINE),
-            # Sentence cut off at the end of a line with no terminator: the name may be
-            # truncated, so keep it below the field threshold (-> human review).
-            R(r"\bbetween\s+[^\n]+?\)?\s+and\s+(?P<v>[^\n(]+?)\s*$", 0.6, re.IGNORECASE | re.MULTILINE,
-              review_hint="possibly_truncated"),
-        )),
+        # Parties have no regex rules: "Party A: ..." labels and prose preambles ("by and
+        # between X and Y") are parsed by ml/extraction/parties.py (see _parties).
+        FieldDef("party_a", "org", ()),
+        FieldDef("party_b", "org", ()),
         FieldDef("start_date", "date", (
             R(rf"(?:start date|effective from|effective as of|takes effect on|commences on)\s*[:.]?\s*(?P<v>{D})", 0.96),
         )),
@@ -227,6 +218,8 @@ class RuleBasedExtractor:
             results[fdef.name] = self._extract_field(fdef, pages, confs)
         if doc_type == "invoice":
             results["currency"] = self._currency(pages, confs, results.get("total_amount"))
+        if doc_type == "contract":
+            self._parties(pages, confs, results)
         return [results[f.name] for f in FIELDS.get(doc_type, ()) if f.name in results]
 
     def _extract_field(
@@ -265,6 +258,30 @@ class RuleBasedExtractor:
         confidence = round(max(0.0, min(1.0, best[0] * agreement)), 4)
         hints = (best[6],) if best[6] else ()
         return Extraction(fdef.name, best[2], best[1], confidence, best[3], best[4], best[5], hints)
+
+    def _parties(
+        self, pages: list[str], confs: list[float | None], results: dict[str, Extraction]
+    ) -> None:
+        """party_a/party_b: "Party A:" labels anywhere first, else the first preamble found."""
+        def fill(finder) -> None:
+            for page_index, text in enumerate(pages):
+                found = finder(text)
+                for name, match in zip(("party_a", "party_b"), found, strict=True):
+                    if results[name].value or not match:
+                        continue
+                    value, quality = p.clean_name(match.raw)
+                    if value is None:
+                        continue
+                    confidence = round(match.strength * quality * _ocr_factor(confs[page_index]), 4)
+                    hints = (match.review_hint,) if match.review_hint else ()
+                    results[name] = Extraction(name, match.raw, value, confidence, page_index + 1,
+                                               match.start, match.end, hints)
+                if finder is find_parties and found[0]:
+                    return  # parties come from one preamble, not from two different pages
+
+        fill(find_labelled)
+        if not all(results[f].value for f in ("party_a", "party_b")):
+            fill(find_parties)
 
     def _currency(
         self, pages: list[str], confs: list[float | None], total: Extraction | None

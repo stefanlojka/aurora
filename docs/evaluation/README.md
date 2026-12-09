@@ -6,6 +6,7 @@ Every number in this directory was **measured** by the training pipeline (`ml/tr
 |---|---|
 | `document-classifier-<v>.md` | Human-readable report: classification, calibration, thresholds, routing, slices, confusions, extraction |
 | `document-classifier-<v>.json` | Model package metadata (dataset manifest with split hashes, thresholds, gate results, environment) and the full evaluation |
+| `external-cuad.md` / `.json` | Model 1.0.0 and the extractor on CUAD's 102 test contracts (third-party, CC BY 4.0): classification, routing, extraction of the fields that can be scored, and what could not be scored ([ADR 0011](../adr/0011-external-data-sources.md)) |
 | `ocr-tesseract.md` / `.json` | OCR accuracy (character and word error rate) on rendered, degraded synthetic pages: scan-quality presets, configuration comparison, one-factor sweeps, confidence versus errors, and the effect on field extraction |
 
 Reproduce:
@@ -15,13 +16,30 @@ python -m ml.training.train_classifier --version 0.9.0 --template-set v1 --out a
 python -m ml.training.train_classifier --version 1.0.0 --template-set v2 --out artifacts/models
 python scripts/export_evaluation.py artifacts/models/document-classifier/1.0.0   # writes here
 make ocr-eval                                                                    # OCR report; needs the tesseract binary, about 10 minutes
+make fetch-data external-eval                                                    # CUAD report; downloads 18 MB once, under a minute
 ```
 
 The OCR report is deterministic for a given Tesseract and Pillow version (both are recorded in it), but it is not checked in CI, which would need an exact version match. Its regression tests run in CI instead (`tests/ml/test_ocr_eval.py`).
 
+## Third-party data (contracts)
+
+[ADR 0011](../adr/0011-external-data-sources.md) adds licensed third-party data. The first source is [CUAD](https://www.atticusprojectai.org/cuad) (Hendrycks et al., NeurIPS 2021; CC BY 4.0): commercial contracts filed with the SEC. It is downloaded by checksum into the git-ignored `data/external/`, never committed. Its own test split (102 contracts) is used, and only for measurement.
+
+Results for 1.0.0, which was trained on synthetic data only ([full report](external-cuad.md)):
+
+| | CUAD test (102 contracts) | Synthetic test |
+|---|---|---|
+| Contracts classified as contracts | 97.1% (95% CI 93.1–100%) | 100% |
+| Auto-accepted at the 0.971 threshold | 0 (median confidence 0.879) | 71.9% of all documents |
+| `start_date` recall / precision | 12.1% / 100% (33 scorable) | F1 0.9561 |
+| `party_a` correct / wrong and unflagged | 75 / 8 of 102 (rules-1.1.0: 38 / 45) | F1 0.9664 |
+| `party_b` correct / wrong and unflagged | 53 / 5 of 102 (rules-1.1.0: 6 / 59) | F1 0.958 |
+
+The synthetic numbers do not carry over to real contracts. Classification holds up but loses all its confidence. Dates are rarely found. The first measurement (rules-1.1.0) found mostly wrong party names with high confidence, which are shown to a reviewer without a flag. Extractor `rules-1.2.0` reads parties from the preamble only (see [Extraction](#extraction)). It was developed on CUAD's 408 training contracts and measured once on the test split, with the result above. `end_date`, `contract_number` and `contract_value` cannot be scored on CUAD (its annotations are clauses, not values; the report lists every exclusion).
+
 ## Data: synthetic, and what that means
 
-There is no real document data in this project (CLAUDE.md forbids real personal or medical data). The deterministic generator `ml/datasets/synthetic.py` produces five document types:
+The training data is synthetic. Third-party data is used for measurement only so far (see above), and there is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:
 
 - invoice
 - contract
@@ -55,10 +73,10 @@ Dataset versions are content-addressed (`synthetic-<generator>-s<seed>-<hash>`),
 | ECE (calibrated / uncalibrated) | 0.0629 / 0.0908 | 0.0671 / 0.1228 |
 | Overconfidence error | 0.0112 | 0.0 |
 | Review rate at threshold | 0.2812 | 0.2812 |
-| Extraction micro-F1 (true type / end-to-end) | 0.9486 / 0.9287 | 0.9486 / 0.9486 |
+| Extraction micro-F1 (true type / end-to-end) | 0.9646 / 0.9443 | 0.9646 / 0.9646 |
 | Classifier p50 latency | ~1.3 ms per document (machine dependent) | ~1.4 ms |
 
-The two versions share the same algorithm: TF-IDF (word 1–2-grams + character 3–5-grams), then logistic regression, then sigmoid calibration on the validation split. The extractor `rules-1.1.0` is identical for both. Only the training layouts differ.
+The two versions share the same algorithm: TF-IDF (word 1–2-grams + character 3–5-grams), then logistic regression, then sigmoid calibration on the validation split. The extractor `rules-1.2.0` is identical for both. Only the training layouts differ.
 
 ## How 1.0.0 came about: read this before quoting its numbers
 
@@ -77,17 +95,17 @@ The extractor is rule-based (`ml/extraction`). Each field has anchored patterns 
 
 | Field F1 (1.0.0, test) | All docs (end-to-end) | Held-out layouts | OCR-noise slice |
 |---|---|---|---|
-| micro | 0.9486 | 0.9379 | 0.8406 |
+| micro | 0.9646 | 0.9578 | 0.8539 |
 | total_amount | 0.977 | 0.9624 | 0.9091 |
 | iban | 0.9545 | 0.9559 | 0.825 |
-| party_a / party_b | 0.8089 / 0.9492 | 0.8772 / 0.9206 | 0.7857 / 0.7931 |
-| sender (correspondence) | 0.6813 | 0.6226 | 0.4783 |
+| party_a / party_b | 0.9664 / 0.958 | 0.9688 / 0.9375 | 0.8667 / 0.8333 |
+| sender (correspondence) | 0.9176 | 0.9434 | 0.6739 |
 | contract_value / due_date / reference_number | 1.0 / 0.9736 / 0.9402 | **0.0 / 0.0 / 0.0** | 1.0 / 0.88 / 0.7368 |
 
 **Known weaknesses (measured):**
 
 - On held-out layouts the rules find **nothing** for `contract_value`, `due_date` and `reference_number`, because those layouts phrase them differently. When a field is required, routing flags it as `field_missing` and a reviewer fills it in. The failure is visible rather than silent, but it is a real generalization limit of hand-written rules. That is the main argument for a learned or layout-aware extractor later ([ADR 0005](../adr/0005-classification-and-extraction-baselines.md)).
-- `sender` is the weakest field: free-form sign-offs are hard to anchor.
+- `sender` is the weakest field shown. All 16 of its remaining test errors are on OCR-noisy pages.
 - OCR noise costs about 11 F1 points.
 
 **Defects found by testing and fixed (before/after, 1.0.0 end-to-end micro-F1):**
@@ -97,8 +115,10 @@ The extractor is rule-based (`ml/extraction`). Each field has anchored patterns 
 | IBAN pattern crossed line breaks and lost its word boundary | IBAN F1 0.0128 → 0.9545 |
 | Amount pattern matched `516` inside `51686.00` | total_amount F1 0.7474 → 0.977, contract_value 0.6923 → 1.0; micro-F1 0.9296 → 0.947 |
 | Contract party names wrapped onto the next line were cut to the first word, with high confidence | party_a F1 0.7679 → 0.8089, micro-F1 0.947 → 0.9486 |
+| Name cleaning dropped the closing bracket of names such as "Regional Social Insurance Office (Demo)" | part of the next row's change; `sender` F1 0.6813 → 0.9176 |
+| `rules-1.2.0`: parties matched "between X and Y" anywhere, so real contracts returned boilerplate fragments ("the parties with respect to …") with high confidence. Parties now come from the preamble only, from `Party A:` labels or after an agreement word ("This Agreement is made by and between …"). A name ends where its description starts (", a Delaware corporation", "(the …)", " of <address>"), and a value that doesn't look like a name is dropped, which routing flags as missing | party_a F1 0.8089 → 0.9664, party_b 0.9492 → 0.958, micro-F1 0.9486 → 0.9646; on CUAD test, wrong unflagged party values 45 → 8 and 59 → 5 |
 
-The last defect was a *silent* error found by processing the sample documents end to end: a truncated name was accepted with confidence 0.88. Two changes followed:
+The `rules-1.2.0` rules were developed on CUAD's training split and the synthetic validation split. CUAD's test split was measured once, afterwards. The wrapped-name defect was a *silent* error found by processing the sample documents end to end: a truncated name was accepted with confidence 0.88. Two changes followed:
 
 - Rules that might truncate a value now attach an explicit `possibly_truncated` hint.
 - Routing turns that hint into a review reason, whatever the learned field threshold is.
@@ -108,7 +128,7 @@ The last defect was a *silent* error found by processing the sample documents en
 | | Selection rule | 1.0.0 value | Test result |
 |---|---|---|---|
 | Classification | lowest threshold with ≥ 99% accuracy among accepted validation docs | 0.971 | coverage 71.9%, accepted accuracy 100%, **28.1% sent to review although all were correct** |
-| Field | lowest threshold with ≥ 97% precision among accepted validation fields | 0.539 | 99.7% of predicted fields auto-accepted, accepted precision **96.8%** (slightly below the 97% target) |
+| Field | lowest threshold with ≥ 97% precision among accepted validation fields | 0.475 (0.539 with rules-1.1.0) | 99.97% of predicted fields auto-accepted (1 of 3,796 flagged), accepted precision 98.1% |
 
 The 28% classification review rate is the cost of the underconfident calibration described above. A reviewer confirms these documents with one click, but it is avoidable work. Recalibrating (for example temperature scaling or isotonic regression on a larger validation set), measured against the same gates, is the next improvement.
 
@@ -116,6 +136,7 @@ Field-level review also covers what thresholds can't: missing required fields, f
 
 ## Not measured (so no claims are made)
 
+- Anything on real invoices, medical certificates, applications or correspondence (CUAD covers contracts only; see [ADR 0011](../adr/0011-external-data-sources.md) for the planned sources).
 - OCR accuracy on real scans, and any comparison between OCR engines. [`ocr-tesseract.md`](ocr-tesseract.md) measures one engine on synthetic, machine-rendered pages only.
 - A transformer or layout-aware model comparison. The `transformer` optional dependency exists, but no experiment has been run.
 - Throughput and latency of the full pipeline under load. The end-to-end demo processed 9 documents concurrently in about 2–3 s on a laptop. That is an observation, not a benchmark.

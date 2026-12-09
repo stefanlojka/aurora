@@ -142,3 +142,72 @@ def test_contract_party_cut_at_line_end_is_flagged_for_review():
     (party_b,) = [e for e in RuleBasedExtractor().extract("contract", [text], [None]) if e.name == "party_b"]
     assert party_b.review_hints == ("possibly_truncated",)
     assert party_b.confidence < 0.65
+
+
+def _parties(text: str) -> tuple[str | None, str | None]:
+    result = {e.name: e for e in RuleBasedExtractor().extract("contract", [text], [None])}
+    for e in (result["party_a"], result["party_b"]):
+        if e.value:  # provenance: the span points at the extracted text
+            assert parsers.clean_name(text[e.span_start:e.span_end])[0] == e.value
+    return result["party_a"].value, result["party_b"].value
+
+
+# Shapes seen in real contract preambles (rules-1.2.0); the texts here are invented.
+# clean_name drops a final full stop, so "Inc." is stored as "Inc".
+@pytest.mark.parametrize(("text", "expected"), [
+    ('THIS AGREEMENT is made as of May 1, 2020 by and between Alpha Widgets, Inc., a Delaware '
+     'corporation ("Alpha"), and Beta Labs LLC, a Nevada limited liability company ("Beta").',
+     ("Alpha Widgets, Inc", "Beta Labs LLC")),
+    ('This Agreement is entered into by and among (1) Nordvik Bygg AB ("Nordvik") and (2) Ekholm '
+     'Logistics Oy ("Ekholm").', ("Nordvik Bygg AB", "Ekholm Logistics Oy")),
+    ('This Agreement is made between Michael T. Murray ("Consultant") and Dr. Jane Q. Smith ("Client").',
+     ("Michael T. Murray", "Dr. Jane Q. Smith")),
+    ('Supply contract between Shanghai Example Trading Co. Ltd. ("Seller") and Gamma GmbH ("Buyer").',
+     ("Shanghai Example Trading Co. Ltd", "Gamma GmbH")),
+    ('This Agreement is made between Acme Pharma A/S of Testvej 1, 2750 Ballerup ("Acme") and '
+     'Delta Limited a company incorporated in England ("Delta").', ("Acme Pharma A/S", "Delta Limited")),
+    ('This agreement is made between Regional Social Insurance Office (Demo) (the "Client") and '
+     'Kvarnby Print & Media AB (the "Supplier").',
+     ("Regional Social Insurance Office (Demo)", "Kvarnby Print & Media AB")),
+    ("Memorandum of Understanding\nBetweenNordvik Bygg AB and Ekholm Logistics Oy\n",  # OCR lost a space
+     ("Nordvik Bygg AB", "Ekholm Logistics Oy")),
+    ('Purchase agreement entered into on 1 May 2020.\nParty A (Buyer): Alpha Trading Co., Ltd. '
+     '("Alpha") Address: 1 Main Road Party B: Beta Supply Ltd. Representative:',
+     ("Alpha Trading Co., Ltd", "Beta Supply Ltd")),
+])
+def test_contract_parties_from_real_world_preamble_shapes(text, expected):
+    assert _parties(text) == expected
+
+
+@pytest.mark.parametrize("text", [
+    # Boilerplate far into the text: rules-1.1.0 returned sentence fragments here with
+    # confidence 0.72, above the field threshold, so they were shown without a flag.
+    "1. Scope\n" + "The Supplier shall deliver the goods. " * 200
+    + "This Agreement constitutes the entire agreement between the parties with respect to the subject"
+      " matter hereof and supersedes all prior agreements.",
+    # "between" without an agreement word before it is not a preamble.
+    "Support is available between 9:00 and 17:00 on weekdays.",
+    # A defined term, not a party.
+    "The Agreement sets out terms under which the Licensor provides Maintenance (as defined below) and "
+    "Support Services (as defined below).",
+])
+def test_contract_parties_are_not_taken_from_boilerplate(text):
+    assert _parties(text) == (None, None)
+
+
+def test_contract_party_list_does_not_merge_two_parties():
+    text = "STRATEGIC ALLIANCE AGREEMENT Among ALPHA BANKING CORPORATION, BETA SECURITIES INC. And GAMMA LP"
+    party_a, _ = _parties(text)
+    assert party_a == "ALPHA BANKING CORPORATION"
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    ("Regional Social Insurance Office (Demo)", "Regional Social Insurance Office (Demo)"),
+    ('"Alpha AB".', "Alpha AB"),
+    ("Office (Demo", "Office (Demo"),
+    ("Beta Oy (", "Beta Oy"),
+    ("Gamma Ltd)", "Gamma Ltd"),
+])
+def test_clean_name_keeps_balanced_brackets(raw, expected):
+    """Regression: "(Demo)" lost its closing bracket, so every labelled agency name was wrong."""
+    assert parsers.clean_name(raw)[0] == expected

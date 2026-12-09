@@ -3,7 +3,7 @@
     "name": "document-classifier",
     "version": "0.9.0",
     "algorithm": "tfidf(word1-2+char3-5) + logistic-regression + sigmoid-calibration",
-    "extractor_version": "rules-1.1.0",
+    "extractor_version": "rules-1.2.0",
     "dataset_version": "synthetic-1.0.0-s42-427924f561",
     "dataset_manifest": {
       "version": "synthetic-1.0.0-s42-427924f561",
@@ -61,7 +61,7 @@
       "medical_certificate"
     ],
     "seed": 42,
-    "created_at": "2026-12-09T16:20:19.653247+00:00",
+    "created_at": "2026-12-09T22:50:27.920742+00:00",
     "environment": {
       "python": "3.12.11",
       "scikit_learn": "1.9.1",
@@ -70,7 +70,7 @@
     },
     "thresholds": {
       "classification": 0.972,
-      "field": 0.539,
+      "field": 0.475,
       "selection": {
         "classification_target_accuracy": 0.99,
         "field_target_precision": 0.97,
@@ -83,13 +83,13 @@
       "test_ece": 0.0629,
       "test_overconfidence_error": 0.0112,
       "test_accepted_accuracy_at_threshold": 1.0,
-      "test_extraction_micro_f1": 0.9486,
+      "test_extraction_micro_f1": 0.9646,
       "test_holdout_template_accuracy": 0.8533,
       "test_accuracy": 0.9587,
       "test_ece_uncalibrated": 0.0908,
       "test_review_rate": 0.2812,
-      "test_extraction_e2e_micro_f1": 0.9287,
-      "classifier_p50_ms": 1.27
+      "test_extraction_e2e_micro_f1": 0.9443,
+      "classifier_p50_ms": 1.348
     },
     "quality_gates": {
       "passed": false,
@@ -136,7 +136,7 @@
           "name": "test_extraction_micro_f1",
           "op": ">=",
           "value": 0.8,
-          "actual": 0.9486,
+          "actual": 0.9646,
           "passed": true
         },
         {
@@ -330,9 +330,9 @@
         "fallback": false
       },
       "field": {
-        "threshold": 0.539,
+        "threshold": 0.475,
         "target_accuracy": 0.97,
-        "validation_coverage": 0.999,
+        "validation_coverage": 1.0,
         "fallback": false
       }
     },
@@ -636,10 +636,10 @@
     "extraction": {
       "oracle_type": {
         "micro": {
-          "precision": 0.9661,
-          "recall": 0.9317,
-          "f1": 0.9486,
-          "exact_match": 0.9371,
+          "precision": 0.9805,
+          "recall": 0.9492,
+          "f1": 0.9646,
+          "exact_match": 0.9533,
           "support": 4258
         },
         "per_field": {
@@ -749,17 +749,17 @@
             "support": 183
           },
           "party_a": {
-            "precision": 0.8585,
-            "recall": 0.7647,
-            "f1": 0.8089,
-            "exact_match": 0.7647,
+            "precision": 0.9664,
+            "recall": 0.9664,
+            "f1": 0.9664,
+            "exact_match": 0.9664,
             "support": 119
           },
           "party_b": {
-            "precision": 0.9573,
-            "recall": 0.9412,
-            "f1": 0.9492,
-            "exact_match": 0.9412,
+            "precision": 0.958,
+            "recall": 0.958,
+            "f1": 0.958,
+            "exact_match": 0.958,
             "support": 119
           },
           "patient_name": {
@@ -784,10 +784,10 @@
             "support": 183
           },
           "sender": {
-            "precision": 0.6851,
-            "recall": 0.6776,
-            "f1": 0.6813,
-            "exact_match": 0.6776,
+            "precision": 0.9227,
+            "recall": 0.9126,
+            "f1": 0.9176,
+            "exact_match": 0.9126,
             "support": 183
           },
           "service_requested": {
@@ -829,10 +829,10 @@
       },
       "end_to_end": {
         "micro": {
-          "precision": 0.9664,
-          "recall": 0.8939,
-          "f1": 0.9287,
-          "exact_match": 0.9053,
+          "precision": 0.9816,
+          "recall": 0.9097,
+          "f1": 0.9443,
+          "exact_match": 0.9194,
           "support": 4391
         },
         "per_field": {
@@ -942,17 +942,17 @@
             "support": 215
           },
           "party_a": {
-            "precision": 0.8148,
-            "recall": 0.5546,
-            "f1": 0.66,
-            "exact_match": 0.5546,
+            "precision": 0.9655,
+            "recall": 0.7059,
+            "f1": 0.8155,
+            "exact_match": 0.7059,
             "support": 119
           },
           "party_b": {
-            "precision": 0.9651,
-            "recall": 0.6975,
-            "f1": 0.8098,
-            "exact_match": 0.6975,
+            "precision": 0.9655,
+            "recall": 0.7059,
+            "f1": 0.8155,
+            "exact_match": 0.7059,
             "support": 119
           },
           "patient_name": {
@@ -977,10 +977,10 @@
             "support": 215
           },
           "sender": {
-            "precision": 0.6851,
-            "recall": 0.6776,
-            "f1": 0.6813,
-            "exact_match": 0.7256,
+            "precision": 0.9227,
+            "recall": 0.9126,
+            "f1": 0.9176,
+            "exact_match": 0.9256,
             "support": 215
           },
           "service_requested": {
@@ -1021,18 +1021,18 @@
         }
       },
       "threshold_effect_test": {
-        "threshold": 0.539,
-        "predicted_fields": 3781,
-        "auto_accepted_share": 0.9974,
-        "accepted_precision": 0.9684,
-        "flagged_for_review": 10
+        "threshold": 0.475,
+        "predicted_fields": 3796,
+        "auto_accepted_share": 0.9997,
+        "accepted_precision": 0.9808,
+        "flagged_for_review": 1
       },
       "holdout_templates": {
         "micro": {
-          "precision": 0.9568,
-          "recall": 0.9198,
-          "f1": 0.9379,
-          "exact_match": 0.9301,
+          "precision": 0.9731,
+          "recall": 0.943,
+          "f1": 0.9578,
+          "exact_match": 0.9503,
           "support": 1188
         },
         "per_field": {
@@ -1142,17 +1142,17 @@
             "support": 53
           },
           "party_a": {
-            "precision": 1.0,
-            "recall": 0.7812,
-            "f1": 0.8772,
-            "exact_match": 0.7812,
+            "precision": 0.9688,
+            "recall": 0.9688,
+            "f1": 0.9688,
+            "exact_match": 0.9688,
             "support": 32
           },
           "party_b": {
-            "precision": 0.9355,
-            "recall": 0.9062,
-            "f1": 0.9206,
-            "exact_match": 0.9062,
+            "precision": 0.9375,
+            "recall": 0.9375,
+            "f1": 0.9375,
+            "exact_match": 0.9375,
             "support": 32
           },
           "patient_name": {
@@ -1177,10 +1177,10 @@
             "support": 53
           },
           "sender": {
-            "precision": 0.6226,
-            "recall": 0.6226,
-            "f1": 0.6226,
-            "exact_match": 0.6226,
+            "precision": 0.9434,
+            "recall": 0.9434,
+            "f1": 0.9434,
+            "exact_match": 0.9434,
             "support": 53
           },
           "service_requested": {
@@ -1222,10 +1222,10 @@
       },
       "ocr_noise": {
         "micro": {
-          "precision": 0.9042,
-          "recall": 0.7854,
-          "f1": 0.8406,
-          "exact_match": 0.8038,
+          "precision": 0.9151,
+          "recall": 0.8004,
+          "f1": 0.8539,
+          "exact_match": 0.8176,
           "support": 1091
         },
         "per_field": {
@@ -1335,17 +1335,17 @@
             "support": 47
           },
           "party_a": {
-            "precision": 0.8462,
-            "recall": 0.7333,
-            "f1": 0.7857,
-            "exact_match": 0.7333,
+            "precision": 0.8667,
+            "recall": 0.8667,
+            "f1": 0.8667,
+            "exact_match": 0.8667,
             "support": 30
           },
           "party_b": {
-            "precision": 0.8214,
-            "recall": 0.7667,
-            "f1": 0.7931,
-            "exact_match": 0.7667,
+            "precision": 0.8333,
+            "recall": 0.8333,
+            "f1": 0.8333,
+            "exact_match": 0.8333,
             "support": 30
           },
           "patient_name": {
@@ -1370,10 +1370,10 @@
             "support": 47
           },
           "sender": {
-            "precision": 0.4889,
-            "recall": 0.4681,
-            "f1": 0.4783,
-            "exact_match": 0.4681,
+            "precision": 0.6889,
+            "recall": 0.6596,
+            "f1": 0.6739,
+            "exact_match": 0.6596,
             "support": 47
           },
           "service_requested": {
@@ -1417,17 +1417,17 @@
     "latency": {
       "classifier": {
         "repeats": 200,
-        "p50_ms": 1.27,
-        "p95_ms": 1.668,
-        "mean_ms": 1.337,
-        "throughput_per_s": 748.1
+        "p50_ms": 1.348,
+        "p95_ms": 1.966,
+        "mean_ms": 1.449,
+        "throughput_per_s": 690.2
       },
       "extractor": {
         "repeats": 200,
-        "p50_ms": 0.044,
-        "p95_ms": 0.047,
-        "mean_ms": 0.046,
-        "throughput_per_s": 21897.5
+        "p50_ms": 0.047,
+        "p95_ms": 0.052,
+        "mean_ms": 0.048,
+        "throughput_per_s": 20750.2
       },
       "setup": "single document, arm64 Darwin, Python 3.12.11, scikit-learn 1.9.1, 1 thread"
     }

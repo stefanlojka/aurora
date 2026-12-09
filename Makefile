@@ -74,7 +74,13 @@ train: ## Train + evaluate the release model configuration into artifacts/models
 ocr-eval: ## Measure OCR accuracy (CER/WER) and rewrite docs/evaluation/ocr-tesseract.*; needs the tesseract binary, takes several minutes
 	$(PY) scripts/evaluate_ocr.py
 
+fetch-data: ## Download and verify the pinned third-party datasets into data/external (git-ignored)
+	$(PY) scripts/fetch_datasets.py cuad
+
+external-eval: ## Evaluate the 1.0.0 package on CUAD's test split and rewrite docs/evaluation/external-cuad.*; run fetch-data and train first
+	$(PY) scripts/evaluate_external.py cuad
+
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.0.0 docs/evaluation/document-classifier-1.0.0.json
 
-.PHONY: help env up down reset ps logs demo backup install infra lint test e2e web-build samples train evaluation-check ocr-eval
+.PHONY: help env up down reset ps logs demo backup install infra lint test e2e web-build samples train evaluation-check ocr-eval fetch-data external-eval

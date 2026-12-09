@@ -40,4 +40,5 @@ them for decisions with meaningful long-term consequences.
 | [0007](0007-human-review-and-confidence-routing.md) | Review routing by validated thresholds, validation rules and extractor hints | accepted |
 | [0008](0008-authentication-and-document-authorization.md) | Local authentication, role permissions and document access groups | accepted |
 | [0009](0009-self-hosted-inference.md) | Self-hosted in-process inference behind a stable worker contract | accepted |
+| [0011](0011-external-data-sources.md) | Third-party data: pinned, verified, never committed; frozen splits; "wrong and unflagged" as the safety metric | accepted; CUAD implemented, other sources planned |
 | 0010 | Search/RAG authorization and citation | not written: RAG is not implemented; full-text search authorization is covered by 0003 and 0008 |

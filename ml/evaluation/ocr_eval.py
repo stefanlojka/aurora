@@ -26,6 +26,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from ml.evaluation import metrics as M
+from ml.evaluation.metrics import bootstrap_ci
 from ml.extraction.extractor import RuleBasedExtractor
 from ml.preprocessing.ocr import ocr_image
 
@@ -287,16 +288,6 @@ def word_recall_by_class(results: Sequence[PageResult]) -> dict[str, dict]:
                 hit[cls] += 1
     return {cls: {"words": total[cls], "recall": round(hit[cls] / total[cls], 4)}
             for cls in sorted(total)}
-
-
-def bootstrap_ci(errors: np.ndarray, lengths: np.ndarray, *, n: int = 2000, seed: int = 0
-                 ) -> tuple[float, float]:
-    """95% interval of sum(errors) / sum(lengths), resampling whole documents."""
-    rng = np.random.default_rng(seed)
-    idx = rng.integers(0, len(errors), (n, len(errors)))
-    ratio = errors[idx].sum(axis=1) / np.maximum(lengths[idx].sum(axis=1), 1)
-    lo, hi = np.percentile(ratio, [2.5, 97.5])
-    return float(lo), float(hi)
 
 
 def summarize(results: Sequence[PageResult]) -> dict:

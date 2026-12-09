@@ -107,8 +107,23 @@ def normalize_iban(raw: str) -> tuple[str | None, float]:
     return iban, 1.0 if int(digits) % 97 == 1 else 0.85
 
 
+def _strip_unbalanced(s: str) -> str:
+    """Trim edge punctuation, keeping brackets that belong to the name ("Office (Demo)")."""
+    while True:
+        t = s.strip(" .,:;-\"'")
+        if t.endswith(")") and t.count(")") > t.count("("):
+            t = t[:-1]
+        elif t.startswith("(") and t.count("(") > t.count(")"):
+            t = t[1:]
+        elif t.endswith("(") or t.startswith(")"):
+            t = t[:-1] if t.endswith("(") else t[1:]
+        if t == s:
+            return s
+        s = t
+
+
 def clean_name(raw: str) -> tuple[str | None, float]:
-    s = re.sub(r"\s+", " ", raw).strip(" .,:;-\"'()")
+    s = _strip_unbalanced(re.sub(r"\s+", " ", raw))
     if len(s) < 2:
         return None, 0.0
     quality = 1.0

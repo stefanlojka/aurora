@@ -10,14 +10,19 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 
 ## Most important
 
-- [ ] **CI is running, with failures being fixed.** The first run on the private GitHub repo passed 3 of 5 jobs (lint and tests, frontend, image build). The model-gates and end-to-end jobs failed for one reason: the newest scikit-learn (1.10.0) trains the release configuration to a calibration error of 0.124, which fails the 0.1 gate, while 1.9.1 gives 0.067. The `ml` extra is now pinned exactly. Tick this once a full run is green.
+- [x] **CI runs and is green** on the private GitHub repo: all five jobs pass, including the end-to-end job on the full compose stack. The first run failed because an unpinned scikit-learn changed the model's calibration; the ML stack is now pinned (see the next item for the rest).
 - [ ] **Python dependencies other than the ML stack are not locked** (`>=` ranges, no lock file), so any run can pick up new releases, as the scikit-learn case showed. Add a lock file or constraints file used by CI and the Docker images.
 - [ ] **ML evidence can't support claims about real documents.**
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.
   - On unseen layouts, `contract_value`, `due_date` and `reference_number` score F1 0.0.
   - Version 1.0.0 is underconfident: 28% of documents go to review although all were correct.
-  - Fix: a labeled test set from public documents that nobody tuned against, then re-measure everything. See [ADR 0005](adr/0005-classification-and-extraction-baselines.md) and [ADR 0007](adr/0007-human-review-and-confidence-routing.md).
+  - Fix in progress ([ADR 0011](adr/0011-external-data-sources.md)), in slices:
+    - [x] Slice 1: pinned third-party data pipeline and CUAD contracts ([report](evaluation/external-cuad.md)). 1.0.0 recognises 97.1% of the 102 test contracts but auto-accepts none; party extraction is mostly wrong (party_a 38, party_b 6 of 102 correct) and 45 / 59 of the wrong values carry no review flag.
+    - [ ] Slice 2: FATURA invoices (CC BY 4.0), a recorded random subset of about 2,000 images through the production OCR.
+    - [ ] Slice 3: US federal blank forms (WH-380-E and an application form) filled with synthetic values, after checking each form's notices.
+    - [ ] Slice 4: train on the combined data (synthetic kept in every class, results per source), re-measure, revisit gates and thresholds.
+  - [x] **Contract party rules returned wrong names with high confidence on real contracts** (the "between X and Y" rule matched boilerplate such as "the entire agreement between the parties ..."). Fixed in extractor `rules-1.2.0` (parties from the preamble only), developed on CUAD's training split. On the CUAD test split, measured once: party_a 38 → 75 and party_b 6 → 53 of 102 correct; wrong unflagged values 45 → 8 and 59 → 5. Still open: party_b is found in only 52% of real contracts (missing values are flagged for review), and three-party preambles keep only the first two.
 - [x] **OCR accuracy (CER/WER) is measured** on synthetic, machine-rendered pages: `make ocr-eval`, [report](evaluation/ocr-tesseract.md), [ADR 0004](adr/0004-ocr-engine.md). The harness found and fixed two defects in the OCR path (a contrast stretch that destroyed noisy sparse pages, and a page-segmentation mode that failed on columns and skew).
 - [ ] **Still not measured:** OCR accuracy on real scans, the Tesseract vs PaddleOCR comparison, and the transformer classifier comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):
