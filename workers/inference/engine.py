@@ -22,6 +22,7 @@ from app.core import metrics
 from app.core.storage import ObjectStorage, StorageError, ocr_artifact_key
 from app.mlops.models import ModelVersion
 from app.workflows.contracts import BBox, ClassificationOutput, FieldOutput, InferenceOutput
+from ml import environment as ml_environment
 from ml.extraction.extractor import RuleBasedExtractor
 
 log = logging.getLogger("aurora.worker.inference")
@@ -32,6 +33,17 @@ class ModelUnavailable(Exception):
 
 
 class ModelIntegrityError(Exception):
+    retryable = False
+
+
+class ModelEnvironmentMismatch(Exception):
+    """The worker's ML libraries differ from the ones the model was trained with.
+
+    Not retryable: only a worker image built from the pinned versions, or a model trained
+    under the worker's versions, fixes it. The run fails with this message and can be
+    reprocessed after the fix.
+    """
+
     retryable = False
 
 
@@ -58,12 +70,26 @@ class ModelCache:
                 return self._models[key]
             try:
                 blob = storage.get(storage.buckets.models, mv.artifact_key)
+                metadata = json.loads(storage.get(storage.buckets.models, mv.metadata_key))
             except StorageError as exc:
                 raise ModelUnavailable(f"model artifact unavailable: {mv.artifact_key}") from exc
             digest = hashlib.sha256(blob).hexdigest()
             if digest != mv.artifact_sha256:
                 raise ModelIntegrityError(
                     f"artifact hash mismatch for {mv.name}:{mv.version}; refusing to load"
+                )
+            # Checked before unpickling: a pickle loaded under other library versions can
+            # predict differently without any error.
+            recorded = metadata.get("environment")
+            problems = (ml_environment.mismatches(recorded) if isinstance(recorded, dict)
+                        else ["the package records no training environment"])
+            if problems:
+                log.error("model environment mismatch",
+                          extra={"model": mv.name, "version": mv.version, "problems": problems})
+                raise ModelEnvironmentMismatch(
+                    f"{mv.name}:{mv.version} was trained with other ML library versions: "
+                    + "; ".join(problems) + ". Rebuild the worker from the pinned versions or "
+                    "retrain the model; refusing to load"
                 )
             classifier = joblib.load(io.BytesIO(blob))
             loaded = LoadedModel(

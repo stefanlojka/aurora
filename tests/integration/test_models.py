@@ -84,6 +84,47 @@ def test_tampered_artifact_is_not_loaded(session, storage, versions):
         ModelCache().get(mv, storage)
 
 
+def _with_environment(session, storage, model_package, tmp_path, version, environment):
+    pkg = _package(model_package, tmp_path, version, True)
+    meta = json.loads((pkg / "metadata.json").read_text())
+    if environment is None:
+        meta.pop("environment", None)
+    else:
+        meta["environment"] = environment
+    (pkg / "metadata.json").write_text(json.dumps(meta))
+    mv = registry.register_package(session, storage, SYSTEM, pkg)
+    session.commit()
+    return mv
+
+
+@pytest.mark.parametrize("environment", [
+    {"scikit_learn": "0.0.1", "numpy": "0.0.1"},  # trained under other library versions
+    None,  # nothing recorded, so nothing can be checked
+])
+def test_model_from_another_environment_is_not_loaded(session, storage, model_package, tmp_path,
+                                                       environment):
+    from workers.common import classify_error
+    from workers.inference.engine import ModelCache, ModelEnvironmentMismatch
+
+    mv = _with_environment(session, storage, model_package, tmp_path, "9.0.0", environment)
+    with pytest.raises(ModelEnvironmentMismatch) as exc:
+        ModelCache().get(mv, storage)
+    retryable, message = classify_error(exc.value)
+    assert not retryable  # a retry can't fix it; the run fails with the reason
+    assert "refusing to load" in message
+
+
+def test_model_recording_only_some_libraries_still_loads(session, storage, model_package, tmp_path):
+    """Packages before 1.1.0 recorded scikit-learn and numpy only."""
+    from ml.environment import current
+    from workers.inference.engine import ModelCache
+
+    env = current()
+    mv = _with_environment(session, storage, model_package, tmp_path, "9.1.0",
+                           {"scikit_learn": env["scikit_learn"], "numpy": env["numpy"]})
+    assert ModelCache().get(mv, storage).version == "9.1.0"
+
+
 def test_inference_without_production_model_is_retryable(client, auth, dispatcher, session):
     from workers.common import classify_error
     from workers.inference.engine import ModelUnavailable

@@ -16,6 +16,7 @@ Every prediction must be traceable to a model version and dataset version. Model
 - **Registry of record:** the `model_versions` table plus the `models` bucket.
   - Registration (`app.cli register-model`) stores the artifact's **SHA-256**.
   - Workers verify the SHA-256 before `joblib.load`.
+  - Workers also compare the scikit-learn, numpy, scipy and joblib versions recorded in the package's `metadata.json` with their own, and refuse to load on any difference (`ml/environment.py`). The run fails with the reason, and isn't retried.
   - Exactly one version per name is `production`.
   - Promotion is refused if the gates failed. Promotion and rollback are admin-only and audited.
   - Each prediction row references its `model_versions` id.
@@ -34,4 +35,5 @@ Every prediction must be traceable to a model version and dataset version. Model
 
 - The bootstrap is reproducible: `init` trains 0.9.0 (template set v1), which **fails** the `min_class_recall` gate and stays registered as evidence, and 1.1.0 (v2), which passes and is promoted. 1.1.0 replaced 1.0.0 when the extractor changed (`rules-1.1.0` → `rules-1.2.0`): the classifier stayed the same, but the field threshold is part of the package and was re-selected, so the package got a new version. The 1.0.0 report is kept as released.
 - Documented numbers can't drift from the code without CI noticing. Extractor fixes forced re-measurement and re-export three times during development.
-- The training environment must match the inference environment's library versions closely enough for `joblib` compatibility. Both are built from the same `pyproject`.
+- The training environment must match the inference environment's ML library versions exactly, and the worker now enforces it. A local worker image built before the ML pins stored confidence 0.9999995 for a document that the same registered 1.0.0 artifact scores 0.9936 under its training versions. It raised no error, so nothing showed it until the two were compared. The likely cause is a different scikit-learn in that image; it couldn't be confirmed, because the image had been replaced.
+- Upgrading an ML library needs a newly trained and registered model version, because the worker refuses models trained under other versions.

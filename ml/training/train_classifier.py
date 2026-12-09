@@ -28,6 +28,7 @@ import joblib
 import numpy as np
 import sklearn
 
+from ml import environment as ml_environment
 from ml.classification.baseline import ALGORITHM, TextClassifier
 from ml.datasets.build import Dataset, build
 from ml.datasets.synthetic import LABELS
@@ -260,8 +261,8 @@ def main(argv: list[str] | None = None) -> int:
         "labels": result["classifier"].labels,
         "seed": args.seed,
         "created_at": datetime.now(UTC).isoformat(),
-        "environment": {"python": sys.version.split()[0], "scikit_learn": sklearn.__version__,
-                        "numpy": np.__version__, "platform": platform.platform()},
+        # Checked by the inference worker before it loads the pickle (ml/environment.py).
+        "environment": ml_environment.current(),
         "thresholds": {
             "classification": ev["thresholds"]["classification"]["threshold"],
             "field": ev["thresholds"]["field"]["threshold"],

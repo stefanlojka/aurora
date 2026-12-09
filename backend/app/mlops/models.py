@@ -37,6 +37,11 @@ class ModelVersion(TimestampMixin, Base):
     promoted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     promoted_by: Mapped[str | None] = mapped_column(String(200))
 
+    @property
+    def metadata_key(self) -> str:
+        """The package's metadata.json, stored next to the artifact by `register_package`."""
+        return self.artifact_key.rsplit("/", 1)[0] + "/metadata.json"
+
     __table_args__ = (
         UniqueConstraint("name", "version"),
         # At most one production version per model name.
