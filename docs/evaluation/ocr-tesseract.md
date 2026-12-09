@@ -96,15 +96,15 @@ Of the 188 pages with confidence of at least 0.9, 3 had a CER above 10%. The con
 
 ## What OCR errors cost the field extractor
 
-Field extraction (rules `rules-1.1.0`) run on the OCR text, with the true document type given, compared with the same extractor on the exact text. Micro-F1 over all fields; the page confidences are passed on, as in the pipeline.
+Field extraction (rules `rules-1.2.0`) run on the OCR text, with the true document type given, compared with the same extractor on the exact text. Micro-F1 over all fields; the page confidences are passed on, as in the pipeline.
 
 | Text | Micro precision | Micro recall | Micro-F1 |
 |---|---|---|---|
-| exact text | 0.9902 | 0.9838 | 0.987 |
-| clean | 0.8874 | 0.8701 | 0.8787 |
-| good | 0.8859 | 0.8571 | 0.8713 |
-| fair | 0.8711 | 0.8117 | 0.8403 |
-| poor | 0.7876 | 0.5779 | 0.6667 |
+| exact text | 1.0 | 1.0 | 1.0 |
+| clean | 0.898 | 0.8864 | 0.8922 |
+| good | 0.8963 | 0.8701 | 0.883 |
+| fair | 0.8824 | 0.8279 | 0.8543 |
+| poor | 0.8026 | 0.5942 | 0.6828 |
 | severe | 0.0 | 0.0 | 0.0 |
 
 | Field (F1) | exact text | clean | good | fair | poor | severe |
@@ -124,12 +124,12 @@ Field extraction (rules `rules-1.1.0`) run on the OCR text, with the true docume
 | invoice_number | 1.0 | 1.0 | 1.0 | 0.973 | 0.8571 | 0.0 |
 | issue_date | 1.0 | 1.0 | 1.0 | 1.0 | 0.9 | 0.0 |
 | letter_date | 1.0 | 1.0 | 1.0 | 1.0 | 0.6 | 0.0 |
-| party_a | 0.8 | 0.3333 | 0.3333 | 0.2667 | 0.1429 | 0.0 |
-| party_b | 1.0 | 0.625 | 0.5806 | 0.625 | 0.2857 | 0.0 |
+| party_a | 1.0 | 0.5625 | 0.5625 | 0.5 | 0.3871 | 0.0 |
+| party_b | 1.0 | 0.625 | 0.5333 | 0.625 | 0.2963 | 0.0 |
 | patient_name | 1.0 | 0.7273 | 0.8182 | 0.6667 | 0.4444 | 0.0 |
 | physician_name | 1.0 | 0.7273 | 0.7273 | 0.5 | 0.3333 | 0.0 |
 | reference_number | 1.0 | 0.6667 | 0.6667 | 0.4 | 0.6667 | 0.0 |
-| sender | 0.8571 | 0.5714 | 0.4286 | 0.5714 | 0.3333 | 0.0 |
+| sender | 1.0 | 0.7143 | 0.5714 | 0.7143 | 0.5 | 0.0 |
 | service_requested | 1.0 | 1.0 | 1.0 | 1.0 | 0.9231 | 0.0 |
 | start_date | 1.0 | 1.0 | 1.0 | 0.9333 | 0.8571 | 0.0 |
 | subject | 1.0 | 1.0 | 1.0 | 1.0 | 0.7143 | 0.0 |

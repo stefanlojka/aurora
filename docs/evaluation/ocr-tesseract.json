@@ -712,13 +712,13 @@
     "confident_pages_with_cer_over_10pct": 3
   },
   "extraction": {
-    "extractor_version": "rules-1.1.0",
+    "extractor_version": "rules-1.2.0",
     "true_text": {
       "micro": {
-        "precision": 0.9902,
-        "recall": 0.9838,
-        "f1": 0.987,
-        "exact_match": 0.9853,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "exact_match": 1.0,
         "support": 340
       },
       "per_field": {
@@ -828,10 +828,10 @@
           "support": 7
         },
         "party_a": {
-          "precision": 0.8571,
-          "recall": 0.75,
-          "f1": 0.8,
-          "exact_match": 0.75,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
           "support": 16
         },
         "party_b": {
@@ -863,10 +863,10 @@
           "support": 7
         },
         "sender": {
-          "precision": 0.8571,
-          "recall": 0.8571,
-          "f1": 0.8571,
-          "exact_match": 0.8571,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
           "support": 7
         },
         "service_requested": {
@@ -909,10 +909,10 @@
     "conditions": {
       "clean": {
         "micro": {
-          "precision": 0.8874,
-          "recall": 0.8701,
-          "f1": 0.8787,
-          "exact_match": 0.8824,
+          "precision": 0.898,
+          "recall": 0.8864,
+          "f1": 0.8922,
+          "exact_match": 0.8971,
           "support": 340
         },
         "per_field": {
@@ -1022,10 +1022,10 @@
             "support": 7
           },
           "party_a": {
-            "precision": 0.3571,
-            "recall": 0.3125,
-            "f1": 0.3333,
-            "exact_match": 0.3125,
+            "precision": 0.5625,
+            "recall": 0.5625,
+            "f1": 0.5625,
+            "exact_match": 0.5625,
             "support": 16
           },
           "party_b": {
@@ -1057,10 +1057,10 @@
             "support": 7
           },
           "sender": {
-            "precision": 0.5714,
-            "recall": 0.5714,
-            "f1": 0.5714,
-            "exact_match": 0.5714,
+            "precision": 0.7143,
+            "recall": 0.7143,
+            "f1": 0.7143,
+            "exact_match": 0.7143,
             "support": 7
           },
           "service_requested": {
@@ -1102,10 +1102,10 @@
       },
       "good": {
         "micro": {
-          "precision": 0.8859,
-          "recall": 0.8571,
-          "f1": 0.8713,
-          "exact_match": 0.8706,
+          "precision": 0.8963,
+          "recall": 0.8701,
+          "f1": 0.883,
+          "exact_match": 0.8824,
           "support": 340
         },
         "per_field": {
@@ -1215,17 +1215,17 @@
             "support": 7
           },
           "party_a": {
-            "precision": 0.3571,
-            "recall": 0.3125,
-            "f1": 0.3333,
-            "exact_match": 0.3125,
+            "precision": 0.5625,
+            "recall": 0.5625,
+            "f1": 0.5625,
+            "exact_match": 0.5625,
             "support": 16
           },
           "party_b": {
-            "precision": 0.6,
-            "recall": 0.5625,
-            "f1": 0.5806,
-            "exact_match": 0.5625,
+            "precision": 0.5714,
+            "recall": 0.5,
+            "f1": 0.5333,
+            "exact_match": 0.5,
             "support": 16
           },
           "patient_name": {
@@ -1250,10 +1250,10 @@
             "support": 7
           },
           "sender": {
-            "precision": 0.4286,
-            "recall": 0.4286,
-            "f1": 0.4286,
-            "exact_match": 0.4286,
+            "precision": 0.5714,
+            "recall": 0.5714,
+            "f1": 0.5714,
+            "exact_match": 0.5714,
             "support": 7
           },
           "service_requested": {
@@ -1295,10 +1295,10 @@
       },
       "fair": {
         "micro": {
-          "precision": 0.8711,
-          "recall": 0.8117,
-          "f1": 0.8403,
-          "exact_match": 0.8294,
+          "precision": 0.8824,
+          "recall": 0.8279,
+          "f1": 0.8543,
+          "exact_match": 0.8441,
           "support": 340
         },
         "per_field": {
@@ -1408,10 +1408,10 @@
             "support": 7
           },
           "party_a": {
-            "precision": 0.2857,
-            "recall": 0.25,
-            "f1": 0.2667,
-            "exact_match": 0.25,
+            "precision": 0.5,
+            "recall": 0.5,
+            "f1": 0.5,
+            "exact_match": 0.5,
             "support": 16
           },
           "party_b": {
@@ -1443,10 +1443,10 @@
             "support": 7
           },
           "sender": {
-            "precision": 0.5714,
-            "recall": 0.5714,
-            "f1": 0.5714,
-            "exact_match": 0.5714,
+            "precision": 0.7143,
+            "recall": 0.7143,
+            "f1": 0.7143,
+            "exact_match": 0.7143,
             "support": 7
           },
           "service_requested": {
@@ -1488,10 +1488,10 @@
       },
       "poor": {
         "micro": {
-          "precision": 0.7876,
-          "recall": 0.5779,
-          "f1": 0.6667,
-          "exact_match": 0.6176,
+          "precision": 0.8026,
+          "recall": 0.5942,
+          "f1": 0.6828,
+          "exact_match": 0.6324,
           "support": 340
         },
         "per_field": {
@@ -1601,16 +1601,16 @@
             "support": 7
           },
           "party_a": {
-            "precision": 0.1667,
-            "recall": 0.125,
-            "f1": 0.1429,
-            "exact_match": 0.125,
+            "precision": 0.4,
+            "recall": 0.375,
+            "f1": 0.3871,
+            "exact_match": 0.375,
             "support": 16
           },
           "party_b": {
-            "precision": 0.3333,
+            "precision": 0.3636,
             "recall": 0.25,
-            "f1": 0.2857,
+            "f1": 0.2963,
             "exact_match": 0.25,
             "support": 16
           },
@@ -1636,10 +1636,10 @@
             "support": 7
           },
           "sender": {
-            "precision": 0.4,
-            "recall": 0.2857,
-            "f1": 0.3333,
-            "exact_match": 0.2857,
+            "precision": 0.6,
+            "recall": 0.4286,
+            "f1": 0.5,
+            "exact_match": 0.4286,
             "support": 7
           },
           "service_requested": {
