@@ -1,12 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-    Alert, Box, Button, Link, MenuItem, Paper, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+    Alert, Box, Button, Link, MenuItem, Paper, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TextField, Typography,
 } from "@mui/material";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink } from "react-router";
 import { ApiError, api, errorMessage } from "../api/client";
-import type { DocumentList, SearchHit } from "../api/types";
+import type { DocumentList, SearchResults } from "../api/types";
 import { ErrorAlert, PROCESSING, PageTitle, StatusChip, formatBytes, formatDate } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
 
@@ -75,27 +75,62 @@ function UploadPanel() {
     );
 }
 
+/** Page state for a list whose size can shrink under the user (documents deleted, queue resolved). */
+function usePaging(total: number, initialSize: number) {
+    const [page, setPage] = useState(0);
+    const [pageSize, setPageSize] = useState(initialSize);
+    useEffect(() => {
+        const last = Math.max(0, Math.ceil(total / pageSize) - 1);
+        if (page > last) setPage(last);
+    }, [total, page, pageSize]);
+    return { page, setPage, pageSize, setPageSize };
+}
+
+function Pager({ total, paging, testId }: { total: number; paging: ReturnType<typeof usePaging>; testId: string }) {
+    return (
+        <TablePagination
+            component="div"
+            data-testid={testId}
+            count={total}
+            page={paging.page}
+            rowsPerPage={paging.pageSize}
+            rowsPerPageOptions={[10, 25, 50, 100]}
+            onPageChange={(_, next) => paging.setPage(next)}
+            onRowsPerPageChange={(e) => { paging.setPageSize(Number(e.target.value)); paging.setPage(0); }}
+        />
+    );
+}
+
 export function DocumentsPage() {
     const { can } = useAuth();
     const [query, setQuery] = useState("");
     const [search, setSearch] = useState("");
+    const [docsTotal, setDocsTotal] = useState(0);
+    const [hitsTotal, setHitsTotal] = useState(0);
+    const docPaging = usePaging(docsTotal, 25);
+    const hitPaging = usePaging(hitsTotal, 25);
     const docs = useQuery({
-        queryKey: ["documents"],
-        queryFn: () => api.get<DocumentList>("/documents?limit=100"),
+        queryKey: ["documents", docPaging.page, docPaging.pageSize],
+        queryFn: () => api.get<DocumentList>(`/documents?limit=${docPaging.pageSize}&offset=${docPaging.page * docPaging.pageSize}`),
+        placeholderData: keepPreviousData,
         // Poll while anything is still being processed.
         refetchInterval: (q) => (q.state.data?.items.some((d) => PROCESSING.includes(d.status)) ? 2_000 : 15_000),
     });
     const hits = useQuery({
-        queryKey: ["search", search],
-        queryFn: () => api.get<SearchHit[]>(`/documents/search?q=${encodeURIComponent(search)}`),
+        queryKey: ["search", search, hitPaging.page, hitPaging.pageSize],
+        queryFn: () => api.get<SearchResults>(
+            `/documents/search?q=${encodeURIComponent(search)}&limit=${hitPaging.pageSize}&offset=${hitPaging.page * hitPaging.pageSize}`),
         enabled: search.length >= 2,
+        placeholderData: keepPreviousData,
     });
+    useEffect(() => { if (docs.data) setDocsTotal(docs.data.total); }, [docs.data]);
+    useEffect(() => { if (hits.data) setHitsTotal(hits.data.total); }, [hits.data]);
 
     return (
         <>
             <PageTitle title="Documents" subtitle={docs.data ? `${docs.data.total} documents` : undefined} />
             {can("documents:upload") && <UploadPanel />}
-            <Box component="form" onSubmit={(e) => { e.preventDefault(); setSearch(query.trim()); }} sx={{ display: "flex", gap: 1, mb: 2 }}>
+            <Box component="form" onSubmit={(e) => { e.preventDefault(); hitPaging.setPage(0); setSearch(query.trim()); }} sx={{ display: "flex", gap: 1, mb: 2 }}>
                 <TextField size="small" fullWidth label="Full-text search in extracted text" value={query} onChange={(e) => setQuery(e.target.value)} />
                 <Button type="submit" variant="outlined">Search</Button>
                 {search && <Button onClick={() => { setSearch(""); setQuery(""); }}>Clear</Button>}
@@ -106,16 +141,17 @@ export function DocumentsPage() {
                     <Table size="small">
                         <TableHead><TableRow><TableCell>Document</TableCell><TableCell>Page</TableCell><TableCell>Match</TableCell></TableRow></TableHead>
                         <TableBody>
-                            {(hits.data ?? []).map((h) => (
+                            {(hits.data?.items ?? []).map((h) => (
                                 <TableRow key={`${h.document.id}-${h.page_number}`} hover>
                                     <TableCell><Link component={RouterLink} to={`/documents/${h.document.id}`}>{h.document.filename}</Link></TableCell>
                                     <TableCell>{h.page_number}</TableCell>
                                     <TableCell sx={{ fontFamily: "monospace", fontSize: 12 }}><Snippet text={h.snippet} /></TableCell>
                                 </TableRow>
                             ))}
-                            {hits.data?.length === 0 && <TableRow><TableCell colSpan={3}>No matches.</TableCell></TableRow>}
+                            {hits.data?.total === 0 && <TableRow><TableCell colSpan={3}>No matches.</TableCell></TableRow>}
                         </TableBody>
                     </Table>
+                    <Pager total={hitsTotal} paging={hitPaging} testId="search-pagination" />
                 </Paper>
             ) : (
                 <Paper>
@@ -141,6 +177,7 @@ export function DocumentsPage() {
                             {docs.data?.items.length === 0 && <TableRow><TableCell colSpan={7}>No documents yet.</TableCell></TableRow>}
                         </TableBody>
                     </Table>
+                    <Pager total={docsTotal} paging={docPaging} testId="documents-pagination" />
                 </Paper>
             )}
         </>

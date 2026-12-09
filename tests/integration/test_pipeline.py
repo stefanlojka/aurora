@@ -147,10 +147,36 @@ def test_invalid_iban_routes_to_review_with_reason(client, auth, dispatcher, ses
 def test_search_respects_document_access(client, auth, dispatcher, production_model):
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
     process(r["run_id"], dispatcher)
-    hits = client.get("/api/v1/documents/search?q=invoice", headers=auth("reader")).json()
+    found = client.get("/api/v1/documents/search?q=invoice", headers=auth("reader")).json()
+    hits = found["items"]
+    assert found["total"] == 1
     assert [h["document"]["id"] for h in hits] == [r["document"]["id"]]
     assert hits[0]["snippet"]
-    assert client.get("/api/v1/documents/search?q=invoice", headers=auth("social")).json() == []
+    empty = client.get("/api/v1/documents/search?q=invoice", headers=auth("social")).json()
+    assert empty == {"items": [], "total": 0}
+
+
+def test_search_pages_cover_every_hit_and_report_the_total(
+    client, auth, dispatcher, production_model
+):
+    for n in range(3):
+        r = upload(client, auth("finance"), "invoice-digital.pdf",
+                   data=sample("invoice-digital.pdf") + f"\n% {n}".encode()).json()
+        process(r["run_id"], dispatcher)
+
+    def page(limit, offset):
+        r = client.get(f"/api/v1/documents/search?q=invoice&limit={limit}&offset={offset}",
+                       headers=auth("reader"))
+        assert r.status_code == 200
+        body = r.json()
+        assert body["total"] == 3
+        return [(h["document"]["id"], h["page_number"]) for h in body["items"]]
+
+    everything = page(10, 0)
+    assert len(everything) == len(set(everything)) == 3
+    assert page(2, 0) + page(2, 2) == everything
+    assert page(2, 4) == []
+    assert client.get("/api/v1/documents/search?q=invoice&offset=-1", headers=auth("reader")).status_code == 422
 
 
 # ---------------------------------------------------------------------------

@@ -55,8 +55,8 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 | Endpoint | Purpose |
 |---|---|
 | `POST /documents` (multipart: `file`, `access_group`) | Upload. Returns **202** with the document and `run_id`. Processing is asynchronous. |
-| `GET /documents?q=&limit=&offset=` | Visible documents, newest first |
-| `GET /documents/search?q=` | Full-text search over extracted text (PostgreSQL `websearch_to_tsquery`), with highlighted snippets |
+| `GET /documents?q=&limit=&offset=` | `{items, total}`: visible documents, newest first (`limit` up to 200, default 50) |
+| `GET /documents/search?q=&limit=&offset=` | `{items, total}`: full-text search over extracted text (PostgreSQL `websearch_to_tsquery`), with highlighted snippets; `limit` up to 100, default 20 |
 | `GET /documents/{id}` | Metadata and status |
 | `GET /documents/{id}/results` | Current run: classification, fields with confidence, page, span and boxes, validation, routing reasons |
 | `GET /documents/{id}/history` | All runs, review decisions and audit events |

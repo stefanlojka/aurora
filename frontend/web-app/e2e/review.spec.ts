@@ -104,3 +104,22 @@ test("a finance-only user cannot see social-services documents", async ({ page, 
     await page.goto(`/documents/${id}`);
     await expect(page.getByText(/not found/i).first()).toBeVisible();
 });
+
+test("the documents list shows the true total and pages through it", async ({ page }) => {
+    await signIn(page, "reviewer@aurora.example");
+    await page.getByRole("link", { name: "Documents" }).click();
+    const pager = page.getByTestId("documents-pagination");
+    await expect(pager).toContainText(/1.\d+ of \d+/);
+    const total = Number((await pager.innerText()).match(/of (\d+)/)![1]);
+    expect(await page.getByRole("heading", { name: "Documents" }).locator("..").getByText(`${total} documents`).count()).toBe(1);
+
+    // Ten per page: no more than ten rows, and the pager offers the rest when there is more.
+    await pager.getByRole("combobox").click();
+    await page.getByRole("option", { name: "10", exact: true }).click();
+    const rows = page.getByTestId("documents-table").locator("tbody tr");
+    await expect(rows).toHaveCount(Math.min(10, total));
+    if (total > 10) {
+        await pager.getByRole("button", { name: "Go to next page" }).click();
+        await expect(pager).toContainText(new RegExp(`11.${Math.min(20, total)} of ${total}`));
+    }
+});

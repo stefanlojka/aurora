@@ -247,6 +247,11 @@ class SearchHit(BaseModel):
     rank: float
 
 
+class SearchResults(BaseModel):
+    items: list[SearchHit]
+    total: int
+
+
 # --- review ---------------------------------------------------------------------
 
 

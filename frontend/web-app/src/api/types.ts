@@ -179,6 +179,8 @@ export interface History { runs: Run[]; stages: Record<string, Stage[]>; events:
 
 export interface SearchHit { document: DocumentOut; page_number: number; snippet: string; rank: number }
 
+export interface SearchResults { items: SearchHit[]; total: number }
+
 export interface QueueItem {
     document: DocumentOut;
     predicted_type: string | null;

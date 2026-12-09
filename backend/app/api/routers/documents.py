@@ -19,6 +19,7 @@ from app.api.schemas import (
     ResultsOut,
     RunOut,
     SearchHit,
+    SearchResults,
     StageOut,
     UploadResponse,
 )
@@ -92,23 +93,26 @@ def list_documents(
     return DocumentList(items=[DocumentOut.model_validate(d) for d in items], total=total)
 
 
-@router.get("/search", response_model=list[SearchHit])
+@router.get("/search", response_model=SearchResults)
 def search(
     q: str = Query(min_length=2, max_length=200),
     limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
-) -> list[SearchHit]:
+) -> SearchResults:
     """Full-text search over extracted text; only documents the caller may read are returned."""
-    return [
+    rows, total = queries.search(session, principal, q, limit=limit, offset=offset)
+    items = [
         SearchHit(
             document=DocumentOut.model_validate(h["document"]),
             page_number=h["page_number"],
             snippet=h["snippet"],
             rank=h["rank"],
         )
-        for h in queries.search(session, principal, q, limit)
+        for h in rows
     ]
+    return SearchResults(items=items, total=total)
 
 
 @router.get("/{document_id}", response_model=DocumentDetail)

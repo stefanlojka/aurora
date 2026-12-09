@@ -142,8 +142,8 @@ def history(session: Session, principal: Principal, document_id: uuid.UUID) -> d
 
 
 def search(
-    session: Session, principal: Principal, query: str, limit: int = 20
-) -> list[dict]:
+    session: Session, principal: Principal, query: str, *, limit: int = 20, offset: int = 0
+) -> tuple[list[dict], int]:
     """Full-text search over OCR text of current runs, filtered by document access.
 
     The authorization filter is part of the SQL query itself, so results the
@@ -171,14 +171,20 @@ def search(
             ),
         )
         .where(DocumentPage.search_vector.op("@@")(tsquery))
-        .order_by(func.ts_rank(DocumentPage.search_vector, tsquery).desc())
-        .limit(min(limit, 100))
     )
     stmt = access.scope(stmt, principal)
-    return [
+    # Count without the (expensive) snippet column; the same filters apply.
+    total = session.scalar(
+        select(func.count()).select_from(stmt.with_only_columns(DocumentPage.id).subquery())
+    ) or 0
+    page = stmt.order_by(
+        func.ts_rank(DocumentPage.search_vector, tsquery).desc(), Document.id, DocumentPage.page_number
+    ).limit(min(limit, 100)).offset(offset)
+    hits = [
         {"document": doc, "page_number": pn, "snippet": snippet, "rank": float(rank)}
-        for doc, pn, snippet, rank in session.execute(stmt)
+        for doc, pn, snippet, rank in session.execute(page)
     ]
+    return hits, total
 
 
 def review_queue(
