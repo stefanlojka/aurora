@@ -1,0 +1,148 @@
+import { useRef, useState } from "react";
+import {
+    Alert, Box, Button, Link, MenuItem, Paper, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+} from "@mui/material";
+import CloudUploadIcon from "@mui/icons-material/CloudUpload";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link as RouterLink } from "react-router";
+import { ApiError, api, errorMessage } from "../api/client";
+import type { DocumentList, SearchHit } from "../api/types";
+import { ErrorAlert, PROCESSING, PageTitle, StatusChip, formatBytes, formatDate } from "../components/common";
+import { useAuth } from "../auth/AuthContext";
+
+/** Search snippets use <<…>> markers; split them into React elements (never innerHTML). */
+function Snippet({ text }: { text: string }) {
+    return <>{text.split(/(<<.*?>>)/g).map((part, i) =>
+        part.startsWith("<<") ? <mark key={i}>{part.slice(2, -2)}</mark> : <span key={i}>{part}</span>)}</>;
+}
+
+function UploadPanel() {
+    const { me } = useAuth();
+    const queryClient = useQueryClient();
+    const input = useRef<HTMLInputElement>(null);
+    const [group, setGroup] = useState(me?.access_groups[0] ?? "");
+    const [messages, setMessages] = useState<{ severity: "success" | "error" | "info"; text: string; link?: string }[]>([]);
+    const upload = useMutation({
+        mutationFn: async (files: File[]) => {
+            const out: typeof messages = [];
+            for (const file of files) {
+                const form = new FormData();
+                form.append("file", file);
+                if (group) form.append("access_group", group);
+                try {
+                    const res = await api.upload<{ document: { id: string } }>("/documents", form);
+                    out.push({ severity: "success", text: `${file.name}: accepted for processing`, link: `/documents/${res.document.id}` });
+                } catch (err) {
+                    const existing = err instanceof ApiError ? (err.details["existing_document_id"] as string | undefined) : undefined;
+                    out.push(existing
+                        ? { severity: "info", text: `${file.name}: already uploaded`, link: `/documents/${existing}` }
+                        : { severity: "error", text: `${file.name}: ${errorMessage(err)}` });
+                }
+            }
+            return out;
+        },
+        onSuccess: (out) => {
+            setMessages(out);
+            queryClient.invalidateQueries({ queryKey: ["documents"] });
+        },
+    });
+
+    return (
+        <Paper
+            sx={{ p: 2, mb: 2, borderStyle: "dashed" }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); upload.mutate(Array.from(e.dataTransfer.files)); }}
+        >
+            <Box sx={{ display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}>
+                <CloudUploadIcon color="action" />
+                <Typography sx={{ flexGrow: 1 }}>Drop PDF, PNG, JPEG or TIFF files here, or</Typography>
+                <TextField select size="small" label="Access group" value={group} onChange={(e) => setGroup(e.target.value)} sx={{ minWidth: 180 }}>
+                    {(me?.access_groups ?? []).map((g) => <MenuItem key={g} value={g}>{g}</MenuItem>)}
+                </TextField>
+                <Button variant="contained" onClick={() => input.current?.click()} disabled={upload.isPending}>Choose files</Button>
+                <input
+                    ref={input} type="file" hidden multiple data-testid="upload-input"
+                    accept="application/pdf,image/png,image/jpeg,image/tiff"
+                    onChange={(e) => { upload.mutate(Array.from(e.target.files ?? [])); e.target.value = ""; }}
+                />
+            </Box>
+            {messages.map((m, i) => (
+                <Alert key={i} severity={m.severity} sx={{ mt: 1 }}>
+                    {m.text} {m.link && <Link component={RouterLink} to={m.link}>open</Link>}
+                </Alert>
+            ))}
+        </Paper>
+    );
+}
+
+export function DocumentsPage() {
+    const { can } = useAuth();
+    const [query, setQuery] = useState("");
+    const [search, setSearch] = useState("");
+    const docs = useQuery({
+        queryKey: ["documents"],
+        queryFn: () => api.get<DocumentList>("/documents?limit=100"),
+        // Poll while anything is still being processed.
+        refetchInterval: (q) => (q.state.data?.items.some((d) => PROCESSING.includes(d.status)) ? 2_000 : 15_000),
+    });
+    const hits = useQuery({
+        queryKey: ["search", search],
+        queryFn: () => api.get<SearchHit[]>(`/documents/search?q=${encodeURIComponent(search)}`),
+        enabled: search.length >= 2,
+    });
+
+    return (
+        <>
+            <PageTitle title="Documents" subtitle={docs.data ? `${docs.data.total} documents` : undefined} />
+            {can("documents:upload") && <UploadPanel />}
+            <Box component="form" onSubmit={(e) => { e.preventDefault(); setSearch(query.trim()); }} sx={{ display: "flex", gap: 1, mb: 2 }}>
+                <TextField size="small" fullWidth label="Full-text search in extracted text" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <Button type="submit" variant="outlined">Search</Button>
+                {search && <Button onClick={() => { setSearch(""); setQuery(""); }}>Clear</Button>}
+            </Box>
+            <ErrorAlert error={docs.error ?? hits.error} />
+            {search ? (
+                <Paper>
+                    <Table size="small">
+                        <TableHead><TableRow><TableCell>Document</TableCell><TableCell>Page</TableCell><TableCell>Match</TableCell></TableRow></TableHead>
+                        <TableBody>
+                            {(hits.data ?? []).map((h) => (
+                                <TableRow key={`${h.document.id}-${h.page_number}`} hover>
+                                    <TableCell><Link component={RouterLink} to={`/documents/${h.document.id}`}>{h.document.filename}</Link></TableCell>
+                                    <TableCell>{h.page_number}</TableCell>
+                                    <TableCell sx={{ fontFamily: "monospace", fontSize: 12 }}><Snippet text={h.snippet} /></TableCell>
+                                </TableRow>
+                            ))}
+                            {hits.data?.length === 0 && <TableRow><TableCell colSpan={3}>No matches.</TableCell></TableRow>}
+                        </TableBody>
+                    </Table>
+                </Paper>
+            ) : (
+                <Paper>
+                    <Table size="small" data-testid="documents-table">
+                        <TableHead>
+                            <TableRow>
+                                <TableCell>File</TableCell><TableCell>Status</TableCell><TableCell>Type</TableCell><TableCell>Group</TableCell>
+                                <TableCell align="right">Pages</TableCell><TableCell align="right">Size</TableCell><TableCell>Uploaded</TableCell>
+                            </TableRow>
+                        </TableHead>
+                        <TableBody>
+                            {(docs.data?.items ?? []).map((d) => (
+                                <TableRow key={d.id} hover>
+                                    <TableCell><Link component={RouterLink} to={`/documents/${d.id}`}>{d.filename}</Link></TableCell>
+                                    <TableCell><StatusChip status={d.status} /></TableCell>
+                                    <TableCell>{d.document_type ?? "–"}</TableCell>
+                                    <TableCell>{d.access_group}</TableCell>
+                                    <TableCell align="right">{d.page_count ?? "–"}</TableCell>
+                                    <TableCell align="right">{formatBytes(d.size_bytes)}</TableCell>
+                                    <TableCell>{formatDate(d.created_at)}</TableCell>
+                                </TableRow>
+                            ))}
+                            {docs.data?.items.length === 0 && <TableRow><TableCell colSpan={7}>No documents yet.</TableCell></TableRow>}
+                        </TableBody>
+                    </Table>
+                </Paper>
+            )}
+        </>
+    );
+}

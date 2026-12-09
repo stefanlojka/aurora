@@ -1,0 +1,101 @@
+"""Structured JSON logging with sensitive-data redaction.
+
+Rules (docs/04-security-governance.md):
+* never log raw document content,
+* mask secrets and common personal identifiers that slip into messages.
+"""
+
+from __future__ import annotations
+
+import contextvars
+import json
+import logging
+import re
+import sys
+from datetime import UTC, datetime
+from typing import Any
+
+request_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "request_id", default=None
+)
+
+# Keys whose values are never emitted.
+SENSITIVE_KEYS = {
+    "password",
+    "token",
+    "access_token",
+    "authorization",
+    "api_key",
+    "secret",
+    "text",
+    "content",
+    "page_text",
+    "value",
+    "source_text",
+}
+
+_PATTERNS = [
+    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[email]"),
+    (re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}\s?[A-Z0-9]{1,4}\b"), "[iban]"),
+    (re.compile(r"\b\d{6,8}[-+]?\d{4}\b"), "[personal-id]"),
+    (re.compile(r"(?i)bearer\s+[a-z0-9._-]+"), "Bearer [redacted]"),
+]
+
+_STD_ATTRS = set(logging.LogRecord("", 0, "", 0, "", None, None).__dict__) | {"message"}
+
+
+def mask(text: str) -> str:
+    for pattern, replacement in _PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+def _scrub(value: Any, key: str | None = None) -> Any:
+    if key is not None and key.lower() in SENSITIVE_KEYS:
+        return "[redacted]"
+    if isinstance(value, dict):
+        return {k: _scrub(v, str(k)) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_scrub(v) for v in value]
+    if isinstance(value, str):
+        return mask(value)
+    return value
+
+
+class JsonFormatter(logging.Formatter):
+    def __init__(self, service: str) -> None:
+        super().__init__()
+        self.service = service
+
+    def format(self, record: logging.LogRecord) -> str:
+        payload: dict[str, Any] = {
+            "ts": datetime.fromtimestamp(record.created, UTC).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "service": self.service,
+            "msg": mask(record.getMessage()),
+        }
+        rid = request_id_var.get()
+        if rid:
+            payload["request_id"] = rid
+        for key, value in record.__dict__.items():
+            if key not in _STD_ATTRS and not key.startswith("_"):
+                payload[key] = _scrub(value, key)
+        if record.exc_info:
+            payload["exc_type"] = record.exc_info[0].__name__ if record.exc_info[0] else None
+            payload["exc"] = mask(self.formatException(record.exc_info))
+        return json.dumps(payload, default=str)
+
+
+def configure_logging(service: str, level: str = "INFO") -> None:
+    # sys.__stdout__, not sys.stdout: Celery replaces sys.stdout with a proxy that
+    # feeds back into logging, which would silently drop our records.
+    handler = logging.StreamHandler(sys.__stdout__)
+    handler.setFormatter(JsonFormatter(service))
+    root = logging.getLogger()
+    root.handlers[:] = [handler]
+    root.setLevel(level.upper())
+    for noisy in ("botocore", "boto3", "urllib3", "s3transfer"):
+        logging.getLogger(noisy).setLevel("WARNING")
+    # Access logs are emitted by our own middleware with request ids.
+    logging.getLogger("uvicorn.access").disabled = True

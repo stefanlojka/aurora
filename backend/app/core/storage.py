@@ -1,0 +1,143 @@
+"""S3-compatible object storage adapter (MinIO locally).
+
+Buckets:
+* originals - uploaded documents; written once, never overwritten (immutability)
+* derived   - OCR artifacts and page renderings, keyed by processing run
+* models    - packaged model artifacts referenced by the model registry
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from functools import lru_cache
+
+import boto3
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
+
+from app.core.config import Settings, get_settings
+
+log = logging.getLogger(__name__)
+
+
+class StorageError(RuntimeError):
+    """Object storage is unavailable or an operation failed."""
+
+
+class ObjectAlreadyExists(StorageError):
+    pass
+
+
+@dataclass(frozen=True)
+class Buckets:
+    originals: str
+    derived: str
+    models: str
+
+
+class ObjectStorage:
+    def __init__(self, settings: Settings) -> None:
+        self.buckets = Buckets(
+            settings.s3_bucket_originals, settings.s3_bucket_derived, settings.s3_bucket_models
+        )
+        self._client = boto3.client(
+            "s3",
+            endpoint_url=settings.s3_endpoint_url,
+            region_name=settings.s3_region,
+            aws_access_key_id=settings.s3_access_key,
+            aws_secret_access_key=settings.s3_secret_key,
+            config=Config(
+                connect_timeout=settings.s3_connect_timeout_s,
+                read_timeout=settings.s3_read_timeout_s,
+                retries={"max_attempts": 3, "mode": "standard"},
+                s3={"addressing_style": "path"},
+                signature_version="s3v4",
+            ),
+        )
+
+    # -- lifecycle -----------------------------------------------------------
+    def ensure_buckets(self) -> None:
+        for bucket in (self.buckets.originals, self.buckets.derived, self.buckets.models):
+            try:
+                self._client.head_bucket(Bucket=bucket)
+            except ClientError:
+                self._client.create_bucket(Bucket=bucket)
+                log.info("created bucket", extra={"bucket": bucket})
+
+    def ping(self) -> bool:
+        try:
+            self._client.head_bucket(Bucket=self.buckets.originals)
+            return True
+        except (ClientError, BotoCoreError):
+            return False
+
+    # -- objects -------------------------------------------------------------
+    def put(
+        self,
+        bucket: str,
+        key: str,
+        data: bytes,
+        content_type: str = "application/octet-stream",
+        *,
+        immutable: bool = False,
+    ) -> None:
+        """Write an object. With `immutable=True` an existing object is never replaced."""
+        try:
+            if immutable and self.exists(bucket, key):
+                raise ObjectAlreadyExists(f"{bucket}/{key} already exists")
+            self._client.put_object(Bucket=bucket, Key=key, Body=data, ContentType=content_type)
+        except (ClientError, BotoCoreError) as exc:
+            raise StorageError(f"put failed for {bucket}/{key}") from exc
+
+    def get(self, bucket: str, key: str) -> bytes:
+        try:
+            return self._client.get_object(Bucket=bucket, Key=key)["Body"].read()
+        except (ClientError, BotoCoreError) as exc:
+            raise StorageError(f"get failed for {bucket}/{key}") from exc
+
+    def exists(self, bucket: str, key: str) -> bool:
+        try:
+            self._client.head_object(Bucket=bucket, Key=key)
+            return True
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey", "NotFound"}:
+                return False
+            raise StorageError(f"head failed for {bucket}/{key}") from exc
+        except BotoCoreError as exc:
+            raise StorageError(f"head failed for {bucket}/{key}") from exc
+
+    def delete_prefix(self, bucket: str, prefix: str) -> int:
+        deleted = 0
+        try:
+            paginator = self._client.get_paginator("list_objects_v2")
+            for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+                keys = [{"Key": o["Key"]} for o in page.get("Contents", [])]
+                if keys:
+                    self._client.delete_objects(Bucket=bucket, Delete={"Objects": keys})
+                    deleted += len(keys)
+        except (ClientError, BotoCoreError) as exc:
+            raise StorageError(f"delete failed for {bucket}/{prefix}") from exc
+        return deleted
+
+
+@lru_cache
+def get_storage() -> ObjectStorage:
+    return ObjectStorage(get_settings())
+
+
+# Key conventions live in one place so that deletion covers everything.
+def original_key(document_id: str, sha256: str) -> str:
+    return f"documents/{document_id}/original/{sha256}"
+
+
+def derived_prefix(document_id: str) -> str:
+    return f"documents/{document_id}/"
+
+
+def ocr_artifact_key(document_id: str, run_id: str) -> str:
+    return f"documents/{document_id}/runs/{run_id}/ocr.json"
+
+
+def page_image_key(document_id: str, run_id: str, page: int) -> str:
+    return f"documents/{document_id}/runs/{run_id}/pages/{page:04d}.png"

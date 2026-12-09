@@ -1,0 +1,77 @@
+# AURORA developer and reviewer commands. Run `make help` for the list.
+SHELL := /bin/bash
+PY ?= .venv/bin/python
+COMPOSE ?= docker compose
+
+.DEFAULT_GOAL := help
+
+help: ## List commands
+	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+# ---------------------------------------------------------------- run the system
+env: ## Create .env with freshly generated secrets (never overwrites)
+	./scripts/init-env.sh
+
+up: ## Build and start the full stack; waits until healthy (first run trains the bootstrap model)
+	$(COMPOSE) up -d --build --wait --wait-timeout 600
+	@echo "Web UI:      http://localhost:8080   (demo users: see README; password: grep DEMO_PASSWORD .env)"
+	@echo "API docs:    http://localhost:8000/api/v1/docs"
+	@echo "Grafana:     http://localhost:3000   Prometheus: http://localhost:9090"
+
+down: ## Stop the stack (data volumes are kept)
+	$(COMPOSE) down
+
+reset: ## Stop the stack and DELETE all local data volumes
+	$(COMPOSE) down -v
+
+ps: ## Service status
+	$(COMPOSE) ps
+
+logs: ## Follow application logs (JSON)
+	$(COMPOSE) logs -f --tail 50 api worker-ocr worker-inference scheduler
+
+demo: ## Upload all sample documents through the API (stack must be running)
+	$(PY) scripts/demo_upload.py
+
+backup: ## Online backup of database + object storage into backups/<timestamp>
+	./scripts/backup.sh
+
+# ---------------------------------------------------------------- development
+install: ## Create .venv with all Python extras and install frontend packages
+	python3.12 -m venv .venv && $(PY) -m pip install -e ".[dev]"
+	cd frontend/web-app && npm ci
+
+infra: ## Start only PostgreSQL, Redis and MinIO (for local development and tests)
+	$(COMPOSE) up -d --wait postgres redis minio
+
+# Files whose indentation width is checked by editorconfig-checker (Python is checked by ruff,
+# which understands docstrings and continuation lines).
+INDENT_CHECKED := frontend/web-app/src frontend/web-app/e2e frontend/web-app/*.ts \
+	frontend/web-app/index.html scripts/*.sh workers/ocr/*.sh infrastructure/docker
+
+lint: ## Ruff, architecture boundaries, indentation (4 spaces, no tabs)
+	.venv/bin/ruff check .
+	.venv/bin/lint-imports
+	.venv/bin/ec -disable-indent-size
+	.venv/bin/ec $(INDENT_CHECKED)
+
+test: ## Unit, ML and integration tests (needs `make infra`)
+	AURORA_REQUIRE_INTEGRATION=1 .venv/bin/pytest -q
+
+e2e: ## Playwright browser tests against the running stack
+	cd frontend/web-app && AURORA_DEMO_PASSWORD="$$(grep '^AURORA_DEMO_PASSWORD=' ../../.env | cut -d= -f2-)" npx playwright test
+
+web-build: ## Typecheck and build the frontend
+	cd frontend/web-app && npm run build
+
+# ---------------------------------------------------------------- ML
+samples: ## Regenerate the deterministic sample documents in samples/
+	$(PY) scripts/generate_samples.py
+
+train: ## Train + evaluate the release model configuration into artifacts/models
+	$(PY) -m ml.training.train_classifier --version 1.0.0 --template-set v2 --out artifacts/models
+
+evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
+	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.0.0 docs/evaluation/document-classifier-1.0.0.json
+
+.PHONY: help env up down reset ps logs demo backup install infra lint test e2e web-build samples train evaluation-check

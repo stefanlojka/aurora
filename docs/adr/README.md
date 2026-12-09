@@ -1,0 +1,43 @@
+# Architecture Decision Records
+
+Record significant architecture decisions in this directory.
+
+An ADR should capture: - **Context:** the problem and constraints. -
+**Decision:** the chosen approach. - **Alternatives:** realistic options
+considered. - **Consequences:** benefits, costs, risks and follow-up
+work. - **Status:** proposed, accepted, superseded or deprecated.
+
+Use sequential filenames such as `0001-modular-monolith-and-workers.md`.
+
+## Initial ADRs to write
+
+1.  Modular monolith for business capabilities with independent OCR/ML
+    workers.
+2.  Asynchronous document processing and job lifecycle.
+3.  PostgreSQL for metadata plus object storage for document files.
+4.  OCR engine selection.
+5.  Classification baseline and transformer comparison.
+6.  Model registry, dataset versioning and reproducible evaluation.
+7.  Human review and confidence-based routing.
+8.  Authentication and document-level authorization.
+9.  Self-hosted/configurable model inference.
+10. Search/RAG authorization and source citation, if the stretch feature
+    is implemented.
+
+Do not write ADRs merely to justify obvious implementation details. Use
+them for decisions with meaningful long-term consequences.
+
+## Index
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-modular-monolith-and-workers.md) | Modular monolith with separately deployable OCR and inference workers | accepted |
+| [0002](0002-asynchronous-processing-and-job-lifecycle.md) | Asynchronous processing with database-owned job state, leases, fencing and a reconciler | accepted |
+| [0003](0003-postgresql-and-object-storage.md) | PostgreSQL (including full-text search) plus S3-compatible object storage | accepted |
+| [0004](0004-ocr-engine.md) | Text layer first, Tesseract for scans | accepted; PaddleOCR comparison not yet measured |
+| [0005](0005-classification-and-extraction-baselines.md) | Calibrated TF-IDF + logistic regression, rule-based extraction, no LLM | accepted; transformer comparison not yet run |
+| [0006](0006-model-registry-and-reproducible-evaluation.md) | Database-backed registry, code-generated datasets, CI-checked evaluation | accepted |
+| [0007](0007-human-review-and-confidence-routing.md) | Review routing by validated thresholds, validation rules and extractor hints | accepted |
+| [0008](0008-authentication-and-document-authorization.md) | Local authentication, role permissions and document access groups | accepted |
+| [0009](0009-self-hosted-inference.md) | Self-hosted in-process inference behind a stable worker contract | accepted |
+| 0010 | Search/RAG authorization and citation | not written: RAG is not implemented; full-text search authorization is covered by 0003 and 0008 |

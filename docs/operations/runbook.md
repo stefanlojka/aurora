@@ -1,0 +1,181 @@
+# Operations runbook
+
+This runbook covers the single-host Docker Compose deployment ([diagrams §7](../architecture/diagrams.md#7-deployment-docker-compose-single-host)). Requirements are in [06-infrastructure-operations.md](../06-infrastructure-operations.md).
+
+## Prerequisites
+
+- Docker Engine or Desktop with Compose v2. `--wait` is used, so use a recent version; tested with Compose 5.8.
+- About 4 GB of RAM for the containers and 3 GB of disk for images.
+- For development outside containers: Python 3.12, Node 24, and `tesseract` with English language data.
+
+## Configuration
+
+All configuration is in environment variables, prefixed `AURORA_`. It is read by `app/core/config.py` and validated at startup: a process with invalid configuration refuses to start.
+
+| Profile (`AURORA_PROFILE`) | Use | Secret checks | Demo users |
+|---|---|---|---|
+| `development` | local `uvicorn --reload` | relaxed | optional |
+| `test` | pytest (separate `aurora_test` DB and `aurora-test-*` buckets) | relaxed | created by fixtures |
+| `demo` | `docker compose` default in `.env.example` | strict: no placeholders, JWT secret ≥ 32 characters | seeded if `AURORA_SEED_DEMO_USERS=true` |
+| `production` | | strict | refused |
+
+- `make env` (`scripts/init-env.sh`) writes `.env` with random secrets and never overwrites an existing file.
+- The effective, secret-free configuration is visible to admins at `GET /api/v1/admin/config`.
+- Notable settings:
+  - Thresholds: `AURORA_CLASSIFICATION_THRESHOLD_OVERRIDE` and `AURORA_FIELD_THRESHOLD_OVERRIDE`. By default, the model's validated thresholds apply.
+  - `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` (default off).
+  - `AURORA_STAGE_MAX_ATTEMPTS`, `AURORA_STAGE_LEASE_SECONDS` and `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
+  - `AURORA_OCR_TIMEOUT_SECONDS` (one Tesseract call) and `AURORA_OCR_TASK_TIMEOUT_SECONDS` (a whole OCR task; it plus 60 s must stay below `AURORA_STAGE_MAX_RUNTIME_SECONDS`, which startup validation enforces). `AURORA_OCR_CONCURRENCY` sets the number of OCR processes per container (default 2).
+  - `AURORA_RETENTION_DAYS`.
+
+## Start, stop, upgrade
+
+```bash
+make up                         # docker compose up -d --build --wait
+make down                       # stop; volumes kept
+make reset                      # stop and delete volumes (all documents, users, models)
+docker compose logs init        # bootstrap output: migrations, users, training, gate results
+```
+
+The `init` job is idempotent and runs on every `up`:
+
+1. `alembic upgrade head`
+2. Create buckets.
+3. Seed demo users if enabled.
+4. If there is no production model, train and register the bootstrap models.
+
+Application services start only after `init` exits successfully. An upgrade is therefore `git pull && make up`. Migrations run before new code serves traffic.
+
+## Health
+
+| Check | Meaning |
+|---|---|
+| `GET :8000/health/live` | process is up |
+| `GET :8000/health/ready` | database, broker and object storage reachable (used by the compose health check) |
+| Worker heartbeat metric | each worker updates `aurora_worker_last_heartbeat_timestamp` every 15 s, independent of traffic |
+
+## Logs
+
+Every service logs JSON lines to stdout (`make logs`, or `docker compose logs <service>`). Each line includes `ts`, `level`, `service`, `logger` and `msg`, plus context: `request_id` for API requests (also returned in the `X-Request-ID` header and in error bodies), and `run_id`, `stage` and `attempt` for worker stages.
+
+Document text is never logged. Emails, IBAN-like strings, personal identity numbers and bearer tokens are masked by a redaction filter. Logs rotate at 3 × 10 MB per container.
+
+## Metrics, dashboard, alerts
+
+Prometheus (`:9090`) scrapes the API (`/metrics`, internal only) and both workers (`:9101`, `:9102`). The OCR worker's endpoint aggregates the counters of its pool processes (prometheus_client multiprocess mode). Grafana (`:3000`) provisions the *AURORA operations* dashboard.
+
+| Metric | Covers |
+|---|---|
+| `aurora_http_requests_total`, `aurora_http_request_duration_seconds` | API volume, latency and errors by route template |
+| `aurora_documents_uploaded_total`, `aurora_uploads_rejected_total{reason}` | intake |
+| `aurora_queue_depth{queue}`, `aurora_oldest_pending_job_age_seconds` | backlog and job age |
+| `aurora_stage_duration_seconds{stage}`, `aurora_stage_outcomes_total{stage,outcome}` | processing time, success, retry, failure |
+| `aurora_ocr_pages_total{method}`, `aurora_inference_seconds` | OCR mix (text layer vs Tesseract), model latency |
+| `aurora_predictions_total{model_version,label}` | model version usage |
+| `aurora_routing_total{decision}`, `aurora_review_actions_total{action}` | review volume (a model-monitoring proxy) |
+| `aurora_documents_by_status{status}` | pipeline state |
+| `aurora_worker_last_heartbeat_timestamp{worker}` | worker liveness |
+
+The API runs as a **single uvicorn process** on purpose: Prometheus client counters are per process, and several workers would each report partial counts ([ADR 0001](../adr/0001-modular-monolith-and-workers.md)). To scale out, run more containers behind a load balancer and let Prometheus scrape each one.
+
+| Alert (`infrastructure/monitoring/prometheus/alerts.yml`) | Fires when | First response |
+|---|---|---|
+| `AuroraTargetDown` | a scrape target is down for 2 min | `docker compose ps`; logs of that service |
+| `AuroraWorkerHeartbeatStale` | no heartbeat for over 120 s | the worker is hung or dead: `docker compose restart worker-…`. Leases make this safe (see below). |
+| `AuroraQueueBacklog` | a queue holds more than 50 messages for 10 min | check the worker is consuming; scale with `docker compose up -d --scale worker-ocr=2` |
+| `AuroraStuckProcessing` | the oldest pending job is over 15 min old | the reconciler should recover it; check `scheduler` logs and *Admin → Failed runs* |
+| `AuroraStageFailures` | more than 3 failed stages in 15 min | *Admin → Failed runs* shows the stage error; fix the cause, then reprocess |
+| `AuroraHighServerErrorRate` | over 5% of requests return 5xx for 5 min | API logs, filtered by `level=ERROR`; `request_id` links to client reports |
+| `AuroraReviewRateShift` | over 60% of documents need review over 6 h | possible drift or a bad promotion: compare `aurora_predictions_total` by `model_version`; roll back under *Models* |
+
+Alerts are evaluated by Prometheus and visible on its *Alerts* page. No Alertmanager or notification channel is configured.
+
+## Failure handling: how the pipeline recovers by itself
+
+| Situation | What happens |
+|---|---|
+| Message lost (broker restart, dispatch failure after commit) | The reconciler (every 60 s) re-dispatches stages that have been `pending` for over 10 min. |
+| Worker crashes or is restarted mid-stage | The stage stays `running` until its lease (300 s, renewed every 100 s by a live worker) expires. The reconciler then re-dispatches it as a new attempt. |
+| OCR task hangs | The soft limit (600 s) interrupts it and the normal retry path applies. If it doesn't react, the child process is killed after 60 s more, its lease lapses (≤ 300 s), and the reconciler re-dispatches the stage. |
+| Inference thread hangs (a thread can't be killed) | Lease renewal stops after `stage_max_runtime_seconds` (900 s), the lease expires, and the stage is re-dispatched. The hung thread keeps running, and its late result is discarded by the attempt fence. |
+| Retryable error (storage timeout, model temporarily unavailable) | Backoff of 5 s · 2^(n−1), capped at 300 s, for at most 3 attempts. |
+| Permanent error (no text found, corrupt artifact, model integrity failure) or attempts exhausted | Run and document go to `FAILED` (dead letter) with the error recorded. |
+| Duplicate delivery | `begin_stage` sees the stage already succeeded or is leased, and skips it. |
+
+**Reprocessing.** Under *Admin → Failed runs*, select a run and choose **Reprocess**, or call `POST /api/v1/documents/{id}/reprocess`. Each reprocess creates a new run; earlier runs and their audit trail are kept.
+
+**Manual reconciliation.** `docker compose exec worker-inference python -m app.cli reconcile`.
+
+This recovery path was exercised for real during development. A thread-safety defect in PDF handling hung OCR threads (before the OCR worker moved to the prefork pool). The leases expired, the reconciler retried, the final attempt dead-lettered the documents, and after the fix an admin reprocessed them successfully. After the move to prefork, a simulated unresponsive OCR child was killed by the hard time limit and its stage was retried to completion ([ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md#consequences)).
+
+## Model operations
+
+All model operations are audited. Promotion and rollback are immediate: workers load the production version on their next task.
+
+| Task | How |
+|---|---|
+| Status | `docker compose exec worker-inference python -m app.cli model-status`, or *Models* in the UI |
+| Train and register a new version | `python -m ml.training.train_classifier --version X.Y.Z --out artifacts/models`, then `python -m app.cli register-model artifacts/models/document-classifier/X.Y.Z` (use the `ops` image) |
+| Promote or roll back | *Models* in the UI (admin), or `POST /api/v1/models/{id}/promote`, `POST /api/v1/models/rollback/document-classifier`. Versions that failed their gates are refused. |
+| Export reviewer corrections for retraining | `python -m app.cli export-feedback --output feedback.jsonl`, then pass `--feedback feedback.jsonl` to the training command. This is never automatic. **The file contains document text** (personal data): keep it out of the repository and delete it after training. |
+
+## Backup and restore
+
+```bash
+make backup                                   # scripts/backup.sh → backups/<UTC timestamp>/
+scripts/restore.sh backups/<timestamp> --yes  # DESTRUCTIVE
+```
+
+**Backup** runs online:
+
+- `pg_dump -Fc` gives a consistent snapshot, including the audit log.
+- Every bucket is mirrored with the MinIO client, run as a one-off container.
+- A `SHA256SUMS` manifest is written.
+
+The database and object snapshots are taken a few seconds apart. An object written between them has no database row and is ignored, so this is harmless.
+
+**Restore** proceeds as follows:
+
+1. Verify the checksums.
+2. Stop the application services.
+3. `pg_restore --clean --single-transaction`.
+4. Mirror the buckets back, removing objects that aren't in the backup.
+5. Restart the application services. This step runs even if an earlier step failed.
+
+**Tested restore drill** (done during development; repeat it after changing storage or schema):
+
+1. Take a backup.
+2. Delete a document through the API, which removes its original and derived objects.
+3. Restore.
+4. Check that the document count, the original's SHA-256 and the audit-event count match the backup, and that new uploads process end to end (Playwright suite).
+
+Backups contain personal data. Store them encrypted, restrict access, and include them in the retention policy. Restoring brings back documents deleted after the backup was taken: re-apply deletions that were made for legal reasons.
+
+## Retention and deletion
+
+- `DELETE /api/v1/documents/{id}?reason=…` (admin) removes:
+  - the original
+  - all derived objects (page images, OCR JSON)
+  - OCR text and extracted values
+
+  Review-decision values are redacted. The audit trail is kept: it records who deleted what and why, and contains no document content.
+- `python -m app.cli purge-expired [--days N] [--dry-run]` applies `AURORA_RETENTION_DAYS` (default 365) the same way. **It is not scheduled automatically.** Run it from cron or a scheduler in any real deployment.
+
+## Known limitations
+
+- **Single host.** PostgreSQL, Redis and MinIO each run as one container without replication, so the RPO is the backup interval. No Kubernetes manifests: there is no concrete scaling need yet.
+- **Infrastructure security.**
+  - No TLS inside the compose network or at the edge; put a TLS reverse proxy in front of any shared deployment.
+  - Redis has no password.
+  - No login rate limiting.
+- **Operations gaps.**
+  - Alerts have no notification channel.
+  - Retention purging isn't scheduled.
+- **Processing limits.**
+  - Time limits are enforced for OCR (prefork pool) but not for inference: the inference worker uses the threads pool, where Celery's limits are inert, so `AURORA_INFERENCE_TIMEOUT_SECONDS` has no effect. A hung inference thread is never killed; the lease and maximum-runtime mechanism only lets another attempt start, and the stuck thread keeps occupying a worker slot until the container is restarted.
+  - A hard-killed OCR task can leave its Tesseract subprocess running until it finishes by itself. The container's init process reaps it, but nothing bounds its lifetime.
+  - OCR throughput is set by `AURORA_OCR_CONCURRENCY` processes per container and by the number of containers (`--scale worker-ocr=N`).
+- **Model quality** (see [evaluation](../evaluation/README.md)):
+  - Synthetic training data only.
+  - The underconfident classifier sends 28% of correct documents to review.
+  - Rules miss some fields on unseen layouts; those go to review as missing.

@@ -1,0 +1,69 @@
+// Thin fetch wrapper. The access token is kept in sessionStorage: it is cleared
+// when the tab closes and is never sent to any origin but our own API.
+// (Trade-off documented in docs/04-security-governance.md.)
+
+const TOKEN_KEY = "aurora.token";
+
+export class ApiError extends Error {
+    status: number;
+    code: string;
+    details: Record<string, unknown>;
+    requestId?: string;
+
+    constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}, requestId?: string) {
+        super(message);
+        this.status = status;
+        this.code = code;
+        this.details = details;
+        this.requestId = requestId;
+    }
+}
+
+export const tokenStore = {
+    get: () => sessionStorage.getItem(TOKEN_KEY),
+    set: (token: string) => sessionStorage.setItem(TOKEN_KEY, token),
+    clear: () => sessionStorage.removeItem(TOKEN_KEY),
+};
+
+let onUnauthorized: () => void = () => {};
+export function setUnauthorizedHandler(fn: () => void) {
+    onUnauthorized = fn;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<Response> {
+    const headers = new Headers(init.headers);
+    const token = tokenStore.get();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
+    const res = await fetch(`/api/v1${path}`, { ...init, headers });
+    if (!res.ok) {
+        let body: { error?: string; message?: string; details?: Record<string, unknown>; request_id?: string } = {};
+        try {
+            body = await res.json();
+        } catch {
+            /* non-JSON error */
+        }
+        if (res.status === 401 && path !== "/auth/token") onUnauthorized();
+        throw new ApiError(res.status, body.error ?? "error", body.message ?? res.statusText, body.details, body.request_id);
+    }
+    return res as Response & { json(): Promise<T> };
+}
+
+export const api = {
+    get: async <T>(path: string) => (await request<T>(path)).json() as Promise<T>,
+    post: async <T>(path: string, body?: unknown) =>
+        (await request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) })).json() as Promise<T>,
+    patch: async <T>(path: string, body: unknown) =>
+        (await request<T>(path, { method: "PATCH", body: JSON.stringify(body) })).json() as Promise<T>,
+    del: async <T>(path: string) => (await request<T>(path, { method: "DELETE" })).json() as Promise<T>,
+    upload: async <T>(path: string, form: FormData) => (await request<T>(path, { method: "POST", body: form })).json() as Promise<T>,
+    blob: async (path: string) => (await request<Blob>(path)).blob(),
+};
+
+export function errorMessage(err: unknown): string {
+    if (err instanceof ApiError) {
+        const extra = err.details && Object.keys(err.details).length ? ` (${JSON.stringify(err.details)})` : "";
+        return `${err.message}${extra}`;
+    }
+    return err instanceof Error ? err.message : String(err);
+}

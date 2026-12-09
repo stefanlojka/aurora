@@ -1,0 +1,145 @@
+"""Application configuration.
+
+All configuration comes from environment variables (optionally a `.env` file).
+Required values are validated at startup so that a misconfigured deployment fails
+fast instead of failing on the first request.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Seconds between Celery's soft time limit (raises in the task) and the hard limit (the
+# prefork child is killed).
+TASK_KILL_GRACE_SECONDS = 60
+
+INSECURE_PLACEHOLDERS = {"", "change-me", "changeme", "secret", "password", "minioadmin"}
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="AURORA_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        env_ignore_empty=True,
+    )
+
+    # development: relaxed checks, demo seeding allowed
+    # test: used by the automated test-suite
+    # demo/production: strict secret validation
+    profile: Literal["development", "test", "demo", "production"] = "development"
+    service_name: str = "aurora-api"
+    log_level: str = "INFO"
+
+    # --- Persistence -------------------------------------------------------
+    database_url: str = "postgresql+psycopg://aurora:aurora@localhost:5432/aurora"
+    db_pool_size: int = 10
+    db_statement_timeout_ms: int = 15_000
+
+    # --- Queue ---------------------------------------------------------------
+    redis_url: str = "redis://localhost:6379/0"
+
+    # --- Object storage (S3-compatible) -------------------------------------
+    s3_endpoint_url: str | None = "http://localhost:9000"
+    s3_region: str = "us-east-1"
+    s3_access_key: str = "aurora"
+    s3_secret_key: str = "aurora-dev-secret"  # noqa: S105 - dev default; rejected in demo/production
+    s3_bucket_originals: str = "aurora-originals"
+    s3_bucket_derived: str = "aurora-derived"
+    s3_bucket_models: str = "aurora-models"
+    s3_connect_timeout_s: float = 5.0
+    s3_read_timeout_s: float = 30.0
+
+    # --- Security ------------------------------------------------------------
+    jwt_secret: str = Field(default="dev-only-insecure-jwt-secret-change-me-0123456789")
+    jwt_issuer: str = "aurora"
+    jwt_audience: str = "aurora-api"
+    access_token_ttl_minutes: int = 60
+    # Comma-separated list of allowed browser origins.
+    cors_origins: str = "http://localhost:5173,http://localhost:8080"
+
+    # --- Upload validation ---------------------------------------------------
+    max_upload_bytes: int = 15 * 1024 * 1024
+    max_pdf_pages: int = 30
+    max_image_pixels: int = 40_000_000
+
+    # --- Processing ----------------------------------------------------------
+    stage_max_attempts: int = 3
+    stage_lease_seconds: int = 300
+    # Upper bound on one stage attempt. Workers renew their lease while running, but
+    # stop renewing after this long, so a hung attempt (thread pools cannot enforce
+    # Celery time limits) is recovered by the reconciler instead of holding forever.
+    stage_max_runtime_seconds: int = 900
+    ocr_timeout_seconds: int = 120  # one Tesseract call (one page)
+    # Budget for a whole OCR task (all pages). Enforced by Celery's prefork pool: a soft
+    # limit raises inside the task (retry path), and the child is killed after the grace
+    # period if it does not react. Must end before stage_max_runtime_seconds.
+    ocr_task_timeout_seconds: int = 600
+    inference_timeout_seconds: int = 60
+    ocr_render_dpi: int = 200
+    ocr_language: str = "eng"
+    stuck_run_minutes: int = 10
+
+    # --- Human review routing -----------------------------------------------
+    # When unset, thresholds selected during model evaluation (stored with the
+    # model version) are used. Setting these overrides the model defaults.
+    classification_threshold_override: float | None = None
+    field_threshold_override: float | None = None
+    # AI governance: approval always requires a human by default. Enabling this
+    # lets results with no review reasons be approved by the system actor.
+    auto_approve_straight_through: bool = False
+
+    # --- Retention -----------------------------------------------------------
+    retention_days: int = 365
+
+    # --- Demo ----------------------------------------------------------------
+    seed_demo_users: bool = False
+    demo_password: str | None = None
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [v.strip() for v in self.cors_origins.split(",") if v.strip()]
+
+    @model_validator(mode="after")
+    def _validate_secrets(self) -> Settings:
+        strict = self.profile in {"demo", "production"}
+        if strict:
+            problems = []
+            if len(self.jwt_secret) < 32 or "insecure" in self.jwt_secret:
+                problems.append("AURORA_JWT_SECRET must be a random value of >= 32 characters")
+            if self.s3_secret_key.lower() in INSECURE_PLACEHOLDERS:
+                problems.append("AURORA_S3_SECRET_KEY uses an insecure placeholder")
+            if self.seed_demo_users and not self.demo_password:
+                problems.append("AURORA_DEMO_PASSWORD is required when seeding demo users")
+            placeholders = [name for name, value in (
+                ("AURORA_JWT_SECRET", self.jwt_secret),
+                ("AURORA_S3_SECRET_KEY", self.s3_secret_key),
+                ("AURORA_DEMO_PASSWORD", self.demo_password or ""),
+            ) if "change-me" in value.lower()]
+            if placeholders:
+                names = ", ".join(placeholders)
+                problems.append(f"{names} still contain the CHANGE-ME placeholder "
+                                "(scripts/init-env.sh generates random secrets)")
+            if problems:
+                raise ValueError("; ".join(problems))
+        kill_at = self.ocr_task_timeout_seconds + TASK_KILL_GRACE_SECONDS
+        if kill_at >= self.stage_max_runtime_seconds:
+            raise ValueError(
+                f"OCR tasks are killed after {kill_at}s (AURORA_OCR_TASK_TIMEOUT_SECONDS + "
+                f"{TASK_KILL_GRACE_SECONDS}s) but the stage lease stops renewing at "
+                f"{self.stage_max_runtime_seconds}s (AURORA_STAGE_MAX_RUNTIME_SECONDS); "
+                "the kill must come first"
+            )
+        if self.profile == "production" and self.seed_demo_users:
+            raise ValueError("Demo users must not be seeded in the production profile")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

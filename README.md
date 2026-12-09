@@ -1,0 +1,135 @@
+# AURORA
+
+AURORA is an AI document-processing and decision-support platform. It ingests documents, extracts their text, classifies them and pulls out structured fields. It validates those fields with business rules, sends anything uncertain or invalid to a human reviewer, and publishes approved data through an authenticated integration API. Every decision can be traced to its source document, page, processing run, model version and reviewer.
+
+The focus is **operationalizing ML inside a secure, reliable, auditable workflow**: asynchronous workers with leases, retries and a dead-letter state; confidence-based human review; document-level authorization; an append-only audit log; a model registry with quality gates; and reproducible, measured evaluation. Each task uses the simplest method that works; there is no LLM in the loop.
+
+> All data in this repository is **synthetic**. All metrics come from synthetic data (see [evaluation](docs/evaluation/README.md)).
+
+## Quick start
+
+Prerequisites: Docker with Compose v2 (about 4 GB RAM for the containers). `make` is optional; every target is a plain command in the [Makefile](Makefile).
+
+```bash
+make env     # creates .env with freshly generated secrets (scripts/init-env.sh)
+make up      # builds and starts everything, waits until healthy (first run: ~3-5 min)
+make demo    # uploads the sample documents through the API
+```
+
+The first start runs a one-shot `init` job. It applies migrations, creates the buckets, seeds the demo users, and trains, evaluates and registers the bootstrap models. It runs no network downloads beyond the image builds.
+
+| What | Where |
+|---|---|
+| Web UI | http://localhost:8080 |
+| API (OpenAPI / Swagger UI) | http://localhost:8000/api/v1/docs |
+| Grafana (user `admin`, password `GRAFANA_ADMIN_PASSWORD` in `.env`) | http://localhost:3000 |
+| Prometheus | http://localhost:9090 |
+| MinIO console | http://localhost:9001 |
+
+All ports bind to `127.0.0.1` only.
+
+**Demo users.** The password is `AURORA_DEMO_PASSWORD` in `.env` (`grep DEMO_PASSWORD .env`).
+
+| User | Role | Access groups |
+|---|---|---|
+| `admin@aurora.example` | admin: users, models, audit, failed runs | all |
+| `reviewer@aurora.example` | reviewer | finance, social-services |
+| `finance.reviewer@aurora.example` | reviewer | finance |
+| `reader@aurora.example` | reader (read-only) | finance |
+| `erp-integration@aurora.example` | integration (API key only, no UI login) | finance |
+
+**A five-minute tour**
+
+1. Sign in as the reviewer and open **Review**.
+   - `invoice-invalid-iban.pdf` is flagged because its IBAN fails the checksum.
+   - `contract-unseen-layout.pdf` is flagged because it uses an unseen layout, so classification confidence is low.
+2. Open a document. The page viewer highlights where each value was found.
+3. Confirm or correct the flagged fields, then **Approve**. The **History & audit** tab shows every step: OCR, prediction with model version, validation, routing, and your decisions.
+4. As admin, open **Models**.
+   - Version 0.9.0 *failed* its quality gates and can't be promoted.
+   - Version 1.0.0 is in production.
+   - Each version links to its evaluation report.
+5. Create an API key for `erp-integration` under **Admin → Users**, then call:
+   ```bash
+   curl -H "X-API-Key: <key>" http://localhost:8000/api/v1/integration/v1/results
+   ```
+   Only approved results are returned.
+
+## Architecture
+
+The core is a **modular monolith** (FastAPI). Two separately deployable **Celery workers** do the heavy lifting: OCR and ML inference. They communicate only through PostgreSQL state and Redis messages. Originals and derived artifacts live in S3-compatible object storage (MinIO).
+
+```
+React SPA (nginx) --/api--> FastAPI monolith --(dispatch after commit)--> Redis --> OCR worker --> Redis --> inference worker
+                                  |                                                    |                  |
+                                  +-------------- PostgreSQL (state, audit) <----------+------------------+
+                                  +-------------- MinIO (originals | derived | models) <-------------------+
+```
+
+- [Architecture diagrams](docs/architecture/diagrams.md): C4 context and containers, components, processing sequence, deployment, data flow and trust boundaries, data model, state machine.
+- [Architecture decision records](docs/adr/README.md)
+- [API overview](docs/api/README.md)
+- [Threat model](docs/security/threat-model.md)
+- [Operations runbook](docs/operations/runbook.md): configuration, health, metrics and alerts, failure handling, backup and restore, retention, known limitations.
+- [Evaluation evidence](docs/evaluation/README.md)
+
+The specification lives in [`docs/01`–`08`](CLAUDE.md#read-the-project-documentation). Each spec document ends with an *Implementation notes* section that links to what was built.
+
+| Area | Implementation |
+|---|---|
+| Backend | Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2, Alembic |
+| Workers | Celery 5 on Redis (queues `ocr`, `inference`, `maintenance`); beat runs the reconciler |
+| OCR | Text layer via PDFium when present, otherwise Tesseract 5 with word boxes |
+| ML | scikit-learn: TF-IDF + logistic regression, sigmoid-calibrated; rule-based extraction with provenance |
+| Storage | PostgreSQL 17 (state, audit, full-text search), MinIO (S3 API) |
+| Frontend | React 19, TypeScript, Vite, MUI, TanStack Query |
+| Observability | JSON logs with request ids, Prometheus metrics and alerts, Grafana dashboard |
+| Quality | pytest (unit, ML, integration against real services), Playwright, Ruff, import-linter, editorconfig-checker, GitHub Actions |
+
+## Development
+
+```bash
+make install   # .venv with all extras + frontend packages (needs Python 3.12, Node 24, Tesseract)
+make infra     # only PostgreSQL, Redis, MinIO
+make lint      # ruff, import-linter (architecture boundaries), indentation: 4 spaces, no tabs
+make test      # unit, ML and integration tests; integration tests use a separate aurora_test database
+make e2e       # Playwright against the running stack
+make evaluation-check   # retrain and verify docs/evaluation is reproduced
+```
+
+API with hot reload: `.venv/bin/uvicorn app.main:app --reload`. Web dev server: `cd frontend/web-app && npm run dev` (proxies `/api` to `:8000`).
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs:
+
+- lint and architecture rules
+- migrations (apply, drift check, downgrade)
+- all tests against real PostgreSQL, Redis, MinIO and Tesseract
+- model quality gates, plus a check that the documented evaluation is reproduced
+- frontend build
+- image builds with per-image import checks
+- the full compose stack with Playwright
+
+## Repository layout
+
+```
+backend/app/        modular monolith: api, identity, documents, workflows, mlops, audit, core
+workers/            Celery entrypoints: ocr, inference, maintenance (reconciler)
+ml/                 independent ML library: preprocessing (OCR), classification, extraction,
+                    datasets (synthetic generator), training, evaluation
+frontend/web-app/   React SPA + Playwright tests
+infrastructure/     Dockerfiles, nginx, Prometheus rules, Grafana dashboards
+samples/            deterministic synthetic sample documents (scripts/generate_samples.py)
+docs/               specification, ADRs, architecture, operations, evaluation evidence
+scripts/            bootstrap, env generation, backup/restore, evaluation export/check, demo
+tests/              unit, ml, integration
+```
+
+## Known limitations
+
+The measured results are summarized here; details are in [evaluation](docs/evaluation/README.md) and the [runbook](docs/operations/runbook.md#known-limitations).
+
+- **Synthetic data only.** Results will be lower on real documents. On held-out *layouts*, some fields are not found at all (rules don't know the wording). Those fields are flagged as missing and go to review; they are not silently wrong.
+- **The classifier is underconfident**, so 28% of correctly classified test documents still go to review. That is safe but costs reviewer time; recalibration is the next step.
+- **No layout-aware extraction model and no transformer comparison** have been run yet. The `transformer` extra exists, but no result is claimed.
+- **Local authentication only** (no SSO or OIDC). No login rate limiting. The API runs as a single process so that Prometheus counters are not split across processes.
+- **Single-node Docker Compose.** No Kubernetes manifests, because there is no concrete need yet ([ADR 0001](docs/adr/0001-modular-monolith-and-workers.md)).

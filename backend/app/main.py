@@ -1,0 +1,130 @@
+"""FastAPI application factory."""
+
+from __future__ import annotations
+
+import logging
+import time
+import uuid
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.api.routers import admin, auth, documents, integration, models, review, system
+from app.core import metrics
+from app.core.config import get_settings
+from app.core.errors import AuroraError
+from app.core.logging import configure_logging, request_id_var
+
+log = logging.getLogger("aurora.api")
+
+API_PREFIX = "/api/v1"
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()  # fails fast on invalid configuration
+    configure_logging(settings.service_name, settings.log_level)
+
+    app = FastAPI(
+        title="AURORA API",
+        version="1.0.0",
+        description=(
+            "Enterprise AI document processing: ingestion, OCR, classification, extraction, "
+            "validation, human review and an integration API for approved results."
+        ),
+        openapi_url=f"{API_PREFIX}/openapi.json",
+        docs_url=f"{API_PREFIX}/docs",
+        redoc_url=None,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
+    )
+
+    @app.middleware("http")
+    async def observe(request: Request, call_next):
+        rid = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        rid = rid[:64]
+        token = request_id_var.set(rid)
+        start = time.perf_counter()
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            response.headers["X-Request-ID"] = rid
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers.setdefault("Referrer-Policy", "no-referrer")
+            response.headers.setdefault("X-Frame-Options", "DENY")
+            return response
+        finally:
+            elapsed = time.perf_counter() - start
+            route = request.scope.get("route")
+            route_path = getattr(route, "path", "unmatched")
+            metrics.HTTP_REQUESTS.labels(request.method, route_path, str(status)).inc()
+            metrics.HTTP_LATENCY.labels(request.method, route_path).observe(elapsed)
+            if route_path not in {"/metrics", "/health/live", "/health/ready"}:
+                log.info(
+                    "request",
+                    extra={
+                        "method": request.method,
+                        "route": route_path,
+                        "status": status,
+                        "duration_ms": round(elapsed * 1000, 1),
+                        "principal_id": getattr(request.state, "principal_id", None),
+                    },
+                )
+            request_id_var.reset(token)
+
+    @app.exception_handler(AuroraError)
+    async def aurora_error(_request: Request, exc: AuroraError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error": exc.code,
+                "message": exc.message,
+                "details": exc.details,
+                "request_id": request_id_var.get(),
+            },
+            headers={"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = [
+            {"loc": e.get("loc"), "msg": e.get("msg"), "type": e.get("type")} for e in exc.errors()
+        ]
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": "request_validation_failed",
+                "message": "The request is invalid",
+                "details": {"errors": errors},
+                "request_id": request_id_var.get(),
+            },
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled(_request: Request, exc: Exception) -> JSONResponse:
+        log.exception("unhandled error")
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": "internal_error",
+                "message": "An internal error occurred",
+                "details": {},
+                "request_id": request_id_var.get(),
+            },
+        )
+
+    app.include_router(system.router)
+    for router in (auth.router, documents.router, review.router, integration.router,
+                   models.router, admin.router):
+        app.include_router(router, prefix=API_PREFIX)
+    return app
+
+
+app = create_app()

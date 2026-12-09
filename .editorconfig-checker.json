@@ -1,0 +1,17 @@
+{
+  "Exclude": [
+    "^\\.venv/",
+    "node_modules/",
+    "/dist/",
+    "^artifacts/",
+    "^backups/",
+    "test-results/",
+    "playwright-report/",
+    "__pycache__/",
+    "\\.egg-info/",
+    "_cache/",
+    "^samples/.*\\.(pdf|png|jpe?g|tiff?)$",
+    "^docs/evaluation/.*\\.json$",
+    "package-lock\\.json$"
+  ]
+}

@@ -1,0 +1,25 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.DS_Store
+data/
+artifacts/
+mlruns/
+node_modules/
+frontend/web-app/dist/
+frontend/web-app/test-results/
+frontend/web-app/playwright-report/
+*.egg-info/
+build/
+backups/
+
+# reviewer feedback exports contain document text
+feedback*.jsonl
+
+# kept locally, not in the repository
+docs/08-portfolio-presentation.md

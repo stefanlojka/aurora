@@ -1,0 +1,95 @@
+"""Confidence- and rule-based routing to human review.
+
+Routing is deterministic given the model output, thresholds and validation
+outcomes, and the reasons are stored so reviewers can see *why* something needs
+attention.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from app.workflows.contracts import ClassificationOutput, FieldOutput
+from app.workflows.schemas import fields_for
+from app.workflows.validation import RuleOutcome
+
+
+@dataclass
+class Routing:
+    review_required: bool
+    document_reasons: list[dict] = field(default_factory=list)
+    field_reasons: dict[str, list[dict]] = field(default_factory=dict)
+    classification_threshold: float = 0.0
+    field_threshold: float = 0.0
+
+    def as_dict(self) -> dict:
+        return {
+            "review_required": self.review_required,
+            "decision": "review_required" if self.review_required else "straight_through",
+            "document_reasons": self.document_reasons,
+            "field_reasons": self.field_reasons,
+            "classification_threshold": self.classification_threshold,
+            "field_threshold": self.field_threshold,
+        }
+
+
+REVIEW_HINT_MESSAGES = {
+    "possibly_truncated": "The value ends at a line break without a terminator and may be incomplete",
+}
+
+
+def route(
+    classification: ClassificationOutput,
+    fields: list[FieldOutput],
+    outcomes: list[RuleOutcome],
+    *,
+    classification_threshold: float,
+    field_threshold: float,
+) -> Routing:
+    routing = Routing(
+        review_required=False,
+        classification_threshold=classification_threshold,
+        field_threshold=field_threshold,
+    )
+
+    if classification.confidence < classification_threshold:
+        routing.document_reasons.append(
+            {
+                "code": "classification_low_confidence",
+                "message": (
+                    f"Document type '{classification.label}' predicted with confidence "
+                    f"{classification.confidence:.2f} (< {classification_threshold:.2f})"
+                ),
+            }
+        )
+
+    def add(field_name: str, code: str, message: str) -> None:
+        routing.field_reasons.setdefault(field_name, []).append({"code": code, "message": message})
+
+    by_name = {f.name: f for f in fields}
+    for spec in fields_for(classification.label):
+        out = by_name.get(spec.name)
+        if out is None or not out.value:
+            if spec.required:
+                add(spec.name, "field_missing", f"Required field '{spec.label}' was not found")
+            continue
+        for hint in out.review_hints:
+            add(spec.name, "extraction_uncertain", REVIEW_HINT_MESSAGES.get(hint, hint))
+        if out.confidence is not None and out.confidence < field_threshold:
+            add(
+                spec.name,
+                "field_low_confidence",
+                f"Extraction confidence {out.confidence:.2f} (< {field_threshold:.2f})",
+            )
+
+    for outcome in outcomes:
+        if outcome.passed:
+            continue
+        code = "validation_error" if outcome.severity == "error" else "validation_warning"
+        if outcome.field_name:
+            add(outcome.field_name, code, outcome.message)
+        else:
+            routing.document_reasons.append({"code": code, "message": outcome.message})
+
+    routing.review_required = bool(routing.document_reasons or routing.field_reasons)
+    return routing

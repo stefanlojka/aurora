@@ -1,0 +1,15 @@
+# OCR worker: Tesseract + pdfium. No ML training/inference dependencies.
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
+RUN groupadd --system --gid 10001 aurora && useradd --system --uid 10001 --gid aurora --home /app aurora
+WORKDIR /app
+COPY pyproject.toml ./
+COPY backend ./backend
+COPY ml ./ml
+COPY workers ./workers
+RUN pip install ".[ocr]"
+USER aurora
+CMD ["/app/workers/ocr/start.sh"]

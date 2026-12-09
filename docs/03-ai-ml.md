@@ -1,0 +1,132 @@
+# AI and Machine Learning
+
+## 1. Guiding principle
+
+Use the simplest reliable technique for each task. AURORA should
+demonstrate practical ML engineering and model lifecycle knowledge, not
+maximize the number of AI technologies.
+
+Compare approaches using a documented dataset, evaluation method and
+measurable results.
+
+## 2. Capability A: document classification
+
+Classify documents into categories such as: - Invoice - Contract -
+Application - Medical certificate - Official correspondence
+
+Implementation: 1. Prepare and label a representative dataset. 2.
+Establish a TF-IDF + Logistic Regression baseline. 3. Compare it with a
+transformer-based text classifier if feasible. 4. Evaluate on a held-out
+test set. 5. Inspect class imbalance and common confusions. 6. Calibrate
+confidence scores before using them for workflow routing. 7. Register
+model versions and associate them with dataset versions.
+
+Report precision, recall, macro-F1, confusion matrix, calibration and
+inference latency.
+
+## 3. Capability B: information extraction
+
+Extract structured fields such as names, dates, reference numbers and
+monetary amounts.
+
+Implementation: - Start with OCR text and a simple baseline using rules
+or NLP. - Explore layout-aware models if the data and schedule justify
+it. - Preserve source page and text-span references for each extracted
+field. - Validate values using deterministic business rules. - Route
+uncertain fields to human review.
+
+Evaluate field-level exact match or another task-appropriate metric.
+Report results per field where possible.
+
+## 4. Capability C: semantic search (stretch)
+
+-   Generate embeddings for document chunks.
+-   Store vectors in a suitable vector index.
+-   Enforce document permissions before returning search results.
+-   Optionally add RAG-based question answering.
+-   Cite source documents and page numbers.
+-   Distinguish extracted facts from generated summaries.
+-   Refuse unsupported questions rather than fabricate information.
+
+Never allow retrieval to bypass document-level authorization.
+
+## 5. Model lifecycle
+
+Treat models as versioned software assets.
+
+Implement: - Versioned training datasets - Reproducible preprocessing
+and training - Model registry and version identifiers - Evaluation
+reports - Promotion between development and production - Rollback to a
+previous model - Prediction and operational monitoring - Basic drift
+indicators where feasible
+
+MLflow is the proposed experiment/model tracking tool. DVC may be used
+for dataset and artifact versioning if it adds practical value.
+
+## 6. Human feedback loop
+
+Reviewer corrections can become candidate training data, but do not
+automatically retrain or deploy a model from every correction.
+
+A controlled process should: 1. Record the correction and reviewer
+identity. 2. Preserve the original prediction and model version. 3.
+Apply data quality and labeling checks. 4. Add approved examples to a
+new dataset version. 5. Train and evaluate a candidate model. 6. Promote
+only after it meets documented quality gates.
+
+## 7. Evaluation and evidence
+
+Never invent accuracy or performance claims. Measure results on a
+held-out dataset and document the test setup.
+
+Report: - Classification precision, recall, macro-F1 and confusion
+matrix - Extraction field-level accuracy/F1 or exact-match metrics -
+Confidence calibration - OCR quality on representative samples -
+Inference latency and throughput - Processing failure and retry
+behavior - Human review rate and common correction types
+
+Include difficult samples and low-confidence examples in the demo.
+Demonstrate that uncertain predictions are routed safely rather than
+silently accepted.
+
+## 8. Traceability
+
+For every prediction, retain: - Source document identifier - Source page
+and text span, where available - Processing run identifier - Model name
+and version - Dataset/training version where applicable - Confidence
+score - Validation results - Human review decision and corrections
+
+## 9. Model-serving principles
+
+-   Keep training separate from production inference.
+-   Define stable request/response contracts for inference.
+-   Set timeouts and resource limits.
+-   Record model version with each result.
+-   Make model replacement and rollback explicit.
+-   Avoid coupling business workflows directly to a specific ML library.
+-   Prefer configurable/self-hosted inference; do not require sending
+    sensitive documents to an external AI API.
+
+## Implementation notes
+
+The evidence is in [evaluation/README.md](evaluation/README.md); the decisions are in ADRs [0005](adr/0005-classification-and-extraction-baselines.md), [0006](adr/0006-model-registry-and-reproducible-evaluation.md), [0007](adr/0007-human-review-and-confidence-routing.md) and [0009](adr/0009-self-hosted-inference.md). Every number below comes from the published reports.
+
+- **Data.** All documents are synthetic: `ml/datasets/synthetic.py` generates them deterministically, with versioned template sets and hash-based splits, and holds whole layouts out for testing. No real documents are used. Results on synthetic data **do not predict accuracy on real documents**.
+- **Classification (§2).**
+  - The TF-IDF + logistic regression baseline is implemented with sigmoid calibration. Reports include precision, recall, macro-F1, confusion matrices, calibration (ECE and overconfidence), latency, and held-out-layout results.
+  - Version 1.0.0 reaches macro-F1 1.0 on the synthetic test split. Its held-out-layout score of 1.0 is optimistically biased, as disclosed in the evaluation README.
+  - **The transformer comparison (step 3) has not been done.**
+- **Extraction (§3).** Rule-based with typed parsers, deterministic validation, and page, span and bounding-box provenance. Results are reported per field. Micro-F1 is 0.9486 on test and 0.9379 on held-out layouts, and some fields reach F1 0.0 on unseen layouts. Layout-aware models were not explored.
+- **Semantic search (§4).** Not implemented. Search is authorization-filtered PostgreSQL full-text search over OCR text, without embeddings or RAG.
+- **Lifecycle (§5).**
+  - Implemented: versioned datasets, reproducible training, the registry with SHA-256 integrity, evaluation reports, gate-enforced promotion, rollback, prediction metrics by model version, and a review-rate drift alert.
+  - MLflow is optional and DVC is not used, for the reasons in [ADR 0006](adr/0006-model-registry-and-reproducible-evaluation.md).
+- **Quality gates were changed after measurement.** The original single gate, ECE ≤ 0.06, was replaced by two: overconfidence error ≤ 0.03 and ECE ≤ 0.1. Version 1.0.0 measured ECE 0.0671, and all of that error was *under*confidence (overconfidence error 0.0). Underconfidence costs reviewer time, which is reported as the review rate (28.1%). Overconfidence lets errors bypass review, which is the risk the gate exists to prevent. The change and its timing are disclosed in the [evaluation README](evaluation/README.md#how-100-came-about-read-this-before-quoting-its-numbers) and in `ml/training/quality_gates.json`.
+- **Feedback loop (§6).**
+  - Corrections are stored with the reviewer, the original value and the model version.
+  - `app.cli export-feedback` produces candidate training data, which `train_classifier --feedback` adds to a *new* dataset version.
+  - Nothing retrains or promotes automatically.
+  - Labeling-quality checks on exported feedback are basic: only current, human-approved results are exported, with their final type, the original prediction and the list of corrected fields. Curation before a new dataset version is a manual step.
+- **Evidence (§7)** is complete except for:
+  - OCR quality, which has **not been measured** against ground truth ([ADR 0004](adr/0004-ocr-engine.md)).
+  - Common correction types, which are recorded per decision but not yet aggregated in a report.

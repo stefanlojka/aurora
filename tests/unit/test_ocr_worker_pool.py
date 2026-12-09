@@ -1,0 +1,96 @@
+"""The OCR worker runs in Celery's prefork pool; these tests guard what that relies on."""
+
+import json
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+
+import pytest
+import yaml
+
+from app.core.config import TASK_KILL_GRACE_SECONDS, Settings
+from workers import common
+from workers.ocr import tasks
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_ocr_task_is_killed_before_its_lease_stops_renewing():
+    """A hung task must die before the lease lapses, or two attempts could overlap."""
+    settings = Settings(_env_file=None, profile="test")
+    assert tasks.run_ocr.soft_time_limit == settings.ocr_task_timeout_seconds
+    assert tasks.run_ocr.time_limit == settings.ocr_task_timeout_seconds + TASK_KILL_GRACE_SECONDS
+    assert tasks.run_ocr.time_limit < settings.stage_max_runtime_seconds
+    # The per-page Tesseract timeout fits inside the whole-task budget.
+    assert settings.ocr_timeout_seconds < settings.ocr_task_timeout_seconds
+
+
+def test_configuration_cannot_let_the_lease_lapse_before_the_kill():
+    with pytest.raises(ValueError, match="the kill must come first"):
+        Settings(_env_file=None, profile="test", ocr_task_timeout_seconds=900)
+    with pytest.raises(ValueError, match="the kill must come first"):
+        Settings(_env_file=None, profile="test", stage_max_runtime_seconds=300)
+
+
+def test_ocr_worker_is_started_with_the_prefork_pool():
+    """Task time limits do not work in the threads pool, so a silent switch back would
+    disable them without any error."""
+    script = (ROOT / "workers/ocr/start.sh").read_text()
+    assert "--pool prefork" in script
+    assert "threads" not in script.replace("thread-safety", "")
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    service = compose["services"]["worker-ocr"]
+    assert "threads" not in json.dumps(service.get("command", []))
+    assert service.get("init") is True  # reaps Tesseract processes orphaned by a hard kill
+    assert 'CMD ["/app/workers/ocr/start.sh"]' in (
+        ROOT / "infrastructure/docker/worker-ocr.Dockerfile"
+    ).read_text()
+
+
+def test_forked_child_does_not_reuse_the_parents_database_pool():
+    from app.core import db
+
+    parent_engine = db.get_engine()
+    common.reset_inherited_resources()
+    assert db.get_engine() is not parent_engine
+
+
+def test_metrics_of_child_processes_are_visible_to_the_parent(tmp_path):
+    """Counters incremented in forked pool children must show up in the parent's endpoint,
+    with a single heartbeat series per worker."""
+    script = textwrap.dedent(
+        """
+        import json, os
+        from app.core import metrics
+        from workers.common import metrics_registry
+
+        for _ in range(2):
+            pid = os.fork()
+            if pid == 0:
+                metrics.OCR_PAGES.labels(method="ocr").inc(3)
+                metrics.WORKER_HEARTBEAT.labels(worker="w").set(100)
+                os._exit(0)
+            os.waitpid(pid, 0)
+        metrics.OCR_PAGES.labels(method="ocr").inc()
+        metrics.WORKER_HEARTBEAT.labels(worker="w").set(200)
+
+        samples = {}
+        for family in metrics_registry().collect():
+            for s in family.samples:
+                samples.setdefault(s.name, []).append(s.value)
+        print(json.dumps({
+            "pages": samples.get("aurora_ocr_pages_total"),
+            "heartbeat": samples.get("aurora_worker_last_heartbeat_timestamp"),
+        }))
+        """
+    )
+    env = {"PROMETHEUS_MULTIPROC_DIR": str(tmp_path), "PATH": "/usr/bin:/bin",
+           "PYTHONPATH": str(ROOT / "backend") + ":" + str(ROOT)}
+    out = subprocess.run(  # noqa: S603 - fixed interpreter and a script defined above
+        [sys.executable, "-I", "-c", script], env=env, capture_output=True,
+        text=True, timeout=60, check=True, cwd=ROOT,
+    )
+    result = json.loads(out.stdout.strip().splitlines()[-1])
+    assert result["pages"] == [7.0]  # 3 + 3 from the children, 1 from the parent
+    assert result["heartbeat"] == [200.0]  # one series, the maximum across processes

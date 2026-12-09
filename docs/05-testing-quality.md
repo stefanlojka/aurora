@@ -1,0 +1,114 @@
+# Testing and Quality Strategy
+
+## 1. Quality objectives
+
+Demonstrate that AURORA is testable, reliable and maintainable,
+including its asynchronous and ML components.
+
+## 2. Test layers
+
+### Unit tests
+
+-   Domain logic and workflow state transitions
+-   Validation rules
+-   File validation and preprocessing
+-   Authorization policies
+-   Data transformations
+-   Confidence-based routing
+
+### Integration tests
+
+-   API/database interaction
+-   Object storage interaction
+-   Queue dispatch and worker processing
+-   OCR-to-inference pipeline
+-   Audit event persistence
+-   Failure and retry handling
+
+### End-to-end tests
+
+-   Upload a document
+-   Observe processing status
+-   Inspect classification and extracted fields
+-   Submit a correction
+-   Approve the document
+-   Verify audit history and API output
+
+Use Playwright for browser-level workflows where appropriate.
+
+## 3. ML evaluation
+
+Keep model evaluation distinct from ordinary software tests.
+
+-   Maintain a held-out test set.
+-   Avoid data leakage between training and test data.
+-   Track dataset and model versions.
+-   Report classification precision, recall, macro-F1 and confusion
+    matrix.
+-   Report field-level extraction metrics.
+-   Evaluate confidence calibration.
+-   Measure inference latency under a documented setup.
+-   Include representative difficult and low-confidence examples.
+
+Do not make up benchmark results. Store scripts and reports so results
+can be reproduced.
+
+## 4. Reliability and failure tests
+
+Test: - Malformed and unsupported files - Duplicate job delivery -
+Worker crashes - Queue delays - OCR failures - Model service timeouts -
+Database/object storage unavailability - Retry exhaustion and terminal
+failure state - Partial processing and safe recovery
+
+Processing operations should be idempotent, and retries should be
+bounded.
+
+## 5. Quality gates
+
+A change is not complete until: - Relevant tests pass. - Authorization
+implications are considered. - Errors and failure states are explicit. -
+Logs avoid sensitive document content. - API contracts and documentation
+are updated. - Any architectural change is recorded in an ADR.
+
+## Implementation notes
+
+CI (`.github/workflows/ci.yml`) runs five jobs:
+
+1. **backend**: ruff, import-linter, the indentation check (below), Alembic upgrade, drift check and downgrade, and pytest against real PostgreSQL, Redis, MinIO and Tesseract.
+2. **model**: retrains the release configuration, checks the gates, and verifies the published evaluation numbers.
+3. **frontend**: build and type check.
+4. **images**: builds all five images and smoke-tests their imports.
+5. **e2e**: Playwright against the full compose stack.
+
+**Code style.** Indentation is 4 spaces, never tabs, as configured in `.editorconfig`, which editors also read:
+
+- Ruff enforces it for Python (W191, E111, E114, E117).
+- `editorconfig-checker` enforces it for TypeScript, shell scripts and Dockerfiles. It also checks that no file has tab indentation, trailing whitespace or a missing final newline.
+
+Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON and Markdown keep their conventional 2-space nesting.
+
+| Layer | Location | Covers |
+|---|---|---|
+| Unit | `tests/unit` | state transitions, the role-permission matrix, routing, file validation, configuration and secret checks, log masking |
+| ML (software tests) | `tests/ml` | dataset determinism and leakage checks, metrics, parsers and extractor regressions, PDFium concurrency |
+| Integration | `tests/integration` | API and database, object storage, dispatch after commit, OCR to inference through the real stage functions, audit persistence, review and integration API, model registry |
+| End to end | `frontend/web-app/e2e` | upload, processing, review, IBAN correction, approval, audit history; cross-group visibility |
+| ML evaluation | `ml/evaluation`, `docs/evaluation` | kept separate from tests; reproducibility checked in CI |
+
+**Reliability tests (§4)**, all in `tests/integration/test_pipeline.py` unless noted:
+
+| Scenario | Test |
+|---|---|
+| Malformed or unsupported files | `test_invalid_uploads_are_rejected_and_audited`, `tests/unit/test_file_validation.py` |
+| Duplicate delivery | `test_duplicate_delivery_is_skipped` |
+| Worker crash or concurrent claim | `test_concurrent_claim_is_prevented_by_lease`, `test_stale_worker_result_is_discarded`, `test_lease_renewal_is_fenced` |
+| Broker outage or queue delay | `test_broker_outage_does_not_lose_the_upload`, `test_inference_waits_for_ocr` |
+| OCR or model failure, timeouts | `test_permanent_failure_is_not_retried`, `test_inference_without_production_model_is_retryable`, `test_worker_records_failure_and_schedules_retry`, `test_lease_renewer_stops_at_max_runtime` |
+| Retry exhaustion and terminal state | `test_retryable_failures_back_off_then_dead_letter`, `test_failed_runs_are_visible_to_admins_and_reprocessable` |
+| Partial processing and recovery | `test_reprocess_supersedes_inflight_run` |
+
+**Gaps:**
+
+- **Storage unavailability** is covered only through the retryable-error classification. No test stops MinIO or PostgreSQL mid-run.
+- Worker crash recovery was exercised manually on the running stack (see the [runbook](operations/runbook.md#failure-handling-how-the-pipeline-recovers-by-itself)), not in CI.
+- Dependency vulnerability scanning is not in CI yet.

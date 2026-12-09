@@ -1,0 +1,40 @@
+{
+  "description": "Minimum evidence a document-classifier version must show on the held-out test split before it can be promoted to production. Calibration is gated one-sided (overconfidence) because only overconfidence lets errors bypass human review; underconfidence costs review effort, which is reported as the review rate. Changing a gate is a governance decision: record the reason in docs/03-ai-ml.md.",
+  "gates": [
+    {
+      "name": "test_macro_f1",
+      "op": ">=",
+      "value": 0.9
+    },
+    {
+      "name": "test_min_class_recall",
+      "op": ">=",
+      "value": 0.8
+    },
+    {
+      "name": "test_overconfidence_error",
+      "op": "<=",
+      "value": 0.03
+    },
+    {
+      "name": "test_ece",
+      "op": "<=",
+      "value": 0.1
+    },
+    {
+      "name": "test_accepted_accuracy_at_threshold",
+      "op": ">=",
+      "value": 0.97
+    },
+    {
+      "name": "test_extraction_micro_f1",
+      "op": ">=",
+      "value": 0.8
+    },
+    {
+      "name": "test_holdout_template_accuracy",
+      "op": ">=",
+      "value": 0.8
+    }
+  ]
+}

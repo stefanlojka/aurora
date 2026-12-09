@@ -1,0 +1,94 @@
+# Infrastructure and Operations
+
+## 1. Development and deployment approach
+
+Start with Docker Compose for a reproducible local environment.
+Introduce Kubernetes only after the application works and there is a
+concrete deployment or scaling reason.
+
+The local environment should include the API, frontend, PostgreSQL,
+object storage, queue/broker and required workers.
+
+## 2. Configuration
+
+-   Keep configuration environment-specific.
+-   Provide a documented `.env.example` with safe placeholder values.
+-   Never commit credentials or secrets.
+-   Validate required configuration at startup.
+-   Document development, test and demo profiles.
+
+## 3. Observability
+
+Implement structured logs and basic metrics for: - API request volume
+and latency - Queue depth and job age - Processing duration by stage -
+Success/failure counts - OCR and inference latency - Model version
+usage - Human review volume - Worker health
+
+Prometheus and Grafana are proposed for metrics and dashboards where
+practical.
+
+Do not log raw document contents or unnecessary personal data.
+
+## 4. Reliability
+
+-   Use bounded retries with backoff.
+-   Make jobs idempotent.
+-   Define explicit processing states.
+-   Record terminal failures and provide a way to inspect them.
+-   Use timeouts for external dependencies and model inference.
+-   Expose health and readiness endpoints.
+-   Ensure workers can restart without corrupting workflow state.
+
+## 5. Storage and recovery
+
+-   Store original documents separately from derived OCR and ML
+    artifacts.
+-   Keep metadata and workflow state in PostgreSQL.
+-   Document backup and restore procedures.
+-   Define retention and deletion behavior.
+-   Ensure deletion policies cover originals and derived artifacts where
+    required.
+
+## 6. Deployment documentation
+
+Document: - Prerequisites - Environment configuration - Startup and
+shutdown commands - Database migrations - Demo data loading - Health
+checks - Logs and metrics - Backup/restore basics - Known limitations
+
+## 7. Optional Kubernetes extension
+
+Only after a working Docker Compose deployment: - Define deployments and
+services for API and workers. - Configure resource requests/limits. -
+Separate configuration and secrets. - Add readiness/liveness probes. -
+Document persistent storage needs. - Explain why Kubernetes is justified
+for the deployment scenario.
+
+## Implementation notes
+
+The operations guide is in [operations/runbook.md](operations/runbook.md). It covers every topic in §6, including **Known limitations**.
+
+- **Compose (§1).** The stack consists of:
+  - `api`, `web`, `worker-ocr`, `worker-inference`, `scheduler`
+  - `postgres`, `redis`, `minio`
+  - `prometheus`, `grafana`
+  - a one-shot `init` job (migrations, buckets, demo users, bootstrap models)
+  - optionally `mlflow` (`--profile mlops`)
+
+  PostgreSQL, Redis, MinIO and the API have compose health checks, and `make up` waits for them. Workers are monitored through heartbeat metrics and the `AuroraWorkerHeartbeatStale` alert instead.
+- **Configuration (§2).**
+  - `.env.example` holds placeholders only, and `make env` generates random secrets.
+  - Settings are validated at startup.
+  - The development, test, demo and production profiles are documented in the runbook.
+- **Observability (§3).**
+  - Every metric listed is exported: see the runbook's metric table.
+  - A Grafana dashboard is provisioned.
+  - Seven Prometheus alert rules are defined, but **there is no notification channel**.
+- **Reliability (§4)** is covered by [ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md):
+  - leases, fencing, bounded backoff, a dead-letter state with reprocessing, a reconciler, and live/ready endpoints;
+  - recovery from a real worker hang was observed in practice.
+  - **Timeouts (§4) are met for OCR and not for inference.** The OCR worker runs the prefork pool: Tesseract has a per-page timeout (`AURORA_OCR_TIMEOUT_SECONDS`, 120 s), and a whole OCR task has a soft limit (`AURORA_OCR_TASK_TIMEOUT_SECONDS`, 600 s) and is killed 60 s later if it does not react. A killed attempt's lease lapses and the reconciler retries it. **The inference worker uses the threads pool, where Celery's time limits do not work**, so `AURORA_INFERENCE_TIMEOUT_SECONDS` has no effect and a hung inference thread is not killed ([ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md#consequences)). Storage and broker clients have connection timeouts.
+- **Storage and recovery (§5).**
+  - Originals and derived artifacts are kept in separate buckets.
+  - Backup and restore are scripted (`make backup`, `scripts/restore.sh`), and the restore was drill-tested.
+  - Retention runs through `purge-expired`, which is **not scheduled**.
+- **Kubernetes (§7).** Not implemented, and `infrastructure/kubernetes/` is empty on purpose. The demo runs on one host, and no scaling or availability requirement yet justifies an orchestrator. Workers already scale horizontally (`--scale`), and the services hold no local state, so moving to Kubernetes would be a packaging change rather than an architectural one.

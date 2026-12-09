@@ -1,0 +1,314 @@
+# Architecture as implemented
+
+These diagrams describe the code in this repository, not a target design. The written specification is in [02-architecture.md](../02-architecture.md), and the reasons behind each decision are in the [ADRs](../adr/README.md). If code and diagram disagree, the diagram is wrong: fix it in the same change.
+
+## 1. System context (C4 level 1)
+
+```mermaid
+flowchart LR
+    reviewer([Case handler / reviewer<br/>reviews flagged results])
+    reader([Reader<br/>read-only access])
+    admin([Administrator<br/>users, models, operations])
+    erp[[ERP / case-management system<br/>integration client]]
+    aurora{{AURORA<br/>document processing and decision support}}
+    ops([Operator<br/>dashboards and alerts])
+
+    reviewer -- "upload, review, approve (browser)" --> aurora
+    reader -- "search, view (browser)" --> aurora
+    admin -- "manage users, promote/roll back models" --> aurora
+    erp -- "submit documents, fetch approved results<br/>(REST + API key)" --> aurora
+    ops -- "Grafana / Prometheus" --> aurora
+```
+
+There are no outbound calls to external services: no SaaS OCR and no hosted LLM ([ADR 0009](../adr/0009-self-hosted-inference.md)).
+
+## 2. Containers (C4 level 2)
+
+```mermaid
+flowchart TB
+    subgraph browser[Browser]
+        spa[React SPA<br/>TypeScript, MUI]
+    end
+    subgraph compose[Docker Compose network]
+        web[web<br/>nginx: static SPA + /api proxy]
+        api[api<br/>FastAPI modular monolith]
+        ocr[worker-ocr<br/>Celery, queue: ocr<br/>PDFium + Tesseract]
+        inf[worker-inference<br/>Celery, queues: inference, maintenance<br/>scikit-learn + rules]
+        beat[scheduler<br/>Celery beat: reconcile every 60 s]
+        init[init, one-shot<br/>migrations, buckets, demo users,<br/>train + register bootstrap model]
+        pg[(PostgreSQL 17<br/>state, audit, full-text index)]
+        redis[(Redis 7<br/>broker, AOF on)]
+        minio[(MinIO, S3 API<br/>originals, derived, models)]
+        prom[Prometheus + alert rules]
+        graf[Grafana dashboard]
+    end
+    erp[[Integration client]]
+
+    spa -- HTTPS/JSON --> web
+    web -- "/api/*" --> api
+    erp -- "X-API-Key" --> api
+    api -- SQL --> pg
+    api -- "S3: put original, get page images" --> minio
+    api -- "publish task (after commit)" --> redis
+    redis --> ocr
+    redis --> inf
+    beat -- "publish reconcile" --> redis
+    ocr -- "short transactions: begin, complete, fail" --> pg
+    ocr -- "get original, put pages + ocr.json" --> minio
+    ocr -- "publish inference task" --> redis
+    inf -- "short transactions" --> pg
+    inf -- "get ocr.json, get model (sha256-verified)" --> minio
+    init --> pg
+    init --> minio
+    prom -- "scrape /metrics" --> api
+    prom -- "scrape :9101" --> ocr
+    prom -- "scrape :9102" --> inf
+    graf --> prom
+```
+
+`mlflow` is an optional compose profile (`--profile mlops`) for experiment tracking. It is not needed at runtime: the registry of record is the `model_versions` table plus the `models` bucket ([ADR 0006](../adr/0006-model-registry-and-reproducible-evaluation.md)).
+
+## 3. Components of the monolith and the workers (C4 level 3)
+
+```mermaid
+flowchart TB
+    subgraph app[backend/app: modular monolith]
+        apiL[api<br/>routers, schemas, auth dependencies, error envelope]
+        wf[workflows<br/>pipeline, states, validation, routing, review, queries]
+        mlops[mlops<br/>model registry, promotion, rollback]
+        docs[documents<br/>file validation, storage keys, document service]
+        ident[identity<br/>users, API keys, JWT, roles, access groups]
+        audit[audit<br/>append-only audit events]
+        core[core<br/>config, db, storage, queue, logging, metrics, errors]
+    end
+    subgraph w[workers]
+        wo[ocr.tasks]
+        wi[inference.tasks / engine]
+        wm[maintenance.tasks]
+        wc[common: run_stage, LeaseRenewer, error classification]
+    end
+    subgraph ml[ml: independent library]
+        pre[preprocessing.ocr]
+        cls[classification]
+        ext[extraction]
+        ds[datasets]
+        tr[training]
+        ev[evaluation]
+    end
+
+    apiL --> wf & mlops
+    wf --> docs
+    mlops --> docs
+    docs --> ident --> audit --> core
+    wo & wi & wm --> wc --> wf
+    wo --> pre
+    wi --> cls & ext
+    tr --> ds & ev & cls & ext
+```
+
+The arrows are import directions, and CI enforces them with import-linter (`pyproject.toml`):
+
+- `ml` imports neither `app` nor `workers`.
+- `app` imports neither `workers` nor `ml`. The API never loads a model.
+- `workers.ocr` and `workers.inference` are independent of each other.
+- Inside `app`, layers only call downward: `api` → `workflows | mlops` → `documents` → `identity` → `audit` → `core`.
+
+Workers and the API share one contract module, `app/workflows/contracts.py` (Pydantic models for stage outputs), and one state-transition service, `app/workflows/pipeline.py`.
+
+## 4. Processing sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Reviewer / integration client
+    participant API as api
+    participant DB as PostgreSQL
+    participant S3 as MinIO
+    participant Q as Redis
+    participant O as worker-ocr
+    participant I as worker-inference
+
+    U->>API: POST /documents (file, access_group)
+    API->>API: validate (magic bytes, size, page/pixel limits, PDF opens, not encrypted)
+    API->>S3: put documents/{doc}/original/{sha256} (originals bucket, immutable)
+    API->>DB: document RECEIVED→QUEUED, run, stage rows, audit (one transaction)
+    API->>Q: aurora.ocr.run(run_id) (after commit; on failure the reconciler re-sends)
+    API-->>U: 202 {document, run_id}
+
+    Q->>O: deliver (acks_late)
+    O->>DB: begin_stage: lock row, attempt+=1, lease until now+300 s, OCR_RUNNING
+    O->>S3: get original
+    O->>O: PDFium text layer, else Tesseract (outside DB transaction; lease renewed every 100 s)
+    O->>S3: put documents/{doc}/runs/{run}/pages/*.png + ocr.json (derived bucket)
+    O->>DB: complete_ocr (fenced by attempt): pages, OCR_COMPLETED, audit
+    O->>Q: aurora.inference.run(run_id)
+
+    Q->>I: deliver
+    I->>DB: begin_stage (lease), INFERENCE_RUNNING
+    I->>S3: get ocr.json, get model.joblib (sha256 verified, cached)
+    I->>I: classify, extract fields with spans and bboxes
+    I->>DB: complete_inference: prediction (model version), fields, validation results, routing decision → IN_REVIEW
+    Note over I,DB: auto-approval of straight-through documents is off by default
+
+    U->>API: review field decisions, then approve
+    API->>DB: review_decisions (before/after, actor), approved_results, APPROVED, audit
+    U->>API: GET /integration/v1/results (API key)
+    API-->>U: approved results only
+```
+
+**Failure paths.** A stage error is classified as retryable or permanent.
+
+- Retryable errors go back to `pending` and are re-dispatched with a backoff of 5 s · 2^(n−1), capped at 300 s, for at most 3 attempts.
+- Permanent errors, and retryable errors once attempts are exhausted, move the run and document to `FAILED`, the dead-letter state. An admin can see these under *Failed runs* and reprocess them.
+
+If a worker dies, its lease expires and the reconciler re-dispatches the stage. Stale `pending` stages (lost messages) are also re-dispatched. A late result from an expired attempt is discarded by the attempt-number fence.
+
+## 5. Document state machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> RECEIVED
+    RECEIVED --> QUEUED
+    QUEUED --> OCR_RUNNING
+    OCR_RUNNING --> OCR_COMPLETED
+    OCR_RUNNING --> QUEUED: retry / lease expired
+    OCR_COMPLETED --> INFERENCE_RUNNING
+    INFERENCE_RUNNING --> OCR_COMPLETED: retry / lease expired
+    INFERENCE_RUNNING --> IN_REVIEW
+    INFERENCE_RUNNING --> APPROVED: straight-through and auto-approve enabled
+    IN_REVIEW --> APPROVED
+    IN_REVIEW --> REJECTED
+    RECEIVED --> FAILED
+    QUEUED --> FAILED
+    OCR_RUNNING --> FAILED
+    OCR_COMPLETED --> FAILED
+    INFERENCE_RUNNING --> FAILED
+    IN_REVIEW --> QUEUED: reprocess
+    APPROVED --> QUEUED: reprocess
+    REJECTED --> QUEUED: reprocess
+    FAILED --> QUEUED: reprocess
+```
+
+`app/workflows/states.py` enforces this table. Every transition writes a `document.status_changed` audit event with its reason.
+
+## 6. Data model
+
+```mermaid
+erDiagram
+    users ||--o{ api_keys : owns
+    documents ||--o{ processing_runs : "has (reprocess = new run)"
+    processing_runs ||--o{ stage_executions : "ocr, inference"
+    processing_runs ||--o{ document_pages : produces
+    processing_runs ||--o| classification_predictions : produces
+    processing_runs ||--o{ extracted_fields : produces
+    processing_runs ||--o{ validation_results : produces
+    model_versions ||--o{ classification_predictions : "made by"
+    documents ||--o{ review_decisions : "decided on"
+    users ||--o{ review_decisions : "decided by"
+    documents ||--o| approved_results : "published as"
+    documents ||--o{ audit_events : "subject of"
+
+    documents { uuid id; text access_group; text status; text sha256; text storage_key; uuid current_run_id }
+    processing_runs { uuid id; int run_number; text trigger; text status; text pipeline_version; jsonb routing }
+    stage_executions { text stage; text status; int attempts; int max_attempts; timestamptz locked_until; text last_error }
+    document_pages { int page_number; text method; float ocr_confidence; text image_key; tsvector search_vector }
+    classification_predictions { text label; float confidence; jsonb probabilities; float threshold }
+    extracted_fields { text name; text value; float confidence; int page_number; int span_start; int span_end; jsonb bboxes; text status; text final_value }
+    model_versions { text name; text version; text stage; text artifact_sha256; text dataset_version; jsonb metrics; jsonb quality_gates }
+    audit_events { bigint id; timestamptz occurred_at; text actor_label; text action; text outcome; jsonb details }
+```
+
+There is a single migration, `backend/migrations/versions/0001_initial_schema.py`. CI checks that it upgrades and downgrades cleanly and has no drift (`alembic check`).
+
+Traceability chain for any value shown to a user:
+
+1. `extracted_fields` row
+2. `processing_runs` row, which records `pipeline_version` and routing
+3. `classification_predictions`, which points to `model_versions` (artifact SHA-256, dataset version, metrics, gates)
+4. `document_pages` (page, method, OCR confidence) and the span/bbox in `ocr.json`
+5. `review_decisions` (before/after, actor)
+6. `audit_events`
+
+## 7. Deployment (Docker Compose, single host)
+
+```mermaid
+flowchart TB
+    subgraph host[Host: all ports bound to 127.0.0.1]
+        subgraph net[compose network aurora_default]
+            web[web :8080] --> api[api :8000<br/>1 process]
+            api
+            wocr[worker-ocr<br/>prefork x2, metrics :9101]
+            winf[worker-inference<br/>threads x2, metrics :9102]
+            sched[scheduler]
+            init[init, exits 0]
+            pg[(postgres :5432)]
+            rd[(redis :6379)]
+            mn[(minio :9000 / console :9001)]
+            prom[prometheus :9090]
+            graf[grafana :3000]
+        end
+        v1[(volume postgres-data)]
+        v2[(volume redis-data)]
+        v3[(volume minio-data)]
+        v4[(volumes prometheus-data, grafana-data)]
+    end
+    pg --- v1
+    rd --- v2
+    mn --- v3
+    prom --- v4
+```
+
+| Image | Base | Runs as | Notes |
+|---|---|---|---|
+| `aurora/api` | python:3.12-slim | uid 10001 | `.[api]` only; no ML libraries |
+| `aurora/worker-ocr` | python:3.12-slim + tesseract-ocr-eng | uid 10001 | `.[ocr]` |
+| `aurora/worker-inference` (target `worker`) | python:3.12-slim | uid 10001 | `.[inference]`; also used by the scheduler |
+| `aurora/ops` (target `ops`) | worker + `.[ops]` | uid 10001 | one-shot `init`; contains training code and the bootstrap script |
+| `aurora/web` | nginx-unprivileged | nginx (non-root) | static build; CSP and security headers; proxies only `/api/` |
+
+The API's `/metrics` and `/health/*` are not exposed through `web`. Prometheus scrapes them inside the network.
+
+Health checks:
+
+- api: `/health/ready` checks the database, broker and object storage.
+- postgres, redis and minio have native health checks.
+
+`docker compose up --wait` blocks until all of them pass.
+
+## 8. Data flow and trust boundaries
+
+```mermaid
+flowchart LR
+    subgraph tb0[Untrusted: internet / user devices]
+        user[Browser]
+        client[Integration client]
+        file[/Uploaded file: untrusted content/]
+    end
+    subgraph tb1[Trust boundary 1: edge]
+        web[nginx<br/>size limit 16 MiB, CSP, no-sniff, deny framing]
+    end
+    subgraph tb2[Trust boundary 2: application]
+        api[API<br/>authn: JWT or hashed API key<br/>authz: role permission + access group per document<br/>file validation]
+    end
+    subgraph tb3[Trust boundary 3: processing - parses untrusted content]
+        ocr[OCR worker<br/>PDFium / Tesseract (per-page subprocess timeout), no network egress needed]
+        inf[Inference worker<br/>model loaded only after sha256 check]
+    end
+    subgraph tb4[Trust boundary 4: data stores]
+        pg[(PostgreSQL<br/>personal data in fields/pages;<br/>append-only audit)]
+        s3[(MinIO<br/>originals immutable;<br/>derived per run)]
+    end
+
+    user -- "credentials once, then bearer token" --> web --> api
+    client -- "API key" --> api
+    file --> api
+    api -- "validated bytes" --> s3
+    api -- "run id only (no content in messages)" --> ocr
+    ocr -- "text, boxes" --> s3
+    ocr --> pg
+    inf --> pg
+    api -- "only documents in caller's access groups; inaccessible = 404" --> user
+    api -- "approved results only" --> client
+```
+
+Queue messages carry only a run id, never document content or personal data. Logs pass through a redaction filter that masks emails, IBAN-like strings, personal identity numbers and bearer tokens. The threats and mitigations for each boundary are in the [threat model](../security/threat-model.md).

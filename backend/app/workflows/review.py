@@ -1,0 +1,384 @@
+"""Human-in-the-loop review.
+
+Every decision is stored as an immutable `ReviewDecision` with reviewer identity
+and before/after values, and an audit event that references it (audit events
+carry no field values, so they stay free of personal data).
+
+Approval rules (AI governance):
+* only a human with the review permission can approve (unless straight-through
+  auto approval is explicitly enabled by configuration);
+* fields flagged for review must be explicitly resolved first;
+* every required field needs a final value;
+* deterministic validation is re-run on the final values and errors block approval.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.audit import service as audit
+from app.audit.service import Actor
+from app.core import metrics
+from app.core.db import utcnow
+from app.core.errors import InvalidState, NotFound, ValidationFailed
+from app.documents import access
+from app.documents.models import Document
+from app.documents.models import DocumentStatus as S
+from app.identity.policy import Permission, Principal
+from app.workflows import states, validation
+from app.workflows.models import (
+    ApprovedResult,
+    ClassificationPrediction,
+    ExtractedField,
+    ProcessingRun,
+    ReviewDecision,
+    ValidationResult,
+)
+from app.workflows.schemas import DOCUMENT_TYPES, SCHEMA_VERSION, field_spec, fields_for
+
+FIELD_ACTIONS = {"confirm", "correct", "reject"}
+
+
+def normalize_input(data_type: str, value: str) -> str:
+    """Normalize a reviewer-entered value to the canonical stored representation."""
+    value = value.strip()
+    if not value:
+        raise ValidationFailed("Value must not be empty")
+    if data_type == "date":
+        for fmt in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
+            try:
+                return datetime.strptime(value, fmt).date().isoformat()
+            except ValueError:
+                continue
+        raise ValidationFailed("Dates must be entered as YYYY-MM-DD")
+    if data_type == "money":
+        cleaned = value.replace(" ", "").replace(" ", "")
+        if re.fullmatch(r"\d{1,3}(,\d{3})*(\.\d{1,2})?|\d+(\.\d{1,2})?", cleaned):
+            cleaned = cleaned.replace(",", "")
+        elif re.fullmatch(r"\d{1,3}(\.\d{3})*(,\d{1,2})?|\d+(,\d{1,2})?", cleaned):
+            cleaned = cleaned.replace(".", "").replace(",", ".")
+        try:
+            return str(Decimal(cleaned).quantize(Decimal("0.01")))
+        except InvalidOperation as exc:
+            raise ValidationFailed("Amounts must be numeric, e.g. 1234.50") from exc
+    if data_type == "currency":
+        return value.upper()
+    if data_type in {"iban", "reference"}:
+        return value.replace(" ", "").upper() if data_type == "iban" else value.upper()
+    return re.sub(r"\s+", " ", value)
+
+
+def _current_run(session: Session, document: Document) -> ProcessingRun:
+    if document.current_run_id is None:
+        raise InvalidState("Document has no processing run")
+    run = session.get(ProcessingRun, document.current_run_id)
+    assert run is not None
+    return run
+
+
+def _require_in_review(document: Document) -> None:
+    if document.status != S.IN_REVIEW:
+        raise InvalidState(f"Document is {document.status}, not IN_REVIEW")
+
+
+def _effective_type(session: Session, document: Document, run: ProcessingRun) -> str:
+    if document.document_type:
+        return document.document_type
+    pred = session.scalar(
+        select(ClassificationPrediction).where(ClassificationPrediction.run_id == run.id)
+    )
+    if pred is None:
+        raise InvalidState("Document has no classification")
+    return pred.label
+
+
+def _decision(
+    session: Session,
+    principal_actor: Actor,
+    document: Document,
+    run: ProcessingRun,
+    action: str,
+    target: str,
+    before: dict | None,
+    after: dict | None,
+    comment: str | None,
+) -> ReviewDecision:
+    decision = ReviewDecision(
+        document_id=document.id,
+        run_id=run.id,
+        reviewer_id=principal_actor.id,
+        reviewer_label=principal_actor.label,
+        action=action,
+        target=target,
+        before=before,
+        after=after,
+        comment=comment,
+    )
+    session.add(decision)
+    session.flush()
+    audit.record(
+        session,
+        principal_actor,
+        f"review.{action}",
+        "document",
+        document.id,
+        details={"target": target, "review_decision_id": str(decision.id), "run_id": str(run.id)},
+    )
+    metrics.REVIEW_ACTIONS.labels(action=action).inc()
+    return decision
+
+
+def _field_state(f: ExtractedField) -> dict:
+    return {"value": f.final_value if f.status != "pending" else f.value, "status": f.status}
+
+
+def review_field(
+    session: Session,
+    principal: Principal,
+    document_id: uuid.UUID,
+    field_id: uuid.UUID,
+    *,
+    action: str,
+    value: str | None = None,
+    comment: str | None = None,
+) -> ExtractedField:
+    if action not in FIELD_ACTIONS:
+        raise ValidationFailed(f"Unknown action {action}")
+    document = access.get_document_for(
+        session, principal, document_id, Permission.DOCUMENT_REVIEW, for_update=True
+    )
+    _require_in_review(document)
+    run = _current_run(session, document)
+    field = session.get(ExtractedField, field_id)
+    if field is None or field.run_id != run.id:
+        raise NotFound("Field not found")
+    before = _field_state(field)
+    if action == "confirm":
+        if not field.value:
+            raise ValidationFailed("A missing value cannot be confirmed; enter a correction")
+        field.final_value = field.value
+        field.status = "confirmed"
+    elif action == "correct":
+        if value is None:
+            raise ValidationFailed("A corrected value is required")
+        normalized = normalize_input(field.data_type, value)
+        field.final_value = normalized
+        field.status = "corrected" if normalized != field.value else "confirmed"
+    else:
+        if field.required:
+            raise ValidationFailed("Required fields cannot be rejected; enter a correction")
+        field.final_value = None
+        field.status = "rejected"
+    field.reviewed_by = principal.id
+    field.reviewed_at = utcnow()
+    _decision(
+        session,
+        principal.actor,
+        document,
+        run,
+        f"{action}_field",
+        field.name,
+        before,
+        _field_state(field),
+        comment,
+    )
+    session.commit()
+    return field
+
+
+def reclassify(
+    session: Session,
+    principal: Principal,
+    document_id: uuid.UUID,
+    document_type: str,
+    comment: str | None = None,
+) -> Document:
+    if document_type not in DOCUMENT_TYPES:
+        raise ValidationFailed("Unknown document type", allowed=sorted(DOCUMENT_TYPES))
+    document = access.get_document_for(
+        session, principal, document_id, Permission.DOCUMENT_REVIEW, for_update=True
+    )
+    _require_in_review(document)
+    run = _current_run(session, document)
+    previous = _effective_type(session, document, run)
+    if previous == document_type:
+        raise ValidationFailed("Document already has this type")
+    document.document_type = document_type
+    # Align fields with the new schema: drop fields that do not exist for the new
+    # type and add empty rows for its fields so the reviewer can fill them in.
+    existing = {
+        f.name: f for f in session.scalars(select(ExtractedField).where(ExtractedField.run_id == run.id))
+    }
+    new_specs = {s.name: s for s in fields_for(document_type)}
+    for name, f in existing.items():
+        if name not in new_specs:
+            session.delete(f)
+    extractor_version = next(iter(existing.values())).extractor_version if existing else "manual"
+    for name, spec in new_specs.items():
+        if name not in existing:
+            session.add(
+                ExtractedField(
+                    run_id=run.id,
+                    document_id=document.id,
+                    name=name,
+                    data_type=spec.data_type,
+                    required=spec.required,
+                    extractor_version=extractor_version,
+                    review_reasons=[
+                        {"code": "reclassified", "message": "Enter value after reclassification"}
+                    ],
+                )
+            )
+    _decision(
+        session,
+        principal.actor,
+        document,
+        run,
+        "reclassify",
+        "document_type",
+        {"document_type": previous},
+        {"document_type": document_type},
+        comment,
+    )
+    session.commit()
+    return document
+
+
+def approve(
+    session: Session, principal: Principal, document_id: uuid.UUID, comment: str | None = None
+) -> ApprovedResult:
+    document = access.get_document_for(
+        session, principal, document_id, Permission.DOCUMENT_REVIEW, for_update=True
+    )
+    _require_in_review(document)
+    run = _current_run(session, document)
+    result = approve_internal(session, document, run, principal.actor, mode="human", comment=comment)
+    session.commit()
+    return result
+
+
+def approve_internal(
+    session: Session,
+    document: Document,
+    run: ProcessingRun,
+    actor: Actor,
+    *,
+    mode: str,
+    comment: str | None = None,
+) -> ApprovedResult:
+    doc_type = _effective_type(session, document, run)
+    fields = list(session.scalars(select(ExtractedField).where(ExtractedField.run_id == run.id)))
+
+    unresolved = [f.name for f in fields if f.status == "pending" and f.review_reasons]
+    if unresolved:
+        raise InvalidState("Flagged fields must be reviewed before approval", fields=unresolved)
+
+    final: dict[str, str | None] = {}
+    for f in fields:
+        if f.status == "pending":  # unflagged: accepted as predicted on approval
+            final[f.name] = f.value
+        elif f.status == "rejected":
+            final[f.name] = None
+        else:
+            final[f.name] = f.final_value
+
+    outcomes = validation.validate(doc_type, final, date.today())
+    errors = validation.blocking_errors(outcomes)
+    if errors:
+        raise InvalidState(
+            "Validation errors must be corrected before approval",
+            errors=[{"rule": e.rule_id, "field": e.field_name, "message": e.message} for e in errors],
+        )
+
+    for f in fields:
+        if f.status == "pending":
+            f.status = "confirmed"
+            f.final_value = f.value
+    for o in outcomes:
+        session.add(
+            ValidationResult(
+                run_id=run.id,
+                phase="approval",
+                rule_id=o.rule_id,
+                ruleset_version=validation.RULESET_VERSION,
+                field_name=o.field_name,
+                severity=o.severity,
+                passed=o.passed,
+                message=o.message,
+            )
+        )
+    pred = session.scalar(
+        select(ClassificationPrediction).where(ClassificationPrediction.run_id == run.id)
+    )
+    session.execute(
+        update(ApprovedResult)
+        .where(ApprovedResult.document_id == document.id, ApprovedResult.superseded_at.is_(None))
+        .values(superseded_at=utcnow())
+    )
+    amount_field = "total_amount" if doc_type == "invoice" else "contract_value"
+    amount = final.get(amount_field)
+    result = ApprovedResult(
+        document_id=document.id,
+        run_id=run.id,
+        schema_version=SCHEMA_VERSION,
+        document_type=doc_type,
+        fields={k: v for k, v in final.items() if field_spec(doc_type, k)},
+        provenance={
+            "run_id": str(run.id),
+            "model_name": pred.model_name if pred else None,
+            "model_version": pred.model_version if pred else None,
+            "dataset_version": pred.dataset_version if pred else None,
+            "predicted_type": pred.label if pred else None,
+            "predicted_confidence": pred.confidence if pred else None,
+            "type_corrected": bool(pred and pred.label != doc_type),
+            "ruleset_version": validation.RULESET_VERSION,
+            "fields": {
+                f.name: {
+                    "status": f.status,
+                    "page": f.page_number,
+                    "span": [f.span_start, f.span_end] if f.span_start is not None else None,
+                    "extractor_version": f.extractor_version,
+                    "confidence": f.confidence,
+                }
+                for f in fields
+                if field_spec(doc_type, f.name)
+            },
+        },
+        approved_by=actor.label,
+        approval_mode=mode,
+        amount_total=Decimal(amount) if amount else None,
+    )
+    session.add(result)
+    document.document_type = doc_type
+    states.transition(session, document, S.APPROVED, actor, details={"mode": mode})
+    run_obj = run
+    _decision(
+        session, actor, document, run_obj, "approve", "document", None,
+        {"document_type": doc_type, "mode": mode}, comment,
+    )
+    return result
+
+
+def reject(
+    session: Session, principal: Principal, document_id: uuid.UUID, reason: str
+) -> Document:
+    if not reason or not reason.strip():
+        raise ValidationFailed("A rejection reason is required")
+    document = access.get_document_for(
+        session, principal, document_id, Permission.DOCUMENT_REVIEW, for_update=True
+    )
+    _require_in_review(document)
+    run = _current_run(session, document)
+    states.transition(session, document, S.REJECTED, principal.actor, reason=reason[:500])
+    _decision(
+        session, principal.actor, document, run, "reject", "document", None,
+        {"status": "REJECTED"}, reason[:2000],
+    )
+    session.commit()
+    return document

@@ -1,0 +1,285 @@
+"""Text and layout extraction from PDFs and images.
+
+Strategy (ADR 0004):
+1. Born-digital PDF pages: use the embedded text layer (exact, fast) via pdfium.
+2. Scanned pages / images or PDF pages without usable text: render and run
+   Tesseract, keeping per-word boxes and confidences.
+
+For both paths we produce page text plus a token list with character offsets and
+normalized bounding boxes, so extracted fields can be traced back to a region
+of the page image.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import shutil
+import subprocess
+import threading
+from dataclasses import dataclass, field
+
+from PIL import Image, ImageOps
+
+MIN_TEXT_LAYER_CHARS = 40
+
+
+class OcrError(RuntimeError):
+    """Text extraction failed. `retryable` distinguishes transient from permanent errors."""
+
+    def __init__(self, message: str, *, retryable: bool) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+
+@dataclass
+class Token:
+    text: str
+    start: int
+    end: int
+    bbox: tuple[float, float, float, float]  # x0, y0, x1, y1 relative to page (0..1)
+    confidence: float | None = None
+
+
+@dataclass
+class Page:
+    page_number: int
+    text: str
+    method: str  # text_layer | ocr
+    width: int
+    height: int
+    tokens: list[Token] = field(default_factory=list)
+    confidence: float | None = None  # mean word confidence (0..1) for OCR pages
+    image_png: bytes | None = None
+
+    def to_artifact(self) -> dict:
+        return {
+            "page_number": self.page_number,
+            "method": self.method,
+            "width": self.width,
+            "height": self.height,
+            "confidence": self.confidence,
+            "text": self.text,
+            "tokens": [
+                {"t": t.text, "s": t.start, "e": t.end, "b": [round(c, 4) for c in t.bbox],
+                 "c": t.confidence}
+                for t in self.tokens
+            ],
+        }
+
+
+def tesseract_version() -> str:
+    exe = shutil.which("tesseract")
+    if not exe:
+        return "tesseract-unavailable"
+    out = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=10, check=False)  # noqa: S603
+    first = (out.stdout or out.stderr).splitlines()[0] if (out.stdout or out.stderr) else ""
+    return first.strip() or "tesseract"
+
+
+def _preprocess(image: Image.Image) -> Image.Image:
+    image = ImageOps.exif_transpose(image)
+    gray = image.convert("L")
+    return ImageOps.autocontrast(gray, cutoff=1)
+
+
+def ocr_image(
+    image: Image.Image, *, language: str = "eng", timeout: int = 120
+) -> tuple[str, list[Token], float | None]:
+    """Run Tesseract (TSV output) and rebuild text with word offsets and boxes."""
+    exe = shutil.which("tesseract")
+    if not exe:
+        raise OcrError("tesseract binary not found", retryable=False)
+    prepared = _preprocess(image)
+    buf = io.BytesIO()
+    prepared.save(buf, format="PNG")
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed executable, no shell
+            [exe, "stdin", "stdout", "-l", language, "--psm", "4", "tsv"],
+            input=buf.getvalue(),
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise OcrError(f"tesseract timed out after {timeout}s", retryable=True) from exc
+    if proc.returncode != 0:
+        raise OcrError(
+            f"tesseract failed with exit code {proc.returncode}: "
+            f"{proc.stderr.decode(errors='replace')[:200]}",
+            retryable=False,
+        )
+    width, height = prepared.size
+    rows = csv.DictReader(io.StringIO(proc.stdout.decode("utf-8", errors="replace")),
+                          delimiter="\t", quoting=csv.QUOTE_NONE)
+    text_parts: list[str] = []
+    tokens: list[Token] = []
+    confs: list[float] = []
+    offset = 0
+    current_line = None
+    for row in rows:
+        if row.get("level") != "5":
+            continue
+        word = (row.get("text") or "").strip()
+        if not word:
+            continue
+        line_key = (row["block_num"], row["par_num"], row["line_num"])
+        if current_line is not None:
+            sep = " " if line_key == current_line else "\n"
+            text_parts.append(sep)
+            offset += 1
+        current_line = line_key
+        left, top = int(row["left"]), int(row["top"])
+        w, h = int(row["width"]), int(row["height"])
+        conf = float(row["conf"])
+        conf = max(0.0, min(conf, 100.0)) / 100.0 if conf >= 0 else None
+        if conf is not None:
+            confs.append(conf)
+        tokens.append(
+            Token(word, offset, offset + len(word),
+                  (left / width, top / height, (left + w) / width, (top + h) / height), conf)
+        )
+        text_parts.append(word)
+        offset += len(word)
+    mean_conf = sum(confs) / len(confs) if confs else None
+    return "".join(text_parts), tokens, mean_conf
+
+
+def _render_png(image: Image.Image, max_side: int = 1600) -> bytes:
+    preview = image.convert("RGB")
+    preview.thumbnail((max_side, max_side))
+    buf = io.BytesIO()
+    preview.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def _pdf_text_layer(page, width_pt: float, height_pt: float) -> tuple[str, list[Token]]:
+    """Extract text with per-word boxes from a pdfium page.
+
+    Characters are read one at a time so that every character in the produced
+    text maps to exactly one pdfium character index (and its glyph box).
+    """
+    textpage = page.get_textpage()
+    try:
+        count = textpage.count_chars()
+        text_parts: list[str] = []
+        tokens: list[Token] = []
+        word: list[str] = []
+        wstart = 0
+        box: tuple[float, float, float, float] | None = None
+        offset = 0
+
+        def flush() -> None:
+            nonlocal word, box
+            if word and box is not None:
+                tokens.append(Token("".join(word), wstart, offset, box))
+            word, box = [], None
+
+        for index in range(count):
+            ch = textpage.get_text_range(index, 1)
+            if ch in ("", "\r"):
+                continue
+            if ch in (" ", "\t", "\n", "\u00a0"):
+                flush()
+                ch = "\n" if ch == "\n" else " "
+                if text_parts and text_parts[-1] == " " and ch == "\n":
+                    text_parts[-1] = "\n"  # trailing space before newline
+                    continue
+                if text_parts and text_parts[-1] in (" ", "\n") and ch == " ":
+                    continue
+                text_parts.append(ch)
+                offset += 1
+                continue
+            try:
+                left, bottom, right, top = textpage.get_charbox(index)
+                cb = (left / width_pt, 1 - top / height_pt, right / width_pt, 1 - bottom / height_pt)
+            except Exception:
+                cb = None
+            if not word:
+                wstart = offset
+                box = cb
+            elif cb is not None and box is not None:
+                box = (min(box[0], cb[0]), min(box[1], cb[1]), max(box[2], cb[2]), max(box[3], cb[3]))
+            word.append(ch)
+            text_parts.append(ch)
+            offset += 1
+        flush()
+        return "".join(text_parts), tokens
+    finally:
+        textpage.close()
+
+
+# PDFium is not thread-safe: concurrent calls from two threads corrupt its heap
+# (observed when the OCR worker still used a thread pool, as
+# `free(): corrupted unsorted chunks` and as silently hung threads). Every pdfium call
+# in this process, including closing documents, happens under this lock. The OCR worker
+# now runs one task per process, so the lock only matters for callers that use threads.
+# Tesseract runs as a subprocess and is deliberately kept outside the lock.
+PDFIUM_LOCK = threading.RLock()
+
+
+def extract_pdf(data: bytes, *, dpi: int = 200, language: str = "eng", timeout: int = 120,
+                render_previews: bool = True) -> list[Page]:
+    import pypdfium2 as pdfium
+
+    with PDFIUM_LOCK:
+        try:
+            pdf = pdfium.PdfDocument(data)
+        except pdfium.PdfiumError as exc:
+            raise OcrError(f"cannot open PDF: {exc}", retryable=False) from exc
+        page_count = len(pdf)
+    pages: list[Page] = []
+    try:
+        for index in range(page_count):
+            with PDFIUM_LOCK:
+                page = pdf[index]
+                try:
+                    width_pt, height_pt = page.get_size()
+                    text, tokens = _pdf_text_layer(page, width_pt, height_pt)
+                    bitmap = page.render(scale=dpi / 72)
+                    # Copy into a PIL-owned buffer so nothing references pdfium memory
+                    # once the lock is released.
+                    image = bitmap.to_pil().copy()
+                    bitmap.close()
+                finally:
+                    page.close()
+            if len(text.strip()) >= MIN_TEXT_LAYER_CHARS:
+                method, conf = "text_layer", None
+            else:
+                text, tokens, conf = ocr_image(image, language=language, timeout=timeout)
+                method = "ocr"
+            pages.append(
+                Page(index + 1, text, method, image.width, image.height, tokens, conf,
+                     _render_png(image) if render_previews else None)
+            )
+    finally:
+        with PDFIUM_LOCK:
+            pdf.close()
+    return pages
+
+
+def extract_image(data: bytes, *, language: str = "eng", timeout: int = 120,
+                  render_previews: bool = True) -> list[Page]:
+    try:
+        img = Image.open(io.BytesIO(data))
+    except Exception as exc:
+        raise OcrError(f"cannot open image: {exc}", retryable=False) from exc
+    pages: list[Page] = []
+    for frame in range(getattr(img, "n_frames", 1)):
+        img.seek(frame)
+        image = img.convert("RGB")
+        text, tokens, conf = ocr_image(image, language=language, timeout=timeout)
+        pages.append(
+            Page(frame + 1, text, "ocr", image.width, image.height, tokens, conf,
+                 _render_png(image) if render_previews else None)
+        )
+    return pages
+
+
+def extract(data: bytes, content_type: str, **kwargs) -> list[Page]:
+    if content_type == "application/pdf":
+        return extract_pdf(data, **kwargs)
+    if content_type.startswith("image/"):
+        kwargs.pop("dpi", None)
+        return extract_image(data, **kwargs)
+    raise OcrError(f"unsupported content type {content_type}", retryable=False)

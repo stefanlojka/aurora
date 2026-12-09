@@ -1,0 +1,51 @@
+# ADR 0002: Asynchronous processing with database-owned job state
+
+- **Status:** accepted (2026-12-09); revised the same day: the OCR worker moved from the threads pool to prefork (see Alternatives and Consequences)
+- **Related:** [ADR 0001](0001-modular-monolith-and-workers.md), [runbook: failure handling](../operations/runbook.md#failure-handling-how-the-pipeline-recovers-by-itself)
+
+## Context
+
+Processing has two stages (OCR, then inference). Each takes from milliseconds to minutes. Workers can crash, messages can be lost or delivered twice, and a document must never be processed into an inconsistent state or stay stuck invisibly. Every transition must be auditable.
+
+## Decision
+
+- **PostgreSQL is the source of truth.** Each `processing_run` has one `stage_executions` row per stage, holding status, attempt count, lease (`locked_until`) and last error. **Redis/Celery is only a wake-up signal.** Messages carry nothing but a run id.
+- **Dispatch after commit.** The API and workers commit state first, then publish. A failed publish is logged, not raised.
+- **Reconciler** (Celery beat, every 60 s) recovers lost work:
+  - stages with expired leases are re-dispatched;
+  - stages left `pending` for too long are re-sent;
+  - expired leases on the final attempt go to `FAILED`.
+- **Lease plus fencing.** `begin_stage` locks the row, increments `attempts` and sets a 300 s lease. `complete_*` and `fail_stage` apply only if the attempt number still matches, so a late result from an abandoned attempt is discarded. While work runs, a background thread renews the lease every 100 s. Renewal stops after `stage_max_runtime_seconds` (900 s), so hung work eventually loses its lease.
+- **Heavy work outside transactions.** Workers hold short transactions only: begin, complete and fail.
+- **Bounded retries.** Errors are classified as retryable (storage, timeouts, model temporarily unavailable) or permanent (no text, corrupt input, model integrity failure). Retries use a backoff of 5 s · 2^(n−1), capped at 300 s, for at most 3 attempts. After that the document goes to `FAILED`, the **dead-letter state**, visible under *Admin → Failed runs* and reprocessable.
+- Celery runs with `acks_late`, `reject_on_worker_lost` and prefetch 1. The **OCR worker uses the prefork pool**: each task runs in its own child process under enforced time limits. The **inference worker uses the threads pool**: it keeps one model copy in memory and a call takes about a millisecond.
+- **OCR time limits:** a soft limit of `AURORA_OCR_TASK_TIMEOUT_SECONDS` (600 s, the whole document, separate from Tesseract's 120 s per-page timeout) raises `SoftTimeLimitExceeded` inside the task, which takes the normal retryable-failure path. If the child does not react, it is killed 60 s later. Settings validation requires the kill to come before `stage_max_runtime_seconds`, so a killed attempt's lease always lapses after it.
+- **The UI polls** for status. No SSE or WebSockets.
+
+## Alternatives considered
+
+- **Transactional outbox table plus relay:** gives exactly-once publish, but adds a relay process. The reconciler gives the same eventual guarantee with less machinery, because handlers are idempotent and fenced.
+- **PostgreSQL as the queue** (`SELECT … FOR UPDATE SKIP LOCKED` polling): one less service. However, Celery provides routing, countdown retries and beat scheduling, and the documentation suggests a Redis-backed queue.
+- **RQ:** simpler than Celery, but it has no built-in periodic scheduling or per-queue routing.
+- **Threads pool for both workers** (the original choice, revised the same day). Cheap, but it caused two problems: PDFium is not thread-safe (heap corruption, hung threads), and Celery's time limits are inert in the threads pool, so a hung task was never killed. The OCR worker moved to prefork: its processes are small (no model is loaded), so one per concurrent task costs little. The inference worker stays on threads for now; a ~1 ms call that holds a model in memory doesn't justify one process per task.
+- **Killable subprocesses inside a threaded worker:** would give the same isolation for the risky calls only. Prefork gives it to every OCR task with no custom code.
+- **Server-sent events:** nicer UX, but needs a pub/sub path from workers to the API. Polling every few seconds is adequate at this scale.
+
+## Consequences
+
+- Recovery is automatic and observable. During development, a real defect (PDFium not thread-safe) hung OCR threads. The leases expired, the reconciler retried, the final attempt dead-lettered the documents, and after the fix they were reprocessed. This is the path this ADR was designed for.
+- Each OCR task has its own process, so PDFium's thread-safety problem and a crash or heap corruption in a native parser are contained to one task. The library still keeps a process-wide lock for callers that use threads (the API's upload validation, tests).
+- Recovery latency is bounded by the lease (≤ 300 s after a worker death) and the stale-pending window (10 min).
+- **Inference has no enforced timeout.** Celery implements task time limits only in the prefork pool, so with the inference worker's threads pool `AURORA_INFERENCE_TIMEOUT_SECONDS` has no effect. A hung inference thread is never killed: after `stage_max_runtime_seconds` the lease lapses and the reconciler starts another attempt while the hung one keeps running, and its late result is discarded by the fence. This is a known weakness. The remedy is the same prefork change, which becomes worthwhile for a slower model.
+- **Prefork needs per-process care.** A database engine or S3 client created before the fork must not be shared with the children, so each child resets them on start (`workers.common.reset_inherited_resources`). Counters incremented in children are only visible to the worker's metrics endpoint through `prometheus_client` multiprocess mode (`PROMETHEUS_MULTIPROC_DIR`, set and wiped by `workers/ocr/start.sh`). A child's metric files stay until the container restarts.
+- **Verified on the running stack** (not in CI):
+  - A 1 s task budget on a scanned PDF raised `SoftTimeLimitExceeded` in each of three attempts, with backoff, and ended in `FAILED`. After restoring the normal limits, reprocessing succeeded.
+  - With the soft-limit signal blocked in the task, to simulate a native call that never returns, the hard limit killed the child with SIGKILL. The reconciler re-dispatched the stage about 40 s later (15 s lease plus the next 60 s reconcile tick), and the document completed.
+  - Limits in that experiment were shortened (soft 2 s, kill at 6 s). The production limits are 600 s and 660 s.
+- **A hard kill can orphan a Tesseract subprocess.** It is not signalled when its parent is killed, and the parent's timeout no longer applies. The container runs with `init: true` so orphans are reaped. Their lifetime is not otherwise bounded, and this case has not been tested.
+- Integration tests cover:
+  - duplicate delivery
+  - stale results
+  - lease renewal fencing
+  - the maximum-runtime cutoff
+  - retry scheduling and dead-lettering through the real worker wrapper

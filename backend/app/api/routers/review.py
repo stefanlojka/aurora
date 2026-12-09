@@ -1,0 +1,87 @@
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.api.deps import current_principal
+from app.api.schemas import (
+    Approve,
+    ApprovedOut,
+    DocumentOut,
+    FieldOut,
+    FieldReview,
+    Reclassify,
+    Reject,
+    ReviewQueueItem,
+)
+from app.core.db import get_db
+from app.identity.policy import Principal
+from app.workflows import queries, review
+
+router = APIRouter(tags=["review"])
+
+
+@router.get("/review/queue", response_model=list[ReviewQueueItem])
+def review_queue(
+    principal: Principal = Depends(current_principal), session: Session = Depends(get_db)
+) -> list[ReviewQueueItem]:
+    return [
+        ReviewQueueItem(
+            document=DocumentOut.model_validate(i["document"]),
+            predicted_type=i["prediction"].label if i["prediction"] else None,
+            confidence=i["prediction"].confidence if i["prediction"] else None,
+            review_required=i["review_required"],
+            reason_count=i["reason_count"],
+            document_reasons=i["document_reasons"],
+            fields_flagged=i["fields_flagged"],
+        )
+        for i in queries.review_queue(session, principal)
+    ]
+
+
+@router.post("/documents/{document_id}/review/fields/{field_id}", response_model=FieldOut)
+def review_field(
+    document_id: uuid.UUID,
+    field_id: uuid.UUID,
+    body: FieldReview,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+) -> FieldOut:
+    field = review.review_field(
+        session, principal, document_id, field_id, action=body.action, value=body.value,
+        comment=body.comment,
+    )
+    return FieldOut.model_validate(field)
+
+
+@router.post("/documents/{document_id}/review/classification", response_model=DocumentOut)
+def reclassify(
+    document_id: uuid.UUID,
+    body: Reclassify,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+) -> DocumentOut:
+    document = review.reclassify(session, principal, document_id, body.document_type, body.comment)
+    return DocumentOut.model_validate(document)
+
+
+@router.post("/documents/{document_id}/review/approve", response_model=ApprovedOut)
+def approve(
+    document_id: uuid.UUID,
+    body: Approve,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+) -> ApprovedOut:
+    return ApprovedOut.model_validate(review.approve(session, principal, document_id, body.comment))
+
+
+@router.post("/documents/{document_id}/review/reject", response_model=DocumentOut)
+def reject(
+    document_id: uuid.UUID,
+    body: Reject,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+) -> DocumentOut:
+    return DocumentOut.model_validate(review.reject(session, principal, document_id, body.reason))

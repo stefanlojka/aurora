@@ -1,0 +1,53 @@
+"""Domain-level exceptions, translated to HTTP responses by the API layer."""
+
+from __future__ import annotations
+
+
+class AuroraError(Exception):
+    status_code = 400
+    code = "bad_request"
+
+    def __init__(self, message: str, **details: object) -> None:
+        super().__init__(message)
+        self.message = message
+        self.details = details
+
+
+class NotFound(AuroraError):
+    status_code = 404
+    code = "not_found"
+
+
+class Forbidden(AuroraError):
+    status_code = 403
+    code = "forbidden"
+
+
+class Unauthenticated(AuroraError):
+    status_code = 401
+    code = "unauthenticated"
+
+
+class Conflict(AuroraError):
+    status_code = 409
+    code = "conflict"
+
+
+class InvalidState(AuroraError):
+    status_code = 409
+    code = "invalid_state"
+
+
+class ValidationFailed(AuroraError):
+    status_code = 422
+    code = "validation_failed"
+
+
+class UnsupportedFile(AuroraError):
+    status_code = 415
+    code = "unsupported_file"
+
+
+class FileTooLarge(AuroraError):
+    status_code = 413
+    code = "file_too_large"

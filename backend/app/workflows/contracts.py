@@ -1,0 +1,67 @@
+"""Stable internal contracts between the workflow module and the workers.
+
+The workflow (business) side only depends on these plain data structures; the
+workers adapt whatever OCR engine or ML library they use to them. Replacing the
+model or OCR engine therefore does not change business code.
+"""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+
+
+class BBox(BaseModel):
+    """Bounding box in page-relative coordinates (0..1)."""
+
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+
+
+class PageResult(BaseModel):
+    page_number: int
+    text: str
+    method: str  # text_layer | ocr
+    ocr_confidence: float | None = None
+    width: int | None = None
+    height: int | None = None
+    image_key: str | None = None
+
+
+class OcrOutput(BaseModel):
+    pages: list[PageResult]
+    engine: str
+    artifact_key: str
+
+
+class ClassificationOutput(BaseModel):
+    label: str
+    confidence: float = Field(ge=0, le=1)
+    probabilities: dict[str, float]
+    model_name: str
+    model_version: str
+    model_version_id: str | None = None
+    dataset_version: str | None = None
+    threshold: float
+    latency_ms: float | None = None
+
+
+class FieldOutput(BaseModel):
+    name: str
+    raw_value: str | None = None
+    value: str | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    page_number: int | None = None
+    span_start: int | None = None
+    span_end: int | None = None
+    bboxes: list[BBox] = Field(default_factory=list)
+    # Extractor-reported reasons to doubt the value (e.g. "possibly_truncated").
+    review_hints: list[str] = Field(default_factory=list)
+
+
+class InferenceOutput(BaseModel):
+    classification: ClassificationOutput
+    fields: list[FieldOutput]
+    extractor_version: str
+    field_threshold: float

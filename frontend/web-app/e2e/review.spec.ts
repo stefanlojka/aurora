@@ -1,0 +1,97 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+
+// Reviewer journey from the MVP acceptance criteria: upload -> automatic processing ->
+// flagged field reviewed with evidence -> approval -> decision visible in the audit trail.
+
+const password = process.env.AURORA_DEMO_PASSWORD;
+const samples = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "samples");
+
+async function signIn(page: Page, email: string) {
+    await page.goto("/");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(password!);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeHidden();
+}
+
+/** A sample made unique per run (uploads are de-duplicated by SHA-256). Bytes after
+ * %%EOF are ignored by PDF readers, so the document content is unchanged. */
+function uniqueSample(file: string, tag: string): Buffer {
+    return Buffer.concat([readFileSync(join(samples, file)), Buffer.from(`\n% e2e ${tag}\n`)]);
+}
+
+test.beforeAll(() => {
+    if (!password) throw new Error("Set AURORA_DEMO_PASSWORD (see .env) to run the end-to-end tests");
+});
+
+test("reviewer corrects a flagged IBAN and approves; the decision is audited", async ({ page }) => {
+    const tag = `${Date.now()}`;
+    const filename = `e2e-${tag}-invoice.pdf`;
+    await signIn(page, "reviewer@aurora.example");
+
+    // Upload into the finance access group.
+    await page.getByRole("link", { name: "Documents" }).click();
+    await page.getByTestId("upload-input").setInputFiles({
+        name: filename, mimeType: "application/pdf", buffer: uniqueSample("invoice-invalid-iban.pdf", tag),
+    });
+    const row = page.getByTestId("documents-table").getByRole("row", { name: new RegExp(filename) });
+    // OCR + classification + extraction run asynchronously in the workers.
+    await expect(row.getByText("in review")).toBeVisible({ timeout: 60_000 });
+
+    // Open it from the review queue.
+    await page.getByRole("link", { name: "Review" }).first().click();
+    await page.getByTestId("review-queue").getByRole("link", { name: filename }).click();
+
+    // Approval is blocked while a flagged field is unresolved.
+    const approve = page.getByRole("button", { name: "Approve" });
+    await expect(approve).toBeDisabled();
+
+    // The IBAN fails its checksum: the field shows why it was flagged.
+    const iban = page.getByTestId("field-iban");
+    await expect(iban.getByText(/validation error/i)).toBeVisible();
+    await iban.getByRole("button", { name: "correct iban" }).click();
+    await iban.getByLabel("iban value").fill("SE45 5000 0000 0583 9825 7466");
+    await iban.getByRole("button", { name: "Save" }).click();
+    await expect(iban.getByText("SE4550000000058398257466")).toBeVisible();
+
+    await expect(approve).toBeEnabled();
+    await approve.click();
+
+    // Lands on the document; history shows who decided what.
+    await expect(page).toHaveURL(/\/documents\/[0-9a-f-]+$/);
+    await expect(page.getByText("approved").first()).toBeVisible();
+    await page.getByRole("tab", { name: "History & audit" }).click();
+    const audit = page.getByTestId("audit-trail");
+    await expect(audit.getByRole("cell", { name: "review.correct_field" })).toBeVisible();
+    await expect(audit.getByRole("cell", { name: "review.approve" })).toBeVisible();
+    await expect(audit.getByRole("cell", { name: "routing.decided" })).toBeVisible();
+});
+
+test("a finance-only user cannot see social-services documents", async ({ page, request }) => {
+    // Arrange through the API as the reviewer (member of both groups).
+    const token = (await (await request.post("/api/v1/auth/token", {
+        data: { email: "reviewer@aurora.example", password },
+    })).json()).access_token as string;
+    const tag = `${Date.now()}`;
+    const filename = `e2e-${tag}-certificate.pdf`;
+    const upload = await request.post("/api/v1/documents", {
+        headers: { Authorization: `Bearer ${token}` },
+        multipart: {
+            access_group: "social-services",
+            file: { name: filename, mimeType: "application/pdf", buffer: uniqueSample("medical-certificate-scan.pdf", tag) },
+        },
+    });
+    expect(upload.status()).toBe(202);
+    const id = (await upload.json()).document.id as string;
+
+    await signIn(page, "finance.reviewer@aurora.example");
+    await page.getByRole("link", { name: "Documents" }).click();
+    await expect(page.getByTestId("documents-table")).toBeVisible();
+    await expect(page.getByText(filename)).toHaveCount(0);
+    // Direct navigation does not reveal that the document exists.
+    await page.goto(`/documents/${id}`);
+    await expect(page.getByText(/not found/i).first()).toBeVisible();
+});

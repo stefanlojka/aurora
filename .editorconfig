@@ -1,0 +1,20 @@
+# Code style shared by editors and enforced in CI (`make lint` runs editorconfig-checker).
+# Source code is indented with 4 spaces, never tabs.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# make requires recipe lines to start with a tab.
+[Makefile]
+indent_style = tab
+
+# Data and config formats keep their ecosystem convention (npm rewrites package.json
+# with 2 spaces; YAML and Markdown nesting is conventionally 2). Still no tabs.
+[*.{yml,yaml,json,md}]
+indent_size = 2

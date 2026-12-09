@@ -1,0 +1,329 @@
+"""Public API contracts (OpenAPI). Kept separate from persistence models."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ORM(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ErrorResponse(BaseModel):
+    error: str
+    message: str
+    details: dict[str, Any] = {}
+    request_id: str | None = None
+
+
+# --- identity -----------------------------------------------------------------
+
+
+class TokenRequest(BaseModel):
+    email: str
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"  # noqa: S105 - OAuth2 token type, not a secret
+    expires_in: int
+
+
+class UserOut(ORM):
+    id: uuid.UUID
+    email: str
+    display_name: str
+    role: str
+    access_groups: list[str]
+    is_active: bool
+    created_at: datetime
+
+
+class MeOut(UserOut):
+    permissions: list[str]
+
+
+class UserCreate(BaseModel):
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)
+    display_name: str = Field(min_length=1, max_length=200)
+    role: str
+    access_groups: list[str] = []
+    password: str | None = Field(default=None, min_length=12, max_length=200)
+
+
+class UserUpdate(BaseModel):
+    role: str | None = None
+    access_groups: list[str] | None = None
+    is_active: bool | None = None
+
+
+class ApiKeyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class ApiKeyOut(BaseModel):
+    api_key: str
+    note: str = "Store this key securely; it is shown only once."
+
+
+# --- documents -----------------------------------------------------------------
+
+
+class DocumentOut(ORM):
+    id: uuid.UUID
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    page_count: int | None
+    access_group: str
+    status: str
+    document_type: str | None
+    failure_reason: str | None
+    source: str
+    current_run_id: uuid.UUID | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class DocumentList(BaseModel):
+    items: list[DocumentOut]
+    total: int
+
+
+class StageOut(ORM):
+    stage: str
+    status: str
+    attempts: int
+    max_attempts: int
+    last_error: str | None
+    engine: str | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    duration_ms: int | None
+
+
+class RunOut(ORM):
+    id: uuid.UUID
+    run_number: int
+    trigger: str
+    status: str
+    pipeline_version: str
+    routing: dict | None
+    error: str | None
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class PredictionOut(ORM):
+    label: str
+    confidence: float
+    probabilities: dict[str, float]
+    threshold: float
+    model_name: str
+    model_version: str
+    model_version_id: uuid.UUID | None
+    dataset_version: str | None
+    latency_ms: float | None
+    created_at: datetime
+
+
+class UploadResponse(BaseModel):
+    document: DocumentOut
+    run_id: uuid.UUID
+    status_url: str
+
+
+class DocumentDetail(BaseModel):
+    document: DocumentOut
+    run: RunOut | None
+    stages: list[StageOut]
+    prediction: PredictionOut | None
+
+
+class PageOut(ORM):
+    page_number: int
+    text: str
+    method: str
+    ocr_confidence: float | None
+    width: int | None
+    height: int | None
+    has_image: bool = False
+
+
+class FieldOut(ORM):
+    id: uuid.UUID
+    name: str
+    data_type: str
+    required: bool
+    raw_value: str | None
+    value: str | None
+    confidence: float | None
+    threshold: float | None
+    page_number: int | None
+    span_start: int | None
+    span_end: int | None
+    bboxes: list | None
+    extractor_version: str
+    status: str
+    review_reasons: list
+    final_value: str | None
+    reviewed_by: uuid.UUID | None
+    reviewed_at: datetime | None
+
+
+class ValidationOut(ORM):
+    phase: str
+    rule_id: str
+    ruleset_version: str
+    field_name: str | None
+    severity: str
+    passed: bool
+    message: str
+
+
+class ApprovedOut(ORM):
+    id: uuid.UUID
+    document_id: uuid.UUID
+    schema_version: str
+    document_type: str
+    fields: dict[str, Any]
+    provenance: dict[str, Any]
+    approved_by: str
+    approval_mode: str
+    created_at: datetime
+
+
+class ResultsOut(BaseModel):
+    document: DocumentOut
+    run: RunOut | None
+    prediction: PredictionOut | None
+    fields: list[FieldOut]
+    validation: list[ValidationOut]
+    approved: ApprovedOut | None = None
+
+
+class AuditEventOut(ORM):
+    id: int
+    occurred_at: datetime
+    actor_type: str
+    actor_label: str
+    action: str
+    resource_type: str
+    resource_id: str | None
+    outcome: str
+    details: dict
+    request_id: str | None
+
+
+class ReviewDecisionOut(ORM):
+    id: uuid.UUID
+    run_id: uuid.UUID
+    reviewer_label: str
+    action: str
+    target: str
+    before: dict | None
+    after: dict | None
+    comment: str | None
+    created_at: datetime
+
+
+class HistoryOut(BaseModel):
+    runs: list[RunOut]
+    stages: dict[str, list[StageOut]]
+    events: list[AuditEventOut]
+    decisions: list[ReviewDecisionOut]
+
+
+class SearchHit(BaseModel):
+    document: DocumentOut
+    page_number: int
+    snippet: str
+    rank: float
+
+
+# --- review ---------------------------------------------------------------------
+
+
+class FieldReview(BaseModel):
+    action: str = Field(pattern="^(confirm|correct|reject)$")
+    value: str | None = Field(default=None, max_length=1000)
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class Reclassify(BaseModel):
+    document_type: str
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class Approve(BaseModel):
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class Reject(BaseModel):
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+class ReviewQueueItem(BaseModel):
+    document: DocumentOut
+    predicted_type: str | None
+    confidence: float | None
+    review_required: bool
+    reason_count: int
+    document_reasons: list[dict]
+    fields_flagged: list[str]
+
+
+# --- models -----------------------------------------------------------------------
+
+
+class ModelVersionOut(ORM):
+    id: uuid.UUID
+    name: str
+    version: str
+    stage: str
+    algorithm: str
+    artifact_sha256: str
+    dataset_version: str
+    metrics: dict
+    thresholds: dict
+    quality_gates: dict
+    training_run_id: str | None
+    created_at: datetime
+    promoted_at: datetime | None
+    promoted_by: str | None
+
+
+class ModelVersionDetail(ModelVersionOut):
+    report_markdown: str | None
+
+
+# --- integration -------------------------------------------------------------------
+
+
+class IntegrationResult(BaseModel):
+    document_id: uuid.UUID
+    external_filename: str
+    access_group: str
+    document_type: str
+    schema_version: str
+    fields: dict[str, Any]
+    approved_at: datetime
+    approval_mode: str
+    provenance: dict[str, Any]
+
+
+class IntegrationResultList(BaseModel):
+    items: list[IntegrationResult]
+    next_since: datetime | None
+
+
+class FailedRunOut(BaseModel):
+    document: DocumentOut
+    run: RunOut
+    stages: list[StageOut]

@@ -1,0 +1,115 @@
+import { useState } from "react";
+import {
+    Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Table, TableBody, TableCell,
+    TableHead, TableRow, Typography,
+} from "@mui/material";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { api } from "../api/client";
+import type { ModelVersion } from "../api/types";
+import { ErrorAlert, PageTitle, formatDate } from "../components/common";
+import { useAuth } from "../auth/AuthContext";
+
+const HEADLINE = [
+    ["test_macro_f1", "macro F1"],
+    ["test_min_class_recall", "min class recall"],
+    ["test_holdout_template_accuracy", "unseen-layout accuracy"],
+    ["test_ece", "ECE"],
+    ["test_review_rate", "review rate"],
+    ["test_extraction_micro_f1", "extraction F1"],
+] as const;
+
+const STAGE_COLOR: Record<string, "success" | "default" | "warning" | "info"> = {
+    production: "success", candidate: "info", archived: "default", rolled_back: "warning",
+};
+
+function ReportDialog({ id, onClose }: { id: string; onClose: () => void }) {
+    const detail = useQuery({ queryKey: ["model", id], queryFn: () => api.get<ModelVersion>(`/models/${id}`) });
+    const m = detail.data;
+    return (
+        <Dialog open onClose={onClose} maxWidth="lg" fullWidth>
+            <DialogTitle>{m ? `${m.name} ${m.version}` : "Model"}</DialogTitle>
+            <DialogContent dividers sx={{ "& table": { borderCollapse: "collapse", my: 1, fontSize: 13 }, "& td, & th": { border: 1, borderColor: "divider", px: 1, py: 0.25 } }}>
+                {m && (
+                    <>
+                        <Typography variant="body2" sx={{ mb: 1 }}>artifact sha256 <code>{m.artifact_sha256}</code> · dataset {m.dataset_version}</Typography>
+                        <Typography variant="subtitle1">Quality gates</Typography>
+                        <Table size="small" sx={{ mb: 2 }}>
+                            <TableHead><TableRow><TableCell>Gate</TableCell><TableCell>Required</TableCell><TableCell>Measured</TableCell><TableCell>Result</TableCell></TableRow></TableHead>
+                            <TableBody>
+                                {(m.quality_gates.results ?? []).map((g) => (
+                                    <TableRow key={g.name}>
+                                        <TableCell>{g.name}</TableCell><TableCell>{g.op} {g.value}</TableCell><TableCell>{g.actual ?? "–"}</TableCell>
+                                        <TableCell><Chip size="small" label={g.passed ? "passed" : "failed"} color={g.passed ? "success" : "error"} /></TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                        {m.report_markdown ? <Markdown remarkPlugins={[remarkGfm]}>{m.report_markdown}</Markdown> : <Typography>No evaluation report.</Typography>}
+                    </>
+                )}
+            </DialogContent>
+            <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
+        </Dialog>
+    );
+}
+
+export function ModelsPage() {
+    const { can } = useAuth();
+    const queryClient = useQueryClient();
+    const [openId, setOpenId] = useState<string | null>(null);
+    const models = useQuery({ queryKey: ["models"], queryFn: () => api.get<ModelVersion[]>("/models") });
+    const refresh = () => queryClient.invalidateQueries({ queryKey: ["models"] });
+    const promote = useMutation({ mutationFn: (id: string) => api.post(`/models/${id}/promote`), onSuccess: refresh });
+    const rollback = useMutation({ mutationFn: (name: string) => api.post(`/models/rollback/${name}`), onSuccess: refresh });
+    const manage = can("models:manage");
+
+    return (
+        <>
+            <PageTitle
+                title="Model registry"
+                subtitle="Every version with its training data, measured test metrics and quality-gate result. Only versions that pass their gates can be promoted."
+                actions={manage && <Button onClick={() => rollback.mutate("document-classifier")} disabled={rollback.isPending}>Roll back production</Button>}
+            />
+            <Alert severity="info" sx={{ mb: 2 }}>
+                Metrics are measured on a synthetic, held-out test split (including document layouts not seen in training). They are evidence for this demo, not a claim about real-world documents.
+            </Alert>
+            <ErrorAlert error={models.error ?? promote.error ?? rollback.error} />
+            <Paper>
+                <Table size="small" data-testid="models-table">
+                    <TableHead>
+                        <TableRow>
+                            <TableCell>Version</TableCell><TableCell>Stage</TableCell><TableCell>Gates</TableCell>
+                            {HEADLINE.map(([, label]) => <TableCell key={label} align="right">{label}</TableCell>)}
+                            <TableCell>Thresholds</TableCell><TableCell>Created / promoted</TableCell><TableCell />
+                        </TableRow>
+                    </TableHead>
+                    <TableBody>
+                        {(models.data ?? []).map((m) => (
+                            <TableRow key={m.id} hover>
+                                <TableCell><b>{m.version}</b><Typography variant="caption" sx={{ display: "block" }} color="text.secondary">{m.dataset_version}</Typography></TableCell>
+                                <TableCell><Chip size="small" label={m.stage.replace("_", " ")} color={STAGE_COLOR[m.stage] ?? "default"} /></TableCell>
+                                <TableCell>
+                                    <Chip size="small" variant="outlined" color={m.quality_gates.passed ? "success" : "error"} label={m.quality_gates.passed ? "passed" : `failed: ${(m.quality_gates.failed ?? []).join(", ")}`} />
+                                </TableCell>
+                                {HEADLINE.map(([key]) => <TableCell key={key} align="right">{m.metrics[key] !== undefined ? m.metrics[key].toFixed(3) : "–"}</TableCell>)}
+                                <TableCell>type ≥ {m.thresholds.classification ?? "–"}<br />field ≥ {m.thresholds.field ?? "–"}</TableCell>
+                                <TableCell>{formatDate(m.created_at)}{m.promoted_at && <Typography variant="caption" sx={{ display: "block" }}>promoted {formatDate(m.promoted_at)} by {m.promoted_by}</Typography>}</TableCell>
+                                <TableCell>
+                                    <Box sx={{ display: "flex", gap: 1 }}>
+                                        <Button size="small" onClick={() => setOpenId(m.id)}>Report</Button>
+                                        {manage && m.stage !== "production" && (
+                                            <Button size="small" variant="outlined" disabled={!m.quality_gates.passed || promote.isPending} onClick={() => promote.mutate(m.id)}>Promote</Button>
+                                        )}
+                                    </Box>
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </Paper>
+            {openId && <ReportDialog id={openId} onClose={() => setOpenId(null)} />}
+        </>
+    );
+}

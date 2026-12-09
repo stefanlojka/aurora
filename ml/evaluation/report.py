@@ -1,0 +1,151 @@
+"""Render evaluation results as a Markdown report (stored with the model version)."""
+
+from __future__ import annotations
+
+
+def _table(headers: list[str], rows: list[list[object]]) -> str:
+    out = ["| " + " | ".join(headers) + " |", "|" + "|".join("---" for _ in headers) + "|"]
+    out += ["| " + " | ".join("" if v is None else str(v) for v in row) + " |" for row in rows]
+    return "\n".join(out)
+
+
+def render_report(meta: dict, ev: dict, gates: dict) -> str:
+    cls = ev["classification"]
+    cal = ev["calibration"]
+    routing = ev["routing"]
+    ext = ev["extraction"]
+    manifest = meta["dataset_manifest"]
+    labels = cls["confusion_matrix"]["labels"]
+    lines = [
+        f"# Evaluation report: {meta['name']} {meta['version']}",
+        "",
+        f"* Algorithm: `{meta['algorithm']}`",
+        f"* Extractor: `{meta['extractor_version']}`",
+        f"* Dataset: `{meta['dataset_version']}`",
+        f"* Created: {meta['created_at']}",
+        f"* Environment: Python {meta['environment']['python']}, "
+        f"scikit-learn {meta['environment']['scikit_learn']}",
+        "",
+        "> All numbers below were measured by `ml/training/train_classifier.py` on a "
+        "**synthetic** corpus (see `ml/datasets/synthetic.py`). They show that the pipeline, "
+        "calibration and routing work as designed; they are **not** an estimate of accuracy on "
+        "real documents.",
+        "",
+        "## Dataset",
+        "",
+        _table(
+            ["split", "n", *labels],
+            [[s, manifest["splits"][s]["n"], *[manifest["splits"][s]["labels"].get(lbl, 0) for lbl in labels]]
+             for s in ("train", "validation", "test")],
+        ),
+        "",
+        f"Test split: {manifest['splits']['test']['holdout_template_docs']} documents use "
+        f"held-out templates never seen in training, {manifest['splits']['test']['noisy_docs']} "
+        f"have simulated OCR noise, {manifest['splits']['test']['confuser_docs']} are cross-class "
+        f"confusers. Leakage check: {manifest['leakage_check']['identical_texts_across_splits']} "
+        "identical texts across splits.",
+        "",
+        "## Quality gates",
+        "",
+        _table(["gate", "op", "required", "actual", "passed"],
+               [[g["name"], g["op"], g["value"], g["actual"], "yes" if g["passed"] else "**no**"]
+                for g in gates["results"]]),
+        "",
+        f"**Overall: {'PASSED' if gates['passed'] else 'FAILED'}**",
+        "",
+        "## Classification (test split)",
+        "",
+        f"Accuracy {cls['accuracy']}, macro-precision {cls['macro_precision']}, "
+        f"macro-recall {cls['macro_recall']}, **macro-F1 {cls['macro_f1']}**.",
+        "",
+        _table(["class", "precision", "recall", "F1", "support"],
+               [[k, v["precision"], v["recall"], v["f1"], v["support"]]
+                for k, v in cls["per_class"].items()]),
+        "",
+        "### Confusion matrix (rows = true, columns = predicted)",
+        "",
+        _table(["", *labels], [[labels[i], *row] for i, row in enumerate(cls["confusion_matrix"]["matrix"])]),
+        "",
+        "### Slices",
+        "",
+        _table(["slice", "n", "accuracy"], [[k, v["n"], v["accuracy"]] for k, v in ev["slices"].items()]),
+        "",
+        "### Most common confusions",
+        "",
+        _table(["true", "predicted", "count"],
+               [[c["true"], c["predicted"], c["count"]] for c in ev["top_confusions"]]) or "none",
+        "",
+        "## Calibration (test split)",
+        "",
+        _table(["model", "ECE", "overconfidence error", "Brier"],
+               [["uncalibrated LR", cal["uncalibrated"]["ece"],
+                 cal["uncalibrated"]["overconfidence_error"], cal["uncalibrated"]["brier"]],
+                ["sigmoid-calibrated", cal["calibrated"]["ece"],
+                 cal["calibrated"]["overconfidence_error"], cal["calibrated"]["brier"]]]),
+        "",
+        "Overconfidence error is the share of ECE where mean confidence exceeds accuracy. "
+        "Underconfidence on unseen layouts is expected here: the calibration split contains only "
+        "training layouts, so unfamiliar layouts get lower confidence and are routed to review.",
+        "",
+        "Reliability (calibrated):",
+        "",
+        _table(["confidence bin", "count", "accuracy", "mean confidence"],
+               [[b["bin"], b["count"], b["accuracy"], b["mean_confidence"]]
+                for b in cal["calibrated"]["bins"]]),
+        "",
+        "## Confidence-based routing",
+        "",
+        f"Threshold **{routing['threshold']}** was selected on the *validation* split as the lowest "
+        f"confidence at which accepted predictions reach "
+        f"{ev['thresholds']['classification']['target_accuracy']:.0%} accuracy. On the test split:",
+        "",
+        f"* coverage (no review needed for document type): {routing['test_coverage']}",
+        f"* accuracy of auto-accepted types: {routing['test_accepted_accuracy']}",
+        f"* review rate: {routing['test_review_rate']}",
+        f"* misclassifications caught by review: {routing['errors_caught_by_review']}, "
+        f"auto-accepted misclassifications: {routing['errors_auto_accepted']}",
+        "",
+        _table(["threshold", "coverage", "accepted accuracy"],
+               [[c["threshold"], c["coverage"], c["accepted_accuracy"]] for c in routing["coverage_curve"]]),
+        "",
+        "### Hardest test examples",
+        "",
+        _table(["doc", "true", "predicted", "confidence", "template", "tags"],
+               [[h["doc_id"], h["true"], h["predicted"], h["confidence"], h["template"], ", ".join(h["tags"])]
+                for h in ev["hard_examples"]]),
+        "",
+        "## Field extraction (test split)",
+        "",
+        "Exact match on normalized values. *Oracle type* uses the true document type (isolates "
+        "extraction quality); *end-to-end* uses the predicted type.",
+        "",
+        _table(["setting", "precision", "recall", "F1"],
+               [[k, ext[k]["micro"]["precision"], ext[k]["micro"]["recall"], ext[k]["micro"]["f1"]]
+                for k in ("oracle_type", "end_to_end", "holdout_templates", "ocr_noise")]),
+        "",
+        _table(["field", "precision", "recall", "F1", "exact match", "n"],
+               [[k, v["precision"], v["recall"], v["f1"], v["exact_match"], v["support"]]
+                for k, v in ext["oracle_type"]["per_field"].items()]),
+        "",
+        f"Field confidence threshold **{ev['thresholds']['field']['threshold']}** (selected on "
+        f"validation for {ev['thresholds']['field']['target_accuracy']:.0%} precision). Effect on "
+        f"test: {ext['threshold_effect_test']}",
+        "",
+        "## Inference latency",
+        "",
+        _table(["component", "p50 ms", "p95 ms", "throughput/s"],
+               [[k, v["p50_ms"], v["p95_ms"], v["throughput_per_s"]]
+                for k, v in ev["latency"].items() if isinstance(v, dict)]),
+        "",
+        f"Setup: {ev['latency']['setup']}.",
+        "",
+        "## Known limitations",
+        "",
+        "* Synthetic data: templates and extraction rules share an author; real documents will "
+        "show more layout variety, handwriting and scan artefacts.",
+        "* Extraction confidence is a heuristic score; only its *threshold* is evidence-based.",
+        "* Dates in `dd/mm/yyyy` form are assumed day-first (European convention).",
+        "* English-only text; Swedish documents would need retraining and Tesseract `swe` data.",
+        "",
+    ]
+    return "\n".join(lines)

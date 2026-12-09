@@ -1,0 +1,174 @@
+"""Model registry: registration, quality-gated promotion and rollback."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import uuid
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.audit import service as audit
+from app.audit.service import Actor
+from app.core.db import utcnow
+from app.core.errors import Conflict, InvalidState, NotFound
+from app.core.storage import ObjectStorage
+from app.mlops.models import ModelVersion
+
+log = logging.getLogger(__name__)
+
+CLASSIFIER_NAME = "document-classifier"
+
+
+def list_versions(session: Session, name: str | None = None) -> list[ModelVersion]:
+    stmt = select(ModelVersion).order_by(ModelVersion.created_at.desc())
+    if name:
+        stmt = stmt.where(ModelVersion.name == name)
+    return list(session.scalars(stmt))
+
+
+def get_version(session: Session, version_id: uuid.UUID) -> ModelVersion:
+    mv = session.get(ModelVersion, version_id)
+    if not mv:
+        raise NotFound("Model version not found")
+    return mv
+
+
+def get_production(session: Session, name: str = CLASSIFIER_NAME) -> ModelVersion | None:
+    return session.scalar(
+        select(ModelVersion).where(ModelVersion.name == name, ModelVersion.stage == "production")
+    )
+
+
+def register_package(
+    session: Session, storage: ObjectStorage, actor: Actor, package_dir: Path
+) -> ModelVersion:
+    """Register a model package produced by `ml.training` (model.joblib + metadata.json).
+
+    The registry only reads the metadata and stores bytes; it does not import the
+    ML library, keeping the business application independent of it.
+    """
+    metadata = json.loads((package_dir / "metadata.json").read_text())
+    artifact = (package_dir / "model.joblib").read_bytes()
+    digest = hashlib.sha256(artifact).hexdigest()
+    name, version = metadata["name"], metadata["version"]
+    existing = session.scalar(
+        select(ModelVersion).where(ModelVersion.name == name, ModelVersion.version == version)
+    )
+    if existing:
+        if existing.artifact_sha256 != digest:
+            raise Conflict(f"{name}:{version} is already registered with different content")
+        return existing
+    prefix = f"{name}/{version}"
+    storage.put(storage.buckets.models, f"{prefix}/model.joblib", artifact, immutable=False)
+    storage.put(
+        storage.buckets.models,
+        f"{prefix}/metadata.json",
+        (package_dir / "metadata.json").read_bytes(),
+        "application/json",
+    )
+    report = package_dir / "evaluation_report.md"
+    mv = ModelVersion(
+        name=name,
+        version=version,
+        stage="candidate",
+        algorithm=metadata["algorithm"],
+        artifact_key=f"{prefix}/model.joblib",
+        artifact_sha256=digest,
+        dataset_version=metadata["dataset_version"],
+        metrics=metadata.get("metrics", {}),
+        thresholds=metadata.get("thresholds", {}),
+        quality_gates=metadata.get("quality_gates", {}),
+        report_markdown=report.read_text() if report.exists() else None,
+        training_run_id=metadata.get("mlflow_run_id"),
+    )
+    session.add(mv)
+    session.flush()
+    audit.record(
+        session,
+        actor,
+        "model.registered",
+        "model_version",
+        mv.id,
+        details={"name": name, "version": version, "sha256": digest},
+    )
+    return mv
+
+
+def promote(session: Session, actor: Actor, version_id: uuid.UUID) -> ModelVersion:
+    mv = get_version(session, version_id)
+    if mv.stage == "production":
+        return mv
+    gates = mv.quality_gates or {}
+    if not gates.get("passed"):
+        audit.record(
+            session,
+            actor,
+            "model.promotion_refused",
+            "model_version",
+            mv.id,
+            outcome="denied",
+            details={"failed_gates": gates.get("failed", [])},
+        )
+        session.commit()
+        raise InvalidState(
+            "Model version did not pass its quality gates", failed=gates.get("failed", [])
+        )
+    current = get_production(session, mv.name)
+    if current:
+        current.stage = "archived"
+        session.flush()
+    mv.stage = "production"
+    mv.promoted_at = utcnow()
+    mv.promoted_by = actor.label
+    audit.record(
+        session,
+        actor,
+        "model.promoted",
+        "model_version",
+        mv.id,
+        details={
+            "name": mv.name,
+            "version": mv.version,
+            "previous_version": current.version if current else None,
+        },
+    )
+    return mv
+
+
+def rollback(session: Session, actor: Actor, name: str) -> ModelVersion:
+    """Re-activate the most recently promoted archived version."""
+    current = get_production(session, name)
+    previous = session.scalar(
+        select(ModelVersion)
+        .where(
+            ModelVersion.name == name,
+            ModelVersion.stage == "archived",
+            ModelVersion.promoted_at.is_not(None),
+        )
+        .order_by(ModelVersion.promoted_at.desc())
+        .limit(1)
+    )
+    if not previous:
+        raise InvalidState("There is no previous production version to roll back to")
+    if current:
+        # Not "archived": a rolled-back version must not be picked by the next rollback.
+        current.stage = "rolled_back"
+        session.flush()
+    previous.stage = "production"
+    audit.record(
+        session,
+        actor,
+        "model.rolled_back",
+        "model_version",
+        previous.id,
+        details={
+            "name": name,
+            "to_version": previous.version,
+            "from_version": current.version if current else None,
+        },
+    )
+    return previous

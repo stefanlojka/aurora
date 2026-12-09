@@ -1,0 +1,162 @@
+"""Human review, approval, export to integrations, and the audit trail."""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
+
+from app.audit.models import AuditEvent
+from app.workflows.models import ApprovedResult, ReviewDecision
+from app.workflows.validation import iban_is_valid
+from tests.integration.helpers import process, upload
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+def invoice_in_review(client, auth, dispatcher, production_model):
+    r = upload(client, auth("finance"), "invoice-invalid-iban.pdf").json()
+    process(r["run_id"], dispatcher)
+    return r["document"]["id"]
+
+
+def _results(client, auth, doc_id, who="finance"):
+    return client.get(f"/api/v1/documents/{doc_id}/results", headers=auth(who)).json()
+
+
+def _field(results, name):
+    return next(f for f in results["fields"] if f["name"] == name)
+
+
+def _review(client, auth, doc_id, field_id, who="finance", **body):
+    return client.post(f"/api/v1/documents/{doc_id}/review/fields/{field_id}", headers=auth(who), json=body)
+
+
+def _resolve_flags(client, auth, doc_id, corrections: dict[str, str]):
+    for f in _results(client, auth, doc_id)["fields"]:
+        if f["status"] != "pending" or not f["review_reasons"]:
+            continue
+        if f["name"] in corrections:
+            r = _review(client, auth, doc_id, f["id"], action="correct", value=corrections[f["name"]])
+        elif f["value"]:
+            r = _review(client, auth, doc_id, f["id"], action="confirm")
+        elif not f["required"]:
+            r = _review(client, auth, doc_id, f["id"], action="reject")
+        else:
+            r = _review(client, auth, doc_id, f["id"], action="correct", value="placeholder")
+        assert r.status_code == 200, (f["name"], r.text)
+
+
+def test_review_queue_lists_flagged_documents(client, auth, invoice_in_review):
+    queue = client.get("/api/v1/review/queue", headers=auth("finance")).json()
+    assert [item["document"]["id"] for item in queue] == [invoice_in_review]
+    assert client.get("/api/v1/review/queue", headers=auth("social")).json() == []
+    assert client.get("/api/v1/review/queue", headers=auth("reader")).status_code == 403
+
+
+def test_approval_is_blocked_until_flags_and_validation_errors_are_resolved(
+    client, auth, invoice_in_review
+):
+    doc_id = invoice_in_review
+    r = client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("finance"), json={})
+    assert r.status_code == 409
+    assert "iban" in r.json()["details"]["fields"]
+
+    # Confirming a value that fails validation is possible, but approval stays blocked.
+    _resolve_flags(client, auth, doc_id, corrections={})
+    r = client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("finance"), json={})
+    assert r.status_code == 409
+    assert any(e["field"] == "iban" for e in r.json()["details"]["errors"])
+
+
+def test_correct_approve_and_export(client, auth, invoice_in_review, session):
+    doc_id = invoice_in_review
+    iban = _field(_results(client, auth, doc_id), "iban")
+    assert not iban_is_valid(iban["value"])
+    corrected = "SE45 5000 0000 0583 9825 7466"
+    _resolve_flags(client, auth, doc_id, corrections={"iban": corrected})
+
+    r = client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("finance"),
+                    json={"comment": "IBAN corrected from supplier master data"})
+    assert r.status_code == 200, r.text
+    approved = r.json()
+    assert approved["fields"]["iban"] == "SE4550000000058398257466"
+    prov = approved["provenance"]
+    assert prov["model_version"] and prov["run_id"] and prov["fields"]["iban"]["status"] == "corrected"
+
+    # The integration client receives the approved, corrected result.
+    listing = client.get("/api/v1/integration/v1/results", headers=auth("integration")).json()
+    assert [item["document_id"] for item in listing["items"]] == [doc_id]
+    single = client.get(f"/api/v1/integration/v1/documents/{doc_id}/result", headers=auth("integration"))
+    assert single.status_code == 200 and single.json()["fields"]["iban"] == "SE4550000000058398257466"
+    assert session.scalar(select(AuditEvent).where(AuditEvent.action == "results.export"))
+
+    # Every human decision is recorded with before/after state.
+    decisions = session.scalars(select(ReviewDecision)).all()
+    correct = next(d for d in decisions if d.target == "iban")
+    assert correct.action == "correct_field"
+    assert correct.after == {"value": "SE4550000000058398257466", "status": "corrected"}
+    assert any(d.action == "approve" for d in decisions)
+
+    # Approved documents can be reprocessed; the earlier result stays until superseded.
+    assert client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("finance"),
+                       json={}).status_code == 409
+
+
+def test_integration_only_sees_its_groups_and_approved_results(client, auth, dispatcher, production_model):
+    r = upload(client, auth("reviewer"), "correspondence-letter.pdf", access_group="social-services").json()
+    process(r["run_id"], dispatcher)
+    single = client.get(f"/api/v1/integration/v1/documents/{r['document']['id']}/result",
+                        headers=auth("integration"))
+    assert single.status_code == 404  # wrong group, and not approved
+
+
+def test_reject_requires_reason(client, auth, invoice_in_review):
+    url = f"/api/v1/documents/{invoice_in_review}/review/reject"
+    assert client.post(url, headers=auth("finance"), json={"reason": ""}).status_code == 422
+    r = client.post(url, headers=auth("finance"), json={"reason": "Not addressed to us"})
+    assert r.status_code == 200 and r.json()["status"] == "REJECTED"
+
+
+def test_reclassification_realigns_fields(client, auth, invoice_in_review):
+    r = client.post(f"/api/v1/documents/{invoice_in_review}/review/classification", headers=auth("finance"),
+                    json={"document_type": "correspondence", "comment": "Reminder letter"})
+    assert r.status_code == 200, r.text
+    names = {f["name"] for f in _results(client, auth, invoice_in_review)["fields"]}
+    assert {"letter_date", "sender"} <= names and "iban" not in names
+    bad = client.post(f"/api/v1/documents/{invoice_in_review}/review/classification",
+                      headers=auth("finance"), json={"document_type": "spaceship"})
+    assert bad.status_code == 422
+
+
+def test_review_audit_events_do_not_contain_values(client, auth, invoice_in_review, session):
+    _resolve_flags(client, auth, invoice_in_review, corrections={"iban": "SE4550000000058398257466"})
+    events = session.scalars(select(AuditEvent).where(AuditEvent.action.like("review.%"))).all()
+    assert events
+    for e in events:
+        assert "SE4550000000058398257466" not in str(e.details)
+
+
+def test_audit_log_is_append_only(client, auth, session, users):
+    assert session.scalar(select(AuditEvent))
+    for statement in ("UPDATE audit_events SET action = 'tampered'", "DELETE FROM audit_events",
+                      "TRUNCATE audit_events"):
+        with pytest.raises(DBAPIError, match="append-only"):
+            session.execute(text(statement))
+        session.rollback()
+
+
+def test_document_deletion_removes_content_but_keeps_audit(client, auth, invoice_in_review, session, storage):
+    doc_id = invoice_in_review
+    key = client.get(f"/api/v1/documents/{doc_id}", headers=auth("admin")).json()["document"]["sha256"]
+    r = client.delete(f"/api/v1/documents/{doc_id}?reason=data subject request", headers=auth("admin"))
+    assert r.status_code == 200, r.text
+    assert client.get(f"/api/v1/documents/{doc_id}", headers=auth("admin")).status_code == 404
+    assert not storage.exists(storage.buckets.originals, f"documents/{doc_id}/original/{key}")
+    assert session.scalar(select(ApprovedResult)) is None
+    deleted = session.scalar(select(AuditEvent).where(AuditEvent.action == "document.deleted",
+                                                      AuditEvent.resource_id == str(uuid.UUID(doc_id))))
+    assert deleted is not None

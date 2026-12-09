@@ -1,0 +1,247 @@
+from __future__ import annotations
+
+import uuid
+from collections import defaultdict
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from sqlalchemy.orm import Session
+
+from app.api.deps import current_principal, dispatcher_dep, settings_dep, storage_dep
+from app.api.schemas import (
+    DocumentDetail,
+    DocumentList,
+    DocumentOut,
+    FieldOut,
+    HistoryOut,
+    PageOut,
+    PredictionOut,
+    ResultsOut,
+    RunOut,
+    SearchHit,
+    StageOut,
+    UploadResponse,
+)
+from app.core.config import Settings
+from app.core.db import get_db
+from app.core.errors import FileTooLarge, NotFound
+from app.core.queue import Dispatcher
+from app.core.storage import ObjectStorage, StorageError
+from app.documents import service as documents
+from app.identity.policy import Principal
+from app.workflows import pipeline, queries
+
+router = APIRouter(prefix="/documents", tags=["documents"])
+
+
+async def _read_limited(upload: UploadFile, limit: int) -> bytes:
+    """Read the upload without buffering more than the configured limit."""
+    chunks, size = [], 0
+    while chunk := await upload.read(1024 * 1024):
+        size += len(chunk)
+        if size > limit:
+            raise FileTooLarge(f"The file exceeds the {limit // (1024 * 1024)} MiB limit")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@router.post("", response_model=UploadResponse, status_code=202)
+async def upload_document(
+    file: UploadFile = File(...),
+    access_group: str | None = Form(default=None),
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+    storage: ObjectStorage = Depends(storage_dep),
+    dispatcher: Dispatcher = Depends(dispatcher_dep),
+    settings: Settings = Depends(settings_dep),
+) -> UploadResponse:
+    """Upload a PDF or image. Processing is asynchronous: poll the status URL."""
+    data = await _read_limited(file, settings.max_upload_bytes)
+    document, run = pipeline.submit_document(
+        session,
+        storage,
+        dispatcher,
+        settings,
+        principal,
+        data,
+        file.filename,
+        access_group=access_group,
+        source="api" if principal.auth_method == "api_key" else "ui",
+    )
+    return UploadResponse(
+        document=DocumentOut.model_validate(document),
+        run_id=run.id,
+        status_url=f"/api/v1/documents/{document.id}",
+    )
+
+
+@router.get("", response_model=DocumentList)
+def list_documents(
+    status: str | None = None,
+    document_type: str | None = None,
+    q: str | None = Query(default=None, max_length=200),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+) -> DocumentList:
+    items, total = documents.list_documents(
+        session, principal, status=status, document_type=document_type, q=q, limit=limit,
+        offset=offset,
+    )
+    return DocumentList(items=[DocumentOut.model_validate(d) for d in items], total=total)
+
+
+@router.get("/search", response_model=list[SearchHit])
+def search(
+    q: str = Query(min_length=2, max_length=200),
+    limit: int = Query(default=20, ge=1, le=100),
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+) -> list[SearchHit]:
+    """Full-text search over extracted text; only documents the caller may read are returned."""
+    return [
+        SearchHit(
+            document=DocumentOut.model_validate(h["document"]),
+            page_number=h["page_number"],
+            snippet=h["snippet"],
+            rank=h["rank"],
+        )
+        for h in queries.search(session, principal, q, limit)
+    ]
+
+
+@router.get("/{document_id}", response_model=DocumentDetail)
+def get_document(
+    document_id: uuid.UUID,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+) -> DocumentDetail:
+    d = queries.document_detail(session, principal, document_id)
+    return DocumentDetail(
+        document=DocumentOut.model_validate(d["document"]),
+        run=RunOut.model_validate(d["run"]) if d["run"] else None,
+        stages=[StageOut.model_validate(s) for s in d["stages"]],
+        prediction=PredictionOut.model_validate(d["prediction"]) if d["prediction"] else None,
+    )
+
+
+@router.get("/{document_id}/results", response_model=ResultsOut)
+def get_results(
+    document_id: uuid.UUID,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+) -> ResultsOut:
+    r = queries.results(session, principal, document_id)
+    return ResultsOut.model_validate(
+        {
+            "document": r["document"],
+            "run": r["run"],
+            "prediction": r["prediction"],
+            "fields": [FieldOut.model_validate(f) for f in r["fields"]],
+            "validation": r["validation"],
+            "approved": r.get("approved"),
+        },
+        from_attributes=True,
+    )
+
+
+@router.get("/{document_id}/history", response_model=HistoryOut)
+def get_history(
+    document_id: uuid.UUID,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+) -> HistoryOut:
+    h = queries.history(session, principal, document_id)
+    stages: dict[str, list[StageOut]] = defaultdict(list)
+    for s in h["stages"]:
+        stages[str(s.run_id)].append(StageOut.model_validate(s))
+    return HistoryOut.model_validate(
+        {"runs": h["runs"], "stages": stages, "events": h["events"], "decisions": h["decisions"]},
+        from_attributes=True,
+    )
+
+
+@router.get("/{document_id}/pages", response_model=list[PageOut])
+def get_pages(
+    document_id: uuid.UUID,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+) -> list[PageOut]:
+    out = []
+    for p in queries.pages(session, principal, document_id):
+        item = PageOut.model_validate(p)
+        item.has_image = bool(p.image_key)
+        out.append(item)
+    return out
+
+
+@router.get(
+    "/{document_id}/pages/{page_number}/image",
+    responses={200: {"content": {"image/png": {}}}},
+    response_class=Response,
+)
+def get_page_image(
+    document_id: uuid.UUID,
+    page_number: int,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+    storage: ObjectStorage = Depends(storage_dep),
+) -> Response:
+    page = queries.page(session, principal, document_id, page_number)
+    if not page.image_key:
+        raise NotFound("No rendering available for this page")
+    try:
+        data = storage.get(storage.buckets.derived, page.image_key)
+    except StorageError as exc:
+        raise documents.StorageUnavailable("Storage unavailable") from exc
+    return Response(
+        content=data,
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get("/{document_id}/content", response_class=Response)
+def download_original(
+    document_id: uuid.UUID,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+    storage: ObjectStorage = Depends(storage_dep),
+) -> Response:
+    """Download the immutable original (audited)."""
+    document, data = documents.read_original(session, storage, principal, document_id)
+    return Response(
+        content=data,
+        media_type=document.content_type,
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(document.filename)}",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.post("/{document_id}/reprocess", response_model=RunOut, status_code=202)
+def reprocess(
+    document_id: uuid.UUID,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+    dispatcher: Dispatcher = Depends(dispatcher_dep),
+    settings: Settings = Depends(settings_dep),
+) -> RunOut:
+    run = pipeline.reprocess(session, dispatcher, settings, principal, document_id)
+    return RunOut.model_validate(run)
+
+
+@router.delete("/{document_id}", status_code=200)
+def delete_document(
+    document_id: uuid.UUID,
+    reason: str = Query(min_length=3, max_length=500),
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+    storage: ObjectStorage = Depends(storage_dep),
+) -> dict:
+    """Delete the original, derived artifacts and extracted personal data (admin only)."""
+    removed = pipeline.delete_document(session, storage, principal, document_id, reason)
+    return {"deleted": True, "objects_removed": removed}

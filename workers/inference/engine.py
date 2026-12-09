@@ -1,0 +1,151 @@
+"""Inference engine: adapts the ML library to the workflow's stable contract.
+
+The production model is looked up in the registry on every run, so promotion and
+rollback take effect without restarting workers. Artifacts are verified against
+the SHA-256 recorded at registration *before* deserialization, because loading
+a pickle executes code.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import logging
+import threading
+import time
+from dataclasses import dataclass
+
+import joblib
+
+from app.core import metrics
+from app.core.storage import ObjectStorage, StorageError, ocr_artifact_key
+from app.mlops.models import ModelVersion
+from app.workflows.contracts import BBox, ClassificationOutput, FieldOutput, InferenceOutput
+from ml.extraction.extractor import RuleBasedExtractor
+
+log = logging.getLogger("aurora.worker.inference")
+
+
+class ModelUnavailable(Exception):
+    retryable = True
+
+
+class ModelIntegrityError(Exception):
+    retryable = False
+
+
+@dataclass
+class LoadedModel:
+    id: str
+    name: str
+    version: str
+    dataset_version: str
+    classification_threshold: float
+    field_threshold: float
+    classifier: object
+
+
+class ModelCache:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._models: dict[str, LoadedModel] = {}
+
+    def get(self, mv: ModelVersion, storage: ObjectStorage) -> LoadedModel:
+        key = str(mv.id)
+        with self._lock:
+            if key in self._models:
+                return self._models[key]
+            try:
+                blob = storage.get(storage.buckets.models, mv.artifact_key)
+            except StorageError as exc:
+                raise ModelUnavailable(f"model artifact unavailable: {mv.artifact_key}") from exc
+            digest = hashlib.sha256(blob).hexdigest()
+            if digest != mv.artifact_sha256:
+                raise ModelIntegrityError(
+                    f"artifact hash mismatch for {mv.name}:{mv.version}; refusing to load"
+                )
+            classifier = joblib.load(io.BytesIO(blob))
+            loaded = LoadedModel(
+                id=key,
+                name=mv.name,
+                version=mv.version,
+                dataset_version=mv.dataset_version,
+                classification_threshold=float(mv.thresholds.get("classification", 0.9)),
+                field_threshold=float(mv.thresholds.get("field", 0.9)),
+                classifier=classifier,
+            )
+            self._models = {key: loaded}  # keep only the active version in memory
+            log.info("model loaded", extra={"model": mv.name, "version": mv.version})
+            return loaded
+
+
+def _bboxes_for_span(tokens: list[dict], start: int | None, end: int | None) -> list[BBox]:
+    if start is None or end is None:
+        return []
+    out = []
+    for t in tokens:
+        if t["s"] < end and t["e"] > start:
+            x0, y0, x1, y1 = t["b"]
+            out.append(BBox(x0=x0, y0=y0, x1=x1, y1=y1))
+    return out
+
+
+def infer(
+    model: LoadedModel,
+    pages: list[tuple[int, str, float | None]],
+    storage: ObjectStorage,
+    document_id: str,
+    run_id: str,
+) -> InferenceOutput:
+    texts = [text for _, text, _ in pages]
+    label, confidence, probabilities, latency_ms = model.classifier.predict("\n\n".join(texts))
+    metrics.INFERENCE_LATENCY.labels(component="classifier").observe(latency_ms / 1000)
+
+    extractor = RuleBasedExtractor()
+    started = time.perf_counter()
+    extractions = extractor.extract(label, texts, [conf for _, _, conf in pages])
+    metrics.INFERENCE_LATENCY.labels(component="extractor").observe(time.perf_counter() - started)
+
+    try:
+        artifact = json.loads(
+            storage.get(storage.buckets.derived, ocr_artifact_key(document_id, run_id))
+        )
+        tokens_by_page = {p["page_number"]: p["tokens"] for p in artifact["pages"]}
+    except (StorageError, ValueError, KeyError):
+        log.warning("OCR artifact unavailable; fields will have no boxes", extra={"run_id": run_id})
+        tokens_by_page = {}
+
+    page_numbers = [n for n, _, _ in pages]
+    fields = []
+    for e in extractions:
+        page_number = page_numbers[e.page_number - 1] if e.page_number else None
+        fields.append(
+            FieldOutput(
+                name=e.name,
+                raw_value=e.raw_value,
+                value=e.value,
+                confidence=e.confidence if e.value is not None else None,
+                page_number=page_number,
+                span_start=e.span_start,
+                span_end=e.span_end,
+                bboxes=_bboxes_for_span(tokens_by_page.get(page_number, []), e.span_start, e.span_end),
+                review_hints=list(e.review_hints),
+            )
+        )
+    return InferenceOutput(
+        classification=ClassificationOutput(
+            label=label,
+            confidence=confidence,
+            probabilities=probabilities,
+            model_name=model.name,
+            model_version=model.version,
+            model_version_id=model.id,
+            dataset_version=model.dataset_version,
+            threshold=model.classification_threshold,
+            latency_ms=round(latency_ms, 3),
+        ),
+        fields=fields,
+        extractor_version=extractor.version,
+        field_threshold=model.field_threshold,
+    )

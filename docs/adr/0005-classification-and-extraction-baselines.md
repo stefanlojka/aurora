@@ -1,0 +1,42 @@
+# ADR 0005: Calibrated linear classifier and rule-based extraction as baselines; no LLM
+
+- **Status:** accepted (2026-12-09). The transformer comparison is **not yet done**.
+- **Evidence:** [docs/evaluation](../evaluation/README.md)
+
+## Context
+
+The task is to classify five document types and extract 3–7 typed fields per type, with provenance (page, span, boxes) and confidence scores good enough to route work to humans. The project principle is to use the simplest reliable method for each task and not to use an LLM for everything. Every claim must be measured.
+
+## Decision
+
+**Classification.**
+
+- Features: TF-IDF on word 1–2-grams plus character 3–5-grams. Character n-grams tolerate OCR noise.
+- Model: multinomial logistic regression with **sigmoid calibration** fitted on the validation split.
+- Measured inference latency: classifier p50 1.36 ms, extractor p50 0.05 ms per document (single thread, arm64 laptop; see the [1.0.0 report](../evaluation/document-classifier-1.0.0.md#inference-latency)).
+
+**Extraction.**
+
+- A rule-based extractor (`ml/extraction`): per-field anchored regular expressions with a strength, plus typed parsers that normalize dates, amounts, IBANs (with checksum) and names.
+- Confidence = rule strength × parse quality × OCR confidence × candidate agreement.
+- Rules can attach explicit review hints (`possibly_truncated`) when a match may be incomplete.
+- Character spans are mapped to OCR word boxes for highlighting.
+
+**Deterministic validation rules** (app side) check date order, IBAN checksums and positive amounts, independently of the models.
+
+**No LLM and no RAG.** Search is authorization-filtered PostgreSQL full-text search. ADR topic 10 (RAG authorization and citation) does not apply.
+
+## Alternatives considered
+
+| Option | Status |
+|---|---|
+| Fine-tuned transformer classifier (for example a multilingual BERT) | **Not run.** The `transformer` extra is declared, but no experiment exists, so no claim is made. Worth running once the data is less regular than the synthetic set, where the linear model already reaches its ceiling. |
+| Layout-aware extraction (LayoutLMv3, Donut) | Deferred. It needs labeled real layouts, and its licenses and compute don't fit this scope. The measured weakness of rules on unseen layouts (some fields F1 0.0) is the strongest argument for it. |
+| LLM extraction (prompted) | Rejected for now. It is non-deterministic, hard to calibrate, exposes data if hosted, and brings a prompt-injection surface from document content. A self-hosted LLM could later be a *fallback candidate generator* behind the same validation and review. |
+| Isotonic calibration | Not chosen: it needs more validation data per class. The current sigmoid calibration is measurably *under*confident (see [ADR 0007](0007-human-review-and-confidence-routing.md)), so recalibration is the next experiment. |
+
+## Consequences
+
+- The system is fast and explainable. Every extracted value points at a rule and a text span. The models are small and train on a laptop CPU in the `init` job; training time has not been benchmarked.
+- Rules don't generalize to unseen phrasing. Fields missing on held-out layouts are routed to review as `field_missing`; they are not wrong silently.
+- Testing found three extractor defects (IBAN across line breaks, amounts truncated inside numbers, wrapped party names). Each was fixed with a regression test, and the before/after numbers are recorded in the evaluation README.

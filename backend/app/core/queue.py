@@ -1,0 +1,85 @@
+"""Task queue configuration and dispatch.
+
+The business application dispatches work *by task name* so that it never imports
+worker code (an import-linter contract enforces this). Each worker type consumes
+its own queue and can be scaled and deployed independently.
+"""
+
+from __future__ import annotations
+
+import logging
+from functools import lru_cache
+from typing import Protocol
+
+from celery import Celery
+from kombu import Queue
+
+from app.core.config import get_settings
+
+log = logging.getLogger(__name__)
+
+QUEUE_OCR = "ocr"
+QUEUE_INFERENCE = "inference"
+QUEUE_MAINTENANCE = "maintenance"
+
+TASK_OCR = "aurora.ocr.run"
+TASK_INFERENCE = "aurora.inference.run"
+TASK_RECONCILE = "aurora.maintenance.reconcile"
+
+TASK_ROUTES = {
+    TASK_OCR: {"queue": QUEUE_OCR},
+    TASK_INFERENCE: {"queue": QUEUE_INFERENCE},
+    TASK_RECONCILE: {"queue": QUEUE_MAINTENANCE},
+}
+
+
+@lru_cache
+def get_celery() -> Celery:
+    settings = get_settings()
+    celery = Celery("aurora", broker=settings.redis_url)
+    celery.conf.update(
+        task_queues=[Queue(QUEUE_OCR), Queue(QUEUE_INFERENCE), Queue(QUEUE_MAINTENANCE)],
+        task_routes=TASK_ROUTES,
+        task_serializer="json",
+        accept_content=["json"],
+        task_ignore_result=True,
+        # At-least-once delivery: acknowledge only after the handler finished so a
+        # crashed worker's message is redelivered. Handlers are idempotent.
+        task_acks_late=True,
+        task_reject_on_worker_lost=True,
+        worker_prefetch_multiplier=1,
+        broker_connection_retry_on_startup=True,
+        broker_transport_options={"visibility_timeout": 3600},
+        beat_schedule={
+            "reconcile-stuck-runs": {"task": TASK_RECONCILE, "schedule": 60.0},
+        },
+    )
+    return celery
+
+
+class Dispatcher(Protocol):
+    def dispatch(self, task_name: str, run_id: str, *, countdown: float | None = None) -> None:
+        ...
+
+
+class CeleryDispatcher:
+    def dispatch(self, task_name: str, run_id: str, *, countdown: float | None = None) -> None:
+        get_celery().send_task(task_name, args=[run_id], countdown=countdown)
+        log.info("job dispatched", extra={"task": task_name, "run_id": run_id})
+
+
+def queue_depths() -> dict[str, int]:
+    """Number of messages waiting in each broker queue (Redis list length)."""
+    import redis
+
+    client = redis.Redis.from_url(get_settings().redis_url, socket_timeout=2)
+    return {q: int(client.llen(q)) for q in (QUEUE_OCR, QUEUE_INFERENCE, QUEUE_MAINTENANCE)}
+
+
+def ping_broker() -> bool:
+    import redis
+
+    try:
+        return bool(redis.Redis.from_url(get_settings().redis_url, socket_timeout=2).ping())
+    except redis.RedisError:
+        return False

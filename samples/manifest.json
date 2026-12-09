@@ -1,0 +1,157 @@
+{
+  "seed": 20260101,
+  "note": "All content is synthetic and fictional.",
+  "samples": [
+    {
+      "file": "invoice-digital.pdf",
+      "label": "invoice",
+      "template": "invoice_a",
+      "expected": "processed; high confidence",
+      "fields": {
+        "invoice_number": "INV/2025/583832",
+        "invoice_date": "2023-08-02",
+        "due_date": "2023-08-12",
+        "vendor_name": "Nordvik Bygg Ltd",
+        "total_amount": "4822.50",
+        "currency": "EUR",
+        "iban": "SE5576606639833974097784"
+      },
+      "tags": []
+    },
+    {
+      "file": "invoice-supplier-b.pdf",
+      "label": "invoice",
+      "template": "invoice_b",
+      "expected": "processed",
+      "fields": {
+        "invoice_number": "F9504083",
+        "invoice_date": "2024-11-10",
+        "due_date": "2024-12-10",
+        "vendor_name": "Nordvik Facility Services GmbH",
+        "total_amount": "51686.00",
+        "currency": "SEK"
+      },
+      "tags": []
+    },
+    {
+      "file": "contract-service-agreement.pdf",
+      "label": "contract",
+      "template": "contract_a",
+      "expected": "processed",
+      "fields": {
+        "contract_number": "CTR891313",
+        "party_a": "Department of Public Services, Ekeby",
+        "party_b": "Kvarnby Print & Media AB",
+        "start_date": "2025-08-23",
+        "end_date": "2026-08-23",
+        "contract_value": "1103113.50"
+      },
+      "tags": []
+    },
+    {
+      "file": "application-scan.png",
+      "label": "application",
+      "template": "application_a",
+      "expected": "OCR path",
+      "fields": {
+        "application_number": "APP587073",
+        "applicant_name": "Mei Hedlund",
+        "application_date": "2024-09-07",
+        "service_requested": "Childcare place"
+      },
+      "tags": []
+    },
+    {
+      "file": "medical-certificate-scan.pdf",
+      "label": "medical_certificate",
+      "template": "medical_a",
+      "expected": "image-only PDF -> OCR path",
+      "fields": {
+        "patient_name": "Nora Karlsson",
+        "issue_date": "2024-07-30",
+        "incapacity_from": "2024-07-26",
+        "incapacity_to": "2024-08-15",
+        "physician_name": "Linnea Bergman"
+      },
+      "tags": []
+    },
+    {
+      "file": "correspondence-letter.pdf",
+      "label": "correspondence",
+      "template": "letter_a",
+      "expected": "processed",
+      "fields": {
+        "reference_number": "REF/2023/50631",
+        "letter_date": "2026-02-28",
+        "sender": "Lakeside County Administrative Board",
+        "subject": "Change of address"
+      },
+      "tags": []
+    },
+    {
+      "file": "contract-unseen-layout.pdf",
+      "label": "contract",
+      "template": "contract_c",
+      "expected": "layout never seen in training -> likely lower confidence",
+      "fields": {
+        "contract_number": "MOU/2023/6024",
+        "party_a": "Lakeside County Administrative Board",
+        "party_b": "Ekholm Bygg Ltd",
+        "start_date": "2024-07-03",
+        "end_date": "2024-12-30"
+      },
+      "tags": [
+        "holdout"
+      ]
+    },
+    {
+      "file": "application-poor-scan.png",
+      "label": "application",
+      "template": "application_c",
+      "expected": "unseen layout + poor scan -> expected to need review",
+      "fields": {
+        "application_number": "REQ314713",
+        "applicant_name": "Nora Wikstr\u00f6m",
+        "application_date": "2025-08-07",
+        "service_requested": "Home care assistance"
+      },
+      "tags": [
+        "holdout"
+      ]
+    },
+    {
+      "file": "invoice-invalid-iban.pdf",
+      "label": "invoice",
+      "template": "invoice_a",
+      "expected": "validation error (IBAN checksum) -> review",
+      "fields": {
+        "invoice_number": "INV352486",
+        "invoice_date": "2024-12-01",
+        "due_date": "2024-12-31",
+        "vendor_name": "Rosendal Bygg AB",
+        "total_amount": "359760.79",
+        "currency": "SEK",
+        "iban": "SE8275162444083009336090"
+      },
+      "tags": [
+        "invalid_iban"
+      ]
+    },
+    {
+      "file": "invalid/corrupt.pdf",
+      "expected": "malformed PDF -> 422"
+    },
+    {
+      "file": "invalid/encrypted.pdf",
+      "expected": "encrypted PDF -> 415"
+    },
+    {
+      "file": "invalid/notes.txt",
+      "expected": "unsupported type -> 415"
+    },
+    {
+      "file": "invalid/renamed-text.pdf",
+      "expected": "extension does not match content -> 415"
+    }
+  ]
+}

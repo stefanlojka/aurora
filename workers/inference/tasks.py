@@ -1,0 +1,52 @@
+"""Inference worker: classification + field extraction for one processing run."""
+
+from __future__ import annotations
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.queue import TASK_INFERENCE, get_celery
+from app.core.storage import get_storage
+from app.mlops import service as registry
+from app.workflows import pipeline
+from app.workflows.contracts import InferenceOutput
+from app.workflows.models import DocumentPage
+from app.workflows.pipeline import StageTicket
+from workers.common import PermanentError, new_session, run_stage
+from workers.inference.engine import ModelCache, ModelUnavailable, infer
+
+celery = get_celery()
+SERVICE = "aurora-worker-inference"
+MODELS = ModelCache()
+
+
+def predict(ticket: StageTicket) -> InferenceOutput:
+    storage = get_storage()
+    session = new_session()
+    try:
+        production = registry.get_production(session)
+        if production is None:
+            raise ModelUnavailable("no production model is registered")
+        session.expunge(production)
+        rows = session.execute(
+            select(DocumentPage.page_number, DocumentPage.text, DocumentPage.ocr_confidence)
+            .where(DocumentPage.run_id == ticket.run_id)
+            .order_by(DocumentPage.page_number)
+        ).all()
+    finally:
+        session.close()
+    if not rows:
+        raise PermanentError("no OCR pages available for this run")
+    model = MODELS.get(production, storage)
+    return infer(model, [tuple(r) for r in rows], storage, str(ticket.document_id),
+                 str(ticket.run_id))
+
+
+def complete(session: Session, ticket: StageTicket, output: InferenceOutput) -> bool:
+    return pipeline.complete_inference(session, get_settings(), ticket, output)
+
+
+@celery.task(name=TASK_INFERENCE, soft_time_limit=get_settings().inference_timeout_seconds)
+def run_inference(run_id: str) -> str:
+    return run_stage(run_id, "inference", TASK_INFERENCE, predict, complete, SERVICE)

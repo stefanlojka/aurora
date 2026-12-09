@@ -1,0 +1,47 @@
+# ADR 0007: Human review with confidence- and rule-based routing
+
+- **Status:** accepted (2026-12-09)
+
+## Context
+
+Automated results go into decisions about invoices, contracts and social-insurance cases. Errors must be caught by people, and reviewer time is the main operating cost. Routing has to be explainable to the reviewer (why was this flagged?) and to an auditor (who decided what, based on which model?).
+
+## Decision
+
+**A document goes to review if any of these reasons apply.** Routing records each reason per document and per field, with a code and a message:
+
+| Code | Trigger |
+|---|---|
+| `classification_low_confidence` | calibrated confidence < classification threshold |
+| `field_missing` | a required field for the predicted type was not found |
+| `field_low_confidence` | field confidence < field threshold |
+| `validation_error` / `validation_warning` | deterministic rules: date format and order, IBAN checksum, positive amounts |
+| `extraction_uncertain` | the extractor flagged its own match (for example `possibly_truncated`), whatever the threshold |
+
+**Thresholds are selected on the validation split, not by hand.** The rule is: the lowest threshold whose accepted predictions reach ≥ 99% accuracy (classification) or ≥ 97% precision (fields). The thresholds ship inside the model package and are reported on test. Environment overrides exist for operations.
+
+**Straight-through documents still need one human approval by default** (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH=false`). Turning on auto-approval is a business decision, not a technical default.
+
+**Review mechanics:**
+
+- Field actions are confirm, correct and reject. Rejecting a required field isn't allowed.
+- Reclassification realigns the field schema.
+- Approval is **blocked** until every flagged field is resolved.
+- Every decision stores its before and after values, the actor, a comment and the model version.
+- Approval publishes an `approved_results` row for the integration API.
+
+**Calibration is gated one-sided.** Overconfidence error must be ≤ 0.03; overall ECE only ≤ 0.1. Overconfidence lets errors bypass review. Underconfidence only adds review work, which is reported as the review rate.
+
+## Alternatives considered
+
+- **Hand-picked thresholds** (for example 0.9): simple, but unjustifiable and silently wrong after retraining.
+- **Top-k margin or entropy instead of calibrated probability:** harder to explain and to gate.
+- **Review only invalid results:** misses wrong-but-valid values. A truncated party name passed validation with confidence 0.88 during development, which is why extractor hints exist.
+
+## Consequences
+
+- **Measured cost** (1.0.0, synthetic test):
+  - The classification threshold of 0.971 sends **28.1%** of documents to review, although all of them were correct. Calibration is underconfident.
+  - At the field threshold of 0.539, 99.7% of fields are auto-accepted, at 96.8% precision. That is slightly below the 97% validation target, because test differs from validation.
+- **The next improvement is recalibration**, measured against the same gates, to cut the needless review load without raising overconfidence.
+- The review rate is exported as a metric. An alert fires when it shifts (`AuroraReviewRateShift`), serving as a proxy for drift or a bad promotion.
