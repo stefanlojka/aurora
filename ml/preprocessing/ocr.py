@@ -17,11 +17,16 @@ import io
 import shutil
 import subprocess
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from PIL import Image, ImageOps
 
 MIN_TEXT_LAYER_CHARS = 40
+# Tesseract page-segmentation mode 3: automatic layout analysis, which reads columns in order
+# and tolerates skew. Modes 4 and 6 assume one column: on two-column pages they read straight
+# across (CER about 0.65), and mode 4 also fails on pages skewed by 2 degrees or more.
+DEFAULT_PSM = 3
 
 
 class OcrError(RuntimeError):
@@ -78,24 +83,34 @@ def tesseract_version() -> str:
 
 
 def _preprocess(image: Image.Image) -> Image.Image:
-    image = ImageOps.exif_transpose(image)
-    gray = image.convert("L")
-    return ImageOps.autocontrast(gray, cutoff=1)
+    """Orientation and grayscale only.
+
+    No contrast stretching: a percentile cutoff treats the text of a sparse page as an
+    outlier and turns background noise into black-and-white speckle (measured CER 0.66 on
+    noisy pages with under 1% ink, against 0.00x without it; see docs/adr/0004-ocr-engine.md).
+    Tesseract binarizes internally.
+    """
+    return ImageOps.exif_transpose(image).convert("L")
 
 
 def ocr_image(
-    image: Image.Image, *, language: str = "eng", timeout: int = 120
+    image: Image.Image, *, language: str = "eng", timeout: int = 120,
+    preprocess: Callable[[Image.Image], Image.Image] | None = None, psm: int = DEFAULT_PSM,
 ) -> tuple[str, list[Token], float | None]:
-    """Run Tesseract (TSV output) and rebuild text with word offsets and boxes."""
+    """Run Tesseract (TSV output) and rebuild text with word offsets and boxes.
+
+    `preprocess` and `psm` (Tesseract's page-segmentation mode) exist so the evaluation
+    harness can compare variants. Production callers leave them at the defaults.
+    """
     exe = shutil.which("tesseract")
     if not exe:
         raise OcrError("tesseract binary not found", retryable=False)
-    prepared = _preprocess(image)
+    prepared = (preprocess or _preprocess)(image)
     buf = io.BytesIO()
     prepared.save(buf, format="PNG")
     try:
         proc = subprocess.run(  # noqa: S603 - fixed executable, no shell
-            [exe, "stdin", "stdout", "-l", language, "--psm", "4", "tsv"],
+            [exe, "stdin", "stdout", "-l", language, "--psm", str(psm), "tsv"],
             input=buf.getvalue(),
             capture_output=True,
             timeout=timeout,

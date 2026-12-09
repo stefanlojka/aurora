@@ -9,7 +9,7 @@ Inputs are born-digital PDFs (with an embedded text layer), scanned PDFs and ima
 ## Decision
 
 1. **PDF text layer via PDFium** (`pypdfium2`) whenever a page has at least a minimal amount of text. It is exact, takes milliseconds, and gives a box for every character.
-2. **Otherwise, Tesseract 5** (`tesseract-ocr-eng` Debian package) in TSV mode, after light preprocessing (grayscale, autocontrast). This gives word boxes and word confidences. The mean word confidence is stored per page and lowers field confidence.
+2. **Otherwise, Tesseract 5** (`tesseract-ocr-eng` Debian package) in TSV mode with automatic page segmentation (`--psm 3`), after converting the image to grayscale and applying its EXIF orientation. There is no contrast stretching (a percentile stretch turned background noise into speckle on pages with little text), and modes 4 and 6 are not used (they assume one column and failed on two-column and skewed pages). This gives word boxes and word confidences. The mean word confidence is stored per page and lowers field confidence.
 3. Each page records which method produced it (`text_layer` or `ocr`). Pages are rendered to PNG for the review UI.
 4. OCR runs only in the OCR worker, in Celery's prefork pool ([ADR 0002](0002-asynchronous-processing-and-job-lifecycle.md)): one process per task, with an enforced time budget. Tesseract runs as a subprocess with a per-page timeout. PDFium isn't thread-safe, so its calls are also serialized by a lock within a process.
 
