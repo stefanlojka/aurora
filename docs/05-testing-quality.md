@@ -93,7 +93,7 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 | ML (software tests) | `tests/ml` | dataset determinism and leakage checks, metrics, parsers and extractor regressions, PDFium concurrency |
 | Integration | `tests/integration` | API and database, object storage, dispatch after commit, OCR to inference through the real stage functions, audit persistence, review and integration API, model registry |
 | End to end | `frontend/web-app/e2e` | upload, processing, review, IBAN correction, approval, audit history; cross-group visibility |
-| ML evaluation | `ml/evaluation`, `docs/evaluation` | kept separate from tests; reproducibility checked in CI |
+| ML evaluation | `ml/evaluation`, `docs/evaluation` | kept separate from tests; reproducibility checked in CI. The OCR harness (`ml/evaluation/ocr_eval.py`, `make ocr-eval`) has its own regression tests in `tests/ml/test_ocr_eval.py`, which run in CI |
 
 **Reliability tests (§4)**, all in `tests/integration/test_pipeline.py` unless noted:
 

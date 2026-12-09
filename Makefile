@@ -71,7 +71,10 @@ samples: ## Regenerate the deterministic sample documents in samples/
 train: ## Train + evaluate the release model configuration into artifacts/models
 	$(PY) -m ml.training.train_classifier --version 1.0.0 --template-set v2 --out artifacts/models
 
+ocr-eval: ## Measure OCR accuracy (CER/WER) and rewrite docs/evaluation/ocr-tesseract.*; needs the tesseract binary, takes several minutes
+	$(PY) scripts/evaluate_ocr.py
+
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.0.0 docs/evaluation/document-classifier-1.0.0.json
 
-.PHONY: help env up down reset ps logs demo backup install infra lint test e2e web-build samples train evaluation-check
+.PHONY: help env up down reset ps logs demo backup install infra lint test e2e web-build samples train evaluation-check ocr-eval

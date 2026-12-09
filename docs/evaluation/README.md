@@ -6,6 +6,7 @@ Every number in this directory was **measured** by the training pipeline (`ml/tr
 |---|---|
 | `document-classifier-<v>.md` | Human-readable report: classification, calibration, thresholds, routing, slices, confusions, extraction |
 | `document-classifier-<v>.json` | Model package metadata (dataset manifest with split hashes, thresholds, gate results, environment) and the full evaluation |
+| `ocr-tesseract.md` / `.json` | OCR accuracy (character and word error rate) on rendered, degraded synthetic pages: scan-quality presets, configuration comparison, one-factor sweeps, confidence versus errors, and the effect on field extraction |
 
 Reproduce:
 
@@ -13,7 +14,10 @@ Reproduce:
 python -m ml.training.train_classifier --version 0.9.0 --template-set v1 --out artifacts/models
 python -m ml.training.train_classifier --version 1.0.0 --template-set v2 --out artifacts/models
 python scripts/export_evaluation.py artifacts/models/document-classifier/1.0.0   # writes here
+make ocr-eval                                                                    # OCR report; needs the tesseract binary, about 10 minutes
 ```
+
+The OCR report is deterministic for a given Tesseract and Pillow version (both are recorded in it), but it is not checked in CI, which would need an exact version match. Its regression tests run in CI instead (`tests/ml/test_ocr_eval.py`).
 
 ## Data: synthetic, and what that means
 
@@ -112,6 +116,6 @@ Field-level review also covers what thresholds can't: missing required fields, f
 
 ## Not measured (so no claims are made)
 
-- OCR character or word error rate against ground truth. The OCR quality signal used here is Tesseract's mean word confidence, recorded per page.
+- OCR accuracy on real scans, and any comparison between OCR engines. [`ocr-tesseract.md`](ocr-tesseract.md) measures one engine on synthetic, machine-rendered pages only.
 - A transformer or layout-aware model comparison. The `transformer` optional dependency exists, but no experiment has been run.
 - Throughput and latency of the full pipeline under load. The end-to-end demo processed 9 documents concurrently in about 2–3 s on a laptop. That is an observation, not a benchmark.

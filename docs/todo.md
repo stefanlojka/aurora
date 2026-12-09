@@ -17,7 +17,13 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - On unseen layouts, `contract_value`, `due_date` and `reference_number` score F1 0.0.
   - Version 1.0.0 is underconfident: 28% of documents go to review although all were correct.
   - Fix: a labeled test set from public documents that nobody tuned against, then re-measure everything. See [ADR 0005](adr/0005-classification-and-extraction-baselines.md) and [ADR 0007](adr/0007-human-review-and-confidence-routing.md).
-- [ ] **Not measured at all:** OCR accuracy (CER/WER), the Tesseract vs PaddleOCR comparison ([ADR 0004](adr/0004-ocr-engine.md)), and the transformer classifier comparison.
+- [x] **OCR accuracy (CER/WER) is measured** on synthetic, machine-rendered pages: `make ocr-eval`, [report](evaluation/ocr-tesseract.md), [ADR 0004](adr/0004-ocr-engine.md). The harness found and fixed two defects in the OCR path (a contrast stretch that destroyed noisy sparse pages, and a page-segmentation mode that failed on columns and skew).
+- [ ] **Still not measured:** OCR accuracy on real scans, the Tesseract vs PaddleOCR comparison, and the transformer classifier comparison.
+- [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):
+  - Swedish letters are lost with English language data (0 of 52 words read correctly). Install `tesseract-ocr-swe`, run `eng+swe` through the harness and decide.
+  - OCR collapses abruptly at high noise (sigma 40, or sigma 18 on dim ink). A median filter fixes that but hurts low-resolution scans (1.21% to 11.00%). Try applying it only when noise is detected.
+  - Page confidence cannot see text that was never recognized: a page with a whole sentence missing scored 0.917. Consider a completeness check.
+  - The sample scans draw empty boxes for Swedish letters (the generator's built-in font has no such glyphs): `application-poor-scan.png` shows `Wikstr▯m`. Use the font the harness uses (Bitstream Vera, shipped in reportlab), regenerate the samples and check the tests and e2e flows that read them.
 - [x] **Inference timeouts are enforced.** The inference worker moved to the prefork pool like OCR; both share `workers/start-prefork.sh` ([ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md), [ADR 0009](adr/0009-self-hosted-inference.md)). Verified by hand (soft limit and hard kill); not automated in CI.
 
 ## Security
@@ -45,6 +51,7 @@ Details in the [threat model](security/threat-model.md).
 - [ ] **The `workflows` module is too large** (about 2,200 lines). `pipeline.py` alone (660 lines) mixes the state machine, leases, reconciliation and deletion. Split it into processing, review and retention, and add import-linter contracts inside it.
 - [ ] **API metrics:** the API runs as a single process only because of the metrics library. The Prometheus multiprocess mode now used by the OCR worker could be used there too. `/metrics` also queries the database and Redis on every scrape.
 - [ ] **Celery on Redis is the most debatable choice.** The database already holds the leases, fencing and reconciler, so Celery is mostly a wake-up signal plus beat scheduling. Postgres (`SKIP LOCKED`) could do the job with one service less. Revisit [ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md).
+- [ ] **The review queue silently shows only the 100 oldest pending items** (`review_queue(limit=100)`), with no count and no pagination. With more than 100 pending, newer documents are invisible in the UI. The e2e test `reviewer corrects a flagged IBAN...` finds its document through that queue, so it fails on a long-lived dev stack (it did with 113 pending). Add pagination and a total, and make the test not depend on the queue size.
 - [ ] The API is entirely synchronous, and the database pool (10) was never tuned against the request thread pool.
 - [ ] Reprocessing keeps every old run's pages and images forever, and retention only works by document age, so storage grows.
 - [ ] Full-text search uses the `simple` configuration (no stemming).

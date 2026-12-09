@@ -1,0 +1,1877 @@
+{
+  "setup": {
+    "engine": "tesseract 5.5.5",
+    "language": "eng",
+    "psm": 3,
+    "preprocessing": "grayscale and EXIF orientation only (no contrast stretching)",
+    "pillow": "13.0.0",
+    "python": "3.12.11",
+    "font": {
+      "name": "Bitstream Vera Sans Roman",
+      "file": "Vera.ttf",
+      "sha256": "c4c45690b345435b2cba52ecabe275f05e49b389b39fe68ad03afbb551288d3d"
+    },
+    "render": {
+      "font_px": 30,
+      "page_px": [
+        1700,
+        2200
+      ]
+    },
+    "corpus": {
+      "generator_version": "1.1.0",
+      "seed": 2024,
+      "documents": 60,
+      "pages": 66,
+      "characters": 23458
+    },
+    "presets": [
+      {
+        "name": "clean",
+        "parameters": {}
+      },
+      {
+        "name": "good",
+        "parameters": {
+          "rotate": 0.5,
+          "speckles": 1500,
+          "jpeg_quality": 85
+        }
+      },
+      {
+        "name": "fair",
+        "parameters": {
+          "rotate": 1.5,
+          "blur": 0.8,
+          "scale": 0.75,
+          "noise_sigma": 10,
+          "speckles": 4000,
+          "jpeg_quality": 70
+        }
+      },
+      {
+        "name": "poor",
+        "parameters": {
+          "rotate": 2.5,
+          "blur": 1.1,
+          "scale": 0.6,
+          "noise_sigma": 18,
+          "speckles": 9000,
+          "jpeg_quality": 45
+        }
+      },
+      {
+        "name": "severe",
+        "parameters": {
+          "rotate": 2.5,
+          "blur": 1.1,
+          "scale": 0.6,
+          "noise_sigma": 18,
+          "speckles": 9000,
+          "jpeg_quality": 45,
+          "ink": 70,
+          "paper": 210
+        }
+      }
+    ]
+  },
+  "presets": {
+    "clean": {
+      "documents": 60,
+      "pages": 66,
+      "reference_chars": 23458,
+      "reference_words": 3468,
+      "cer": 0.0058,
+      "cer_ci95": [
+        0.0039,
+        0.0083
+      ],
+      "wer": 0.0395,
+      "wer_ci95": [
+        0.0252,
+        0.0556
+      ],
+      "page_cer_median": 0.0029,
+      "page_cer_p90": 0.0096,
+      "pages_without_errors": 20,
+      "mean_confidence": 0.9505,
+      "empty_pages": 0,
+      "word_recall": {
+        "capitalized": {
+          "words": 1227,
+          "recall": 0.9902
+        },
+        "contains a digit": {
+          "words": 486,
+          "recall": 0.928
+        },
+        "contains a non-ASCII letter": {
+          "words": 52,
+          "recall": 0.0
+        },
+        "other": {
+          "words": 1703,
+          "recall": 0.9777
+        }
+      }
+    },
+    "good": {
+      "documents": 60,
+      "pages": 66,
+      "reference_chars": 23458,
+      "reference_words": 3468,
+      "cer": 0.0061,
+      "cer_ci95": [
+        0.0044,
+        0.0082
+      ],
+      "wer": 0.0456,
+      "wer_ci95": [
+        0.0307,
+        0.0624
+      ],
+      "page_cer_median": 0.0039,
+      "page_cer_p90": 0.0104,
+      "pages_without_errors": 14,
+      "mean_confidence": 0.9465,
+      "empty_pages": 0,
+      "word_recall": {
+        "capitalized": {
+          "words": 1227,
+          "recall": 0.9845
+        },
+        "contains a digit": {
+          "words": 486,
+          "recall": 0.9198
+        },
+        "contains a non-ASCII letter": {
+          "words": 52,
+          "recall": 0.0
+        },
+        "other": {
+          "words": 1703,
+          "recall": 0.9718
+        }
+      }
+    },
+    "fair": {
+      "documents": 60,
+      "pages": 66,
+      "reference_chars": 23458,
+      "reference_words": 3468,
+      "cer": 0.0133,
+      "cer_ci95": [
+        0.0097,
+        0.0178
+      ],
+      "wer": 0.0787,
+      "wer_ci95": [
+        0.0617,
+        0.0981
+      ],
+      "page_cer_median": 0.0086,
+      "page_cer_p90": 0.0219,
+      "pages_without_errors": 4,
+      "mean_confidence": 0.9241,
+      "empty_pages": 0,
+      "word_recall": {
+        "capitalized": {
+          "words": 1227,
+          "recall": 0.9641
+        },
+        "contains a digit": {
+          "words": 486,
+          "recall": 0.8827
+        },
+        "contains a non-ASCII letter": {
+          "words": 52,
+          "recall": 0.0
+        },
+        "other": {
+          "words": 1703,
+          "recall": 0.9383
+        }
+      }
+    },
+    "poor": {
+      "documents": 60,
+      "pages": 66,
+      "reference_chars": 23458,
+      "reference_words": 3468,
+      "cer": 0.0664,
+      "cer_ci95": [
+        0.0448,
+        0.0945
+      ],
+      "wer": 0.2621,
+      "wer_ci95": [
+        0.2363,
+        0.2895
+      ],
+      "page_cer_median": 0.0369,
+      "page_cer_p90": 0.0659,
+      "pages_without_errors": 0,
+      "mean_confidence": 0.8318,
+      "empty_pages": 0,
+      "word_recall": {
+        "capitalized": {
+          "words": 1227,
+          "recall": 0.8256
+        },
+        "contains a digit": {
+          "words": 486,
+          "recall": 0.7222
+        },
+        "contains a non-ASCII letter": {
+          "words": 52,
+          "recall": 0.0
+        },
+        "other": {
+          "words": 1703,
+          "recall": 0.7598
+        }
+      }
+    },
+    "severe": {
+      "documents": 60,
+      "pages": 66,
+      "reference_chars": 23458,
+      "reference_words": 3468,
+      "cer": 1.0,
+      "cer_ci95": [
+        0.9999,
+        1.0
+      ],
+      "wer": 1.0,
+      "wer_ci95": [
+        1.0,
+        1.0
+      ],
+      "page_cer_median": 1.0,
+      "page_cer_p90": 1.0,
+      "pages_without_errors": 0,
+      "mean_confidence": 0.0,
+      "empty_pages": 65,
+      "word_recall": {
+        "capitalized": {
+          "words": 1227,
+          "recall": 0.0
+        },
+        "contains a digit": {
+          "words": 486,
+          "recall": 0.0
+        },
+        "contains a non-ASCII letter": {
+          "words": 52,
+          "recall": 0.0
+        },
+        "other": {
+          "words": 1703,
+          "recall": 0.0
+        }
+      }
+    }
+  },
+  "configurations": {
+    "before: 1% autocontrast, psm 4": {
+      "clean": {
+        "cer": 0.0072,
+        "wer": 0.0407
+      },
+      "two columns": {
+        "cer": 0.6573,
+        "wer": 0.7304
+      },
+      "skew 2 degrees": {
+        "cer": 0.1417,
+        "wer": 0.2183
+      },
+      "skew 2 degrees, two columns": {
+        "cer": 0.634,
+        "wer": 0.7004
+      },
+      "low resolution (0.5 x 200 dpi)": {
+        "cer": 0.0161,
+        "wer": 0.075
+      },
+      "blur radius 1.6 px": {
+        "cer": 0.0087,
+        "wer": 0.0539
+      },
+      "good": {
+        "cer": 0.1277,
+        "wer": 0.4513
+      },
+      "fair": {
+        "cer": 0.0733,
+        "wer": 0.1592
+      },
+      "poor": {
+        "cer": 0.2651,
+        "wer": 0.5283
+      },
+      "severe": {
+        "cer": 0.9998,
+        "wer": 1.0
+      }
+    },
+    "grayscale, psm 4": {
+      "clean": {
+        "cer": 0.0072,
+        "wer": 0.0407
+      },
+      "two columns": {
+        "cer": 0.6573,
+        "wer": 0.7304
+      },
+      "skew 2 degrees": {
+        "cer": 0.1302,
+        "wer": 0.2018
+      },
+      "skew 2 degrees, two columns": {
+        "cer": 0.6279,
+        "wer": 0.6955
+      },
+      "low resolution (0.5 x 200 dpi)": {
+        "cer": 0.0121,
+        "wer": 0.0557
+      },
+      "blur radius 1.6 px": {
+        "cer": 0.0084,
+        "wer": 0.051
+      },
+      "good": {
+        "cer": 0.0181,
+        "wer": 0.0568
+      },
+      "fair": {
+        "cer": 0.0984,
+        "wer": 0.1822
+      },
+      "poor": {
+        "cer": 0.1961,
+        "wer": 0.3904
+      },
+      "severe": {
+        "cer": 0.9993,
+        "wer": 1.0
+      }
+    },
+    "grayscale, psm 6": {
+      "clean": {
+        "cer": 0.0043,
+        "wer": 0.0378
+      },
+      "two columns": {
+        "cer": 0.6588,
+        "wer": 0.7313
+      },
+      "skew 2 degrees": {
+        "cer": 0.0065,
+        "wer": 0.0395
+      },
+      "skew 2 degrees, two columns": {
+        "cer": 0.659,
+        "wer": 0.7344
+      },
+      "low resolution (0.5 x 200 dpi)": {
+        "cer": 0.007,
+        "wer": 0.0507
+      },
+      "blur radius 1.6 px": {
+        "cer": 0.0065,
+        "wer": 0.0499
+      },
+      "good": {
+        "cer": 0.0053,
+        "wer": 0.0447
+      },
+      "fair": {
+        "cer": 0.0167,
+        "wer": 0.0986
+      },
+      "poor": {
+        "cer": 0.0932,
+        "wer": 0.4002
+      },
+      "severe": {
+        "cer": 4.0834,
+        "wer": 8.8048
+      }
+    },
+    "grayscale, psm 3 (production)": {
+      "clean": {
+        "cer": 0.0058,
+        "wer": 0.0395
+      },
+      "two columns": {
+        "cer": 0.1196,
+        "wer": 0.156
+      },
+      "skew 2 degrees": {
+        "cer": 0.0067,
+        "wer": 0.0407
+      },
+      "skew 2 degrees, two columns": {
+        "cer": 0.0517,
+        "wer": 0.0905
+      },
+      "low resolution (0.5 x 200 dpi)": {
+        "cer": 0.0121,
+        "wer": 0.0557
+      },
+      "blur radius 1.6 px": {
+        "cer": 0.0071,
+        "wer": 0.0499
+      },
+      "good": {
+        "cer": 0.0061,
+        "wer": 0.0456
+      },
+      "fair": {
+        "cer": 0.0133,
+        "wer": 0.0787
+      },
+      "poor": {
+        "cer": 0.0664,
+        "wer": 0.2621
+      },
+      "severe": {
+        "cer": 1.0,
+        "wer": 1.0
+      }
+    },
+    "grayscale + median filter, psm 3 (candidate)": {
+      "clean": {
+        "cer": 0.0065,
+        "wer": 0.0409
+      },
+      "two columns": {
+        "cer": 0.1214,
+        "wer": 0.1612
+      },
+      "skew 2 degrees": {
+        "cer": 0.007,
+        "wer": 0.0456
+      },
+      "skew 2 degrees, two columns": {
+        "cer": 0.0529,
+        "wer": 0.0937
+      },
+      "low resolution (0.5 x 200 dpi)": {
+        "cer": 0.11,
+        "wer": 0.3129
+      },
+      "blur radius 1.6 px": {
+        "cer": 0.0073,
+        "wer": 0.0522
+      },
+      "good": {
+        "cer": 0.005,
+        "wer": 0.0407
+      },
+      "fair": {
+        "cer": 0.0085,
+        "wer": 0.047
+      },
+      "poor": {
+        "cer": 0.0214,
+        "wer": 0.0914
+      },
+      "severe": {
+        "cer": 0.1249,
+        "wer": 0.2272
+      }
+    }
+  },
+  "sweeps": {
+    "skew (degrees)": [
+      {
+        "value": 0.0,
+        "cer": 0.0058,
+        "wer": 0.0395,
+        "mean_confidence": 0.9505
+      },
+      {
+        "value": 1.0,
+        "cer": 0.0054,
+        "wer": 0.0415,
+        "mean_confidence": 0.9518
+      },
+      {
+        "value": 2.0,
+        "cer": 0.0064,
+        "wer": 0.0398,
+        "mean_confidence": 0.9499
+      },
+      {
+        "value": 3.0,
+        "cer": 0.0633,
+        "wer": 0.1035,
+        "mean_confidence": 0.9458
+      },
+      {
+        "value": 5.0,
+        "cer": 0.1651,
+        "wer": 0.2402,
+        "mean_confidence": 0.9229
+      }
+    ],
+    "blur radius (px)": [
+      {
+        "value": 0.0,
+        "cer": 0.0058,
+        "wer": 0.0395,
+        "mean_confidence": 0.9505
+      },
+      {
+        "value": 0.8,
+        "cer": 0.0059,
+        "wer": 0.0441,
+        "mean_confidence": 0.9505
+      },
+      {
+        "value": 1.2,
+        "cer": 0.0067,
+        "wer": 0.0473,
+        "mean_confidence": 0.9508
+      },
+      {
+        "value": 1.6,
+        "cer": 0.0071,
+        "wer": 0.0499,
+        "mean_confidence": 0.9486
+      },
+      {
+        "value": 2.0,
+        "cer": 0.0252,
+        "wer": 0.0692,
+        "mean_confidence": 0.9424
+      }
+    ],
+    "resolution (x 200 dpi)": [
+      {
+        "value": 1.0,
+        "cer": 0.0058,
+        "wer": 0.0395,
+        "mean_confidence": 0.9505
+      },
+      {
+        "value": 0.75,
+        "cer": 0.0065,
+        "wer": 0.045,
+        "mean_confidence": 0.9486
+      },
+      {
+        "value": 0.5,
+        "cer": 0.0121,
+        "wer": 0.0557,
+        "mean_confidence": 0.9412
+      },
+      {
+        "value": 0.4,
+        "cer": 0.0128,
+        "wer": 0.0781,
+        "mean_confidence": 0.9223
+      },
+      {
+        "value": 0.3,
+        "cer": 0.0495,
+        "wer": 0.2434,
+        "mean_confidence": 0.7195
+      }
+    ],
+    "sensor noise (sigma)": [
+      {
+        "value": 0.0,
+        "cer": 0.0058,
+        "wer": 0.0395,
+        "mean_confidence": 0.9505
+      },
+      {
+        "value": 10.0,
+        "cer": 0.0066,
+        "wer": 0.0395,
+        "mean_confidence": 0.9478
+      },
+      {
+        "value": 20.0,
+        "cer": 0.0061,
+        "wer": 0.0404,
+        "mean_confidence": 0.949
+      },
+      {
+        "value": 40.0,
+        "cer": 0.9978,
+        "wer": 1.0,
+        "mean_confidence": 0.2025
+      },
+      {
+        "value": 60.0,
+        "cer": 0.9953,
+        "wer": 0.9997,
+        "mean_confidence": 0.2312
+      }
+    ],
+    "JPEG quality": [
+      {
+        "value": null,
+        "cer": 0.0058,
+        "wer": 0.0395,
+        "mean_confidence": 0.9505
+      },
+      {
+        "value": 70,
+        "cer": 0.0062,
+        "wer": 0.0415,
+        "mean_confidence": 0.9487
+      },
+      {
+        "value": 40,
+        "cer": 0.0057,
+        "wer": 0.0389,
+        "mean_confidence": 0.9509
+      },
+      {
+        "value": 20,
+        "cer": 0.0055,
+        "wer": 0.0409,
+        "mean_confidence": 0.9513
+      },
+      {
+        "value": 10,
+        "cer": 0.0067,
+        "wer": 0.0476,
+        "mean_confidence": 0.9478
+      }
+    ],
+    "text gray level (0 = black)": [
+      {
+        "value": 20,
+        "cer": 0.0058,
+        "wer": 0.0395,
+        "mean_confidence": 0.9505
+      },
+      {
+        "value": 80,
+        "cer": 0.0056,
+        "wer": 0.0378,
+        "mean_confidence": 0.9497
+      },
+      {
+        "value": 140,
+        "cer": 0.0058,
+        "wer": 0.0395,
+        "mean_confidence": 0.9484
+      },
+      {
+        "value": 180,
+        "cer": 0.0056,
+        "wer": 0.0375,
+        "mean_confidence": 0.9493
+      },
+      {
+        "value": 210,
+        "cer": 0.006,
+        "wer": 0.0407,
+        "mean_confidence": 0.9484
+      }
+    ]
+  },
+  "confidence": {
+    "pages": 265,
+    "spearman_confidence_vs_cer": -0.859,
+    "bins": [
+      {
+        "range": "0.00-0.80",
+        "pages": 17,
+        "mean_cer": 0.1523,
+        "max_cer": 0.9982
+      },
+      {
+        "range": "0.80-0.90",
+        "pages": 60,
+        "mean_cer": 0.0424,
+        "max_cer": 0.4344
+      },
+      {
+        "range": "0.90-0.95",
+        "pages": 95,
+        "mean_cer": 0.0195,
+        "max_cer": 0.6594
+      },
+      {
+        "range": "0.95-1.00",
+        "pages": 93,
+        "mean_cer": 0.0027,
+        "max_cer": 0.0094
+      }
+    ],
+    "confident_threshold": 0.9,
+    "confident_pages": 188,
+    "confident_pages_with_cer_over_10pct": 3
+  },
+  "extraction": {
+    "extractor_version": "rules-1.1.0",
+    "true_text": {
+      "micro": {
+        "precision": 0.9902,
+        "recall": 0.9838,
+        "f1": 0.987,
+        "exact_match": 0.9853,
+        "support": 340
+      },
+      "per_field": {
+        "applicant_name": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 7
+        },
+        "application_date": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 7
+        },
+        "application_number": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 7
+        },
+        "contract_number": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 16
+        },
+        "contract_value": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 16
+        },
+        "currency": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 19
+        },
+        "due_date": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 19
+        },
+        "end_date": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 16
+        },
+        "iban": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 19
+        },
+        "incapacity_from": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 11
+        },
+        "incapacity_to": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 11
+        },
+        "invoice_date": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 19
+        },
+        "invoice_number": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 19
+        },
+        "issue_date": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 11
+        },
+        "letter_date": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 7
+        },
+        "party_a": {
+          "precision": 0.8571,
+          "recall": 0.75,
+          "f1": 0.8,
+          "exact_match": 0.75,
+          "support": 16
+        },
+        "party_b": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 16
+        },
+        "patient_name": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 11
+        },
+        "physician_name": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 11
+        },
+        "reference_number": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 7
+        },
+        "sender": {
+          "precision": 0.8571,
+          "recall": 0.8571,
+          "f1": 0.8571,
+          "exact_match": 0.8571,
+          "support": 7
+        },
+        "service_requested": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 7
+        },
+        "start_date": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 16
+        },
+        "subject": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 7
+        },
+        "total_amount": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 19
+        },
+        "vendor_name": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0,
+          "support": 19
+        }
+      }
+    },
+    "conditions": {
+      "clean": {
+        "micro": {
+          "precision": 0.8874,
+          "recall": 0.8701,
+          "f1": 0.8787,
+          "exact_match": 0.8824,
+          "support": 340
+        },
+        "per_field": {
+          "applicant_name": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "application_date": {
+            "precision": 1.0,
+            "recall": 0.5714,
+            "f1": 0.7273,
+            "exact_match": 0.5714,
+            "support": 7
+          },
+          "application_number": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "contract_number": {
+            "precision": 0.875,
+            "recall": 0.875,
+            "f1": 0.875,
+            "exact_match": 0.875,
+            "support": 16
+          },
+          "contract_value": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 16
+          },
+          "currency": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 19
+          },
+          "due_date": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 19
+          },
+          "end_date": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 16
+          },
+          "iban": {
+            "precision": 1.0,
+            "recall": 0.9091,
+            "f1": 0.9524,
+            "exact_match": 0.9474,
+            "support": 19
+          },
+          "incapacity_from": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 11
+          },
+          "incapacity_to": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 11
+          },
+          "invoice_date": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 19
+          },
+          "invoice_number": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 19
+          },
+          "issue_date": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 11
+          },
+          "letter_date": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "party_a": {
+            "precision": 0.3571,
+            "recall": 0.3125,
+            "f1": 0.3333,
+            "exact_match": 0.3125,
+            "support": 16
+          },
+          "party_b": {
+            "precision": 0.625,
+            "recall": 0.625,
+            "f1": 0.625,
+            "exact_match": 0.625,
+            "support": 16
+          },
+          "patient_name": {
+            "precision": 0.7273,
+            "recall": 0.7273,
+            "f1": 0.7273,
+            "exact_match": 0.7273,
+            "support": 11
+          },
+          "physician_name": {
+            "precision": 0.7273,
+            "recall": 0.7273,
+            "f1": 0.7273,
+            "exact_match": 0.7273,
+            "support": 11
+          },
+          "reference_number": {
+            "precision": 0.6667,
+            "recall": 0.6667,
+            "f1": 0.6667,
+            "exact_match": 0.8571,
+            "support": 7
+          },
+          "sender": {
+            "precision": 0.5714,
+            "recall": 0.5714,
+            "f1": 0.5714,
+            "exact_match": 0.5714,
+            "support": 7
+          },
+          "service_requested": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "start_date": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 16
+          },
+          "subject": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "total_amount": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 19
+          },
+          "vendor_name": {
+            "precision": 0.6316,
+            "recall": 0.6316,
+            "f1": 0.6316,
+            "exact_match": 0.6316,
+            "support": 19
+          }
+        }
+      },
+      "good": {
+        "micro": {
+          "precision": 0.8859,
+          "recall": 0.8571,
+          "f1": 0.8713,
+          "exact_match": 0.8706,
+          "support": 340
+        },
+        "per_field": {
+          "applicant_name": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "application_date": {
+            "precision": 1.0,
+            "recall": 0.5714,
+            "f1": 0.7273,
+            "exact_match": 0.5714,
+            "support": 7
+          },
+          "application_number": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "contract_number": {
+            "precision": 0.875,
+            "recall": 0.875,
+            "f1": 0.875,
+            "exact_match": 0.875,
+            "support": 16
+          },
+          "contract_value": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 16
+          },
+          "currency": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 19
+          },
+          "due_date": {
+            "precision": 1.0,
+            "recall": 0.9333,
+            "f1": 0.9655,
+            "exact_match": 0.9474,
+            "support": 19
+          },
+          "end_date": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 16
+          },
+          "iban": {
+            "precision": 1.0,
+            "recall": 0.9091,
+            "f1": 0.9524,
+            "exact_match": 0.9474,
+            "support": 19
+          },
+          "incapacity_from": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 11
+          },
+          "incapacity_to": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 11
+          },
+          "invoice_date": {
+            "precision": 1.0,
+            "recall": 0.9474,
+            "f1": 0.973,
+            "exact_match": 0.9474,
+            "support": 19
+          },
+          "invoice_number": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 19
+          },
+          "issue_date": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 11
+          },
+          "letter_date": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "party_a": {
+            "precision": 0.3571,
+            "recall": 0.3125,
+            "f1": 0.3333,
+            "exact_match": 0.3125,
+            "support": 16
+          },
+          "party_b": {
+            "precision": 0.6,
+            "recall": 0.5625,
+            "f1": 0.5806,
+            "exact_match": 0.5625,
+            "support": 16
+          },
+          "patient_name": {
+            "precision": 0.8182,
+            "recall": 0.8182,
+            "f1": 0.8182,
+            "exact_match": 0.8182,
+            "support": 11
+          },
+          "physician_name": {
+            "precision": 0.7273,
+            "recall": 0.7273,
+            "f1": 0.7273,
+            "exact_match": 0.7273,
+            "support": 11
+          },
+          "reference_number": {
+            "precision": 0.6667,
+            "recall": 0.6667,
+            "f1": 0.6667,
+            "exact_match": 0.8571,
+            "support": 7
+          },
+          "sender": {
+            "precision": 0.4286,
+            "recall": 0.4286,
+            "f1": 0.4286,
+            "exact_match": 0.4286,
+            "support": 7
+          },
+          "service_requested": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "start_date": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 16
+          },
+          "subject": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "total_amount": {
+            "precision": 1.0,
+            "recall": 0.9474,
+            "f1": 0.973,
+            "exact_match": 0.9474,
+            "support": 19
+          },
+          "vendor_name": {
+            "precision": 0.6316,
+            "recall": 0.6316,
+            "f1": 0.6316,
+            "exact_match": 0.6316,
+            "support": 19
+          }
+        }
+      },
+      "fair": {
+        "micro": {
+          "precision": 0.8711,
+          "recall": 0.8117,
+          "f1": 0.8403,
+          "exact_match": 0.8294,
+          "support": 340
+        },
+        "per_field": {
+          "applicant_name": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "application_date": {
+            "precision": 1.0,
+            "recall": 0.5714,
+            "f1": 0.7273,
+            "exact_match": 0.5714,
+            "support": 7
+          },
+          "application_number": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "contract_number": {
+            "precision": 0.875,
+            "recall": 0.875,
+            "f1": 0.875,
+            "exact_match": 0.875,
+            "support": 16
+          },
+          "contract_value": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 16
+          },
+          "currency": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 19
+          },
+          "due_date": {
+            "precision": 1.0,
+            "recall": 0.9333,
+            "f1": 0.9655,
+            "exact_match": 0.9474,
+            "support": 19
+          },
+          "end_date": {
+            "precision": 1.0,
+            "recall": 0.9,
+            "f1": 0.9474,
+            "exact_match": 0.9375,
+            "support": 16
+          },
+          "iban": {
+            "precision": 1.0,
+            "recall": 0.7273,
+            "f1": 0.8421,
+            "exact_match": 0.8421,
+            "support": 19
+          },
+          "incapacity_from": {
+            "precision": 1.0,
+            "recall": 0.9091,
+            "f1": 0.9524,
+            "exact_match": 0.9091,
+            "support": 11
+          },
+          "incapacity_to": {
+            "precision": 1.0,
+            "recall": 0.9091,
+            "f1": 0.9524,
+            "exact_match": 0.9091,
+            "support": 11
+          },
+          "invoice_date": {
+            "precision": 1.0,
+            "recall": 0.9474,
+            "f1": 0.973,
+            "exact_match": 0.9474,
+            "support": 19
+          },
+          "invoice_number": {
+            "precision": 1.0,
+            "recall": 0.9474,
+            "f1": 0.973,
+            "exact_match": 0.9474,
+            "support": 19
+          },
+          "issue_date": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 11
+          },
+          "letter_date": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "party_a": {
+            "precision": 0.2857,
+            "recall": 0.25,
+            "f1": 0.2667,
+            "exact_match": 0.25,
+            "support": 16
+          },
+          "party_b": {
+            "precision": 0.625,
+            "recall": 0.625,
+            "f1": 0.625,
+            "exact_match": 0.625,
+            "support": 16
+          },
+          "patient_name": {
+            "precision": 0.7,
+            "recall": 0.6364,
+            "f1": 0.6667,
+            "exact_match": 0.6364,
+            "support": 11
+          },
+          "physician_name": {
+            "precision": 0.5556,
+            "recall": 0.4545,
+            "f1": 0.5,
+            "exact_match": 0.4545,
+            "support": 11
+          },
+          "reference_number": {
+            "precision": 0.5,
+            "recall": 0.3333,
+            "f1": 0.4,
+            "exact_match": 0.7143,
+            "support": 7
+          },
+          "sender": {
+            "precision": 0.5714,
+            "recall": 0.5714,
+            "f1": 0.5714,
+            "exact_match": 0.5714,
+            "support": 7
+          },
+          "service_requested": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "start_date": {
+            "precision": 1.0,
+            "recall": 0.875,
+            "f1": 0.9333,
+            "exact_match": 0.875,
+            "support": 16
+          },
+          "subject": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "exact_match": 1.0,
+            "support": 7
+          },
+          "total_amount": {
+            "precision": 1.0,
+            "recall": 0.9474,
+            "f1": 0.973,
+            "exact_match": 0.9474,
+            "support": 19
+          },
+          "vendor_name": {
+            "precision": 0.5789,
+            "recall": 0.5789,
+            "f1": 0.5789,
+            "exact_match": 0.5789,
+            "support": 19
+          }
+        }
+      },
+      "poor": {
+        "micro": {
+          "precision": 0.7876,
+          "recall": 0.5779,
+          "f1": 0.6667,
+          "exact_match": 0.6176,
+          "support": 340
+        },
+        "per_field": {
+          "applicant_name": {
+            "precision": 0.6667,
+            "recall": 0.2857,
+            "f1": 0.4,
+            "exact_match": 0.2857,
+            "support": 7
+          },
+          "application_date": {
+            "precision": 1.0,
+            "recall": 0.7143,
+            "f1": 0.8333,
+            "exact_match": 0.7143,
+            "support": 7
+          },
+          "application_number": {
+            "precision": 1.0,
+            "recall": 0.7143,
+            "f1": 0.8333,
+            "exact_match": 0.7143,
+            "support": 7
+          },
+          "contract_number": {
+            "precision": 0.8182,
+            "recall": 0.5625,
+            "f1": 0.6667,
+            "exact_match": 0.5625,
+            "support": 16
+          },
+          "contract_value": {
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 0.6667,
+            "exact_match": 0.8125,
+            "support": 16
+          },
+          "currency": {
+            "precision": 1.0,
+            "recall": 0.9474,
+            "f1": 0.973,
+            "exact_match": 0.9474,
+            "support": 19
+          },
+          "due_date": {
+            "precision": 1.0,
+            "recall": 0.7333,
+            "f1": 0.8462,
+            "exact_match": 0.7895,
+            "support": 19
+          },
+          "end_date": {
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1": 0.8889,
+            "exact_match": 0.875,
+            "support": 16
+          },
+          "iban": {
+            "precision": 1.0,
+            "recall": 0.5455,
+            "f1": 0.7059,
+            "exact_match": 0.7368,
+            "support": 19
+          },
+          "incapacity_from": {
+            "precision": 1.0,
+            "recall": 0.3636,
+            "f1": 0.5333,
+            "exact_match": 0.3636,
+            "support": 11
+          },
+          "incapacity_to": {
+            "precision": 1.0,
+            "recall": 0.3636,
+            "f1": 0.5333,
+            "exact_match": 0.3636,
+            "support": 11
+          },
+          "invoice_date": {
+            "precision": 1.0,
+            "recall": 0.7895,
+            "f1": 0.8824,
+            "exact_match": 0.7895,
+            "support": 19
+          },
+          "invoice_number": {
+            "precision": 0.9375,
+            "recall": 0.7895,
+            "f1": 0.8571,
+            "exact_match": 0.7895,
+            "support": 19
+          },
+          "issue_date": {
+            "precision": 1.0,
+            "recall": 0.8182,
+            "f1": 0.9,
+            "exact_match": 0.8182,
+            "support": 11
+          },
+          "letter_date": {
+            "precision": 1.0,
+            "recall": 0.4286,
+            "f1": 0.6,
+            "exact_match": 0.4286,
+            "support": 7
+          },
+          "party_a": {
+            "precision": 0.1667,
+            "recall": 0.125,
+            "f1": 0.1429,
+            "exact_match": 0.125,
+            "support": 16
+          },
+          "party_b": {
+            "precision": 0.3333,
+            "recall": 0.25,
+            "f1": 0.2857,
+            "exact_match": 0.25,
+            "support": 16
+          },
+          "patient_name": {
+            "precision": 0.5714,
+            "recall": 0.3636,
+            "f1": 0.4444,
+            "exact_match": 0.3636,
+            "support": 11
+          },
+          "physician_name": {
+            "precision": 0.4286,
+            "recall": 0.2727,
+            "f1": 0.3333,
+            "exact_match": 0.2727,
+            "support": 11
+          },
+          "reference_number": {
+            "precision": 0.6667,
+            "recall": 0.6667,
+            "f1": 0.6667,
+            "exact_match": 0.8571,
+            "support": 7
+          },
+          "sender": {
+            "precision": 0.4,
+            "recall": 0.2857,
+            "f1": 0.3333,
+            "exact_match": 0.2857,
+            "support": 7
+          },
+          "service_requested": {
+            "precision": 1.0,
+            "recall": 0.8571,
+            "f1": 0.9231,
+            "exact_match": 0.8571,
+            "support": 7
+          },
+          "start_date": {
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1": 0.8571,
+            "exact_match": 0.75,
+            "support": 16
+          },
+          "subject": {
+            "precision": 0.7143,
+            "recall": 0.7143,
+            "f1": 0.7143,
+            "exact_match": 0.7143,
+            "support": 7
+          },
+          "total_amount": {
+            "precision": 0.8889,
+            "recall": 0.8421,
+            "f1": 0.8649,
+            "exact_match": 0.8421,
+            "support": 19
+          },
+          "vendor_name": {
+            "precision": 0.3125,
+            "recall": 0.2632,
+            "f1": 0.2857,
+            "exact_match": 0.2632,
+            "support": 19
+          }
+        }
+      },
+      "severe": {
+        "micro": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "exact_match": 0.0941,
+          "support": 340
+        },
+        "per_field": {
+          "applicant_name": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 7
+          },
+          "application_date": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 7
+          },
+          "application_number": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 7
+          },
+          "contract_number": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 16
+          },
+          "contract_value": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.625,
+            "support": 16
+          },
+          "currency": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 19
+          },
+          "due_date": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.2105,
+            "support": 19
+          },
+          "end_date": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.375,
+            "support": 16
+          },
+          "iban": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.4211,
+            "support": 19
+          },
+          "incapacity_from": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 11
+          },
+          "incapacity_to": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 11
+          },
+          "invoice_date": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 19
+          },
+          "invoice_number": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 19
+          },
+          "issue_date": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 11
+          },
+          "letter_date": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 7
+          },
+          "party_a": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 16
+          },
+          "party_b": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 16
+          },
+          "patient_name": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 11
+          },
+          "physician_name": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 11
+          },
+          "reference_number": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.5714,
+            "support": 7
+          },
+          "sender": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 7
+          },
+          "service_requested": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 7
+          },
+          "start_date": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 16
+          },
+          "subject": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 7
+          },
+          "total_amount": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 19
+          },
+          "vendor_name": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0,
+            "support": 19
+          }
+        }
+      }
+    }
+  }
+}

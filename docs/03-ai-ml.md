@@ -128,5 +128,5 @@ The evidence is in [evaluation/README.md](evaluation/README.md); the decisions a
   - Nothing retrains or promotes automatically.
   - Labeling-quality checks on exported feedback are basic: only current, human-approved results are exported, with their final type, the original prediction and the list of corrected fields. Curation before a new dataset version is a manual step.
 - **Evidence (§7)** is complete except for:
-  - OCR quality, which has **not been measured** against ground truth ([ADR 0004](adr/0004-ocr-engine.md)).
+  - OCR quality on real scans. It is measured only on synthetic, machine-rendered pages ([report](evaluation/ocr-tesseract.md), [ADR 0004](adr/0004-ocr-engine.md)).
   - Common correction types, which are recorded per decision but not yet aggregated in a report.
