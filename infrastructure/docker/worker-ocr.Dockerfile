@@ -6,10 +6,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 aurora && useradd --system --uid 10001 --gid aurora --home /app aurora
 WORKDIR /app
-COPY pyproject.toml ./
+COPY pyproject.toml constraints.txt ./
 COPY backend ./backend
 COPY ml ./ml
 COPY workers ./workers
-RUN pip install ".[ocr]"
+RUN pip install -c constraints.txt ".[ocr]"
 USER aurora
 CMD ["/app/workers/start-prefork.sh", "ocr"]

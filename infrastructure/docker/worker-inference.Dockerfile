@@ -6,17 +6,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 RUN groupadd --system --gid 10001 aurora && useradd --system --uid 10001 --gid aurora --home /app aurora
 WORKDIR /app
-COPY pyproject.toml ./
+COPY pyproject.toml constraints.txt ./
 COPY backend ./backend
 COPY ml ./ml
 COPY workers ./workers
-RUN pip install ".[inference]"
+RUN pip install -c constraints.txt ".[inference]"
 USER aurora
 CMD ["/app/workers/start-prefork.sh", "inference"]
 
 FROM worker AS ops
 USER root
-RUN pip install ".[ops]"
+RUN pip install -c constraints.txt ".[ops]"
 COPY scripts ./scripts
 RUN chmod +x scripts/*.sh
 USER aurora

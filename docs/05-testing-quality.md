@@ -74,7 +74,7 @@ are updated. - Any architectural change is recorded in an ADR.
 
 CI (`.github/workflows/ci.yml`) runs five jobs:
 
-1. **backend**: ruff, import-linter, the indentation check (below), Alembic upgrade, drift check and downgrade, and pytest against real PostgreSQL, Redis, MinIO and Tesseract.
+1. **backend**: installs from the lock and checks every installed package is in it (`scripts/check_lock.py`), then ruff, import-linter, the indentation check (below), Alembic upgrade, drift check and downgrade, and pytest against real PostgreSQL, Redis, MinIO and Tesseract.
 2. **model**: retrains the release configuration, checks the gates, and verifies the published evaluation numbers.
 3. **frontend**: build and type check.
 4. **images**: builds all five images and smoke-tests their imports.

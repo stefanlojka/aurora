@@ -42,7 +42,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: |
+            pyproject.toml
+            constraints.txt
       - name: System packages (Tesseract OCR)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
       - name: Object storage (MinIO, same image as docker-compose)
@@ -51,7 +53,9 @@ jobs:
             -e MINIO_ROOT_USER=ci-only-access -e MINIO_ROOT_PASSWORD=ci-only-secret-key \
             cgr.dev/chainguard/minio@sha256:a297e7c5e7f9f28dc7915cccf952f9a0acda26a1e22f667a502b1c751eee7096 server /data
           for i in $(seq 1 30); do curl -sf http://localhost:9000/minio/health/ready && break; sleep 1; done
-      - run: pip install -e ".[dev]"
+      - run: pip install -c constraints.txt -e ".[dev]"
+      - name: Every installed package is pinned in constraints.txt
+        run: python scripts/check_lock.py
       - name: Ruff
         run: ruff check .
       - name: Architecture boundaries (import-linter)
@@ -84,8 +88,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[train]"
+          cache-dependency-path: |
+            pyproject.toml
+            constraints.txt
+      - run: pip install -c constraints.txt -e ".[train]"
       - name: Train the release configuration (same command as the bootstrap)
         run: python -m ml.training.train_classifier --version 1.1.0 --template-set v2 --out artifacts/models
       - name: Quality gates must pass

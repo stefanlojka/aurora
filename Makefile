@@ -37,9 +37,12 @@ backup: ## Online backup of database + object storage into backups/<timestamp>
 	./scripts/backup.sh
 
 # ---------------------------------------------------------------- development
-install: ## Create .venv with all Python extras and install frontend packages
-	python3.12 -m venv .venv && $(PY) -m pip install -e ".[dev]"
+install: ## Create .venv with all Python extras (versions from constraints.txt) and install frontend packages
+	python3.12 -m venv .venv && $(PY) -m pip install -c constraints.txt -e ".[dev]"
 	cd frontend/web-app && npm ci
+
+lock: ## Re-resolve constraints.txt (exact versions of every Python package) in python:3.12-slim; needs Docker
+	./scripts/lock_dependencies.sh
 
 infra: ## Start only PostgreSQL, Redis and MinIO (for local development and tests)
 	$(COMPOSE) up -d --wait postgres redis minio
@@ -83,4 +86,4 @@ external-eval: ## Evaluate the 1.1.0 package on CUAD's test split and rewrite do
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.0 docs/evaluation/document-classifier-1.1.0.json
 
-.PHONY: help env up down reset ps logs demo backup install infra lint test e2e web-build samples train evaluation-check ocr-eval fetch-data external-eval
+.PHONY: help env up down reset ps logs demo backup install lock infra lint test e2e web-build samples train evaluation-check ocr-eval fetch-data external-eval

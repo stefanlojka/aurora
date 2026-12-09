@@ -1,0 +1,234 @@
+# Exact versions of every Python package in the dev and ops sets (generated: make lock).
+# Used as a constraints file (pip install -c constraints.txt) by make install, CI and
+# all Python images. Don't edit by hand; scripts/lock_dependencies.sh explains updating.
+alembic==1.20.1
+    # via aurora
+amqp==5.4.2
+    # via kombu
+annotated-doc==0.0.7
+    # via fastapi
+annotated-types==0.8.0
+    # via pydantic
+anyio==4.16.0
+    # via
+    #   fastapi
+    #   httpx
+    #   starlette
+    #   watchfiles
+argon2-cffi==25.1.0
+    # via aurora
+argon2-cffi-bindings==26.2.0
+    # via argon2-cffi
+billiard==4.3.2
+    # via celery
+boto3==1.44.22
+    # via aurora
+botocore==1.44.22
+    # via
+    #   boto3
+    #   s3transfer
+celery==5.7.0
+    # via aurora
+certifi==2026.11.20
+    # via
+    #   httpcore
+    #   httpx
+cffi==2.1.1
+    # via argon2-cffi-bindings
+charset-normalizer==3.5.3
+    # via reportlab
+click==8.5.1
+    # via
+    #   celery
+    #   click-didyoumean
+    #   click-plugins
+    #   click-repl
+    #   import-linter
+    #   uvicorn
+click-didyoumean==0.3.1
+    # via celery
+click-plugins==1.1.1.2
+    # via celery
+click-repl==0.4.1
+    # via celery
+cloudpickle==3.1.3
+    # via joblib
+coverage==7.18.0
+    # via pytest-cov
+editorconfig-checker==3.11.1
+    # via aurora (pyproject.toml)
+fastapi==0.166.0
+    # via aurora
+grimp==3.20
+    # via import-linter
+h11==0.16.0
+    # via
+    #   httpcore
+    #   uvicorn
+httpcore==1.0.9
+    # via httpx
+httptools==0.9.0
+    # via uvicorn
+httpx==0.29.0
+    # via aurora (pyproject.toml)
+idna==3.21
+    # via
+    #   anyio
+    #   httpx
+import-linter==2.17
+    # via aurora (pyproject.toml)
+iniconfig==2.3.1
+    # via pytest
+jmespath==1.1.0
+    # via
+    #   boto3
+    #   botocore
+joblib==1.6.0
+    # via
+    #   aurora
+    #   scikit-learn
+kombu==5.7.0
+    # via celery
+mako==1.4.3
+    # via alembic
+markdown-it-py==4.3.0
+    # via rich
+markupsafe==3.0.4
+    # via mako
+mdurl==0.1.2
+    # via markdown-it-py
+narwhals==2.31.0
+    # via scikit-learn
+numpy==2.5.5
+    # via
+    #   aurora
+    #   scikit-learn
+    #   scipy
+opentelemetry-api==1.46.1
+    # via fastapi
+packaging==26.3
+    # via
+    #   kombu
+    #   pytest
+pillow==13.0.0
+    # via
+    #   aurora
+    #   reportlab
+pluggy==1.7.0
+    # via
+    #   pytest
+    #   pytest-cov
+prometheus-client==0.26.0
+    # via aurora
+prompt-toolkit==3.0.53
+    # via click-repl
+psycopg==3.3.10
+    # via aurora
+psycopg-binary==3.3.10
+    # via psycopg
+pycparser==3.12
+    # via cffi
+pydantic==2.14.4
+    # via
+    #   aurora
+    #   aurora (pyproject.toml)
+    #   fastapi
+    #   pydantic-settings
+pydantic-core==2.50.5
+    # via pydantic
+pydantic-settings==2.16.4
+    # via
+    #   aurora
+    #   aurora (pyproject.toml)
+pygments==2.21.0
+    # via
+    #   pytest
+    #   rich
+pyjwt==2.15.1
+    # via aurora
+pypdfium2==5.15.2
+    # via aurora
+pytest==9.2.0
+    # via
+    #   aurora (pyproject.toml)
+    #   pytest-cov
+pytest-cov==7.1.0
+    # via aurora (pyproject.toml)
+python-dateutil==2.9.0.post0
+    # via
+    #   botocore
+    #   celery
+python-dotenv==1.2.4
+    # via
+    #   pydantic-settings
+    #   uvicorn
+python-multipart==0.0.34
+    # via aurora
+pyyaml==6.0.4
+    # via uvicorn
+redis==8.2.0
+    # via
+    #   aurora
+    #   kombu
+reportlab==5.1.3
+    # via aurora
+rich==15.0.0
+    # via import-linter
+ruff==0.17.6
+    # via aurora (pyproject.toml)
+s3transfer==0.19.3
+    # via boto3
+scikit-learn==1.9.1
+    # via aurora
+scipy==1.18.1
+    # via
+    #   aurora
+    #   scikit-learn
+six==1.17.0
+    # via python-dateutil
+sqlalchemy==2.1.10
+    # via
+    #   alembic
+    #   aurora
+starlette==1.10.0
+    # via fastapi
+threadpoolctl==3.8.0
+    # via scikit-learn
+typing-extensions==4.16.0
+    # via
+    #   alembic
+    #   anyio
+    #   click-repl
+    #   fastapi
+    #   opentelemetry-api
+    #   psycopg
+    #   pydantic
+    #   pydantic-core
+    #   pydantic-settings
+    #   sqlalchemy
+    #   starlette
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via
+    #   fastapi
+    #   pydantic
+    #   pydantic-settings
+tzlocal==5.4.5
+    # via celery
+urllib3==2.8.0
+    # via botocore
+uvicorn==0.56.0
+    # via aurora
+uvloop==0.24.0
+    # via uvicorn
+vine==5.1.0
+    # via
+    #   amqp
+    #   celery
+    #   kombu
+watchfiles==1.3.0
+    # via uvicorn
+wcwidth==0.9.6
+    # via prompt-toolkit
+websockets==17.4
+    # via uvicorn
