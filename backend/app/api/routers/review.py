@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_principal
@@ -14,6 +14,7 @@ from app.api.schemas import (
     FieldReview,
     Reclassify,
     Reject,
+    ReviewQueue,
     ReviewQueueItem,
 )
 from app.core.db import get_db
@@ -23,11 +24,15 @@ from app.workflows import queries, review
 router = APIRouter(tags=["review"])
 
 
-@router.get("/review/queue", response_model=list[ReviewQueueItem])
+@router.get("/review/queue", response_model=ReviewQueue)
 def review_queue(
-    principal: Principal = Depends(current_principal), session: Session = Depends(get_db)
-) -> list[ReviewQueueItem]:
-    return [
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+) -> ReviewQueue:
+    rows, total = queries.review_queue(session, principal, limit=limit, offset=offset)
+    items = [
         ReviewQueueItem(
             document=DocumentOut.model_validate(i["document"]),
             predicted_type=i["prediction"].label if i["prediction"] else None,
@@ -37,8 +42,9 @@ def review_queue(
             document_reasons=i["document_reasons"],
             fields_flagged=i["fields_flagged"],
         )
-        for i in queries.review_queue(session, principal)
+        for i in rows
     ]
+    return ReviewQueue(items=items, total=total)
 
 
 @router.post("/documents/{document_id}/review/fields/{field_id}", response_model=FieldOut)

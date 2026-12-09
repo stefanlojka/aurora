@@ -189,6 +189,8 @@ export interface QueueItem {
     fields_flagged: string[];
 }
 
+export interface ReviewQueue { items: QueueItem[]; total: number }
+
 export interface Gate { name: string; op: string; value: number; actual: number | null; passed: boolean }
 
 export interface ModelVersion {

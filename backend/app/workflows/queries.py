@@ -181,7 +181,14 @@ def search(
     ]
 
 
-def review_queue(session: Session, principal: Principal, limit: int = 100) -> list[dict]:
+def review_queue(
+    session: Session, principal: Principal, *, limit: int = 50, offset: int = 0
+) -> tuple[list[dict], int]:
+    """One page of the review queue and the total number of pending documents.
+
+    Flagged documents come first, then oldest first. The order is applied in SQL so that
+    paging is stable and every pending document is reachable.
+    """
     access.require(principal, Permission.DOCUMENT_REVIEW)
     stmt = access.scope(
         select(Document, ProcessingRun.routing, ClassificationPrediction)
@@ -189,9 +196,12 @@ def review_queue(session: Session, principal: Principal, limit: int = 100) -> li
         .outerjoin(ClassificationPrediction, ClassificationPrediction.run_id == ProcessingRun.id)
         .where(Document.status == S.IN_REVIEW.value),
         principal,
-    ).order_by(Document.created_at)
+    )
+    total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    flagged_first = func.coalesce(ProcessingRun.routing["review_required"].as_boolean(), True)
+    page = stmt.order_by(flagged_first.desc(), Document.created_at, Document.id)
     items = []
-    for doc, routing, pred in session.execute(stmt.limit(limit)):
+    for doc, routing, pred in session.execute(page.limit(min(limit, 200)).offset(offset)):
         routing = routing or {}
         reasons = len(routing.get("document_reasons", [])) + sum(
             len(v) for v in routing.get("field_reasons", {}).values()
@@ -206,9 +216,7 @@ def review_queue(session: Session, principal: Principal, limit: int = 100) -> li
                 "fields_flagged": sorted(routing.get("field_reasons", {})),
             }
         )
-    # Flagged documents first, then oldest first.
-    items.sort(key=lambda i: (not i["review_required"], i["document"].created_at))
-    return items
+    return items, total
 
 
 def failed_runs(session: Session, principal: Principal, limit: int = 100) -> list[dict]:

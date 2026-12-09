@@ -11,7 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from app.audit.models import AuditEvent
 from app.workflows.models import ApprovedResult, ReviewDecision
 from app.workflows.validation import iban_is_valid
-from tests.integration.helpers import process, upload
+from tests.integration.helpers import process, sample, upload
 
 pytestmark = pytest.mark.integration
 
@@ -52,9 +52,67 @@ def _resolve_flags(client, auth, doc_id, corrections: dict[str, str]):
 
 def test_review_queue_lists_flagged_documents(client, auth, invoice_in_review):
     queue = client.get("/api/v1/review/queue", headers=auth("finance")).json()
-    assert [item["document"]["id"] for item in queue] == [invoice_in_review]
-    assert client.get("/api/v1/review/queue", headers=auth("social")).json() == []
+    assert queue["total"] == 1
+    assert [item["document"]["id"] for item in queue["items"]] == [invoice_in_review]
+    assert client.get("/api/v1/review/queue", headers=auth("social")).json() == {
+        "items": [],
+        "total": 0,
+    }
     assert client.get("/api/v1/review/queue", headers=auth("reader")).status_code == 403
+
+
+def _pending(session, doc_id, *, review_required: bool, created_at=None):
+    """Make a document's routing and age explicit so queue ordering can be asserted."""
+    from sqlalchemy import update
+
+    from app.documents.models import Document
+    from app.workflows.models import ProcessingRun
+
+    run_id = session.scalar(select(Document.current_run_id).where(Document.id == doc_id))
+    session.execute(
+        update(ProcessingRun)
+        .where(ProcessingRun.id == run_id)
+        .values(routing={"review_required": review_required, "document_reasons": [], "field_reasons": {}})
+    )
+    if created_at is not None:
+        session.execute(update(Document).where(Document.id == doc_id).values(created_at=created_at))
+    session.commit()
+
+
+def test_review_queue_pages_cover_every_pending_document_in_order(
+    client, auth, dispatcher, production_model, session
+):
+    """Past one page nothing is hidden: the total is reported and the pages tile the queue."""
+    from datetime import timedelta
+
+    from app.core.db import utcnow
+
+    base = utcnow() - timedelta(days=1)
+    ids = []
+    for n in range(5):
+        r = upload(client, auth("finance"), "invoice-invalid-iban.pdf",
+                   data=sample("invoice-invalid-iban.pdf") + f"\n% {n}".encode()).json()
+        process(r["run_id"], dispatcher)
+        doc_id = r["document"]["id"]
+        ids.append(doc_id)
+        # documents 1 and 3 are unflagged ("confirm and approve") and must sort last
+        _pending(session, uuid.UUID(doc_id), review_required=n not in (1, 3),
+                 created_at=base + timedelta(minutes=n))
+    expected = [ids[0], ids[2], ids[4], ids[1], ids[3]]
+
+    def page(limit, offset):
+        r = client.get(f"/api/v1/review/queue?limit={limit}&offset={offset}", headers=auth("finance"))
+        assert r.status_code == 200
+        body = r.json()
+        assert body["total"] == 5
+        return [i["document"]["id"] for i in body["items"]]
+
+    assert page(5, 0) == expected
+    assert page(2, 0) + page(2, 2) + page(2, 4) == expected
+    assert page(2, 6) == []
+    assert client.get("/api/v1/review/queue?limit=0", headers=auth("finance")).status_code == 422
+    assert client.get("/api/v1/review/queue?limit=201", headers=auth("finance")).status_code == 422
+    assert client.get("/api/v1/review/queue?offset=-1", headers=auth("finance")).status_code == 422
 
 
 def test_approval_is_blocked_until_flags_and_validation_errors_are_resolved(

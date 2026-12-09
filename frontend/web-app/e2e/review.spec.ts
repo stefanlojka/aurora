@@ -43,7 +43,16 @@ test("reviewer corrects a flagged IBAN and approves; the decision is audited", a
 
     // Open it from the review queue.
     await page.getByRole("link", { name: "Review" }).first().click();
-    await page.getByTestId("review-queue").getByRole("link", { name: filename }).click();
+    // The queue is paged: follow it until the document shows up.
+    const link = page.getByTestId("review-queue").getByRole("link", { name: filename });
+    const next = page.getByTestId("review-queue-pagination").getByRole("button", { name: "Go to next page" });
+    await expect(page.getByTestId("review-queue-pagination")).not.toContainText(/0.0 of 0/); // loaded
+    // Each page gets a moment to load before the test decides the document is elsewhere.
+    while (!(await link.waitFor({ state: "visible", timeout: 4_000 }).then(() => true, () => false))) {
+        await expect(next, "document is not in the review queue").toBeEnabled({ timeout: 1_000 });
+        await next.click();
+    }
+    await link.click();
 
     // Approval is blocked while a flagged field is unresolved.
     const approve = page.getByRole("button", { name: "Approve" });

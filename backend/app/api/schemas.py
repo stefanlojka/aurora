@@ -279,6 +279,11 @@ class ReviewQueueItem(BaseModel):
     fields_flagged: list[str]
 
 
+class ReviewQueue(BaseModel):
+    items: list[ReviewQueueItem]
+    total: int
+
+
 # --- models -----------------------------------------------------------------------
 
 

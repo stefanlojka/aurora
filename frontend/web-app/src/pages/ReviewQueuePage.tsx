@@ -1,15 +1,29 @@
-import { Chip, Link, Paper, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
-import { useQuery } from "@tanstack/react-query";
+import { Chip, Link, Paper, Table, TableBody, TableCell, TableHead, TablePagination, TableRow } from "@mui/material";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router";
 import { api } from "../api/client";
-import type { QueueItem } from "../api/types";
+import type { ReviewQueue } from "../api/types";
 import { Confidence, ErrorAlert, PageTitle, ReasonChips, formatDate } from "../components/common";
 
 export function ReviewQueuePage() {
-    const queue = useQuery({ queryKey: ["review-queue"], queryFn: () => api.get<QueueItem[]>("/review/queue"), refetchInterval: 10_000 });
+    const [page, setPage] = useState(0);
+    const [pageSize, setPageSize] = useState(25);
+    const queue = useQuery({
+        queryKey: ["review-queue", page, pageSize],
+        queryFn: () => api.get<ReviewQueue>(`/review/queue?limit=${pageSize}&offset=${page * pageSize}`),
+        refetchInterval: 10_000,
+        placeholderData: keepPreviousData,
+    });
+    const total = queue.data?.total ?? 0;
+    // Resolving items shrinks the queue: never stay on a page that no longer exists.
+    useEffect(() => {
+        const last = Math.max(0, Math.ceil(total / pageSize) - 1);
+        if (page > last) setPage(last);
+    }, [total, page, pageSize]);
     return (
         <>
-            <PageTitle title="Review queue" subtitle="Documents awaiting a human decision. Flagged documents are listed first." />
+            <PageTitle title="Review queue" subtitle={queue.data ? `${total} awaiting a human decision. Flagged documents are listed first, then the oldest.` : undefined} />
             <ErrorAlert error={queue.error} />
             <Paper>
                 <Table size="small" data-testid="review-queue">
@@ -20,7 +34,7 @@ export function ReviewQueuePage() {
                         </TableRow>
                     </TableHead>
                     <TableBody>
-                        {(queue.data ?? []).map((item) => (
+                        {(queue.data?.items ?? []).map((item) => (
                             <TableRow key={item.document.id} hover>
                                 <TableCell><Link component={RouterLink} to={`/review/${item.document.id}`}>{item.document.filename}</Link></TableCell>
                                 <TableCell>{item.document.document_type ?? item.predicted_type ?? "–"}</TableCell>
@@ -34,9 +48,19 @@ export function ReviewQueuePage() {
                                 <TableCell>{formatDate(item.document.created_at)}</TableCell>
                             </TableRow>
                         ))}
-                        {queue.data?.length === 0 && <TableRow><TableCell colSpan={6}>Nothing to review.</TableCell></TableRow>}
+                        {queue.data && total === 0 && <TableRow><TableCell colSpan={6}>Nothing to review.</TableCell></TableRow>}
                     </TableBody>
                 </Table>
+                <TablePagination
+                    component="div"
+                    data-testid="review-queue-pagination"
+                    count={total}
+                    page={page}
+                    rowsPerPage={pageSize}
+                    rowsPerPageOptions={[10, 25, 50, 100]}
+                    onPageChange={(_, next) => setPage(next)}
+                    onRowsPerPageChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}
+                />
             </Paper>
         </>
     );
