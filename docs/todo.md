@@ -6,7 +6,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 
 1. Get CI running on a real remote.
 2. Build a small labeled test set from public documents and re-measure.
-3. Give the inference worker enforced timeouts (prefork or killable subprocesses).
+3. ~~Give the inference worker enforced timeouts~~ (done: prefork).
 
 ## Most important
 
@@ -18,7 +18,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - Version 1.0.0 is underconfident: 28% of documents go to review although all were correct.
   - Fix: a labeled test set from public documents that nobody tuned against, then re-measure everything. See [ADR 0005](adr/0005-classification-and-extraction-baselines.md) and [ADR 0007](adr/0007-human-review-and-confidence-routing.md).
 - [ ] **Not measured at all:** OCR accuracy (CER/WER), the Tesseract vs PaddleOCR comparison ([ADR 0004](adr/0004-ocr-engine.md)), and the transformer classifier comparison.
-- [ ] **Inference has no enforced timeout.** The inference worker uses the threads pool, where Celery's time limits do nothing, so a hung inference thread is never killed ([ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md), [ADR 0009](adr/0009-self-hosted-inference.md)). Fix: prefork pool or killable subprocesses, as done for OCR.
+- [x] **Inference timeouts are enforced.** The inference worker moved to the prefork pool like OCR; both share `workers/start-prefork.sh` ([ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md), [ADR 0009](adr/0009-self-hosted-inference.md)). Verified by hand (soft limit and hard kill); not automated in CI.
 
 ## Security
 

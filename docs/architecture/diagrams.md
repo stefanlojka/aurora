@@ -238,7 +238,7 @@ flowchart TB
             web[web :8080] --> api[api :8000<br/>1 process]
             api
             wocr[worker-ocr<br/>prefork x2, metrics :9101]
-            winf[worker-inference<br/>threads x2, metrics :9102]
+            winf[worker-inference<br/>prefork x2, metrics :9102]
             sched[scheduler]
             init[init, exits 0]
             pg[(postgres :5432)]

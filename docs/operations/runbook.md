@@ -25,7 +25,7 @@ All configuration is in environment variables, prefixed `AURORA_`. It is read by
   - Thresholds: `AURORA_CLASSIFICATION_THRESHOLD_OVERRIDE` and `AURORA_FIELD_THRESHOLD_OVERRIDE`. By default, the model's validated thresholds apply.
   - `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` (default off).
   - `AURORA_STAGE_MAX_ATTEMPTS`, `AURORA_STAGE_LEASE_SECONDS` and `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
-  - `AURORA_OCR_TIMEOUT_SECONDS` (one Tesseract call) and `AURORA_OCR_TASK_TIMEOUT_SECONDS` (a whole OCR task; it plus 60 s must stay below `AURORA_STAGE_MAX_RUNTIME_SECONDS`, which startup validation enforces). `AURORA_OCR_CONCURRENCY` sets the number of OCR processes per container (default 2).
+  - `AURORA_OCR_TIMEOUT_SECONDS` (one Tesseract call) and `AURORA_OCR_TASK_TIMEOUT_SECONDS` (a whole OCR task; it plus 60 s must stay below `AURORA_STAGE_MAX_RUNTIME_SECONDS`, which startup validation enforces). `AURORA_INFERENCE_TIMEOUT_SECONDS` is the same budget for an inference task (default 60 s, same rule). `AURORA_OCR_CONCURRENCY` and `AURORA_INFERENCE_CONCURRENCY` set the number of worker processes per container (default 2 each).
   - `AURORA_RETENTION_DAYS`.
 
 ## Start, stop, upgrade
@@ -172,8 +172,9 @@ Backups contain personal data. Store them encrypted, restrict access, and includ
   - Alerts have no notification channel.
   - Retention purging isn't scheduled.
 - **Processing limits.**
-  - Time limits are enforced for OCR (prefork pool) but not for inference: the inference worker uses the threads pool, where Celery's limits are inert, so `AURORA_INFERENCE_TIMEOUT_SECONDS` has no effect. A hung inference thread is never killed; the lease and maximum-runtime mechanism only lets another attempt start, and the stuck thread keeps occupying a worker slot until the container is restarted.
+  - Both workers run the prefork pool, so task time limits are enforced (OCR 600 s soft, inference 60 s soft, each killed 60 s later). Startup fails if a kill time is not before `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
   - A hard-killed OCR task can leave its Tesseract subprocess running until it finishes by itself. The container's init process reaps it, but nothing bounds its lifetime.
+  - Each inference child process holds its own copy of the model (`AURORA_INFERENCE_CONCURRENCY`, default 2). Mind the container memory limit when raising it or loading a larger model.
   - OCR throughput is set by `AURORA_OCR_CONCURRENCY` processes per container and by the number of containers (`--scale worker-ocr=N`).
 - **Model quality** (see [evaluation](../evaluation/README.md)):
   - Synthetic training data only.

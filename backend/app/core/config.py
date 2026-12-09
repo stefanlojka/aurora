@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     stage_max_attempts: int = 3
     stage_lease_seconds: int = 300
     # Upper bound on one stage attempt. Workers renew their lease while running, but
-    # stop renewing after this long, so a hung attempt (thread pools cannot enforce
+    # stop renewing after this long, so a hung attempt (one that survives the
     # Celery time limits) is recovered by the reconciler instead of holding forever.
     stage_max_runtime_seconds: int = 900
     ocr_timeout_seconds: int = 120  # one Tesseract call (one page)
@@ -80,6 +80,7 @@ class Settings(BaseSettings):
     # limit raises inside the task (retry path), and the child is killed after the grace
     # period if it does not react. Must end before stage_max_runtime_seconds.
     ocr_task_timeout_seconds: int = 600
+    # Budget for one inference task; enforced like the OCR budget above.
     inference_timeout_seconds: int = 60
     ocr_render_dpi: int = 200
     ocr_language: str = "eng"
@@ -127,14 +128,18 @@ class Settings(BaseSettings):
                                 "(scripts/init-env.sh generates random secrets)")
             if problems:
                 raise ValueError("; ".join(problems))
-        kill_at = self.ocr_task_timeout_seconds + TASK_KILL_GRACE_SECONDS
-        if kill_at >= self.stage_max_runtime_seconds:
-            raise ValueError(
-                f"OCR tasks are killed after {kill_at}s (AURORA_OCR_TASK_TIMEOUT_SECONDS + "
-                f"{TASK_KILL_GRACE_SECONDS}s) but the stage lease stops renewing at "
-                f"{self.stage_max_runtime_seconds}s (AURORA_STAGE_MAX_RUNTIME_SECONDS); "
-                "the kill must come first"
-            )
+        for env_name, soft_limit in (
+            ("AURORA_OCR_TASK_TIMEOUT_SECONDS", self.ocr_task_timeout_seconds),
+            ("AURORA_INFERENCE_TIMEOUT_SECONDS", self.inference_timeout_seconds),
+        ):
+            kill_at = soft_limit + TASK_KILL_GRACE_SECONDS
+            if kill_at >= self.stage_max_runtime_seconds:
+                raise ValueError(
+                    f"tasks limited by {env_name} are killed after {kill_at}s "
+                    f"({env_name} + {TASK_KILL_GRACE_SECONDS}s) but the stage lease stops "
+                    f"renewing at {self.stage_max_runtime_seconds}s "
+                    "(AURORA_STAGE_MAX_RUNTIME_SECONDS); the kill must come first"
+                )
         if self.profile == "production" and self.seed_demo_users:
             raise ValueError("Demo users must not be seeded in the production profile")
         return self

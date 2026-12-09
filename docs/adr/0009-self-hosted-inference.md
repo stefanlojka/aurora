@@ -8,13 +8,13 @@ Documents contain personal and medical data, and the deployment must work offlin
 
 ## Decision
 
-- **Inference runs inside the inference worker process.** The worker loads the current `production` version from the registry ([ADR 0006](0006-model-registry-and-reproducible-evaluation.md)), verifies its SHA-256 and keeps **only the active version** in memory (`ModelCache`).
+- **Inference runs inside the inference worker process.** The worker loads the current `production` version from the registry ([ADR 0006](0006-model-registry-and-reproducible-evaluation.md)), verifies its SHA-256 and keeps **only the active version** in memory (`ModelCache`, one copy per worker child process).
 - Each task resolves the production version, so a promotion or rollback takes effect **on the next task**, without a restart.
 - **Stable interface:** `workers/inference/engine.infer(model, pages, …)` returns the `InferenceOutput` contract from `app/workflows/contracts.py`: classification with probabilities, model and dataset version, threshold; fields with spans, boxes and review hints. Swapping the model type means implementing this function; the API, routing and UI stay untouched.
 - **Failure semantics:**
   - Model unavailable is retryable.
   - An integrity mismatch is permanent and is never retried.
-  - **Inference has no enforced timeout.** `AURORA_INFERENCE_TIMEOUT_SECONDS` sets a Celery soft time limit on the task, but Celery enforces task time limits only in the prefork pool, and the inference worker runs the threads pool ([ADR 0002](0002-asynchronous-processing-and-job-lifecycle.md); the OCR worker moved to prefork), so the setting has no effect. A hung inference is bounded only by the stage lease and the maximum attempt runtime. Inference is a ~1 ms scikit-learn call, so this is a low risk today. It would matter for a slower model.
+  - **Timeouts are enforced.** The worker runs Celery's prefork pool ([ADR 0002](0002-asynchronous-processing-and-job-lifecycle.md)). `AURORA_INFERENCE_TIMEOUT_SECONDS` (60 s) is a soft limit that raises in the task (retryable), and the child is killed 60 s later if it does not react. The lease then lapses and the reconciler retries. Inference is a ~1 ms scikit-learn call, so the limit is a safety net for a hung native call or a future slower model.
 - **No outbound network** is needed by any service at runtime.
 
 ## Alternatives considered

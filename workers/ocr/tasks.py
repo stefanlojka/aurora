@@ -89,7 +89,7 @@ def complete(session: Session, ticket: StageTicket, output: OcrOutput) -> bool:
     return pipeline.complete_ocr(session, CeleryDispatcher(), ticket, output)
 
 
-# Time limits are enforced only by the prefork pool (see workers/ocr/start.sh): the soft
+# Time limits are enforced only by the prefork pool (see workers/start-prefork.sh): the soft
 # limit raises SoftTimeLimitExceeded inside run_stage (retryable), the hard limit kills
 # the child process, and the lease then lapses so the reconciler retries the stage.
 @celery.task(

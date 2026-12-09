@@ -12,7 +12,7 @@ COPY ml ./ml
 COPY workers ./workers
 RUN pip install ".[inference]"
 USER aurora
-CMD ["celery", "-A", "workers.inference.app", "worker", "-Q", "inference,maintenance", "--pool", "threads", "--concurrency", "2"]
+CMD ["/app/workers/start-prefork.sh", "inference"]
 
 FROM worker AS ops
 USER root

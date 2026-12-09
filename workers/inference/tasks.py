@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import TASK_KILL_GRACE_SECONDS, get_settings
 from app.core.queue import TASK_INFERENCE, get_celery
 from app.core.storage import get_storage
 from app.mlops import service as registry
@@ -47,6 +47,13 @@ def complete(session: Session, ticket: StageTicket, output: InferenceOutput) -> 
     return pipeline.complete_inference(session, get_settings(), ticket, output)
 
 
-@celery.task(name=TASK_INFERENCE, soft_time_limit=get_settings().inference_timeout_seconds)
+# Time limits are enforced by the prefork pool (workers/start-prefork.sh): the soft limit
+# raises SoftTimeLimitExceeded inside run_stage (retryable), the hard limit kills the child
+# and the lease then lapses so the reconciler retries the stage.
+@celery.task(
+    name=TASK_INFERENCE,
+    soft_time_limit=get_settings().inference_timeout_seconds,
+    time_limit=get_settings().inference_timeout_seconds + TASK_KILL_GRACE_SECONDS,
+)
 def run_inference(run_id: str) -> str:
     return run_stage(run_id, "inference", TASK_INFERENCE, predict, complete, SERVICE)

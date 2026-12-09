@@ -1,4 +1,5 @@
-"""The OCR worker runs in Celery's prefork pool; these tests guard what that relies on."""
+"""The OCR and inference workers run in Celery's prefork pool; these tests guard what that
+relies on."""
 
 import json
 import subprocess
@@ -11,41 +12,64 @@ import yaml
 
 from app.core.config import TASK_KILL_GRACE_SECONDS, Settings
 from workers import common
+from workers.inference import tasks as inference_tasks
 from workers.ocr import tasks
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_ocr_task_is_killed_before_its_lease_stops_renewing():
+def test_tasks_are_killed_before_their_lease_stops_renewing():
     """A hung task must die before the lease lapses, or two attempts could overlap."""
     settings = Settings(_env_file=None, profile="test")
     assert tasks.run_ocr.soft_time_limit == settings.ocr_task_timeout_seconds
     assert tasks.run_ocr.time_limit == settings.ocr_task_timeout_seconds + TASK_KILL_GRACE_SECONDS
     assert tasks.run_ocr.time_limit < settings.stage_max_runtime_seconds
+    run_inference = inference_tasks.run_inference
+    assert run_inference.soft_time_limit == settings.inference_timeout_seconds
+    assert run_inference.time_limit == settings.inference_timeout_seconds + TASK_KILL_GRACE_SECONDS
+    assert run_inference.time_limit < settings.stage_max_runtime_seconds
     # The per-page Tesseract timeout fits inside the whole-task budget.
     assert settings.ocr_timeout_seconds < settings.ocr_task_timeout_seconds
 
 
 def test_configuration_cannot_let_the_lease_lapse_before_the_kill():
-    with pytest.raises(ValueError, match="the kill must come first"):
+    with pytest.raises(ValueError, match=r"AURORA_OCR_TASK_TIMEOUT_SECONDS.*kill must come first"):
         Settings(_env_file=None, profile="test", ocr_task_timeout_seconds=900)
-    with pytest.raises(ValueError, match="the kill must come first"):
+    with pytest.raises(ValueError, match=r"AURORA_INFERENCE_TIMEOUT_SECONDS.*kill must come first"):
+        Settings(_env_file=None, profile="test", inference_timeout_seconds=900)
+    with pytest.raises(ValueError, match="kill must come first"):
         Settings(_env_file=None, profile="test", stage_max_runtime_seconds=300)
 
 
-def test_ocr_worker_is_started_with_the_prefork_pool():
+@pytest.mark.parametrize(("worker", "dockerfile"), [
+    ("ocr", "worker-ocr.Dockerfile"),
+    ("inference", "worker-inference.Dockerfile"),
+])
+def test_workers_are_started_with_the_prefork_pool(worker, dockerfile):
     """Task time limits do not work in the threads pool, so a silent switch back would
     disable them without any error."""
-    script = (ROOT / "workers/ocr/start.sh").read_text()
+    script = (ROOT / "workers/start-prefork.sh").read_text()
     assert "--pool prefork" in script
-    assert "threads" not in script.replace("thread-safety", "")
+    assert "threads" not in script
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
-    service = compose["services"]["worker-ocr"]
+    service = compose["services"][f"worker-{worker}"]
     assert "threads" not in json.dumps(service.get("command", []))
-    assert service.get("init") is True  # reaps Tesseract processes orphaned by a hard kill
-    assert 'CMD ["/app/workers/ocr/start.sh"]' in (
-        ROOT / "infrastructure/docker/worker-ocr.Dockerfile"
+    assert f'CMD ["/app/workers/start-prefork.sh", "{worker}"]' in (
+        ROOT / "infrastructure/docker" / dockerfile
     ).read_text()
+
+
+def test_ocr_container_reaps_orphaned_tesseract_processes():
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    assert compose["services"]["worker-ocr"].get("init") is True
+
+
+def test_start_script_rejects_an_unknown_worker():
+    result = subprocess.run(  # noqa: S603 - fixed shell and a script of this repository
+        ["/bin/sh", str(ROOT / "workers/start-prefork.sh"), "bogus"],
+        capture_output=True, text=True, timeout=30, check=False,
+    )
+    assert result.returncode == 64 and "usage" in result.stderr
 
 
 def test_forked_child_does_not_reuse_the_parents_database_pool():

@@ -61,7 +61,7 @@ def install_prefork_hooks() -> None:
     The pool forks children from the parent. A database engine or S3 client created
     before the fork must not be shared with them, and counters incremented in a child
     are only visible to the parent's metrics endpoint through prometheus_client's
-    multiprocess mode (enabled by PROMETHEUS_MULTIPROC_DIR, see workers/ocr/start.sh).
+    multiprocess mode (enabled by PROMETHEUS_MULTIPROC_DIR, see workers/start-prefork.sh).
     """
 
     @worker_process_init.connect(weak=False)

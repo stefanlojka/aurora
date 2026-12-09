@@ -47,7 +47,7 @@ infra: ## Start only PostgreSQL, Redis and MinIO (for local development and test
 # Files whose indentation width is checked by editorconfig-checker (Python is checked by ruff,
 # which understands docstrings and continuation lines).
 INDENT_CHECKED := frontend/web-app/src frontend/web-app/e2e frontend/web-app/*.ts \
-	frontend/web-app/index.html scripts/*.sh workers/ocr/*.sh infrastructure/docker
+	frontend/web-app/index.html scripts/*.sh workers/*.sh infrastructure/docker
 
 lint: ## Ruff, architecture boundaries, indentation (4 spaces, no tabs)
 	.venv/bin/ruff check .

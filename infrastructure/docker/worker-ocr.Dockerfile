@@ -12,4 +12,4 @@ COPY ml ./ml
 COPY workers ./workers
 RUN pip install ".[ocr]"
 USER aurora
-CMD ["/app/workers/ocr/start.sh"]
+CMD ["/app/workers/start-prefork.sh", "ocr"]
