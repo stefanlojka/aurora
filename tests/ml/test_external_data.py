@@ -221,13 +221,14 @@ def test_report_renders_every_section():
     report = {
         "source": {k: getattr(SOURCES["cuad"], k) for k in
                    ("title", "homepage", "license", "license_url", "sha256", "citation")},
-        "model": {"name": "m", "version": "1", "dataset_version": "synthetic"},
+        "model": {"name": "m", "version": "1", "dataset_version": "synthetic",
+                  "extractor_version": "rules-9.9.9"},
         "split": {"description": "test", "n": 1, "excluded": {"end_date:not_a_date": 1}},
         "synthetic_reference": {"contract_recall": 1.0, "fields": {"start_date": 0.95}},
         "results": results,
     }
     md = external_report.render(report)
     for heading in ("## Classification", "### Dates", "### Parties", "## What could not be scored",
-                    "## Limits", "CC BY 4.0"):
+                    "## Limits", "CC BY 4.0", "`rules-9.9.9`"):
         assert heading in md
     assert "not scorable" in md  # end_date has no gold here

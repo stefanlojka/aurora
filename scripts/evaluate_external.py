@@ -26,8 +26,8 @@ from ml.evaluation import external_eval, external_report  # noqa: E402
 from ml.extraction.extractor import EXTRACTOR_VERSION, RuleBasedExtractor  # noqa: E402
 
 LOADERS = {"cuad": (cuad.load, "CUAD's own test split (`test.json`)", tuple(cuad.DATE_FIELDS))}
-DEFAULT_MODEL = ROOT / "artifacts" / "models" / "document-classifier" / "1.0.0"
-SYNTHETIC_EVIDENCE = ROOT / "docs" / "evaluation" / "document-classifier-1.0.0.json"
+DEFAULT_MODEL = ROOT / "artifacts" / "models" / "document-classifier" / "1.1.0"
+SYNTHETIC_EVIDENCE = ROOT / "docs" / "evaluation" / "document-classifier-1.1.0.json"
 
 
 def synthetic_reference(path: Path, label: str) -> dict:

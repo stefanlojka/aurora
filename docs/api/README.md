@@ -92,7 +92,7 @@ Only **approved** results are exposed, and only for the client's access groups. 
   "approved_at": "2026-12-09T16:23:16.709699Z",
   "approval_mode": "human",
   "provenance": {
-    "model_name": "document-classifier", "model_version": "1.0.0",
+    "model_name": "document-classifier", "model_version": "1.1.0",
     "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb", "ruleset_version": "2026.1",
     "type_corrected": false, "run_id": "3cc74765-cb37-4297-9b6e-e046c0343ebe"
   }

@@ -32,6 +32,6 @@ Every prediction must be traceable to a model version and dataset version. Model
 
 ## Consequences
 
-- The bootstrap is reproducible: `init` trains 0.9.0 (template set v1), which **fails** the `min_class_recall` gate and stays registered as evidence, and 1.0.0 (v2), which passes and is promoted.
+- The bootstrap is reproducible: `init` trains 0.9.0 (template set v1), which **fails** the `min_class_recall` gate and stays registered as evidence, and 1.1.0 (v2), which passes and is promoted. 1.1.0 replaced 1.0.0 when the extractor changed (`rules-1.1.0` → `rules-1.2.0`): the classifier stayed the same, but the field threshold is part of the package and was re-selected, so the package got a new version. The 1.0.0 report is kept as released.
 - Documented numbers can't drift from the code without CI noticing. Extractor fixes forced re-measurement and re-export three times during development.
 - The training environment must match the inference environment's library versions closely enough for `joblib` compatibility. Both are built from the same `pyproject`.

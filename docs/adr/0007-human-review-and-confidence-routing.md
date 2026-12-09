@@ -40,8 +40,8 @@ Automated results go into decisions about invoices, contracts and social-insuran
 
 ## Consequences
 
-- **Measured cost** (1.0.0, synthetic test):
+- **Measured cost** (1.1.0, synthetic test):
   - The classification threshold of 0.971 sends **28.1%** of documents to review, although all of them were correct. Calibration is underconfident.
-  - At the field threshold of 0.475 (extractor `rules-1.2.0`), 99.97% of fields are auto-accepted, at 98.1% precision. With `rules-1.1.0` the threshold was 0.539 and test precision 96.8%, slightly below the 97% validation target. The threshold is re-selected whenever the extractor changes.
+  - At the field threshold of 0.475 (extractor `rules-1.2.0`), 99.97% of fields are auto-accepted, at 98.1% precision. In 1.0.0 (`rules-1.1.0`) the threshold was 0.539 and test precision 96.8%, slightly below the 97% validation target. The threshold is re-selected whenever the extractor changes, which means a new model version.
 - **The next improvement is recalibration**, measured against the same gates, to cut the needless review load without raising overconfidence.
 - The review rate is exported as a metric. An alert fires when it shifts (`AuroraReviewRateShift`), serving as a proxy for drift or a bad promotion.

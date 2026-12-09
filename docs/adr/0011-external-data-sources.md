@@ -47,7 +47,7 @@ Constraints:
 
 ## Consequences
 
-First measurement of production model 1.0.0 (trained on synthetic data only) on CUAD's 102 test contracts ([full report](../evaluation/external-cuad.md)):
+First measurement of production model 1.0.0 (trained on synthetic data only) on CUAD's 102 test contracts. The [current report](../evaluation/external-cuad.md) shows its successor, 1.1.0:
 
 - **Classification:** 99 of 102 predicted as contracts (97.1%, 95% CI 93.1–100%). None reached the classification threshold of 0.971 (median confidence 0.879), so every contract would go to review: safe, but no automation.
 - **Extraction (given the correct type):**
@@ -55,7 +55,7 @@ First measurement of production model 1.0.0 (trained on synthetic data only) on 
   - `party_a`: correct in 38 of 102 contracts; 45 wrong values would be shown unflagged.
   - `party_b`: correct in 6 of 102; 59 wrong values unflagged.
   - The "between X and Y" party rule also fires on boilerplate such as "the entire agreement between the parties with respect to …" and returns sentence fragments with high confidence. On the synthetic test set the same fields score F1 0.81 / 0.95.
-- **Follow-up, extractor `rules-1.2.0`:** parties are read from the preamble only. The rules were developed on CUAD's 408 training contracts (wrong unflagged party values there: 218 → 30 and 283 → 39), then measured once on the test split:
+- **Follow-up, extractor `rules-1.2.0` (released as model 1.1.0):** parties are read from the preamble only. The rules were developed on CUAD's 408 training contracts (wrong unflagged party values there: 218 → 30 and 283 → 39), then measured once on the test split:
   - `party_a`: correct in 75 of 102; 8 wrong values unflagged.
   - `party_b`: correct in 53 of 102; 5 wrong values unflagged.
   - Synthetic test F1 rose to 0.97 / 0.96. The field threshold was re-selected on validation (0.539 → 0.475). Classification and dates are unchanged.

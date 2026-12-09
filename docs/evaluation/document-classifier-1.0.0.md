@@ -1,9 +1,9 @@
 # Evaluation report: document-classifier 1.0.0
 
 * Algorithm: `tfidf(word1-2+char3-5) + logistic-regression + sigmoid-calibration`
-* Extractor: `rules-1.2.0`
+* Extractor: `rules-1.1.0`
 * Dataset: `synthetic-1.1.0-s42-ac3c4a39eb`
-* Created: 2026-12-09T22:50:24.279141+00:00
+* Created: 2026-12-09T16:20:23.140928+00:00
 * Environment: Python 3.12.11, scikit-learn 1.9.1
 
 > All numbers below were measured by `ml/training/train_classifier.py` on a **synthetic** corpus (see `ml/datasets/synthetic.py`). They show that the pipeline, calibration and routing work as designed; they are **not** an estimate of accuracy on real documents.
@@ -27,7 +27,7 @@ Test split: 225 documents use held-out templates never seen in training, 204 hav
 | test_overconfidence_error | <= | 0.03 | 0.0 | yes |
 | test_ece | <= | 0.1 | 0.0671 | yes |
 | test_accepted_accuracy_at_threshold | >= | 0.97 | 1.0 | yes |
-| test_extraction_micro_f1 | >= | 0.8 | 0.9646 | yes |
+| test_extraction_micro_f1 | >= | 0.8 | 0.9486 | yes |
 | test_holdout_template_accuracy | >= | 0.8 | 1.0 | yes |
 
 **Overall: PASSED**
@@ -143,10 +143,10 @@ Exact match on normalized values. *Oracle type* uses the true document type (iso
 
 | setting | precision | recall | F1 |
 |---|---|---|---|
-| oracle_type | 0.9805 | 0.9492 | 0.9646 |
-| end_to_end | 0.9805 | 0.9492 | 0.9646 |
-| holdout_templates | 0.9731 | 0.943 | 0.9578 |
-| ocr_noise | 0.9151 | 0.8004 | 0.8539 |
+| oracle_type | 0.9661 | 0.9317 | 0.9486 |
+| end_to_end | 0.9661 | 0.9317 | 0.9486 |
+| holdout_templates | 0.9568 | 0.9198 | 0.9379 |
+| ocr_noise | 0.9042 | 0.7854 | 0.8406 |
 
 | field | precision | recall | F1 | exact match | n |
 |---|---|---|---|---|---|
@@ -165,26 +165,26 @@ Exact match on normalized values. *Oracle type* uses the true document type (iso
 | invoice_number | 0.9742 | 0.9342 | 0.9538 | 0.9342 | 243 |
 | issue_date | 1.0 | 1.0 | 1.0 | 1.0 | 91 |
 | letter_date | 1.0 | 0.9727 | 0.9861 | 0.9727 | 183 |
-| party_a | 0.9664 | 0.9664 | 0.9664 | 0.9664 | 119 |
-| party_b | 0.958 | 0.958 | 0.958 | 0.958 | 119 |
+| party_a | 0.8585 | 0.7647 | 0.8089 | 0.7647 | 119 |
+| party_b | 0.9573 | 0.9412 | 0.9492 | 0.9412 | 119 |
 | patient_name | 0.9663 | 0.9451 | 0.9556 | 0.9451 | 91 |
 | physician_name | 0.977 | 0.9341 | 0.9551 | 0.9341 | 91 |
 | reference_number | 0.9752 | 0.9077 | 0.9402 | 0.9344 | 183 |
-| sender | 0.9227 | 0.9126 | 0.9176 | 0.9126 | 183 |
+| sender | 0.6851 | 0.6776 | 0.6813 | 0.6776 | 183 |
 | service_requested | 1.0 | 0.9512 | 0.975 | 0.9512 | 164 |
 | start_date | 1.0 | 0.916 | 0.9561 | 0.916 | 119 |
 | subject | 0.9659 | 0.929 | 0.9471 | 0.929 | 183 |
 | total_amount | 0.9915 | 0.963 | 0.977 | 0.963 | 243 |
 | vendor_name | 0.9319 | 0.9012 | 0.9163 | 0.9012 | 243 |
 
-Field confidence threshold **0.475** (selected on validation for 97% precision). Effect on test: {'threshold': 0.475, 'predicted_fields': 3796, 'auto_accepted_share': 0.9997, 'accepted_precision': 0.9808, 'flagged_for_review': 1}
+Field confidence threshold **0.539** (selected on validation for 97% precision). Effect on test: {'threshold': 0.539, 'predicted_fields': 3781, 'auto_accepted_share': 0.9974, 'accepted_precision': 0.9684, 'flagged_for_review': 10}
 
 ## Inference latency
 
 | component | p50 ms | p95 ms | throughput/s |
 |---|---|---|---|
-| classifier | 1.267 | 1.567 | 762.0 |
-| extractor | 0.045 | 0.049 | 21548.7 |
+| classifier | 1.355 | 1.811 | 706.1 |
+| extractor | 0.045 | 0.057 | 20797.5 |
 
 Setup: single document, arm64 Darwin, Python 3.12.11, scikit-learn 1.9.1, 1 thread.
 
