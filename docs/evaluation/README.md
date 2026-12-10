@@ -168,6 +168,19 @@ Anything changed now (more application forms, balancing the types, holding out b
 
 1.3.0 can't be rebuilt from the current code: its application training split had three forms, and the set now has eight. The reports of 1.1.1 on the forms ([external-us-application-forms.md](external-us-application-forms.md)) cover the three earlier application test forms; the set now has five, and 1.1.1 and 1.2.1 haven't been measured on SF-424 or FSA-2001.
 
+**Left-out-layout gate (added 2026-12-10, after 1.4.0).** Diagnosing 1.4.0's failure without its test split: each synthetic *training* layout is left out of train and validation in turn, the model is trained without it exactly as a release is, and the layout's documents are classified at that model's threshold (`ml/training/left_out_layouts.py`; the test split and its held-out layouts aren't used). A model trained on third-party data must auto-accept no wrong type on any left-out layout (`layout_gates`); a synthetic-only model runs it with `--left-out-layouts`. Measured on three training configurations:
+
+| Configuration | Left-out documents auto-accepted and wrong | Gate |
+|---|---|---|
+| 1.1.1 (synthetic only) | 0 | passes |
+| 1.2.1 (plus CUAD and FATURA) | 0 | passes |
+| 1.4.0 (plus CUAD, FATURA and both form sets) | 255: application layout b, 174 of 176 as medical certificates; letter layout b, 81 of 265 as contracts | **fails** |
+
+- **Unseen synthetic layouts are often misread in every configuration.** With layout b left out, the applications for health-related services (sickness benefit, disability support, home care) are called medical certificates by all of them. 1.1.1 and 1.2.1 are unsure of these (median confidence 0.58 and 0.62, thresholds 0.97 and 0.965) and send them all to review.
+- **1.4.0's configuration is sure of them.** Median confidence 0.969 against a threshold of 0.86. The threshold is selected on validation, which holds only layouts the model trained on, and its thresholds fall as easy third-party documents are added (0.97 synthetic only, 0.922 for 1.3.0, 0.847 for 1.4.0). The same layout left out with CUAD and FATURA only, or with the form sets only, isn't auto-accepted. That the low threshold is the cause is a reading of these numbers, not yet a measurement.
+- **The forms help recognition.** With all four sources, every left-out medical-certificate layout is recognised (synthetic only: 31 of 304); the failure is in auto-accepting what it gets wrong.
+- 1.4.0's synthetic test errors (36 applications in layout c, held out for test) weren't auto-accepted; this gate shows that its configuration can auto-accept a whole layout it hasn't seen. The published 1.1.1 and 1.2.1 packages were gated before this gate existed and pass it.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:

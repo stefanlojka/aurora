@@ -57,5 +57,13 @@
       "op": "<=",
       "value": 0
     }
+  ],
+  "layout_gates_description": "Also required of a model trained on third-party data, on training data only (ml/training/left_out_layouts.py): each synthetic training layout is left out of train and validation in turn, and the model trained without it must not auto-accept a wrong type on that layout's documents. Validation holds only layouts the model trained on, so it can't show how sure the model is of a layout it hasn't seen; 1.4.0's training data, without the health-related application layout, auto-accepted 174 of 176 such applications as medical certificates. Added 2026-12-10, after 1.4.0's measurement. Synthetic-only models run it with --left-out-layouts.",
+  "layout_gates": [
+    {
+      "name": "left_out_layouts_auto_accepted_wrong",
+      "op": "<=",
+      "value": 0
+    }
   ]
 }

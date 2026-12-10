@@ -109,6 +109,27 @@ def _unseen_source_tests(meta: dict) -> list[str]:
     ]
 
 
+def _left_out_layouts(meta: dict) -> list[str]:
+    result = meta.get("left_out_layouts")
+    if not result:
+        return []
+    rows = [[layout, x["label"], x["n"], x["correct"],
+             ", ".join(f"{k}: {v}" for k, v in x["predicted"].items()), x["median_confidence"],
+             x["threshold"], x["auto_accepted"], x["auto_accepted_wrong"]]
+            for layout, x in result["layouts"].items()]
+    return [
+        "",
+        "### Synthetic training layouts left out in turn (training data only)",
+        "",
+        "Each layout is left out of train and validation, the model is trained without it, and "
+        "the layout's documents are classified at that model's threshold. A wrong type must not "
+        "be auto-accepted (`layout_gates`).",
+        "",
+        _table(["layout", "type", "n", "correct", "predicted", "median confidence",
+                "threshold", "auto-accepted", "auto-accepted and wrong"], rows),
+    ]
+
+
 def render_report(meta: dict, ev: dict, gates: dict) -> str:
     cls = ev["classification"]
     cal = ev["calibration"]
@@ -151,6 +172,7 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         "",
         f"**Overall: {'PASSED' if gates['passed'] else 'FAILED'}**",
         *_unseen_source_tests(meta),
+        *_left_out_layouts(meta),
         "",
         "## Classification (test split)",
         "",

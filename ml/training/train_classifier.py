@@ -29,8 +29,7 @@ import numpy as np
 import sklearn
 
 from ml import environment as ml_environment
-from ml.classification.baseline import ALGORITHM, WORD_NGRAMS, TextClassifier
-from ml.classification.vocabulary import excluded_terms
+from ml.classification.baseline import ALGORITHM
 from ml.datasets.build import Dataset, build
 from ml.datasets.combined import (
     EXTERNAL_SOURCES,
@@ -45,9 +44,10 @@ from ml.evaluation import external_eval
 from ml.evaluation import metrics as M
 from ml.evaluation.report import render_report
 from ml.extraction.extractor import EXTRACTOR_VERSION, RuleBasedExtractor
+from ml.training import left_out_layouts
+from ml.training.fitting import CLASSIFICATION_TARGET_ACCURACY, fit, select_classification_threshold
 
 MODEL_NAME = "document-classifier"
-CLASSIFICATION_TARGET_ACCURACY = 0.99
 FIELD_TARGET_PRECISION = 0.97
 GATES_FILE = Path(__file__).with_name("quality_gates.json")
 
@@ -86,16 +86,18 @@ def field_threshold_effect(records, threshold: float) -> dict:
     }
 
 
-def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, ...] = ()) -> dict:
-    """The synthetic gates, plus each source gate for every third-party training source and
-    each unseen-source gate for every external source the model wasn't trained on."""
+def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, ...] = (),
+                layouts: bool = False) -> dict:
+    """The synthetic gates, plus each source gate for every third-party training source,
+    each unseen-source gate for every external source the model wasn't trained on, and the
+    left-out-layout gate when it was run."""
     spec = json.loads(GATES_FILE.read_text())
     gates = list(spec["gates"]) + [
         {**g, "name": f"{source}_{g['name']}"} for source in sources for g in spec["source_gates"]
     ] + [
         {**g, "name": f"{source}_{g['name']}"} for source in unseen
         for g in spec["unseen_source_gates"]
-    ]
+    ] + (list(spec["layout_gates"]) if layouts else [])
     results, failed = [], []
     for gate in gates:
         value = values.get(gate["name"])
@@ -108,21 +110,11 @@ def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, 
 
 def train_and_evaluate(dataset: Dataset, seed: int = 13) -> dict:
     tr, va, te = dataset.train, dataset.validation, dataset.test
-    third_party = [d.text for d in tr if source_of(d) != SYNTHETIC]
-    exclude = excluded_terms(third_party, [d.text for d in tr if source_of(d) == SYNTHETIC],
-                             WORD_NGRAMS) if third_party else None
-    clf, raw = TextClassifier.train(
-        [d.text for d in tr], [d.label for d in tr], [d.text for d in va], [d.label for d in va],
-        seed=seed, exclude_terms=exclude,
-    )
+    clf, raw, exclude = fit(tr, va, seed)
     labels = clf.labels
 
     # --- validation: threshold selection -------------------------------------
-    va_proba = clf.predict_proba([d.text for d in va])
-    va_pred = [labels[i] for i in va_proba.argmax(1)]
-    va_conf = va_proba.max(1)
-    va_correct = np.array([p == d.label for p, d in zip(va_pred, va, strict=True)], dtype=float)
-    cls_threshold = M.select_threshold(va_conf, va_correct, CLASSIFICATION_TARGET_ACCURACY)
+    cls_threshold, va_conf, va_correct = select_classification_threshold(clf, va)
     validation_by_source = _by_source(va, va_correct, va_conf >= cls_threshold["threshold"])
 
     # --- test: classification ------------------------------------------------
@@ -314,6 +306,9 @@ def main(argv: list[str] | None = None) -> int:
                              f"validation ({', '.join(EXTERNAL_SOURCES)}; ADR 0011). Needs "
                              "`make fetch-data external-ocr`")
     parser.add_argument("--data-dir", type=Path, default=Path("data/external"))
+    parser.add_argument("--left-out-layouts", action="store_true",
+                        help="also run the left-out-layout gate for a synthetic-only model "
+                             "(always run for a model trained on third-party data)")
     parser.add_argument("--report-dir", type=Path, default=None,
                         help="also copy the markdown report here (e.g. docs/evaluation)")
     args = parser.parse_args(argv)
@@ -345,9 +340,15 @@ def main(argv: list[str] | None = None) -> int:
             args.data_dir)
         for name, r in unseen_tests.items():
             result["gate_values"][f"{name}_test_auto_accepted_wrong"] = r.get("auto_accepted_wrong")
-        result["gates"] = check_gates(result["gate_values"], external, unseen)
     else:
         unseen_tests = {}
+    # Training data only: each synthetic training layout left out in turn (no test split).
+    layouts = left_out_layouts.evaluate(dataset) if external or args.left_out_layouts else None
+    if layouts is not None:
+        result["gate_values"][left_out_layouts.GATE] = layouts["auto_accepted_wrong"]
+    if external or layouts is not None:
+        result["gates"] = check_gates(result["gate_values"], external,
+                                      tuple(unseen_tests), layouts is not None)
     version = args.version or datetime.now(UTC).strftime("%Y.%m.%d-%H%M")
     package_dir = Path(args.out) / MODEL_NAME / version
     package_dir.mkdir(parents=True, exist_ok=True)
@@ -387,6 +388,8 @@ def main(argv: list[str] | None = None) -> int:
     }
     if unseen_tests:
         meta["unseen_source_tests"] = unseen_tests
+    if layouts is not None:
+        meta["left_out_layouts"] = layouts
     (package_dir / "evaluation.json").write_text(json.dumps(ev, indent=2, default=str))
     report = render_report(meta, ev, result["gates"])
     (package_dir / "evaluation_report.md").write_text(report)
