@@ -92,7 +92,7 @@ external-ocr: ## Read FATURA's test images and training sample with the producti
 external-forms: ## Fill the pinned US federal forms (downloaded by hand into data/external/forms) and read them with the production OCR (worker-ocr image)
 	$(PY) scripts/build_forms.py
 	$(COMPOSE) build worker-ocr
-	for set in dol-medical ssa-applications; do \
+	for set in us-medical-forms us-application-forms; do \
 		docker run --rm -v "$(CURDIR):/src:ro" -v "$(CURDIR)/data/external:/src/data/external" -w /src \
 			--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py $$set --split test --split train || exit 1; \
 	done
@@ -100,8 +100,8 @@ external-forms: ## Fill the pinned US federal forms (downloaded by hand into dat
 external-eval: ## Evaluate the 1.1.1 package on the test splits of CUAD, FATURA and the filled forms and rewrite docs/evaluation/external-*; run fetch-data, external-ocr, external-forms and train first
 	$(PY) scripts/evaluate_external.py cuad
 	$(PY) scripts/evaluate_external.py fatura
-	$(PY) scripts/evaluate_external.py dol-medical
-	$(PY) scripts/evaluate_external.py ssa-applications
+	$(PY) scripts/evaluate_external.py us-medical-forms
+	$(PY) scripts/evaluate_external.py us-application-forms
 
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.1 docs/evaluation/document-classifier-1.1.1.json

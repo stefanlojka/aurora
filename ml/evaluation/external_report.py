@@ -49,7 +49,7 @@ TEXT = {
             "too narrow for a claim about unseen layouts in general.",
         ],
     },
-    "dol-medical": {
+    "us-medical-forms": {
         "fields_heading": "Fields",
         "pin": "forms",
         "unscored_intro": "Gold values are the values typed into each form. A field is scored "
@@ -60,15 +60,16 @@ TEXT = {
             "Blank US federal forms filled by this project: the values are synthetic, typed "
             "into the boxes and rendered as a clean 200 dpi scan. No handwriting, skew, stamps "
             "or ticked checkboxes; real certificates are often handwritten.",
-            "Two held-out forms: the classification result is evidence about these two forms, "
-            "not about 200 independent documents. Instances of a form differ only in the "
-            "values typed into it, so the confidence intervals are far too narrow for a "
-            "claim about unseen forms in general.",
+            "Four held-out forms from two families: the classification result is evidence "
+            "about these forms, not about 400 independent documents. Instances of a form "
+            "differ only in the values typed into it, so the confidence intervals are far too "
+            "narrow for a claim about unseen forms in general; the results per form below "
+            "matter more.",
             "US forms: mm/dd/yyyy dates and US agencies' wording. AURORA's rules were written "
             "for European documents (day-first dates).",
         ],
     },
-    "ssa-applications": {
+    "us-application-forms": {
         "fields_heading": "Fields",
         "pin": "forms",
         "absent_fields": ("application_number", "service_requested"),
@@ -82,10 +83,13 @@ TEXT = {
             "Blank US federal forms filled by this project: the values are synthetic, typed "
             "into the boxes and rendered as a clean 200 dpi scan. No handwriting, skew, stamps "
             "or ticked checkboxes.",
-            "One held-out form: the classification result is evidence about that form, not "
-            "about 100 independent documents. Instances differ only in the values typed into "
-            "it, so the confidence intervals are far too narrow for a claim about unseen forms "
-            "in general.",
+            "Three held-out forms from two families: the classification result is evidence "
+            "about these forms, not about 300 independent documents. Instances differ only in "
+            "the values typed into them, so the confidence intervals are far too narrow for a "
+            "claim about unseen forms in general; the results per form below matter more.",
+            "The VA's forms are medical certificates in the training split and applications "
+            "in the test split, so the VA applications also test whether a model learned the "
+            "agency instead of the document type.",
             "US forms: mm/dd/yyyy dates and US agencies' wording. AURORA's rules were written "
             "for European documents (day-first dates).",
         ],

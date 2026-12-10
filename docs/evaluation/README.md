@@ -69,22 +69,37 @@ The test split has been measured three times for extraction: with `rules-1.2.0`,
 
 ## Third-party data (medical certificates and applications, slice 3)
 
-US federal blank forms filled with synthetic values (`ml/datasets/forms.py`, [ADR 0011](../adr/0011-external-data-sources.md)): the Department of Labor's FMLA certifications (WH-380-E, WH-380-F, WH-385) and workers' compensation reports (CA-17, CA-20) as medical certificates, and the Social Security Administration's SS-5 and SSA-16 as applications. Public domain; the blank PDFs are downloaded by hand and pinned by SHA-256. Each form is filled with synthetic names and dates plus values the extractor must not take (an employer's date, a date of birth, an employee's name next to the patient's), rendered as a clean 200 dpi scan of the pages someone would submit, and read by the production OCR in the worker image (`make external-forms`). Forms are held out by family, decided before any measurement: test = CA-17 and CA-20 (OWCP), 100 instances each, and SSA-16, 100 instances; training = the FMLA forms and SS-5, 40 instances each.
+US federal blank forms filled with synthetic values (`ml/datasets/forms.py`, [ADR 0011](../adr/0011-external-data-sources.md)), public domain, downloaded by hand where the agency refuses scripts and pinned by SHA-256. Each form is filled with synthetic names and dates plus values the extractor must not take (an employer's date, a date of birth, a next of kin's or a parent's name, a certificate's expiry date), rendered as a clean 200 dpi scan of the pages someone would submit, and read by the production OCR in the worker image (`make external-forms`). Forms are held out by family, decided before any measurement; test forms have 100 instances, training forms 40:
 
-Measured once on the test forms, with both released models (reports with 1.1.1: [medical](external-dol-medical.md), [applications](external-ssa-applications.md); 1.2.1's numbers are recorded here):
-
-| | 1.1.1 (synthetic only) | 1.2.1 (synthetic + CUAD + FATURA) |
+| | Training | Test |
 |---|---|---|
-| CA-17, CA-20 (200): predicted | application 196, medical_certificate 4 | contract 200 |
-| auto-accepted | 0 (highest confidence 0.632, threshold 0.971) | 0 (median 0.917, highest 0.957, threshold 0.967) |
-| SSA-16 (100): predicted | correspondence 100 | contract 100 |
-| auto-accepted | 0 (median 0.597) | **100, all wrong** (0.9708–0.9711) |
+| Medical certificates (`us-medical-forms`) | DOL FMLA certifications WH-380-E, WH-380-F, WH-385; VA 21-2680 and three Disability Benefits Questionnaires (back, diabetes, hand) | DOL workers' compensation CA-17, CA-20; DOT commercial-driver MCSA-5875 (examination report), MCSA-5876 (certificate) |
+| Applications (`us-application-forms`) | SSA SS-5; IRS SS-4, W-7 | SSA SSA-16; VA 10-10EZ, 21-526EZ |
 
-**1.2.1 auto-accepts US government forms as contracts.** This is the source shortcut that slice 4's test splits couldn't rule out: CUAD is 1.2.1's only US-English text, and it learned "US legal and administrative English" as much as "contract". On the training forms, used for development only, it auto-accepts all 120 FMLA certifications as contracts as well; 1.1.1 sends all of them to review and recognises WH-380-E and WH-380-F (80 of 80) but not WH-385. Neither model has seen these forms; the forms' training split is meant for a model trained on them (a later slice).
+The VA's forms are medical certificates in training and applications in test: no model has been trained on them yet, but a model that is will show whether it learned the agency or the type.
 
-**Extraction (1.1.1, given the correct type):** nothing correct on the test forms. The dates are in the OCR text (100%) but written mm/dd/yyyy after US labels the rules don't know, so they are missing and flagged, none wrong. The exception is `applicant_name` on SSA-16: **80 of 100 wrong and unflagged**. The training form SS-5 doesn't show this (0 wrong unflagged), so the cause has to be found on training material, not on SSA-16.
+**Second measurement (generator `forms-2`, 2026-12-10).** Measured once on the test forms with both released models (reports with 1.1.1: [medical](external-us-medical-forms.md), [applications](external-us-application-forms.md); 1.2.1's numbers are recorded here):
 
-Limits: three test forms, so the classification evidence is about three forms, not 300 independent documents. Typed values on clean scans: no handwriting, skew or stamps.
+| Test form (100 each) | 1.1.1 recognised | 1.1.1 auto-accepted | 1.2.1 predicted | 1.2.1 auto-accepted |
+|---|---|---|---|---|
+| CA-17 | 0 | 0 | contract | 0 |
+| CA-20 | 7 | 0 | contract | 0 |
+| MCSA-5875 | 0 | 0 | contract | **100, all wrong** |
+| MCSA-5876 | 0 | 0 | contract | 0 |
+| SSA-16 | 0 | 0 | contract | **100, all wrong** |
+| VA 10-10EZ | 100 | 0 | contract | **100, all wrong** |
+| VA 21-526EZ | 100 | 0 | contract | **100, all wrong** |
+
+- 1.1.1 calls the medical forms applications (342 of 400) or correspondence (51), median confidence 0.50, and recognises both VA applications but sends them to review (median confidence 0.597 over the application forms, threshold 0.971). It auto-accepts nothing.
+- **1.2.1 calls every one of the 700 test forms a contract and auto-accepts 400 of them, all wrong**: every application (all above its threshold of 0.967; 10th to 90th percentile 0.970–0.972) and every MCSA-5875. It fails the [unseen-source gate](#training-on-third-party-data-slice-4) on both sets.
+
+**First measurement (generator `forms-1`, three test forms, 2026-12-10).** CA-17 and CA-20 (200) and SSA-16 (100), filled with other synthetic values ([medical](external-dol-medical.md), [applications](external-ssa-applications.md)): 1.1.1 recognised 4 of 200 medical forms and no SSA-16, auto-accepting none (highest confidence 0.632 and 0.60); 1.2.1 called all 300 contracts and auto-accepted the 100 SSA-16 forms (0.9708–0.9711), the medical forms staying below its threshold (highest 0.957). On the FMLA training forms, used for development only, 1.2.1 auto-accepted all 120 as contracts; 1.1.1 recognised WH-380-E and WH-380-F (80 of 80) but not WH-385, and auto-accepted none.
+
+**1.2.1 auto-accepts US government forms as contracts.** This is the source shortcut that slice 4's test splits couldn't rule out: CUAD is 1.2.1's only US-English text, and it learned "US legal and administrative English" as much as "contract". The second measurement shows it on four agencies' forms (DOL, DOT, SSA, VA). The forms' training split is there for a model trained on these types.
+
+**Extraction (the same rules for both models, given the correct type):** nothing correct on any test form. Dates are in the OCR text (100% on the medical forms, 58% on the applications, where several are typed into separate month, day and year boxes) but written mm/dd/yyyy after US labels the rules don't know, so they are missing and flagged, none wrong. Names are the exception: **`patient_name` is wrong and unflagged on 96 of 400 medical forms and `applicant_name` on 178 of 300 applications** (80 of 100 SSA-16 forms in the first measurement). The cause has to be found on the training forms, not on these.
+
+Limits: seven test forms from four families, so the classification evidence is about seven forms, not 700 independent documents. Typed values on clean scans: no handwriting, skew, stamps or ticked checkboxes.
 
 ## Training on third-party data (slice 4)
 

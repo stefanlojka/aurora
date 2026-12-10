@@ -2,7 +2,7 @@
 
     make external-ocr                                    # in the worker-ocr image
     python scripts/ocr_external.py fatura --split test   # with the local Tesseract
-    python scripts/ocr_external.py dol-medical           # filled forms (scripts/build_forms.py)
+    python scripts/ocr_external.py us-medical-forms           # filled forms (scripts/build_forms.py)
 
 `make external-ocr` runs this in the OCR worker's image, so the text comes from the same
 Tesseract build, language data and code path (`ml.preprocessing.ocr.extract_image`) as

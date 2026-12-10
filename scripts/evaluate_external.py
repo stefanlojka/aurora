@@ -3,7 +3,7 @@
     python scripts/fetch_datasets.py cuad
     python scripts/evaluate_external.py cuad
     python scripts/evaluate_external.py fatura      # after `make external-ocr`
-    python scripts/evaluate_external.py dol-medical # after `make external-forms`
+    python scripts/evaluate_external.py us-medical-forms # after `make external-forms`
 
 Writes docs/evaluation/external-<source>.json and .md from the test split. For rule
 development, `--split train --out-dir <dir>` evaluates the training split instead; its

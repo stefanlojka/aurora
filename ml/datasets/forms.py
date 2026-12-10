@@ -5,7 +5,7 @@ real ones can't be used (CLAUDE.md). US federal agencies publish blank forms for
 works of the US government are not protected by copyright (17 U.S.C. § 105). Each form's
 text was checked for a copyright, license or trademark notice before use: none has one.
 
-**Forms.** The blank PDFs are pinned by SHA-256 below. The agencies' sites refuse scripted
+**Forms.** The blank PDFs are pinned by SHA-256 below. Several agencies' sites refuse scripted
 downloads, so they are downloaded by hand from the page given for each form, into the
 git-ignored `data/external/forms/`; `scripts/build_forms.py` refuses any file that doesn't
 match its pin.
@@ -19,12 +19,15 @@ the receipt the applicant keeps). Every instance also gets values the extractor 
 take: an employer's date next to the physician's, a date of birth or of injury next to the
 date of signature, an employee's name next to the patient's.
 
-**Split.** By form, decided before any measurement: whole forms are held out. Two forms of
-the same family share a layout and wording, so a family is held out as a whole: the DOL Wage
-and Hour Division's FMLA certifications for training, the Office of Workers' Compensation
-Programs' reports for test. SSA has one form per split. With so few forms, the
-classification evidence is per form, not per instance: 100 instances of one form are 100
-readings of the same layout and wording.
+**Split.** By form family, decided before any measurement: forms of one family share a layout
+and wording, so a family is held out as a whole. Medical certificates: the DOL Wage and Hour
+Division's FMLA certifications and the VA's examination forms for training; the DOL Office of
+Workers' Compensation Programs' reports and the DOT's commercial-driver forms for test.
+Applications: SSA's SS-5 and the IRS's SS-4 and W-7 for training; SSA's SSA-16 and the VA's
+applications for test. The VA's forms are medical certificates in training and applications
+in test, which measures whether a model learned the agency instead of the document type.
+With so few forms, the classification evidence is per form, not per instance: 100 instances
+of one form are 100 readings of the same layout and wording.
 
 **Gold values** are the values printed, normalised (ISO dates, "First Last"). A field is
 scored only where the form has an unambiguous place for it; otherwise it is excluded with
@@ -47,7 +50,7 @@ from ml.datasets.cuad import ExternalDocument, ExternalSplit
 from ml.datasets.sources import Source
 from ml.datasets.synthetic import CLINICS, Values
 
-GENERATOR_VERSION = "forms-1"
+GENERATOR_VERSION = "forms-2"
 DPI = 200
 FORMS_DIR = "forms"
 FILLED_DIR = "filled"
@@ -355,48 +358,353 @@ def fill_ssa16(v: Values) -> Filled:
         "service_requested": "disability insurance benefits are not in AURORA's list of services"}
 
 
+def _boxes(d: date) -> tuple[str, str, str]:
+    """A date for forms that ask for it in three boxes: month, day, year."""
+    return f"{d.month:02d}", f"{d.day:02d}", f"{d.year}"
+
+
+HANDWRITTEN = "the date of signature has no field: it is written by hand"
+BUSINESSES = [("Bakery", "Baked goods sold at retail"), ("Cleaning", "Office cleaning services"),
+              ("Repair", "Bicycle repair and parts"), ("Catering", "Catering for small events"),
+              ("Retail", "Used books and stationery")]
+BIRTHPLACES = [("Mexico", "Monterrey"), ("India", "Pune"), ("Germany", "Leipzig"),
+               ("Brazil", "Recife"), ("Philippines", "Cebu City"), ("Nigeria", "Ibadan")]
+SS4 = "topmostSubform[0].Page1[0]."
+
+
+def fill_ss4(v: Values) -> Filled:
+    first, last = _names(v)
+    name = f"{first} {last}"  # a sole proprietor: the legal name is the owner's
+    town, state, zip_code = _town(v)
+    kind, line17 = v.r.choice(BUSINESSES)
+    widgets = {
+        SS4 + "f1_2[0]": name, SS4 + "f1_3[0]": v.company(),
+        SS4 + "Line4ReadOrder[0].f1_5[0]": _street(v),
+        SS4 + "Line4ReadOrder[0].f1_6[0]": f"{town}, {state} {zip_code}",
+        SS4 + "f1_9[0]": f"{town} County, {state}", SS4 + "f1_11[0]": name,
+        SS4 + "f1_24[0]": kind,
+        SS4 + "f1_31[0]": us(v.day() - timedelta(days=v.r.randint(0, 90))),  # business started
+        SS4 + "f1_32[0]": "December", SS4 + "f1_33[0]": "0", SS4 + "f1_34[0]": "0",
+        SS4 + "f1_35[0]": str(v.r.randint(1, 9)), SS4 + "f1_38[0]": line17,
+        SS4 + "f1_44[0]": f"{name}, Owner", SS4 + "f1_45[0]": _phone(v),
+    }
+    gold = {"applicant_name": name}
+    return widgets, gold, {"applicant_name": name}, {
+        "application_number": NO_NUMBER, "application_date": HANDWRITTEN,
+        "service_requested": "an employer identification number is not in AURORA's list of "
+                             "services"}
+
+
+W7 = "topmostSubform[0].Page1[0]."
+
+
+def fill_w7(v: Values) -> Filled:
+    first, last = _names(v)
+    town, state, zip_code = _town(v)
+    country, city = v.r.choice(BIRTHPLACES)
+    widgets = {
+        W7 + "f1_07[0]": first, W7 + "f1_09[0]": last, W7 + "f1_13[0]": _street(v),
+        W7 + "f1_14[0]": f"{town}, {state} {zip_code}, USA", W7 + "f1_18[0]": country,
+        W7 + "f1_19[0]": city, W7 + "f1_20[0]": country, W7 + "f1_37[0]": v.company(),
+        W7 + "f1_38[0]": f"{town}, {state}", W7 + "f1_40[0]": _phone(v),
+    }
+    if v.r.random() < 0.5:  # a parent signs for a minor: another name, printed in one piece
+        widgets[W7 + "f1_41[0]"] = f"{_names(v)[0]} {last}"
+    gold = {"applicant_name": f"{first} {last}"}
+    return widgets, gold, {}, {  # first and last name are in separate boxes
+        "application_number": NO_NUMBER, "application_date": HANDWRITTEN,
+        "service_requested": "an individual taxpayer identification number is not in AURORA's "
+                             "list of services"}
+
+
+EZ = "F[0]."
+
+
+def fill_1010ez(v: Values) -> Filled:
+    first, last = _names(v)
+    signed = v.day()
+    born = v.day(date(1945, 1, 1), date(2000, 12, 31))
+    entry = v.day(date(1965, 1, 1), date(2015, 12, 31))
+    town, state, zip_code = _town(v)
+    listed = f"{last}, {first}"
+    widgets = {
+        EZ + "P4[0].LastFirstMiddle[0]": listed, EZ + "P4[0].DOB[0]": us(born),
+        EZ + "P4[0].PlaceOfBirth[0]": f"{v.r.choice(TOWNS)}, {v.r.choice(STATES)}",
+        EZ + "P4[0].MailingAddress_Street[0]": _street(v), EZ + "P4[0].MailingAddress_City[0]": town,
+        EZ + "P4[0].MailingAddress_State[0]": state, EZ + "P4[0].MailingAddress_ZipCode[0]": zip_code,
+        EZ + "P4[0].HOMEPhone[0]": _phone(v),
+        EZ + "P4[0].NextOfKinName[0]": f"{_names(v)[0]} {last}",
+        EZ + "P4[0].NextOfKinRelationship[0]": v.r.choice(["Spouse", "Daughter", "Son", "Sister"]),
+        EZ + "P4[0].EmergencyContactName[0]": v.person(),
+        EZ + "P4[0].LASTENTRYDATE[0]": us(entry),
+        EZ + "P4[0].LASTDISCHARGEDATE[0]": us(entry + timedelta(days=v.r.randint(700, 7000))),
+        EZ + "P4[0].DischargeType[0]": "Honorable",
+        EZ + "P5[0].LastFirstMiddle[0]": listed, EZ + "P6[0].LastFirstMiddle[0]": listed,
+        EZ + "P6[0].CompanyName[0]": v.company(), EZ + "P6[0].DateSigned[0]": us(signed),
+    }
+    gold = {"applicant_name": f"{first} {last}", "application_date": signed.isoformat()}
+    printed = {"application_date": us(signed)}  # the name is printed last name first
+    return widgets, gold, printed, {
+        "application_number": NO_NUMBER,
+        "service_requested": "VA health care is not in AURORA's list of services"}
+
+
+VA526 = "F[0]."
+
+
+def fill_526ez(v: Values) -> Filled:
+    first, last = _names(v)
+    signed = v.day()
+    born = v.day(date(1950, 1, 1), date(2002, 12, 31))
+    entry = v.day(date(1970, 1, 1), date(2018, 12, 31))
+    began = signed - timedelta(days=v.r.randint(60, 2000))
+    town, state, zip_code = _town(v)
+    area, rest = _phone(v)[1:].split(") ")
+    p10, p11, p12, p13 = (VA526 + "Page_10[0].", VA526 + "#subform[10].", VA526 + "#subform[11].",
+                          VA526 + "#subform[12].")
+    bm, bd, by = _boxes(born)
+    em, ed, ey = _boxes(entry)
+    sm, sd, sy = _boxes(signed)
+    widgets = {
+        p10 + "Veteran_Service_Member_First_Name[0]": first,
+        p10 + "Veteran_Service_Member_Last_Name[0]": last,
+        p10 + "Date_Of_Birth_Month[0]": bm, p10 + "Date_Of_Birth_Day[0]": bd,
+        p10 + "Date_Of_Birth_Year[0]": by,
+        p10 + "CurrentMailingAddress_NumberAndStreet[0]": _street(v),
+        p10 + "CurrentMailingAddress_City[0]": town,
+        p10 + "CurrentMailingAddress_StateOrProvince[0]": state,
+        p10 + "CurrentMailingAddress_ZIPOrPostalCode_FirstFiveNumbers[0]": zip_code,
+        p10 + "Daytime_Phone_Number_Area_Code[0]": area,
+        p10 + "Telephone_Middle_Three_Numbers[0]": rest.split("-")[0],
+        p10 + "Telephone_Last_Four_Numbers[0]": rest.split("-")[1],
+        p11 + "CURRENTDISABILITY[0]": v.r.choice(CONDITIONS)[:28],
+        p11 + "Date_Disability_Began_Or_Worsened[0]": us(began),
+        p12 + "EntryDate_Month[0]": em, p12 + "MostRecentActiveServiceEntryDate_Day[0]": ed,
+        p12 + "EntryDate_Year[0]": ey,
+        p13 + "Date_Signed_Month[0]": sm, p13 + "Date_Signed_Day[0]": sd,
+        p13 + "Date_Signed_Year[0]": sy,
+    }
+    gold = {"applicant_name": f"{first} {last}", "application_date": signed.isoformat()}
+    return widgets, gold, {}, {  # name and date are both in separate boxes
+        "application_number": NO_NUMBER,
+        "service_requested": "disability compensation is not in AURORA's list of services"}
+
+
+VA2680 = "form1[0]."
+NOT_A_PERIOD = "the form gives no period of incapacity"
+
+
+def fill_2680(v: Values) -> Filled:
+    first, last = _names(v)
+    doctor, doctor_printed = _physician(v)
+    issue = v.day()
+    exam = issue - timedelta(days=v.r.randint(0, 7))
+    claimed = exam - timedelta(days=v.r.randint(5, 60))  # the claimant signs Section V first
+    born = v.day(date(1935, 1, 1), date(1990, 12, 31))
+    town, state, zip_code = _town(v)
+    p1, p2, p4 = VA2680 + "Page1[0].", VA2680 + "Page2[0].", VA2680 + "#subform[3]."
+    bm, bd, by = _boxes(born)
+    cm, cd, cy = _boxes(claimed)
+    xm, xd, xy = _boxes(exam)
+    im, idd, iy = _boxes(issue)
+    widgets = {
+        p1 + "Veteran_Beneficiarys_FirstName[0]": first, p1 + "LastName[0]": last,
+        p1 + "Veterans_DOB_Month[0]": bm, p1 + "Veterans_DOB_Day[0]": bd,
+        p1 + "Veterans_DOB_Year[0]": by,
+        p1 + "Claimants_FirstName[0]": _names(v)[0], p1 + "Claimants_LastName[0]": last,
+        p2 + "DATE_SIGNED_Month[0]": cm, p2 + "DATE_SIGNED_Day[0]": cd, p2 + "DATE_SIGNED_Year[0]": cy,
+        p2 + "DATE_OF_EXAMINATION_Month[0]": xm, p2 + "DATE_OF_EXAMINATION_Day[0]": xd,
+        p2 + "DATE_OF_EXAMINATION_Year[0]": xy, p2 + "COMPLETE_DIAGNOSIS[0]": v.r.choice(CONDITIONS),
+        p4 + "PRINTED_NAME_OF_EXAMINER[0]": doctor_printed,
+        p4 + "TITLE_OF_EXAMINER[0]": v.r.choice(["Physician", "Staff physician"]),
+        p4 + "Date_Signed_Month[0]": im, p4 + "Date_Signed_Day[0]": idd, p4 + "Date_Signed_Year[0]": iy,
+        p4 + "NAME_OF_MEDICAL_FACILITY[0]": v.r.choice(CLINICS),
+        p4 + "ASSRESS_OF_MEDICAL_FACILITY[0]": f"{_street(v)}, {town}, {state} {zip_code}",
+    }
+    gold = {"patient_name": f"{first} {last}", "physician_name": doctor,
+            "issue_date": issue.isoformat()}
+    printed = {"physician_name": doctor}  # names and dates are in separate boxes
+    return widgets, gold, printed, {"incapacity_from": NOT_A_PERIOD, "incapacity_to": NOT_A_PERIOD}
+
+
+def _dbq(name: str, exam: str, examiner: dict[str, str], claimed: str | None = None,
+         diagnosed: str | None = None) -> Callable[[Values], Filled]:
+    """A VA Disability Benefits Questionnaire: one template, its own field names per form."""
+
+    def fill(v: Values) -> Filled:
+        patient = v.person()
+        doctor, doctor_printed = _physician(v)
+        examined = v.day()
+        issue = examined + timedelta(days=v.r.randint(0, 10))
+        town, state, zip_code = _town(v)
+        widgets = {
+            name: patient, exam: us(examined),
+            examiner["name"]: doctor_printed, examiner["specialty"]: v.r.choice(SPECIALTIES),
+            examiner["date"]: us(issue), examiner["phone"]: _phone(v),
+            examiner["address"]: f"{v.r.choice(CLINICS)}, {_street(v)}, {town}, {state} {zip_code}",
+        }
+        if claimed:
+            widgets[claimed] = v.r.choice(CONDITIONS)
+        if diagnosed:
+            widgets[diagnosed] = us(examined - timedelta(days=v.r.randint(200, 5000)))
+        gold = {"patient_name": patient, "physician_name": doctor, "issue_date": issue.isoformat()}
+        printed = {"patient_name": patient, "physician_name": doctor, "issue_date": us(issue)}
+        why = "the questionnaire reports findings, not a period of incapacity"
+        return widgets, gold, printed, {"incapacity_from": why, "incapacity_to": why}
+
+    return fill
+
+
+def _examiner(prefix: str, numbers: tuple[int, int, int, int, int], tag: str) -> dict[str, str]:
+    """The examiner's certification block of a questionnaire (its field names are numbered)."""
+    n, s, d, ph, a = numbers
+    return {"name": f"{prefix}{n}_{tag}BEXAMINERSPRINTEDNAMEANDTITLEEGMDDODDSDMDPHDPSYD",
+            "specialty": f"{prefix}{s}_{tag}CEXAMINERSAREAOFPRACTICESPECIALTYEGCARDIOLOGYORT",
+            "date": f"{prefix}{d}_{tag}DDATESIGNED",
+            "phone": f"{prefix}{ph}_{tag}EEXAMINERSPHONEFAXNUMBERS",
+            "address": f"{prefix}{a}_{tag}HEXAMINERSADDRESS"}
+
+
+BACK = "PUBLICDBQMUSCBACKTHORACOLUMBARSPINE_"
+HAND = "PUBLICDBQMUSCHANDANDFINGER_"
+fill_dbq_back = _dbq(BACK + "731_NAMEOFPATIENTVETERAN", BACK + "733_DATEOFEXAMINATION",
+                     _examiner(BACK, (724, 725, 726, 727, 730), "18"),
+                     claimed=BACK + "28_1ALISTTHECLAIMEDCONDITIONSTHATPERTAINTOTHISQUESTIO")
+fill_dbq_hand = _dbq(HAND + "1338_NAMEOFPATIENTVETERAN", HAND + "1340_DATEOFEXAMINATION",
+                     _examiner(HAND, (1354, 1355, 1356, 1357, 1360), "12"),
+                     claimed=HAND + "23_1ALISTTHECLAIMEDCONDITIONSTHATPERTAINTOTHISQUESTIO")
+fill_dbq_diabetes = _dbq(
+    "CO_34_TI_0_NAMEOFPATIENTVETERAN", "CO_34_TI_2_DATEOFEXAMINATION",
+    {"name": "CO_36_TI_2_8BEXAMINERSPRINTEDNAMEANDTITLEEGMDDODDSDMDPHDPSYDN",
+     "specialty": "CO_36_TI_3_8CEXAMINERSAREAOFPRACTICESPECIALTYEGCARDIOLOGYORTH",
+     "date": "CO_36_TI_4_8DDATESIGNED", "phone": "CO_36_TI_5_8EEXAMINERSPHONEFAXNUMBERS",
+     "address": "CO_36_TI_8_8HEXAMINERSADDRESS"},
+    diagnosed="TI_54_ISTHEREANOFFICIALDIAGNOSISOFDIABETESMELLITUSTYPEII_YES_DATEOFDIAGNOSIS")
+
+FITNESS = "a fitness-to-drive certification, not a period of incapacity"
+
+
+def fill_mcsa5875(v: Values) -> Filled:
+    first, last = _names(v)
+    doctor, doctor_printed = _physician(v)
+    issue = v.day()
+    born = v.day(date(1955, 1, 1), date(2003, 12, 31))
+    town, state, _ = _town(v)
+    mtown, mstate, mzip = _town(v)
+    widgets = {"driverLast": last, "driverFirst": first, "driverDOB": us(born),
+               "driverAddress": _street(v), "driverCity": town, "driverState": state,
+               "driverPhone": _phone(v),
+               "signatureDate": us(issue - timedelta(days=v.r.randint(0, 3))),  # the driver's
+               "pulseMeasure": str(v.r.randint(58, 92)), "sitSys": str(v.r.randint(110, 138)),
+               "sitDias": str(v.r.randint(68, 88)),
+               "examName": doctor_printed, "medicalAddress": _street(v), "medicalCity": mtown,
+               "medicalState": mstate, "medicalZip": mzip, "medicalPhone": _phone(v),
+               "certDate": us(issue),
+               "expireDate": us(issue + timedelta(days=365 * v.r.choice([1, 2])))}
+    for page in (2, 3, 4):
+        widgets |= {f"driverLast{page}": last, f"driverFirst{page}": first,
+                    f"dateBirth{page}": us(born), f"examDate{page}": us(issue)}
+    gold = {"patient_name": f"{first} {last}", "physician_name": doctor,
+            "issue_date": issue.isoformat()}
+    printed = {"physician_name": doctor, "issue_date": us(issue)}  # the name is in two boxes
+    return widgets, gold, printed, {"incapacity_from": FITNESS, "incapacity_to": FITNESS}
+
+
+def fill_mcsa5876(v: Values) -> Filled:
+    first, last = _names(v)
+    doctor, doctor_printed = _physician(v)
+    issue = v.day()
+    town, state, zip_code = _town(v)
+    widgets = {"cmvLast": last, "cmvFirst": first, "examDate": us(issue),
+               "expDate": us(issue + timedelta(days=365 * v.r.choice([1, 2]))),
+               "examPhone": _phone(v), "examName": doctor_printed, "cmvStreet": _street(v),
+               "cmvCity": town, "cmvState": state, "cmvZip": zip_code}
+    gold = {"patient_name": f"{first} {last}", "physician_name": doctor,
+            "issue_date": issue.isoformat()}
+    printed = {"physician_name": doctor, "issue_date": us(issue)}  # the name is in two boxes
+    return widgets, gold, printed, {"incapacity_from": FITNESS, "incapacity_to": FITNESS}
+
+
 DOL_WHD, DOL_OWCP = "U.S. Department of Labor, Wage and Hour Division", \
     "U.S. Department of Labor, Office of Workers' Compensation Programs"
 SSA = "Social Security Administration"
+IRS = "U.S. Department of the Treasury, Internal Revenue Service"
+VHA = "U.S. Department of Veterans Affairs, Veterans Health Administration"
+VBA = "U.S. Department of Veterans Affairs, Veterans Benefits Administration"
+FMCSA = "U.S. Department of Transportation, Federal Motor Carrier Safety Administration"
+IRS_PAGE = "https://www.irs.gov/forms-instructions"
+VA_PAGE = "https://www.va.gov/find-forms/"
+DBQ_PAGE = "https://www.benefits.va.gov/compensation/dbq_publicdbqs.asp"
+FMCSA_PAGE = "https://www.fmcsa.dot.gov/medical/driver-medical-requirements"
+HOMEPAGE = "https://www.usa.gov/federal-agencies"
 
 FORM_SETS: dict[str, FormSet] = {
-    "dol-medical": FormSet(
-        name="dol-medical", label="medical_certificate",
-        title="US Department of Labor medical certification forms, filled with synthetic values",
-        homepage=FMLA_PAGE,
+    "us-medical-forms": FormSet(
+        name="us-medical-forms", label="medical_certificate",
+        title="US federal medical certification forms (DOL, VA, DOT), filled with synthetic "
+              "values",
+        homepage=HOMEPAGE,
         fields=("patient_name", "issue_date", "incapacity_from", "incapacity_to",
                 "physician_name"),
         forms=(
             Form("WH-380-E", "WH-380-E.pdf",
                  "9f09aac895386bd95767545012575300820d8e99140397139266c786052c5353",
                  "Certification of Health Care Provider for Employee's Serious Health Condition",
-                 DOL_WHD, "Revised June 2020", FMLA_PAGE, (1, 2, 3, 4), "WHD FMLA", "train",
+                 DOL_WHD, "Revised June 2020", FMLA_PAGE, (1, 2, 3, 4), "DOL WHD FMLA", "train",
                  fill_wh380e),
             Form("WH-380-F", "WH-380-F.pdf",
                  "a585a9b69c9baac97e37a82243f3efb25bd87b082bc457c28497620a60584fe6",
                  "Certification of Health Care Provider for Family Member's Serious Health "
                  "Condition", DOL_WHD, "Revised June 2020", FMLA_PAGE, (1, 2, 3, 4),
-                 "WHD FMLA", "train", fill_wh380f),
+                 "DOL WHD FMLA", "train", fill_wh380f),
             Form("WH-385", "WH-385.pdf",
                  "a636db3d4355fcca403f1c854ff348c5e372f253473663ac4c81bcc96ad8a8db",
                  "Certification for Serious Injury or Illness of a Current Servicemember",
-                 DOL_WHD, "Revised June 2020", FMLA_PAGE, (1, 2, 3, 4), "WHD FMLA", "train",
+                 DOL_WHD, "Revised June 2020", FMLA_PAGE, (1, 2, 3, 4), "DOL WHD FMLA", "train",
                  fill_wh385),
+            Form("VA-21-2680", "VBA-21-2680-ARE.pdf",
+                 "d3dbc27c5efbba801c11ac444f95897a7d30e29d8fd8243f63de569520ccfbfa",
+                 "Examination for Housebound Status or Permanent Need for Regular Aid and "
+                 "Attendance", VBA, "June 2026", VA_PAGE, (1, 2, 3, 4), "VA VBA", "train",
+                 fill_2680),
+            Form("DBQ-BACK", "dbq-Back_Thoracolumbar_Spine.pdf",
+                 "fa60a23a4cc0a0ba6119363169f06346ae750f8248f3541ad44f19716890611e",
+                 "Back (Thoracolumbar Spine) Conditions Disability Benefits Questionnaire", VBA,
+                 "Updated on: 2024-12-20 ~v24_4", DBQ_PAGE, tuple(range(1, 15)), "VA VBA", "train",
+                 fill_dbq_back),
+            Form("DBQ-DIABETES", "dbq-Diabetes_Mellitus.pdf",
+                 "ab8e2d60fadd05a74b43b3c3c56701099c8f7961c53b96029548897ff74b1ec6",
+                 "Diabetes Mellitus Disability Benefits Questionnaire", VBA,
+                 "Updated on: 2026-03-16 ~v26_1", DBQ_PAGE, tuple(range(1, 7)), "VA VBA", "train",
+                 fill_dbq_diabetes),
+            Form("DBQ-HAND", "dbq-Hand_and_Finger.pdf",
+                 "ee3a3c5be7a2160480b8b85b0c421766588ef12b144fd18d4b219c66d859d8d8",
+                 "Hand and Fingers Disability Benefits Questionnaire", VBA,
+                 "Updated on: 2024-09-27 ~v24_2", DBQ_PAGE, tuple(range(1, 18)), "VA VBA", "train",
+                 fill_dbq_hand),
             Form("CA-17", "ca-17.pdf",
                  "813f564880b5f3b726908b8a329a67ff2ca17b7c98e577e80844b9760cc167ab",
                  "Duty Status Report", DOL_OWCP, "OMB No. 1240-0046", OWCP_PAGE, (1, 2),
-                 "OWCP FECA", "test", fill_ca17),
+                 "DOL OWCP FECA", "test", fill_ca17),
             Form("CA-20", "ca-20.pdf",
                  "e0071419ee9ebe91d53bf574a120dd08d3445564134d8e198be45f12034ece5b",
                  "Attending Physician's Report", DOL_OWCP, "Revised 08/2023", OWCP_PAGE, (1,),
-                 "OWCP FECA", "test", fill_ca20),
+                 "DOL OWCP FECA", "test", fill_ca20),
+            Form("MCSA-5875", "Medical Examination Report Form MCSA-5875 508pdf.pdf",
+                 "d63d4444dd74d65926e4a5bd1563a0d7e52a3ebc0a7a1167a0a54e8d352958a0",
+                 "Medical Examination Report Form (for Commercial Driver Medical Certification)",
+                 FMCSA, "Rev 3/27/2025", FMCSA_PAGE, (1, 2, 3, 4), "DOT FMCSA", "test",
+                 fill_mcsa5875),
+            Form("MCSA-5876", "Medical Examiner's Certificate Form MCSA-5876 508.pdf",
+                 "9b699b7954371f40a72e71c9251c931dfbf1e80ac2973fe2a94692114e3c0813",
+                 "Medical Examiner's Certificate (for Commercial Driver Medical Certification)",
+                 FMCSA, "Rev 3/27/25", FMCSA_PAGE, (1,), "DOT FMCSA", "test", fill_mcsa5876),
         ),
     ),
-    "ssa-applications": FormSet(
-        name="ssa-applications", label="application",
-        title="US Social Security Administration application forms, filled with synthetic "
-              "values",
-        homepage=SSA_PAGE,
+    "us-application-forms": FormSet(
+        name="us-application-forms", label="application",
+        title="US federal application forms (SSA, IRS, VA), filled with synthetic values",
+        homepage=HOMEPAGE,
         fields=("application_number", "applicant_name", "application_date",
                 "service_requested"),
         forms=(
@@ -404,10 +712,26 @@ FORM_SETS: dict[str, FormSet] = {
                  "281da43ef49cb74103515b9a6a27c70fc429070dbf93f6758dc425d47fb8620b",
                  "Application for a Social Security Card", SSA, "12-2024", SSA_PAGE, (5,),
                  "SSA SS-5", "train", fill_ss5),
+            Form("SS-4", "fss4.pdf",
+                 "99ab6c63f717b1b99fa12e40f83b3658516526f2dfaf260304be0484afc4da84",
+                 "Application for Employer Identification Number", IRS, "Rev. December 2026",
+                 IRS_PAGE, (1,), "IRS", "train", fill_ss4),
+            Form("W-7", "fw7.pdf",
+                 "0917902b7fd3caaf63a4562fea3d23765fdfd4715f3b2470adb56a930556a943",
+                 "Application for IRS Individual Taxpayer Identification Number", IRS,
+                 "Rev. December 2024", IRS_PAGE, (1,), "IRS", "train", fill_w7),
             Form("SSA-16", "ssa-16-bk.pdf",
                  "09c088cbbf688b2e14a1061d2ff31cd481344de2ba5eacfac030f61045ba548e",
                  "Application for Disability Insurance Benefits", SSA, "09-2025", SSA_PAGE,
                  (1, 2, 3, 4, 5, 6), "SSA SSA-16", "test", fill_ssa16),
+            Form("VA-10-10EZ", "VA_Form_10-10EZ.pdf",
+                 "67e6953032aec94166fa9e5aec560821a7f76163de3d76e3432375d4dd0f1501",
+                 "Application for Health Benefits", VHA, "FEB 2025", VA_PAGE, (4, 5, 6), "VA",
+                 "test", fill_1010ez),
+            Form("VA-21-526EZ", "VBA-21-526EZ-ARE.pdf",
+                 "48d87f2b679f61e4857b2cd1ad3354f46e68ed347897ff0a8fb7c23c5068a0e4",
+                 "Application for Disability Compensation and Related Compensation Benefits", VBA,
+                 "JAN 2026", VA_PAGE, (9, 10, 11, 12, 13), "VA", "test", fill_526ez),
         ),
     ),
 }

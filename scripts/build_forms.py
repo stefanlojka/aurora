@@ -1,7 +1,7 @@
 """Fill the pinned US federal blank forms with synthetic values (ADR 0011, slice 3).
 
     python scripts/build_forms.py                 # every form set, both splits
-    python scripts/build_forms.py dol-medical --split test
+    python scripts/build_forms.py us-medical-forms --split test
 
 The blank forms are downloaded by hand into data/external/forms/ (the agencies' sites refuse
 scripted downloads); a missing file or one that doesn't match its pin in

@@ -152,8 +152,8 @@ def test_test_forms_and_their_families_are_held_out(form_set):
 
 
 def test_instances_are_reproducible_and_differ_from_each_other():
-    form = forms.FORM_SETS["dol-medical"].forms[0]
-    seeds = [forms.instance_seed("dol-medical", "train", form, i) for i in range(2)]
+    form = forms.FORM_SETS["us-medical-forms"].forms[0]
+    seeds = [forms.instance_seed("us-medical-forms", "train", form, i) for i in range(2)]
     a, b = (form.fill(Values(random.Random(s))) for s in seeds)
     assert form.fill(Values(random.Random(seeds[0]))) == a
     assert a[1] != b[1]

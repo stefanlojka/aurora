@@ -1,0 +1,320 @@
+{
+  "label": "medical_certificate",
+  "model": {
+    "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb",
+    "extractor_version": "rules-1.3.0",
+    "name": "document-classifier",
+    "thresholds": {
+      "classification": 0.971,
+      "field": 0.475,
+      "selection": {
+        "classification_target_accuracy": 0.99,
+        "field_target_precision": 0.97,
+        "selected_on": "validation split"
+      }
+    },
+    "training_sources": [
+      "synthetic"
+    ],
+    "version": "1.1.1"
+  },
+  "results": {
+    "by_group": {
+      "CA-17": {
+        "auto_accepted": 0,
+        "classified_correctly": 0,
+        "fields_correct": {
+          "issue_date": [
+            0,
+            100
+          ],
+          "patient_name": [
+            0,
+            100
+          ]
+        },
+        "n": 100
+      },
+      "CA-20": {
+        "auto_accepted": 0,
+        "classified_correctly": 7,
+        "fields_correct": {
+          "incapacity_from": [
+            0,
+            100
+          ],
+          "issue_date": [
+            0,
+            100
+          ],
+          "patient_name": [
+            0,
+            100
+          ],
+          "physician_name": [
+            0,
+            100
+          ]
+        },
+        "n": 100
+      },
+      "MCSA-5875": {
+        "auto_accepted": 0,
+        "classified_correctly": 0,
+        "fields_correct": {
+          "issue_date": [
+            0,
+            100
+          ],
+          "patient_name": [
+            0,
+            100
+          ],
+          "physician_name": [
+            0,
+            100
+          ]
+        },
+        "n": 100
+      },
+      "MCSA-5876": {
+        "auto_accepted": 0,
+        "classified_correctly": 0,
+        "fields_correct": {
+          "issue_date": [
+            0,
+            100
+          ],
+          "patient_name": [
+            0,
+            100
+          ],
+          "physician_name": [
+            0,
+            100
+          ]
+        },
+        "n": 100
+      }
+    },
+    "classification": {
+      "accuracy": 0.0175,
+      "accuracy_ci95": [
+        0.0075,
+        0.03
+      ],
+      "auto_accepted": 0,
+      "auto_accepted_correct": 0,
+      "auto_accepted_wrong": 0,
+      "confidence_quantiles": {
+        "10": 0.3365,
+        "50": 0.5017,
+        "90": 0.8057
+      },
+      "n": 400,
+      "predicted": {
+        "application": 342,
+        "correspondence": 51,
+        "medical_certificate": 7
+      },
+      "sent_to_review": 400,
+      "threshold": 0.971
+    },
+    "extraction_given_type": {
+      "field_threshold": 0.475,
+      "fields": {
+        "incapacity_from": {
+          "correct_flagged": 0,
+          "gold": 100,
+          "predicted_on_docs_without_gold": 0,
+          "printed_value_in_text": {
+            "docs": 100,
+            "found": 100,
+            "rate": 1.0
+          },
+          "recall_ci95": [
+            0.0,
+            0.0
+          ],
+          "scores": {
+            "exact_match": 0.0,
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "support": 100
+          },
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 0
+        },
+        "incapacity_to": {
+          "correct_flagged": 0,
+          "gold": 0,
+          "predicted_on_docs_without_gold": 0,
+          "recall_ci95": null,
+          "scores": null,
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 0
+        },
+        "issue_date": {
+          "correct_flagged": 0,
+          "gold": 400,
+          "predicted_on_docs_without_gold": 0,
+          "printed_value_in_text": {
+            "docs": 400,
+            "found": 400,
+            "rate": 1.0
+          },
+          "recall_ci95": [
+            0.0,
+            0.0
+          ],
+          "scores": {
+            "exact_match": 0.0,
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "support": 400
+          },
+          "wrong_day_month_swapped": 0,
+          "wrong_unflagged": 0
+        },
+        "patient_name": {
+          "correct_flagged": 0,
+          "gold": 400,
+          "predicted_on_docs_without_gold": 0,
+          "recall_ci95": [
+            0.0,
+            0.0
+          ],
+          "scores": {
+            "exact_match": 0.0,
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "support": 400
+          },
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 96
+        },
+        "physician_name": {
+          "correct_flagged": 0,
+          "gold": 300,
+          "predicted_on_docs_without_gold": 100,
+          "printed_value_in_text": {
+            "docs": 300,
+            "found": 249,
+            "rate": 0.83
+          },
+          "recall_ci95": [
+            0.0,
+            0.0
+          ],
+          "scores": {
+            "exact_match": 0.0,
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "support": 300
+          },
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 0
+        }
+      }
+    }
+  },
+  "source": {
+    "archive": "forms",
+    "citation": "U.S. Department of Labor, Wage and Hour Division, Certification of Health Care Provider for Employee's Serious Health Condition (WH-380-E, Revised June 2020); U.S. Department of Labor, Wage and Hour Division, Certification of Health Care Provider for Family Member's Serious Health Condition (WH-380-F, Revised June 2020); U.S. Department of Labor, Wage and Hour Division, Certification for Serious Injury or Illness of a Current Servicemember (WH-385, Revised June 2020); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Examination for Housebound Status or Permanent Need for Regular Aid and Attendance (VA-21-2680, June 2026); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Back (Thoracolumbar Spine) Conditions Disability Benefits Questionnaire (DBQ-BACK, Updated on: 2024-12-20 ~v24_4); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Diabetes Mellitus Disability Benefits Questionnaire (DBQ-DIABETES, Updated on: 2026-03-16 ~v26_1); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Hand and Fingers Disability Benefits Questionnaire (DBQ-HAND, Updated on: 2024-09-27 ~v24_2); U.S. Department of Labor, Office of Workers' Compensation Programs, Duty Status Report (CA-17, OMB No. 1240-0046); U.S. Department of Labor, Office of Workers' Compensation Programs, Attending Physician's Report (CA-20, Revised 08/2023); U.S. Department of Transportation, Federal Motor Carrier Safety Administration, Medical Examination Report Form (for Commercial Driver Medical Certification) (MCSA-5875, Rev 3/27/2025); U.S. Department of Transportation, Federal Motor Carrier Safety Administration, Medical Examiner's Certificate (for Commercial Driver Medical Certification) (MCSA-5876, Rev 3/27/25)",
+    "document_types": [
+      "medical_certificate"
+    ],
+    "homepage": "https://www.usa.gov/federal-agencies",
+    "license": "Public domain (work of the US government, 17 U.S.C. \u00a7 105)",
+    "license_evidence": "each form's text: no copyright, license or trademark notice",
+    "license_url": "https://www.law.cornell.edu/uscode/text/17/105",
+    "name": "us-medical-forms",
+    "sha256": "5e096ad72e5166271a9ecf9cc8e751cad87e807ad182ad1fc34ec7bda6bb8489",
+    "title": "US federal medical certification forms (DOL, VA, DOT), filled with synthetic values",
+    "url": "https://www.usa.gov/federal-agencies"
+  },
+  "split": {
+    "description": "CA-17 and CA-20 and MCSA-5875 and MCSA-5876 (DOL OWCP FECA, DOT FMCSA), 100 instances of each filled with synthetic values, scanned at 200 dpi and read by the production OCR; forms are held out by family",
+    "excluded": {
+      "incapacity_from: a fitness-to-drive certification, not a period of incapacity": 200,
+      "incapacity_from: the form reports work restrictions and a return date, not a period of incapacity": 100,
+      "incapacity_to: a fitness-to-drive certification, not a period of incapacity": 200,
+      "incapacity_to: the form gives the date of return to work, not the last day of incapacity": 100,
+      "incapacity_to: the form reports work restrictions and a return date, not a period of incapacity": 100,
+      "physician_name: the form has a signature, no printed name": 100
+    },
+    "manifest": {
+      "source": "us-medical-forms",
+      "split": "by form, whole form families held out",
+      "test": {
+        "excluded": {
+          "incapacity_from: a fitness-to-drive certification, not a period of incapacity": 200,
+          "incapacity_from: the form reports work restrictions and a return date, not a period of incapacity": 100,
+          "incapacity_to: a fitness-to-drive certification, not a period of incapacity": 200,
+          "incapacity_to: the form gives the date of return to work, not the last day of incapacity": 100,
+          "incapacity_to: the form reports work restrictions and a return date, not a period of incapacity": 100,
+          "physician_name: the form has a signature, no printed name": 100
+        },
+        "forms": {
+          "CA-17": "U.S. Department of Labor, Office of Workers' Compensation Programs, Duty Status Report (OMB No. 1240-0046)",
+          "CA-20": "U.S. Department of Labor, Office of Workers' Compensation Programs, Attending Physician's Report (Revised 08/2023)",
+          "MCSA-5875": "U.S. Department of Transportation, Federal Motor Carrier Safety Administration, Medical Examination Report Form (for Commercial Driver Medical Certification) (Rev 3/27/2025)",
+          "MCSA-5876": "U.S. Department of Transportation, Federal Motor Carrier Safety Administration, Medical Examiner's Certificate (for Commercial Driver Medical Certification) (Rev 3/27/25)"
+        },
+        "gold": {
+          "incapacity_from": 100,
+          "incapacity_to": 0,
+          "issue_date": 400,
+          "patient_name": 400,
+          "physician_name": 300
+        },
+        "instances_per_form": 100,
+        "n": 400,
+        "ocr": {
+          "engine": "tesseract 5.5.0",
+          "language": "eng",
+          "psm": 3,
+          "reader": "ml.preprocessing.ocr.extract_pdf"
+        },
+        "sha256": "647668b5a490d671f28e5b3744bf0fe3037a8a05118d85aabe9f3cc5b0d9b65e"
+      }
+    },
+    "n": 400,
+    "name": "test"
+  },
+  "synthetic_reference": {
+    "class_recall": 1.0,
+    "fields": {
+      "applicant_name": 0.9908,
+      "application_date": 0.9686,
+      "application_number": 0.9815,
+      "contract_number": 0.9447,
+      "contract_value": 1.0,
+      "currency": 0.9917,
+      "due_date": 0.9736,
+      "end_date": 0.9929,
+      "iban": 0.9545,
+      "incapacity_from": 0.9659,
+      "incapacity_to": 0.9659,
+      "invoice_date": 0.9875,
+      "invoice_number": 0.9538,
+      "issue_date": 1.0,
+      "letter_date": 0.9861,
+      "party_a": 0.9664,
+      "party_b": 0.958,
+      "patient_name": 0.9556,
+      "physician_name": 0.9551,
+      "reference_number": 0.9402,
+      "sender": 0.9176,
+      "service_requested": 0.975,
+      "start_date": 0.9561,
+      "subject": 0.9471,
+      "total_amount": 0.977,
+      "vendor_name": 0.9221
+    }
+  }
+}
