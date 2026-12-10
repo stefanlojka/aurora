@@ -32,7 +32,14 @@ from ml import environment as ml_environment
 from ml.classification.baseline import ALGORITHM, WORD_NGRAMS, TextClassifier
 from ml.classification.vocabulary import excluded_terms
 from ml.datasets.build import Dataset, build
-from ml.datasets.combined import EXTERNAL_SOURCES, SYNTHETIC, combine, load_test_split, source_of
+from ml.datasets.combined import (
+    EXTERNAL_SOURCES,
+    SYNTHETIC,
+    TEST_SOURCES,
+    combine,
+    load_test_split,
+    source_of,
+)
 from ml.datasets.synthetic import LABELS
 from ml.evaluation import external_eval
 from ml.evaluation import metrics as M
@@ -79,11 +86,15 @@ def field_threshold_effect(records, threshold: float) -> dict:
     }
 
 
-def check_gates(values: dict, sources: tuple[str, ...] = ()) -> dict:
-    """The synthetic gates, plus each source gate for every third-party training source."""
+def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, ...] = ()) -> dict:
+    """The synthetic gates, plus each source gate for every third-party training source and
+    each unseen-source gate for every external source the model wasn't trained on."""
     spec = json.loads(GATES_FILE.read_text())
     gates = list(spec["gates"]) + [
         {**g, "name": f"{source}_{g['name']}"} for source in sources for g in spec["source_gates"]
+    ] + [
+        {**g, "name": f"{source}_{g['name']}"} for source in unseen
+        for g in spec["unseen_source_gates"]
     ]
     results, failed = [], []
     for gate in gates:
@@ -236,6 +247,23 @@ def evaluate_sources(classifier, threshold: float, sources: tuple[str, ...],
             for name in sources}
 
 
+def evaluate_unseen_sources(classifier, threshold: float, sources: tuple[str, ...],
+                            data_dir: Path) -> dict[str, dict]:
+    """Classification on the test split of each external source the model wasn't trained on,
+    for the unseen-source gates. A source whose data is missing or doesn't match its pins is
+    recorded as not measured, and its gate fails. Test results: nothing may be tuned on them
+    (ADR 0011)."""
+    out = {}
+    for name in sources:
+        try:
+            docs = load_test_split(name, data_dir)
+        except (FileNotFoundError, ValueError) as exc:
+            out[name] = {"measured": False, "reason": str(exc)}
+            continue
+        out[name] = {"measured": True, **external_eval.classify(docs, classifier, threshold)}
+    return out
+
+
 def _by_source(docs, correct: np.ndarray, accepted: np.ndarray) -> dict:
     """Validation results per data source (ADR 0011: a model must not score by source)."""
     out = {}
@@ -309,7 +337,17 @@ def main(argv: list[str] | None = None) -> int:
         for name, r in ev["source_tests"].items():
             result["gate_values"][f"{name}_test_accuracy"] = r["accuracy"]
             result["gate_values"][f"{name}_test_auto_accepted_wrong"] = r["auto_accepted_wrong"]
-        result["gates"] = check_gates(result["gate_values"], external)
+        # Kept in the metadata, not in evaluation.json: this gate came after 1.2.1 was released,
+        # and its evidence must stay reproducible. The registry reads the gates from here.
+        unseen = tuple(s for s in TEST_SOURCES if s not in external)
+        unseen_tests = evaluate_unseen_sources(
+            result["classifier"], ev["thresholds"]["classification"]["threshold"], unseen,
+            args.data_dir)
+        for name, r in unseen_tests.items():
+            result["gate_values"][f"{name}_test_auto_accepted_wrong"] = r.get("auto_accepted_wrong")
+        result["gates"] = check_gates(result["gate_values"], external, unseen)
+    else:
+        unseen_tests = {}
     version = args.version or datetime.now(UTC).strftime("%Y.%m.%d-%H%M")
     package_dir = Path(args.out) / MODEL_NAME / version
     package_dir.mkdir(parents=True, exist_ok=True)
@@ -347,6 +385,8 @@ def main(argv: list[str] | None = None) -> int:
         },
         "quality_gates": result["gates"],
     }
+    if unseen_tests:
+        meta["unseen_source_tests"] = unseen_tests
     (package_dir / "evaluation.json").write_text(json.dumps(ev, indent=2, default=str))
     report = render_report(meta, ev, result["gates"])
     (package_dir / "evaluation_report.md").write_text(report)

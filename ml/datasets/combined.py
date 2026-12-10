@@ -21,7 +21,7 @@ import random
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from ml.datasets import cuad, fatura
+from ml.datasets import cuad, fatura, forms
 from ml.datasets.build import Dataset
 from ml.datasets.cuad import ExternalDocument
 from ml.datasets.sources import SOURCES
@@ -29,6 +29,9 @@ from ml.datasets.sources import SOURCES
 SYNTHETIC = "synthetic"
 VALIDATION_SHARE = 0.2  # of each source's groups
 EXTERNAL_SOURCES = ("cuad", "fatura")
+# Every source with a frozen test split. A model trained on third-party data is gated on each:
+# the sources it was trained on by `source_gates`, the others by `unseen_source_gates`.
+TEST_SOURCES = (*EXTERNAL_SOURCES, *forms.FORM_SETS)
 
 
 def source_of(doc: object) -> str:
@@ -72,6 +75,8 @@ def _load_training_split(name: str, data_dir: Path) -> tuple[list[ExternalDocume
 
 def load_test_split(name: str, data_dir: Path) -> list[ExternalDocument]:
     """A source's frozen test split, for its gates (never for training)."""
+    if name in forms.FORM_SETS:
+        return forms.load(forms.FORM_SETS[name], data_dir).test
     source = SOURCES[name]
     archive = data_dir / source.name / source.archive
     if not archive.exists():

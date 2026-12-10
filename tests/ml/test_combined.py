@@ -73,3 +73,78 @@ def test_a_model_trained_on_a_source_must_pass_that_source_gates():
     # A source the model was trained on can't skip its gates by not being measured.
     assert check_gates(synthetic, ("cuad",))["failed"] == [
         "cuad_test_accuracy", "cuad_test_auto_accepted_wrong"]
+
+
+SYNTHETIC_GATES = {"test_macro_f1": 1.0, "test_min_class_recall": 1.0, "test_ece": 0.05,
+                   "test_overconfidence_error": 0.0, "test_accepted_accuracy_at_threshold": 1.0,
+                   "test_extraction_micro_f1": 0.95, "test_holdout_template_accuracy": 1.0}
+
+
+def test_every_external_test_split_is_a_gate_for_a_model_trained_on_third_party_data():
+    assert set(combined.EXTERNAL_SOURCES) < set(combined.TEST_SOURCES)
+    assert {"dol-medical", "ssa-applications"} <= set(combined.TEST_SOURCES)
+
+
+def test_a_model_must_not_auto_accept_a_wrong_type_on_a_source_it_wasnt_trained_on():
+    from ml.training.train_classifier import check_gates
+
+    trained = SYNTHETIC_GATES | {"cuad_test_accuracy": 1.0, "cuad_test_auto_accepted_wrong": 0}
+    clean = trained | {"ssa-applications_test_auto_accepted_wrong": 0}
+    assert check_gates(clean, ("cuad",), ("ssa-applications",))["passed"]
+    # 1.2.1 on SSA-16: every form auto-accepted as a contract.
+    shortcut = trained | {"ssa-applications_test_auto_accepted_wrong": 100}
+    assert check_gates(shortcut, ("cuad",), ("ssa-applications",))["failed"] == [
+        "ssa-applications_test_auto_accepted_wrong"]
+    # Recognising an unseen source's type isn't required: it has no accuracy gate.
+    assert not any(g["name"] == "ssa-applications_test_accuracy"
+                   for g in check_gates(clean, ("cuad",), ("ssa-applications",))["results"])
+    # A source that wasn't measured fails.
+    assert check_gates(trained, ("cuad",), ("ssa-applications",))["failed"] == [
+        "ssa-applications_test_auto_accepted_wrong"]
+
+
+class _AlwaysContract:
+    labels = ["application", "contract"]
+
+    def __init__(self, confidence):
+        self.confidence = confidence
+
+    def predict_proba(self, texts):
+        import numpy as np
+
+        return np.array([[1 - self.confidence, self.confidence] for _ in texts])
+
+
+def test_unseen_sources_are_measured_and_missing_ones_are_recorded(monkeypatch, tmp_path):
+    from ml.training import train_classifier
+
+    def load(name, data_dir):
+        if name == "fatura":
+            raise FileNotFoundError("fatura is missing")
+        if name == "ssa-applications":
+            raise ValueError("the OCR doesn't cover the test documents")
+        return [_doc(i, source=name, label="application") for i in range(3)]
+
+    monkeypatch.setattr(train_classifier, "load_test_split", load)
+    sure = train_classifier.evaluate_unseen_sources(
+        _AlwaysContract(0.99), 0.95, ("dol-medical", "fatura", "ssa-applications"), tmp_path)
+    assert sure["dol-medical"]["measured"]
+    assert sure["dol-medical"]["auto_accepted_wrong"] == 3
+    assert sure["fatura"] == {"measured": False, "reason": "fatura is missing"}
+    assert not sure["ssa-applications"]["measured"]
+    unsure = train_classifier.evaluate_unseen_sources(
+        _AlwaysContract(0.6), 0.95, ("dol-medical",), tmp_path)
+    assert unsure["dol-medical"]["auto_accepted_wrong"] == 0
+    assert unsure["dol-medical"]["sent_to_review"] == 3
+
+
+def test_the_report_lists_the_unseen_sources():
+    from ml.evaluation.report import _unseen_source_tests
+
+    assert _unseen_source_tests({}) == []
+    lines = "\n".join(_unseen_source_tests({"unseen_source_tests": {
+        "ssa-applications": {"measured": True, "n": 100, "predicted": {"contract": 100},
+                             "auto_accepted": 100, "auto_accepted_wrong": 100},
+        "fatura": {"measured": False, "reason": "missing"}}}))
+    assert "| ssa-applications | 100 | contract: 100 | 100 | 100 |" in lines
+    assert "| fatura | not measured |" in lines

@@ -38,6 +38,14 @@
     }
   ],
   "source_gates_description": "Also required of a model trained on third-party data (ADR 0011), on each source's own test split: the synthetic gates say little about a model that has seen the sources' training splits. Classification only; extraction is the same rules for every model.",
+  "unseen_source_gates_description": "Also required of a model trained on third-party data, on the test split of every external source it was NOT trained on (ADR 0011): such a model can learn a source instead of a document type, and then auto-accepts other text that resembles that source (1.2.1 auto-accepted 100 of 100 US federal applications as contracts). It need not recognise an unseen source's type, but it must not auto-accept a wrong one. A source that can't be measured fails. Not applied to synthetic-only models, which CI trains without third-party data; their results on every source are in docs/evaluation/external-*.md.",
+  "unseen_source_gates": [
+    {
+      "name": "test_auto_accepted_wrong",
+      "op": "<=",
+      "value": 0
+    }
+  ],
   "source_gates": [
     {
       "name": "test_accuracy",

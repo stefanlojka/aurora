@@ -87,6 +87,28 @@ def _source_tests(ev: dict) -> list[str]:
     ]
 
 
+def _unseen_source_tests(meta: dict) -> list[str]:
+    tests = meta.get("unseen_source_tests")
+    if not tests:
+        return []
+    rows = []
+    for name, x in tests.items():
+        if not x.get("measured"):
+            rows.append([name, "not measured", "–", "–", "–"])
+            continue
+        predicted = ", ".join(f"{k}: {v}" for k, v in x["predicted"].items())
+        rows.append([name, x["n"], predicted, x["auto_accepted"], x["auto_accepted_wrong"]])
+    return [
+        "",
+        "### External sources the model wasn't trained on",
+        "",
+        "The model need not recognise these types, but it must not auto-accept a wrong one "
+        "(`unseen_source_gates`). A source that can't be measured fails its gate.",
+        "",
+        _table(["source", "n", "predicted", "auto-accepted", "auto-accepted and wrong"], rows),
+    ]
+
+
 def render_report(meta: dict, ev: dict, gates: dict) -> str:
     cls = ev["classification"]
     cal = ev["calibration"]
@@ -128,6 +150,7 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
                 for g in gates["results"]]),
         "",
         f"**Overall: {'PASSED' if gates['passed'] else 'FAILED'}**",
+        *_unseen_source_tests(meta),
         "",
         "## Classification (test split)",
         "",
