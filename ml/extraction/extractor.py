@@ -21,12 +21,25 @@ from ml.extraction.parties import find_labelled, find_parties
 
 # 1.1.0: IBANs split across lines and amounts inside ungrouped numbers (see docs/evaluation).
 # 1.2.0: contract parties come from the preamble only (ml/extraction/parties.py, ADR 0011).
-EXTRACTOR_VERSION = "rules-1.2.0"
+# 1.3.0: invoices from FATURA's training sample (ADR 0011): abbreviated month names
+# ("14-Apr-2022"), "Invoice ID", due-amount labels, vendor names by legal form or letterhead,
+# and a review hint for values the OCR read with low word confidence.
+EXTRACTOR_VERSION = "rules-1.3.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
 ORG = r"[A-ZÅÄÖÉÜ][\w'’\-.&,()]*(?: [\w'’\-.&,()]+){0,8}"
 REF = r"[A-Z0-9][A-Z0-9\-/]{3,29}"
+# Legal forms that end a company name: Nordic, German, UK and US.
+COMPANY_FORMS = (r"AB|AS|Oy|GmbH|Ltd|Limited|PLC|plc|LLC|L\.L\.C|Inc|Corp|Corporation|"
+                 r"Group|(?:and|&) Sons|& Co")
+# A name as printed in a letterhead: capitalised words or legal forms, joined by spaces,
+# commas, "and" or "&" ("Kirk, Murphy and Daniels", "Patel-Reid", "Fernandez PLC"). Words in
+# capitals are not names ("COMMERCIAL INVOICE").
+_NAME_WORD = rf"(?:[A-Z][a-z][A-Za-z'’.\-]*|(?:{COMPANY_FORMS})\b)"
+_NAME_REST = rf"(?:,? (?:(?:and|&) )?{_NAME_WORD})"
+_NOT_A_PARTY = r"(?!(?i:buyer|bill|ship|send|sold|customer|invoice|date|due|total)\b)"
+_TITLE = r"(?i:(?:tax |commercial |proforma )?invoice)"
 
 
 @dataclass(frozen=True)
@@ -72,25 +85,50 @@ SERVICES_RE = (
 FIELDS: dict[str, tuple[FieldDef, ...]] = {
     "invoice": (
         FieldDef("invoice_number", "reference", (
-            R(rf"invoice\s*(?:number|no\.?|#)\s*[:#]?\s*(?P<v>{REF})", 0.97),
+            R(rf"invoice\s*(?:number|no\.?|#|id)\s*[:#]?\s*(?P<v>{REF})", 0.97),
             R(rf"invoice\s*#\s*(?P<v>{REF})", 0.95),
         )),
         FieldDef("invoice_date", "date", (
             R(rf"invoice date\s*[:.]?\s*(?P<v>{D})", 0.97),
             R(rf"^\s*date\s*[:.]\s*(?P<v>{D})", 0.85, re.IGNORECASE | re.MULTILINE),
             R(rf"issued\s*(?:on)?\s*(?P<v>{D})", 0.85),
+            # "Tel:+(033)917-7946 Date: 25-Oct-2018": OCR joins a column to the line beside it.
+            R(rf"(?<!due )(?<!due_)(?<!ship )(?<!order )(?<!delivery )(?<!expiry )\bdate\s*:\s*"
+              rf"(?P<v>{D})", 0.8, re.IGNORECASE),
         )),
         FieldDef("due_date", "date", (
             R(rf"(?:due date|payment due|pay by)\s*[:.]?\s*(?P<v>{D})", 0.96),
         )),
         FieldDef("vendor_name", "org", (
             R(rf"(?:supplier|vendor|seller)\s*:\s*(?P<v>{ORG})$", 0.95, re.IGNORECASE | re.MULTILINE),
-            R(r"^(?P<v>[^\n]{3,80}?\b(?:AB|Ltd|AS|Oy|GmbH))\b(?: - billing statement)?\s*$", 0.82,
-              re.MULTILINE),
+            # A line that is a company name: it ends in a legal form and has no label (no colon,
+            # so "Bill to: Jensen Group" is not the vendor).
+            R(rf"^(?![^\n]*:){_NOT_A_PARTY}(?P<v>[^\n]{{3,80}}?\b(?:{COMPANY_FORMS}))\.?(?: - billing statement)?\s*$",
+              0.82, re.MULTILINE),
+            # Letterhead: the line right above the sender's "Address:" line. Weaker, since the
+            # line above an address is not always a name. Only name characters; not a heading
+            # in capitals, not a line that names the document ("Jensen Group INVOICE", where the
+            # OCR joined the title to the name) or another party ("Buyer John Black").
+            R(r"^(?![^\n]*:)(?![A-Z\s]+$)(?![^\n]*(?i:invoice))(?!(?i:buyer|bill|ship|send|sold|customer)\b)"
+              r"(?P<v>[A-Z][A-Za-z'’&.,\- ]{3,60}?)\s*\n\W{0,2}(?i:address)\s*:", 0.75, re.MULTILINE),
+            # Letterhead under the title: the name alone on the line after "INVOICE" (OCR may
+            # add a few stray marks after it).
+            R(rf"^[ \t]*{_TITLE}[ \t]*\n{_NOT_A_PARTY}(?P<v>[A-Z][a-z][A-Za-z'’.\-]*{_NAME_REST}*)"
+              r"(?:[ \t]+\S{1,2})*[ \t]*$", 0.78, re.MULTILINE),
+            # The OCR joined the letterhead to the column beside it: a name at the start of a
+            # line, followed by the title, an "Address:" or the buyer's block.
+            R(rf"^{_NOT_A_PARTY}(?P<v>[A-Z][a-z][A-Za-z'’.\-]*{_NAME_REST}*?)[ \t]+"
+              rf"(?={_TITLE}\b|(?i:address)\s*:|(?i:buyer)\s*:?)", 0.76, re.MULTILINE),
         )),
         FieldDef("total_amount", "money", (
-            R(rf"(?:total amount due|amount to pay|total to pay|balance payable|total due|grand total)\s*[:.]?\s*(?P<v>{p.MONEY_PATTERN})", 0.95),
-            R(rf"\btotal\b[^\n\d]{{0,20}}(?P<v>{p.MONEY_PATTERN})", 0.7),
+            R(rf"(?:total amount due|amount to pay|total to pay|balance payable|(?:balance|amount)[ _]due|"
+              rf"due[ _]amount|total due|grand total)\s*[:.]?\s*(?P<v>{p.MONEY_PATTERN})", 0.95),
+            # "TOTAL : 870.74 USD": the word on its own as a label ("SUB_TOTAL" and "Total in
+            # words:" don't match).
+            R(rf"\btotal\s*:\s*(?P<v>{p.MONEY_PATTERN})", 0.92),
+            # Anything else near "total", but not a number of days or a percentage ("Total
+            # payment due in 14 days").
+            R(rf"\btotal\b[^\n\d]{{0,20}}(?P<v>{p.MONEY_PATTERN})(?!\s*(?:days?\b|%))", 0.7),
         )),
         FieldDef("currency", "currency", ()),  # derived from total_amount
         FieldDef("iban", "iban", (
@@ -191,6 +229,43 @@ PARSERS: dict[str, Callable[[str], tuple[str | None, float]]] = {
 }
 
 
+# A value with any word the OCR read below this confidence gets a review hint, whatever its
+# score. Chosen on FATURA's training sample (ADR 0011): misread invoice numbers had a median
+# lowest word confidence of 0.41, correctly read ones 0.78. Amounts are left out: there the
+# misread values were read as confidently as the correct ones (median 0.95 and 0.92), so the
+# hint flagged 105 correct totals to catch 15 wrong ones.
+LOW_WORD_CONFIDENCE = 0.6
+WORD_CONFIDENCE_KINDS = {"date", "currency", "iban", "name", "org", "reference", "text", "service"}
+OCR_LOW_CONFIDENCE = "ocr_low_confidence"
+# "TOTAL : $22.34 EUR": a symbol before the amount and a code after it. On FATURA's training
+# sample this was the OCR reading a leading "5" as "$" (522.34 EUR), so a digit is missing.
+CURRENCY_MARKS_DOUBLED = "currency_marks_doubled"
+# A total under half or over twice the invoice's subtotal: on FATURA's training sample, the
+# OCR had dropped or changed the total's first digit ("795.13" read as "95.13") or read a
+# trailing "$" as a digit ("197.10 $" as "197.108"). Discounts and tax stay well inside.
+TOTAL_FAR_FROM_SUBTOTAL = "total_far_from_subtotal"
+_SUBTOTAL_RE = re.compile(rf"\bsub[ _-]?total\s*[:.]?\s*(?P<v>{p.MONEY_PATTERN})", re.IGNORECASE)
+_CODE = r"\b(?:SEK|EUR|USD|GBP|NOK|DKK|CHF)\b"
+_SYMBOL = r"€|\$|£"
+
+# (start, end, confidence) of each word the OCR read on a page, as offsets into its text.
+Words = list[tuple[int, int, float | None]]
+
+
+def _lowest_word_confidence(words: Words, start: int, end: int) -> float | None:
+    confs = [c for s, e, c in words if s < end and e > start and c is not None]
+    return min(confs) if confs else None
+
+
+def _far_from_subtotal(total: str, text: str) -> bool:
+    m = _SUBTOTAL_RE.search(text)
+    subtotal = p.parse_amount(m.group("v"))[0] if m else None
+    if not subtotal or float(subtotal) <= 0:
+        return False
+    ratio = float(total) / float(subtotal)
+    return ratio < 0.5 or ratio > 2
+
+
 def _ocr_factor(page_confidence: float | None) -> float:
     if page_confidence is None:
         return 1.0  # text layer: exact
@@ -209,7 +284,10 @@ class RuleBasedExtractor:
         doc_type: str,
         pages: list[str],
         page_confidences: list[float | None] | None = None,
+        page_words: list[Words | None] | None = None,
     ) -> list[Extraction]:
+        """`page_words` (optional) are the OCR's words per page: values read from a word with
+        low OCR confidence get the `ocr_low_confidence` review hint."""
         confs = page_confidences or [None] * len(pages)
         results: dict[str, Extraction] = {}
         for fdef in FIELDS.get(doc_type, ()):
@@ -217,9 +295,27 @@ class RuleBasedExtractor:
                 continue
             results[fdef.name] = self._extract_field(fdef, pages, confs)
         if doc_type == "invoice":
-            results["currency"] = self._currency(pages, confs, results.get("total_amount"))
+            total = results.get("total_amount")
+            if total and total.value and total.page_number and total.span_start is not None:
+                text = pages[total.page_number - 1]
+                if (re.search(rf"(?:{_SYMBOL})[ \t]*$", text[max(0, total.span_start - 3):total.span_start])
+                        and re.match(rf"[ \t]*{_CODE}", text[total.span_end:])):
+                    total.review_hints = (*total.review_hints, CURRENCY_MARKS_DOUBLED)
+                if _far_from_subtotal(total.value, text):
+                    total.review_hints = (*total.review_hints, TOTAL_FAR_FROM_SUBTOTAL)
+            results["currency"] = self._currency(pages, confs, total)
         if doc_type == "contract":
             self._parties(pages, confs, results)
+        if page_words:
+            kinds = {f.name: f.kind for f in FIELDS.get(doc_type, ())}
+            for e in results.values():
+                if kinds.get(e.name) not in WORD_CONFIDENCE_KINDS:
+                    continue
+                words = page_words[e.page_number - 1] if e.value and e.page_number else None
+                if words and e.span_start is not None:
+                    lowest = _lowest_word_confidence(words, e.span_start, e.span_end)
+                    if lowest is not None and lowest < LOW_WORD_CONFIDENCE:
+                        e.review_hints = (*e.review_hints, OCR_LOW_CONFIDENCE)
         return [results[f.name] for f in FIELDS.get(doc_type, ()) if f.name in results]
 
     def _extract_field(
@@ -290,7 +386,9 @@ class RuleBasedExtractor:
             text = pages[total.page_number - 1]
             window_start = max(0, total.span_start - 6)
             window = text[window_start : total.span_end + 6]
-            m = re.search(r"\b(SEK|EUR|USD|GBP|NOK|DKK|CHF)\b|€|\$|£|\bkr\b", window)
+            # A written code before a symbol: the OCR misreads digits as "$" and "S" but
+            # doesn't invent a code.
+            m = re.search(_CODE, window) or re.search(rf"{_SYMBOL}|\bkr\b", window)
             if m:
                 cur = p.parse_currency(m.group(0))
                 if cur:

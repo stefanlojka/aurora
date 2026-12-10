@@ -35,6 +35,14 @@ class Routing:
 
 REVIEW_HINT_MESSAGES = {
     "possibly_truncated": "The value ends at a line break without a terminator and may be incomplete",
+    "ocr_low_confidence": "The OCR read part of this value with low confidence; check it against the page",
+    "total_far_from_subtotal": (
+        "The total is under half or over twice the subtotal on the same page; a digit may be misread"
+    ),
+    "currency_marks_doubled": (
+        "The amount has a currency symbol before it and a code after it; the symbol may be a misread "
+        "digit"
+    ),
 }
 
 

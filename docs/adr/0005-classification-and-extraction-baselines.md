@@ -19,7 +19,7 @@ The task is to classify five document types and extract 3–7 typed fields per t
 
 - A rule-based extractor (`ml/extraction`): per-field anchored regular expressions with a strength, plus typed parsers that normalize dates, amounts, IBANs (with checksum) and names.
 - Confidence = rule strength × parse quality × OCR confidence × candidate agreement.
-- Rules can attach explicit review hints (`possibly_truncated`) when a match may be incomplete.
+- Rules can attach explicit review hints when a match may be incomplete or misread: `possibly_truncated`, `ocr_low_confidence` (from the OCR's per-word confidence, which the extractor receives with the text), `currency_marks_doubled` and `total_far_from_subtotal` ([ADR 0011](0011-external-data-sources.md)).
 - Character spans are mapped to OCR word boxes for highlighting.
 
 **Deterministic validation rules** (app side) check date order, IBAN checksums and positive amounts, independently of the models.

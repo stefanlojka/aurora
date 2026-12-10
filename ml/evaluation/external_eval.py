@@ -86,6 +86,7 @@ def _field(name: str, docs, found, threshold: float) -> dict:
     """Exact match on normalized values, for any field with one gold value per document."""
     is_date = name.endswith("_date")
     records, hits, swaps, wrong_unflagged, predicted_without_gold = [], [], 0, 0, 0
+    correct_flagged = 0  # the cost of flags: correct values a reviewer still has to check
     printed = in_text = 0
     for d, f in zip(docs, found, strict=True):
         e = f.get(name)
@@ -97,6 +98,7 @@ def _field(name: str, docs, found, threshold: float) -> dict:
         records.append((name, truth, pred, e.confidence if e else None))
         ok = pred is not None and M._eq(truth, pred)
         hits.append(ok)
+        correct_flagged += ok and not _unflagged(e, threshold)
         if pred is not None and not ok:
             swaps += is_date and _swapped(pred) == truth
             wrong_unflagged += _unflagged(e, threshold)
@@ -109,6 +111,7 @@ def _field(name: str, docs, found, threshold: float) -> dict:
         "scores": scored,
         "recall_ci95": _ci(hits),
         "wrong_unflagged": wrong_unflagged,
+        "correct_flagged": correct_flagged,
         "wrong_day_month_swapped": swaps if is_date else None,
         "predicted_on_docs_without_gold": predicted_without_gold,
     }
@@ -150,7 +153,8 @@ def _party_field(name: str, docs, found, threshold: float) -> dict:
 
 
 def _found(docs: Sequence[ExternalDocument], extractor: RuleBasedExtractor) -> list[dict]:
-    return [{e.name: e for e in extractor.extract(d.label, d.pages, d.page_confidences)}
+    return [{e.name: e for e in extractor.extract(d.label, d.pages, d.page_confidences,
+                                                  d.page_words)}
             for d in docs]
 
 

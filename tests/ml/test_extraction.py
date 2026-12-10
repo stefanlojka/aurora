@@ -10,6 +10,9 @@ from ml.extraction.extractor import RuleBasedExtractor
 @pytest.mark.parametrize(("raw", "iso"), [
     ("2026-03-01", "2026-03-01"), ("01.03.2026", "2026-03-01"), ("1 March 2026", "2026-03-01"),
     ("March 1, 2026", "2026-03-01"), ("31/12/2025", "2025-12-31"),
+    # Abbreviated months (rules-1.3.0, from FATURA's invoices).
+    ("14-Apr-2022", "2022-04-14"), ("14 Apr 2022", "2022-04-14"), ("Apr 14, 2022", "2022-04-14"),
+    ("Sept. 7, 1999", "1999-09-07"), ("7 September 1999", "1999-09-07"),
 ])
 def test_date_parsing(raw, iso):
     value, quality = parsers.parse_date(raw)
@@ -211,3 +214,121 @@ def test_contract_party_list_does_not_merge_two_parties():
 def test_clean_name_keeps_balanced_brackets(raw, expected):
     """Regression: "(Demo)" lost its closing bracket, so every labelled agency name was wrong."""
     assert parsers.clean_name(raw)[0] == expected
+
+
+# --- invoices (rules-1.3.0, developed on FATURA's training sample) -------------------------
+
+
+def _invoice(text, **kwargs):
+    return {e.name: e for e in RuleBasedExtractor().extract("invoice", [text], **kwargs)}
+
+
+@pytest.mark.parametrize(("text", "date"), [
+    ("Tel:+(033)917-7946 Date: 25-Oct-2018\n", "2018-10-25"),  # OCR joined two columns
+    ("Due Date: 25-Oct-2018\n", None),
+    ("Ship date: 25-Oct-2018\n", None),
+])
+def test_a_date_label_inside_a_line_is_the_invoice_date_unless_it_names_another_date(text, date):
+    assert _invoice(text)["invoice_date"].value == date
+
+
+def test_invoice_dates_with_abbreviated_months_and_an_invoice_id():
+    got = _invoice("INVOICE ID INV/78-64/532\nInvoice Date: 14-Apr-2022\nDue Date : 19-Mar-2002\n")
+    assert got["invoice_number"].value == "INV/78-64/532"
+    assert (got["invoice_date"].value, got["due_date"].value) == ("2022-04-14", "2002-03-19")
+
+
+@pytest.mark.parametrize(("text", "total"), [
+    ("Note:Total payment due in 14 days.\nSUB_TOTAL : 885.25 USD\nTOTAL : 870.74 USD\n", "870.74"),
+    ("TOTAL : 677.45 USD\nBALANCE DUE : 677.33 USD\n", "677.33"),  # the amount due wins
+    ("Montgomery, Harrison and Vaughan AMOUNT_DUE : 595.57 USD\n", "595.57"),
+    ("Total in words: eight hundred\nTOTAL: 19.12 EUR\n", "19.12"),
+])
+def test_invoice_totals_from_labels_not_from_sentences(text, total):
+    assert _invoice(text)["total_amount"].value == total
+
+
+def test_a_number_of_days_is_never_a_total():
+    assert _invoice("Total payment due in 14 days.\n")["total_amount"].value is None
+
+
+@pytest.mark.parametrize(("text", "vendor"), [
+    ("INVOICE\nFaulkner LLC\nBill to: Jensen Group\n", "Faulkner LLC"),
+    ("Buchanan and Sons\n831 Harrison Manors\n", "Buchanan and Sons"),
+    ("INVOICE\nBerg, Ward and Wright\nAddress:5776 Whitney Meadow\n", "Berg, Ward and Wright"),
+    ("Woods-Gibbs\n\u2018Address:696 Thompson Forest\n", "Woods-Gibbs"),  # OCR quote mark
+    ("TAX INVOICE\nKirk, Murphy and Daniels\nInvoice Date: 03-Nov-2021\n", "Kirk, Murphy and Daniels"),
+    ("INVOICE\nPhillips, Thomas and Malone F q\nBuyer :Ariel Davis\n", "Phillips, Thomas and Malone"),
+    # The OCR joined the letterhead to the next column.
+    ("Jensen Group TAX INVOICE\nAddress:496 Buck Rest\n", "Jensen Group"),
+    ("Fernandez PLC Address:2942 Gary Village\n", "Fernandez PLC"),
+    ("Berg, Ward and Wright Buyer :Matthew Peterson\n", "Berg, Ward and Wright"),
+    ("Patel-Reid INVOICE ID INV15982624\n", "Patel-Reid"),
+])
+def test_vendor_names_by_legal_form_or_letterhead(text, vendor):
+    assert _invoice(text)["vendor_name"].value == vendor
+
+
+@pytest.mark.parametrize("text", [
+    "Bill to: Jensen Group\n",                                # a labelled other party
+    "Buyer Johnathan Black\nAddress:12 Main Street\n",       # the buyer's colon was lost
+    "COMMERCIAL INVOICE\nAddress:12 Main Street\n",          # a heading
+    "INVOICE\nInvoice Date: 03-Nov-2021\n",                   # a label under the title
+    "INVOICE\nBill To Jensen Group\n",                        # the buyer under the title
+    "COMMERCIAL INVOICE\nINVOICE # 7800-657\n",               # no name at all
+    "SF\nAddress:12 Main Street\n",                           # too short to be a name
+])
+def test_lines_that_are_not_the_vendor_are_not_taken(text):
+    assert _invoice(text)["vendor_name"].value is None
+
+
+INVOICE_TEXT = "Invoice number INV-1042\nTOTAL : 870.74 USD\n"
+
+
+def _words(text, low=()):
+    """One (start, end, confidence) per word, with the listed words read at 0.3."""
+    out, pos = [], 0
+    for word in text.split():
+        start = text.index(word, pos)
+        pos = start + len(word)
+        out.append((start, pos, 0.3 if word in low else 0.95))
+    return [out]
+
+
+def test_a_value_read_from_a_low_confidence_word_gets_a_review_hint():
+    got = _invoice(INVOICE_TEXT, page_confidences=[0.9],
+                   page_words=_words(INVOICE_TEXT, low={"INV-1042", "870.74"}))
+    assert got["invoice_number"].review_hints == ("ocr_low_confidence",)
+    # Amounts are left out: misread amounts weren't read with lower confidence than correct ones.
+    assert got["total_amount"].review_hints == ()
+
+
+def test_confident_words_text_layers_and_missing_words_add_no_hint():
+    confident = _invoice(INVOICE_TEXT, page_words=_words(INVOICE_TEXT))
+    text_layer = _invoice(INVOICE_TEXT, page_words=[[(0, 7, None), (8, 14, None), (15, 23, None)]])
+    no_words = _invoice(INVOICE_TEXT)
+    for got in (confident, text_layer, no_words):
+        assert got["invoice_number"].review_hints == ()
+
+
+def test_a_currency_code_wins_over_a_symbol_the_ocr_made_from_a_digit():
+    got = _invoice("SUB_TOTAL : 503.35 EUR\nTOTAL : $22.34 EUR\n")  # printed "522.34 EUR"
+    assert got["currency"].value == "EUR"
+    assert "currency_marks_doubled" in got["total_amount"].review_hints
+
+
+def test_a_symbol_alone_still_gives_the_currency():
+    got = _invoice("TOTAL : $522.34\n")
+    assert got["currency"].value == "USD" and got["total_amount"].review_hints == ()
+
+
+@pytest.mark.parametrize(("text", "flagged"), [
+    ("SUB_TOTAL : 551.16 USD\nTOTAL : 57.76 USD\n", True),          # first digit lost
+    ("SUB_TOTAL : 191.95 $\nTOTAL: 197.108\n", True),               # "$" read as "8"
+    ("SUB_TOTAL : 1153.32 EUR\nDISCOUNT: 44.63\nTOTAL : 1147.85 EUR\n", False),
+    ("SUB_TOTAL : 412.04 EUR\nTAX:VAT (6.01%): 24.78 EUR\nTOTAL : 436.82 EUR\n", False),
+    ("TOTAL : 57.76 USD\n", False),                                   # no subtotal to compare
+])
+def test_a_total_far_from_the_subtotal_is_flagged(text, flagged):
+    hints = _invoice(text)["total_amount"].review_hints
+    assert ("total_far_from_subtotal" in hints) is flagged

@@ -100,6 +100,7 @@ class ExternalDocument:
     # Set for documents read by OCR: the extractor weighs values by page confidence, as the
     # OCR worker's output makes it do in production.
     page_confidences: list[float | None] | None = None
+    page_words: list[list[tuple[int, int, float | None]]] | None = None  # OCR word spans
     printed: dict[str, str] = field(default_factory=dict)  # field -> the value as printed
     group: str | None = None  # layout or template, for results per group
 

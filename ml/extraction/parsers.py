@@ -17,12 +17,17 @@ MONTHS = {
          "october", "november", "december"]
     )
 }
-MONTH_ALT = "|".join(MONTHS)
+# Three-letter abbreviations ("14-Apr-2022", "Apr 14, 2022"), and "Sept".
+MONTHS |= {m[:3]: n for m, n in MONTHS.items()} | {"sept": 9}
+# Longest first, so "september" isn't matched as "sep" followed by "tember".
+MONTH_ALT = "|".join(sorted(MONTHS, key=len, reverse=True))
+_MONTH = rf"(?:{MONTH_ALT})\.?"
 
 DATE_PATTERN = (
     r"(?:\d{4}-\d{2}-\d{2}"
-    rf"|\d{{1,2}}\s+(?:{MONTH_ALT})\s+\d{{4}}"
-    rf"|(?:{MONTH_ALT})\s+\d{{1,2}},\s*\d{{4}}"
+    rf"|\d{{1,2}}\s+{_MONTH}\s+\d{{4}}"
+    rf"|\d{{1,2}}-{_MONTH}-\d{{4}}"
+    rf"|{_MONTH}\s+\d{{1,2}},\s*\d{{4}}"
     r"|\d{1,2}[./]\d{1,2}[./]\d{4})"
 )
 DATE_RE = re.compile(DATE_PATTERN, re.IGNORECASE)
@@ -45,10 +50,11 @@ IBAN_RE = re.compile(rf"\b({IBAN_BODY})\b")
 
 def parse_date(raw: str) -> tuple[str | None, float]:
     s = raw.strip().lower().replace(",", ", ").replace("  ", " ")
+    s = re.sub(rf"\b({MONTH_ALT})\.", r"\1", s)  # "Sept." -> "sept"
     try:
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
             return date.fromisoformat(s).isoformat(), 1.0
-        m = re.fullmatch(rf"(\d{{1,2}})\s+({MONTH_ALT})\s+(\d{{4}})", s)
+        m = re.fullmatch(rf"(\d{{1,2}})(?:\s+|-)({MONTH_ALT})(?:\s+|-)(\d{{4}})", s)
         if m:
             return date(int(m[3]), MONTHS[m[2]], int(m[1])).isoformat(), 0.98
         m = re.fullmatch(rf"({MONTH_ALT})\s+(\d{{1,2}}),\s*(\d{{4}})", s)

@@ -138,7 +138,8 @@ def render(report: dict) -> str:
         "or a value with an extractor hint is flagged, and approval is blocked until a "
         "reviewer resolves it. *Wrong, unflagged* counts incorrect values that carry no "
         "flag: a reviewer sees them without a warning, and a document that is not routed "
-        "to review passes them on with no human check.",
+        "to review passes them on with no human check. *Correct, flagged* is the price of the "
+        "flags: correct values a reviewer still has to check.",
         "",
         f"### {text['fields_heading']}",
         "",
@@ -151,7 +152,8 @@ def render(report: dict) -> str:
             "",
         ]
     header = ["field", "scored docs", "precision", "recall (95% CI)", "F1",
-              "wrong, unflagged", "wrong, day/month swapped", "synthetic F1 (reference)"]
+              "wrong, unflagged", "correct, flagged", "wrong, day/month swapped",
+              "synthetic F1 (reference)"]
     if in_text:
         header.insert(5, "in OCR text")
     lines += [_row(header), _row(["---"] * len(header))]
@@ -165,7 +167,7 @@ def render(report: dict) -> str:
         if not s:
             if f["predicted_on_docs_without_gold"] and name in text.get("absent_fields", ()):
                 unscored_predictions.append(f"`{name}` on {f['predicted_on_docs_without_gold']}")
-            cells = [f"`{name}`", 0, "–", "not scorable", "–", "–", "–",
+            cells = [f"`{name}`", 0, "–", "not scorable", "–", "–", "–", "–",
                      "–" if ref is None else ref]
             if in_text:
                 cells.insert(5, "–")
@@ -174,7 +176,7 @@ def render(report: dict) -> str:
         cells = [
             f"`{name}`", f["gold"], _pct(s["precision"]),
             f"{_pct(s['recall'])} ({_ci(f['recall_ci95'])})", s["f1"],
-            f["wrong_unflagged"], "–" if swapped is None else swapped,
+            f["wrong_unflagged"], f["correct_flagged"], "–" if swapped is None else swapped,
             "–" if ref is None else ref,
         ]
         if in_text:

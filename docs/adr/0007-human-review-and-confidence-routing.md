@@ -16,7 +16,7 @@ Automated results go into decisions about invoices, contracts and social-insuran
 | `field_missing` | a required field for the predicted type was not found |
 | `field_low_confidence` | field confidence < field threshold |
 | `validation_error` / `validation_warning` | deterministic rules: date format and order, IBAN checksum, positive amounts |
-| `extraction_uncertain` | the extractor flagged its own match (for example `possibly_truncated`), whatever the threshold |
+| `extraction_uncertain` | the extractor flagged its own match, whatever the threshold: `possibly_truncated`, `ocr_low_confidence` (a word of the value read with OCR confidence below 0.6), `currency_marks_doubled` and `total_far_from_subtotal` (a digit of the total is probably misread; [ADR 0011](0011-external-data-sources.md)) |
 
 **Thresholds are selected on the validation split, not by hand.** The rule is: the lowest threshold whose accepted predictions reach ≥ 99% accuracy (classification) or ≥ 97% precision (fields). The thresholds ship inside the model package and are reported on test. Environment overrides exist for operations.
 

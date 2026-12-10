@@ -240,7 +240,8 @@ def to_document(img: Image, annotation: dict, ocr: dict) -> ExternalDocument:
     fields, printed, excluded = gold(annotation)
     return ExternalDocument(
         f"fatura-t{img.template}-i{img.instance}", "fatura", LABEL, [ocr["text"]], fields, [],
-        excluded, page_confidences=[ocr["confidence"]], printed=printed,
+        excluded, page_confidences=[ocr["confidence"]],
+        page_words=[[tuple(w) for w in ocr["words"]]] if "words" in ocr else None, printed=printed,
         group=f"template-{img.template}")
 
 

@@ -1,3 +1,5 @@
+import pytest
+
 from app.workflows.contracts import ClassificationOutput, FieldOutput
 from app.workflows.routing import route
 from app.workflows.validation import RuleOutcome
@@ -72,3 +74,16 @@ def test_extractor_review_hint_routes_even_above_field_threshold():
     assert r.review_required
     assert r.field_reasons["sender"][0]["code"] == "extraction_uncertain"
     assert "incomplete" in r.field_reasons["sender"][0]["message"]
+
+
+@pytest.mark.parametrize(("hint", "words"), [
+    ("ocr_low_confidence", "low confidence"),
+    ("currency_marks_doubled", "misread digit"),
+    ("total_far_from_subtotal", "subtotal"),
+])
+def test_every_extractor_hint_has_a_reviewer_message(hint, words):
+    fs = fields(confidence=0.99)
+    fs[2] = fs[2].model_copy(update={"review_hints": [hint]})
+    r = route(classification(0.99), fs, [], classification_threshold=0.9, field_threshold=0.5)
+    reason = r.field_reasons["sender"][0]
+    assert reason["code"] == "extraction_uncertain" and words in reason["message"]

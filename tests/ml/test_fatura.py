@@ -169,7 +169,8 @@ def test_the_ocr_script_writes_a_cache_the_loader_accepts(tmp_path, monkeypatch)
     def fake_extract(data, *, render_previews=True):
         read.append(data)
         assert render_previews is False
-        return [ocr.Page(1, f"text of {data.decode()}", "ocr", 10, 10, [], 0.8)]
+        tokens = [ocr.Token("text", 0, 4, (0, 0, 0.1, 0.1), 0.42)]
+        return [ocr.Page(1, f"text of {data.decode()}", "ocr", 10, 10, tokens, 0.8)]
 
     # Threads instead of processes, so the patched OCR is the one used.
     monkeypatch.setattr(ocr_external, "ProcessPoolExecutor", ThreadPoolExecutor)
@@ -181,7 +182,9 @@ def test_the_ocr_script_writes_a_cache_the_loader_accepts(tmp_path, monkeypatch)
     assert sorted(records) == ["Template2_Instance0.jpg", "Template2_Instance1.jpg"]
     assert header["engine"] == "tesseract test" and header["images"] == 2
     assert len(read) == 2
-    assert fatura.load(archive).test[0].text == "text of image 2/0"
+    doc = fatura.load(archive).test[0]
+    assert doc.text == "text of image 2/0"
+    assert doc.page_words == [[(0, 4, 0.42)]]  # each word's span and confidence, for the hints
 
 
 def test_an_image_ocr_cannot_open_is_recorded_as_an_empty_page():
@@ -221,6 +224,7 @@ def test_fields_other_than_dates_are_scored_and_ocr_misreads_are_visible():
                                 ["invoice_number", "total_amount", "iban"])["fields"]
     number = out["invoice_number"]
     assert number["scores"]["recall"] == 0.5 and number["wrong_unflagged"] == 1
+    assert number["correct_flagged"] == 0
     assert number["wrong_day_month_swapped"] is None  # only dates can be swapped
     assert number["printed_value_in_text"] == {"docs": 2, "found": 1, "rate": 0.5}
     assert out["total_amount"]["scores"]["f1"] == 1.0
@@ -256,3 +260,13 @@ def test_results_are_reported_per_layout_and_rendered():
                  "`iban` on 3 documents", "FATURA has no IBANs", "10 layouts"):
         assert text in md
     assert "### Parties" not in md
+
+
+def test_correct_values_the_ocr_was_unsure_of_count_as_flagged():
+    doc = _doc("INV-100", "10.50", {"invoice_number": "INV-100"})
+    text = doc.pages[0]
+    start = text.index("INV-100")
+    doc.page_words = [[(start, start + 7, 0.3)]]
+    number = external_eval.extract([doc], RuleBasedExtractor(), 0.5,
+                                   ["invoice_number"])["fields"]["invoice_number"]
+    assert number["scores"]["recall"] == 1.0 and number["correct_flagged"] == 1

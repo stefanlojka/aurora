@@ -128,21 +128,26 @@ def infer(
     label, confidence, probabilities, latency_ms = model.classifier.predict("\n\n".join(texts))
     metrics.INFERENCE_LATENCY.labels(component="classifier").observe(latency_ms / 1000)
 
-    extractor = RuleBasedExtractor()
-    started = time.perf_counter()
-    extractions = extractor.extract(label, texts, [conf for _, _, conf in pages])
-    metrics.INFERENCE_LATENCY.labels(component="extractor").observe(time.perf_counter() - started)
-
     try:
         artifact = json.loads(
             storage.get(storage.buckets.derived, ocr_artifact_key(document_id, run_id))
         )
         tokens_by_page = {p["page_number"]: p["tokens"] for p in artifact["pages"]}
     except (StorageError, ValueError, KeyError):
-        log.warning("OCR artifact unavailable; fields will have no boxes", extra={"run_id": run_id})
+        log.warning("OCR artifact unavailable; fields will have no boxes and no word-confidence "
+                    "check", extra={"run_id": run_id})
         tokens_by_page = {}
 
     page_numbers = [n for n, _, _ in pages]
+    # Word confidences let the extractor flag values the OCR was unsure of (text-layer pages
+    # have none: their words are exact).
+    page_words = [[(t["s"], t["e"], t.get("c")) for t in tokens_by_page.get(n, [])]
+                  for n in page_numbers]
+    extractor = RuleBasedExtractor()
+    started = time.perf_counter()
+    extractions = extractor.extract(label, texts, [conf for _, _, conf in pages], page_words)
+    metrics.INFERENCE_LATENCY.labels(component="extractor").observe(time.perf_counter() - started)
+
     fields = []
     for e in extractions:
         page_number = page_numbers[e.page_number - 1] if e.page_number else None

@@ -6,8 +6,9 @@
 `make external-ocr` runs this in the OCR worker's image, so the text comes from the same
 Tesseract build, language data and code path (`ml.preprocessing.ocr.extract_image`) as
 production. It writes data/external/<source>/ocr/<split>.jsonl: a header line, then one
-line per image with the image's SHA-256, the text and the mean word confidence. The
-evaluation refuses a cache that doesn't cover the split or was read from other images.
+line per image with the image's SHA-256, the text, the mean word confidence and each word's
+span and confidence. The evaluation refuses a cache that doesn't cover the split or was read
+from other images.
 """
 
 from __future__ import annotations
@@ -43,7 +44,9 @@ def read(item: tuple[str, bytes]) -> dict:
     record = {"image": name, "sha256": hashlib.sha256(blob).hexdigest()}
     try:
         (page,) = ocr.extract_image(blob, render_previews=False)
-        return record | {"text": page.text, "confidence": page.confidence}
+        # Each word's span in the text and its confidence, as the OCR artifact stores them.
+        words = [[t.start, t.end, t.confidence] for t in page.tokens]
+        return record | {"text": page.text, "confidence": page.confidence, "words": words}
     except ocr.OcrError as exc:
         # In production this run would fail; the evaluation counts it as an empty page.
         return record | {"text": "", "confidence": None, "error": str(exc)}
