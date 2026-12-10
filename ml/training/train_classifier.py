@@ -29,7 +29,8 @@ import numpy as np
 import sklearn
 
 from ml import environment as ml_environment
-from ml.classification.baseline import ALGORITHM, TextClassifier
+from ml.classification.baseline import ALGORITHM, WORD_NGRAMS, TextClassifier
+from ml.classification.vocabulary import excluded_terms
 from ml.datasets.build import Dataset, build
 from ml.datasets.combined import EXTERNAL_SOURCES, SYNTHETIC, combine, load_test_split, source_of
 from ml.datasets.synthetic import LABELS
@@ -96,9 +97,12 @@ def check_gates(values: dict, sources: tuple[str, ...] = ()) -> dict:
 
 def train_and_evaluate(dataset: Dataset, seed: int = 13) -> dict:
     tr, va, te = dataset.train, dataset.validation, dataset.test
+    third_party = [d.text for d in tr if source_of(d) != SYNTHETIC]
+    exclude = excluded_terms(third_party, [d.text for d in tr if source_of(d) == SYNTHETIC],
+                             WORD_NGRAMS) if third_party else None
     clf, raw = TextClassifier.train(
         [d.text for d in tr], [d.label for d in tr], [d.text for d in va], [d.label for d in va],
-        seed=seed,
+        seed=seed, exclude_terms=exclude,
     )
     labels = clf.labels
 
@@ -211,6 +215,10 @@ def train_and_evaluate(dataset: Dataset, seed: int = 13) -> dict:
             "hard_examples": hard,
             "extraction": extraction,
             "latency": latency,
+            # Counts only: the excluded terms themselves are names and are never stored.
+            **({"vocabulary_filter": {"excluded_word_terms": len(exclude),
+                                      "rule": "ml/classification/vocabulary.py"}}
+               if exclude is not None else {}),
         },
         "gates": check_gates(gate_values),
         "gate_values": gate_values,

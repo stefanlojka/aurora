@@ -20,7 +20,18 @@ def _caveat(manifest: dict) -> str:
             "only on the document types and layouts those sources contain.")
 
 
-def _external_data(manifest: dict) -> list[str]:
+def _vocabulary_filter(ev: dict) -> list[str]:
+    vf = ev.get("vocabulary_filter")
+    if not vf:
+        return []
+    return [
+        "",
+        f"Name-like third-party terms kept out of the word vocabulary: {vf['excluded_word_terms']} "
+        f"(rule: `{vf['rule']}`). The model stores only the vocabulary it keeps.",
+    ]
+
+
+def _external_data(manifest: dict, ev: dict | None = None) -> list[str]:
     external = manifest.get("external")
     if not external:
         return []
@@ -36,6 +47,7 @@ def _external_data(manifest: dict) -> list[str]:
                [[name, x["license"], x["train"]["n"], x["validation"]["n"],
                  f"{len(x['validation']['groups'])} {x['groups']}s"]
                 for name, x in external.items()]),
+        *_vocabulary_filter(ev or {}),
     ]
 
 
@@ -107,7 +119,7 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         f"have simulated OCR noise, {manifest['splits']['test']['confuser_docs']} are cross-class "
         f"confusers. Leakage check: {manifest['leakage_check']['identical_texts_across_splits']} "
         "identical texts across splits.",
-        *_external_data(manifest),
+        *_external_data(manifest, ev),
         "",
         "## Quality gates",
         "",

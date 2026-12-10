@@ -8,7 +8,7 @@
 #       0.9.0  original training layouts  -> fails its quality gates (kept as evidence)
 #       1.1.1  more diverse layouts       -> passes gates, promoted to production
 #     (1.0.0 and 1.1.0 were the same configuration with extractor rules-1.1.0 and
-#     rules-1.2.0; they can no longer be reproduced from this code. 1.2.0 is also trained
+#     rules-1.2.0; they can no longer be reproduced from this code. 1.2.1 is also trained
 #     on third-party data, which is never part of the image (`make train-external`). Upgrading a deployment is a manual step: see the runbook.)
 set -eu
 cd /app

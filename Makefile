@@ -74,8 +74,8 @@ samples: ## Regenerate the deterministic sample documents in samples/
 train: ## Train + evaluate the release model configuration (synthetic data only) into artifacts/models
 	$(PY) -m ml.training.train_classifier --version 1.1.1 --template-set v2 --out artifacts/models
 
-train-external: ## Train + evaluate model 1.2.0 on synthetic data plus CUAD's and FATURA's training splits; run fetch-data and external-ocr first
-	$(PY) -m ml.training.train_classifier --version 1.2.0 --template-set v2 --external cuad,fatura --out artifacts/models
+train-external: ## Train + evaluate model 1.2.1 on synthetic data plus CUAD's and FATURA's training splits; run fetch-data and external-ocr first
+	$(PY) -m ml.training.train_classifier --version 1.2.1 --template-set v2 --external cuad,fatura --out artifacts/models
 
 ocr-eval: ## Measure OCR accuracy (CER/WER) and rewrite docs/evaluation/ocr-tesseract.*; needs the tesseract binary, takes several minutes
 	$(PY) scripts/evaluate_ocr.py
@@ -96,7 +96,7 @@ external-eval: ## Evaluate the 1.1.1 package on CUAD's and FATURA's test splits 
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.1 docs/evaluation/document-classifier-1.1.1.json
 
-evaluation-check-external: train-external ## Verify the published 1.2.0 evidence is reproduced (needs the third-party data; not run in CI)
-	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.0 docs/evaluation/document-classifier-1.2.0.json
+evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
+	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
 .PHONY: help env up down reset ps logs demo backup install lock infra lint test e2e web-build samples train train-external evaluation-check evaluation-check-external ocr-eval fetch-data external-ocr external-eval
