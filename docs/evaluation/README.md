@@ -131,6 +131,23 @@ Read these with three limits in mind:
 
 **Unseen-source gate (added 2026-12-10, after slice 3).** A model trained on third-party data must also auto-accept no wrong type on the test split of every external source it was *not* trained on (`unseen_source_gates`): today the filled US forms for a model trained on CUAD and FATURA. It need not recognise those types, only send them to review. A source whose data is missing or doesn't match its pins fails the gate. The training run records the results in the package's `metadata.json` (`unseen_source_tests`) and in its report, not in `evaluation.json`, so 1.2.1's published evidence still reproduces. The gate was added because of 1.2.1's measured result on SSA-16 (100 of 100 auto-accepted as contracts), and 1.2.1 fails it: rebuilt with `make train-external`, it can no longer be registered. The pretrained 1.2.1 package was gated before this gate existed and its metadata still says it passed, so the registry accepts it (see the [runbook](../operations/runbook.md)). Synthetic-only models such as 1.1.1 are trained in CI without third-party data and aren't gated this way; their results on every source are in the reports above, and 1.1.1 auto-accepts no wrong type on any of them.
 
+**1.3.0: trained on the filled forms too. It failed its gates and is not released (2026-12-10).** It has 1.2.1's configuration, plus the forms' training splits divided by form (`make train-forms`, [report](document-classifier-1.3.0.md)): medical certificates 240 training / 40 validation documents (VA 21-2680 held out), applications 80 / 40 (W-7 held out). It was trained once and measured once on every external test split:
+
+| Test split | Predicted | Auto-accepted | Auto-accepted and wrong |
+|---|---|---|---|
+| CUAD (102) | contract 101, invoice 1 | 100 | 0 |
+| FATURA (2,000) | invoice 2,000 | 2,000 | 0 |
+| Medical forms: CA-17, CA-20, MCSA-5875, MCSA-5876 (400) | medical_certificate 400 | 280 | 0 |
+| Application forms: SSA-16, VA 10-10EZ, VA 21-526EZ (300) | **medical_certificate 300** | 0 | 0 |
+
+- **It fails `us-application-forms_test_accuracy`** (0.0 against 0.95), so `register-model` refuses it. Every other gate passes, and it auto-accepts no wrong type anywhere.
+- **It recognises every held-out medical form**, from two families it never saw (DOL workers' compensation, DOT commercial drivers), and **no held-out application**: all 300 are called medical certificates, with low confidence (median 0.565, threshold 0.922), so none is auto-accepted.
+- **The shortcut moved instead of going away.** 1.2.1 read US federal forms as contracts; 1.3.0, trained on three times as many medical-certificate forms as application forms (240 and 80), reads them as medical certificates. The VA's applications show it as the split was designed to: the model saw VA forms only as medical certificates. SSA-16 shows it too.
+- **Validation didn't catch it.** Its held-out application form, W-7, is an IRS form like SS-4 in training, and was recognised 100%. Holding out by form within a family is weaker evidence than the test split's whole families.
+- Its classification threshold, selected on validation, is 0.922 (1.2.1: 0.967), and its synthetic review rate is 17.3% (28.1%).
+
+Anything changed now (more application forms, balancing the types, holding out by family in validation) is designed after seeing these test results. A model measured on the same test forms afterwards must say so, as the [gate change before 1.0.0](#how-100-came-about-read-this-before-quoting-its-numbers) does; adding application forms held out before measuring keeps a clean test.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:
@@ -157,26 +174,27 @@ Dataset versions are content-addressed (`synthetic-<generator>-s<seed>-<hash>`),
 
 ## Model versions
 
-| | 0.9.0 | 1.0.0 (retired) | 1.1.0 (superseded) | 1.1.1 (bootstrap production) | 1.2.1 (manual upgrade) |
-|---|---|---|---|---|---|
-| Dataset | `synthetic-1.0.0-s42-427924f561` (template set v1) | `synthetic-1.1.0-s42-ac3c4a39eb` (template set v2) | same as 1.0.0 | same as 1.0.0 | same, plus CUAD's and FATURA's training splits |
-| Extractor | `rules-1.2.0` (published report) | `rules-1.1.0` | `rules-1.2.0` | `rules-1.3.0` | `rules-1.3.0` |
-| Quality gates | **failed** (`test_min_class_recall`) | passed | passed | passed | passed, including the source gates |
-| Macro-F1 / accuracy | 0.9511 / 0.9587 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 |
-| Min. class recall | 0.7311 (contract) | 1.0 | 1.0 | 1.0 | 1.0 |
-| Held-out-layout accuracy | 0.8533 | 1.0 (optimistic, see below) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) |
-| ECE (calibrated / uncalibrated) | 0.0629 / 0.0908 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0764 / 0.1304 |
-| Overconfidence error | 0.0112 | 0.0 | 0.0 | 0.0 | 0.0 |
-| Classification threshold / review rate | – / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.967 / 0.2812 |
-| Field threshold | 0.475 | 0.539 | 0.475 | 0.475 | 0.475 |
-| Extraction micro-F1 (true type / end-to-end) | 0.9646 / 0.9443 | 0.9486 / 0.9486 | 0.9646 / 0.9646 | 0.9651 / 0.9651 | 0.9651 / 0.9651 |
-| Classifier p50 latency | ~1.3 ms per document (machine dependent) | ~1.4 ms | ~1.2 ms | ~1.3 ms | ~1.3 ms |
+| | 0.9.0 | 1.0.0 (retired) | 1.1.0 (superseded) | 1.1.1 (bootstrap production) | 1.2.1 (manual upgrade) | 1.3.0 (not released) |
+|---|---|---|---|---|---|---|
+| Dataset | `synthetic-1.0.0-s42-427924f561` (template set v1) | `synthetic-1.1.0-s42-ac3c4a39eb` (template set v2) | same as 1.0.0 | same as 1.0.0 | same, plus CUAD's and FATURA's training splits | same, plus CUAD's, FATURA's and the filled forms' training splits |
+| Extractor | `rules-1.2.0` (published report) | `rules-1.1.0` | `rules-1.2.0` | `rules-1.3.0` | `rules-1.3.0` | `rules-1.3.0` |
+| Quality gates | **failed** (`test_min_class_recall`) | passed | passed | passed | passed, including the source gates | **failed** (`us-application-forms_test_accuracy`) |
+| Macro-F1 / accuracy | 0.9511 / 0.9587 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 |
+| Min. class recall | 0.7311 (contract) | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 |
+| Held-out-layout accuracy | 0.8533 | 1.0 (optimistic, see below) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) |
+| ECE (calibrated / uncalibrated) | 0.0629 / 0.0908 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0764 / 0.1304 | 0.0599 / 0.1234 |
+| Overconfidence error | 0.0112 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| Classification threshold / review rate | – / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.967 / 0.2812 | 0.922 / 0.1725 |
+| Field threshold | 0.475 | 0.539 | 0.475 | 0.475 | 0.475 | 0.475 |
+| Extraction micro-F1 (true type / end-to-end) | 0.9646 / 0.9443 | 0.9486 / 0.9486 | 0.9646 / 0.9646 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 |
+| Classifier p50 latency | ~1.3 ms per document (machine dependent) | ~1.4 ms | ~1.2 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms |
 
 All share the same algorithm: TF-IDF (word 1–2-grams + character 3–5-grams), then logistic regression, then sigmoid calibration on the validation split. All numbers in this table are on the synthetic test split.
 
 - 0.9.0 and 1.0.0 differ only in their training layouts. The bootstrap retrains 0.9.0 with the current extractor, so a fresh deployment's 0.9.0 runs `rules-1.3.0`; its classification, and the gate it fails, don't depend on the extractor. The published report was exported with `rules-1.2.0` and isn't re-checked.
 - 1.0.0, 1.1.0 and 1.1.1 have the same classifier configuration and data, so every classification number is identical. They differ in the extractor, and therefore possibly in the field threshold, which is re-selected on validation for the extractor it will run with. A new extractor means a new model version even when the threshold doesn't move, because the package records the extractor it was evaluated with.
 - 1.2.1 differs from 1.1.1 in its training data and in keeping name-like third-party terms out of its vocabulary. 1.2.0, the same without that filter, is withdrawn (see [Training on third-party data](#training-on-third-party-data-slice-4)); [its report](document-classifier-1.2.0.md) is kept.
+- 1.3.0 adds the filled forms' training splits and fails a source gate: it calls every held-out application a medical certificate ([1.3.0](#training-on-third-party-data-slice-4)). Its report is kept; it isn't released.
 - 1.0.0 and 1.1.0 can't be reproduced from the current code. Their reports are kept as released, as the record of what ran in production.
 
 ## How 1.0.0 came about: read this before quoting its numbers

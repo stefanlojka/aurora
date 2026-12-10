@@ -77,6 +77,9 @@ train: ## Train + evaluate the release model configuration (synthetic data only)
 train-external: ## Train + evaluate model 1.2.1 on synthetic data plus CUAD's and FATURA's training splits; run fetch-data and external-ocr first
 	$(PY) -m ml.training.train_classifier --version 1.2.1 --template-set v2 --external cuad,fatura --out artifacts/models
 
+train-forms: ## Train + evaluate model 1.3.0 on synthetic data plus CUAD's, FATURA's and the filled forms' training splits; run fetch-data, external-ocr and external-forms first
+	$(PY) -m ml.training.train_classifier --version 1.3.0 --template-set v2 --external cuad,fatura,us-medical-forms,us-application-forms --out artifacts/models
+
 ocr-eval: ## Measure OCR accuracy (CER/WER) and rewrite docs/evaluation/ocr-tesseract.*; needs the tesseract binary, takes several minutes
 	$(PY) scripts/evaluate_ocr.py
 
@@ -115,4 +118,4 @@ fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/mode
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env up down reset ps logs demo backup install lock infra lint test e2e web-build samples train train-external evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-forms external-eval
+.PHONY: help env up down reset ps logs demo backup install lock infra lint test e2e web-build samples train train-external train-forms evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-forms external-eval

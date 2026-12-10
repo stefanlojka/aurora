@@ -81,7 +81,7 @@ SYNTHETIC_GATES = {"test_macro_f1": 1.0, "test_min_class_recall": 1.0, "test_ece
 
 
 def test_every_external_test_split_is_a_gate_for_a_model_trained_on_third_party_data():
-    assert set(combined.EXTERNAL_SOURCES) < set(combined.TEST_SOURCES)
+    assert set(combined.EXTERNAL_SOURCES) <= set(combined.TEST_SOURCES)  # every source is gated
     assert {"us-medical-forms", "us-application-forms"} <= set(combined.TEST_SOURCES)
 
 
@@ -148,3 +148,23 @@ def test_the_report_lists_the_unseen_sources():
         "fatura": {"measured": False, "reason": "missing"}}}))
     assert "| us-application-forms | 100 | contract: 100 | 100 | 100 |" in lines
     assert "| fatura | not measured |" in lines
+
+
+def test_the_filled_forms_join_training_divided_by_form(synthetic, monkeypatch):
+    docs = [_doc(i, "us-application-forms", "application", group=form)
+            for i, form in enumerate(["SS-5", "SS-4", "W-7"] * 4)]
+    monkeypatch.setattr(combined, "_load_training_split",
+                        lambda name, data_dir: (docs, {"forms_sha256": "x"}))
+    ds = combined.combine(synthetic, ("us-application-forms",), data_dir=None, seed=3)
+    info = ds.manifest["external"]["us-application-forms"]
+    assert info["groups"] == "form"
+    assert len(info["validation"]["groups"]) == 1  # one whole form of three
+    held_out = info["validation"]["groups"][0]
+    assert all(d.group != held_out for d in ds.train if combined.source_of(d) != "synthetic")
+    assert {d.group for d in ds.validation if combined.source_of(d) != "synthetic"} == {held_out}
+
+
+def test_every_form_set_is_a_training_source(tmp_path):
+    assert {"us-medical-forms", "us-application-forms"} <= set(combined.EXTERNAL_SOURCES)
+    with pytest.raises(FileNotFoundError, match="build_forms"):
+        combined._load_training_split("us-medical-forms", tmp_path)

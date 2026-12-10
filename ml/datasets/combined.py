@@ -6,6 +6,10 @@ measures groups the model hasn't seen, as the test splits do:
 
 * FATURA: the OCR'd sample of its 40 training templates, divided by template.
 * CUAD: the contracts not in `test.json`, divided by contract.
+* The filled US federal forms (`ml/datasets/forms.py`): the training forms' instances,
+  divided by form, so validation measures a form the model hasn't seen. (Dividing by form
+  family would leave half of the medical training forms, or a third of the application
+  ones, for validation.) The test forms are other families.
 
 Third-party test splits are never added here: they are measured afterwards, per source,
 for the source gates (`train_classifier.evaluate_sources`) and by
@@ -28,10 +32,11 @@ from ml.datasets.sources import SOURCES
 
 SYNTHETIC = "synthetic"
 VALIDATION_SHARE = 0.2  # of each source's groups
-EXTERNAL_SOURCES = ("cuad", "fatura")
+EXTERNAL_SOURCES = ("cuad", "fatura", *forms.FORM_SETS)
 # Every source with a frozen test split. A model trained on third-party data is gated on each:
 # the sources it was trained on by `source_gates`, the others by `unseen_source_gates`.
-TEST_SOURCES = (*EXTERNAL_SOURCES, *forms.FORM_SETS)
+TEST_SOURCES = EXTERNAL_SOURCES
+GROUPED_BY = {"cuad": "contract", "fatura": "template"}  # the form sets: by form
 
 
 def source_of(doc: object) -> str:
@@ -58,6 +63,12 @@ def split_by_group(docs: list[ExternalDocument], seed: int,
 
 
 def _load_training_split(name: str, data_dir: Path) -> tuple[list[ExternalDocument], dict]:
+    if name in forms.FORM_SETS:
+        form_set = forms.FORM_SETS[name]
+        split = forms.load(form_set, data_dir, ("train",))
+        return split.train, {"forms_sha256": form_set.source.sha256,
+                             "license": form_set.source.license,
+                             "train": split.manifest["train"]}
     source = SOURCES[name]
     archive = data_dir / source.name / source.archive
     if not archive.exists():
@@ -111,7 +122,7 @@ def combine(synthetic: Dataset, sources: tuple[str, ...], data_dir: Path,
         validation += parts.validation
         external[name] = {
             **info,
-            "groups": "template" if name == "fatura" else "contract",
+            "groups": GROUPED_BY.get(name, "form"),
             "train": {"n": len(parts.train), "sha256": _digest(parts.train)},
             "validation": {"n": len(parts.validation), "sha256": _digest(parts.validation),
                            "groups": parts.validation_groups},
