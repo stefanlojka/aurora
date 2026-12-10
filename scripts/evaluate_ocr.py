@@ -52,7 +52,9 @@ def build(documents: int, seed: int, workers: int, *, sweeps: bool, comparison: 
             "engine": ocr.tesseract_version(),
             "language": "eng",
             "psm": ocr.DEFAULT_PSM,
-            "preprocessing": "grayscale and EXIF orientation only (no contrast stretching)",
+            "preprocessing": "grayscale and EXIF orientation (no contrast stretching); images "
+                             "under 1600 px also read upscaled by a whole factor, keeping the more "
+                             "confident reading",
             "pillow": PIL.__version__,
             "python": platform.python_version(),
             "font": E.font_fingerprint(font, font_file),

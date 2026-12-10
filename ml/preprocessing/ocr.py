@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import shutil
 import subprocess
 import threading
@@ -82,6 +83,25 @@ def tesseract_version() -> str:
     return first.strip() or "tesseract"
 
 
+# Images whose longer side is under this many pixels are read twice: as they are and scaled
+# up by a whole factor (at most MAX_UPSCALE), and the reading with the higher mean word
+# confidence is kept (ADR 0004). Tesseract misreads small text: on FATURA's training sample
+# (595 x 841 pixel invoices, about 72 dpi), the upscaled reading cut wrong unflagged
+# invoice numbers from 41 to 6 of 800. Always upscaling would also enlarge speckle noise
+# into marks Tesseract reads as text (CER 6% -> 25% on the harness's "poor" scans), and
+# keeping the more confident reading avoids that. Pages rendered from PDFs at 200 dpi are
+# larger and are read once.
+MIN_LONG_SIDE = 1600
+MAX_UPSCALE = 4
+
+
+def upscale_factor(width: int, height: int) -> int:
+    long_side = max(width, height)
+    if long_side <= 0 or long_side >= MIN_LONG_SIDE:
+        return 1
+    return min(MAX_UPSCALE, math.ceil(MIN_LONG_SIDE / long_side))
+
+
 def _preprocess(image: Image.Image) -> Image.Image:
     """Orientation and grayscale only.
 
@@ -93,6 +113,10 @@ def _preprocess(image: Image.Image) -> Image.Image:
     return ImageOps.exif_transpose(image).convert("L")
 
 
+def _upscaled(image: Image.Image, factor: int) -> Image.Image:
+    return image.resize((image.width * factor, image.height * factor), Image.Resampling.LANCZOS)
+
+
 def ocr_image(
     image: Image.Image, *, language: str = "eng", timeout: int = 120,
     preprocess: Callable[[Image.Image], Image.Image] | None = None, psm: int = DEFAULT_PSM,
@@ -100,12 +124,28 @@ def ocr_image(
     """Run Tesseract (TSV output) and rebuild text with word offsets and boxes.
 
     `preprocess` and `psm` (Tesseract's page-segmentation mode) exist so the evaluation
-    harness can compare variants. Production callers leave them at the defaults.
+    harness can compare variants. Production callers leave them at the defaults, and only
+    then is a small image also read upscaled (see MIN_LONG_SIDE). Token boxes are relative
+    to the page, so they don't depend on the scale read.
     """
     exe = shutil.which("tesseract")
     if not exe:
         raise OcrError("tesseract binary not found", retryable=False)
     prepared = (preprocess or _preprocess)(image)
+    reading = _tesseract(exe, prepared, language=language, timeout=timeout, psm=psm)
+    factor = upscale_factor(*prepared.size) if preprocess is None else 1
+    # Only a page that has text is read again: on an unreadable page the upscaled reading is
+    # noise read as words, and the page must fail loudly instead (ADR 0004).
+    if factor > 1 and reading[0]:
+        upscaled = _tesseract(exe, _upscaled(prepared, factor), language=language,
+                              timeout=timeout, psm=psm)
+        if (upscaled[2] or 0.0) > (reading[2] or 0.0):
+            return upscaled
+    return reading
+
+
+def _tesseract(exe: str, prepared: Image.Image, *, language: str, timeout: int, psm: int
+               ) -> tuple[str, list[Token], float | None]:
     buf = io.BytesIO()
     prepared.save(buf, format="PNG")
     try:
