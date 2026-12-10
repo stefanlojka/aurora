@@ -1,0 +1,75 @@
+"""Third-party training data added to the synthetic dataset (ADR 0011, slice 4)."""
+
+import pytest
+
+from ml.datasets import combined
+from ml.datasets.build import build
+from ml.datasets.cuad import ExternalDocument
+
+
+def _doc(i, source="fatura", label="invoice", group=None):
+    return ExternalDocument(f"{source}-{i}", source, label, [f"text {source} {i}"], {},
+                            group=group, page_words=[[(0, 4, 0.9)]])
+
+
+def test_whole_groups_go_to_validation():
+    docs = [_doc(i, group=f"template-{i % 10}") for i in range(100)]
+    parts = combined.split_by_group(docs, seed=1)
+    assert len(parts.validation_groups) == 2  # 20% of 10 templates
+    val_groups = {d.group for d in parts.validation}
+    assert val_groups == set(parts.validation_groups)
+    assert not val_groups & {d.group for d in parts.train}
+    assert len(parts.train) + len(parts.validation) == 100
+
+
+def test_the_group_split_is_fixed_by_the_seed():
+    docs = [_doc(i) for i in range(30)]  # no group: each document is its own
+    a, b = combined.split_by_group(docs, seed=7), combined.split_by_group(docs, seed=7)
+    assert a.validation_groups == b.validation_groups and len(a.validation) == 6
+
+
+@pytest.fixture
+def synthetic():
+    return build(seed=3, n_train=50, n_val=20, n_test=20)
+
+
+def test_external_training_data_joins_train_and_validation_never_test(synthetic, monkeypatch):
+    sources = {
+        "fatura": [_doc(i, group=f"template-{i % 5}") for i in range(50)],
+        "cuad": [_doc(i, "cuad", "contract") for i in range(10)],
+    }
+    monkeypatch.setattr(combined, "_load_training_split",
+                        lambda name, data_dir: (sources[name], {"archive_sha256": name}))
+    ds = combined.combine(synthetic, ("cuad", "fatura"), data_dir=None, seed=3)
+    assert ds.test == synthetic.test  # the test split of the gates is synthetic only
+    assert len(ds.train) + len(ds.validation) == 50 + 20 + 60
+    by = ds.manifest["combined"]
+    assert by["train"]["by_source"]["synthetic"] == synthetic.manifest["splits"]["train"]["labels"]
+    assert set(by["validation"]["by_source"]) == {"synthetic", "cuad", "fatura"}
+    assert ds.version.startswith(synthetic.version + "+cuad+fatura-")
+    held_out = ds.manifest["external"]["fatura"]["validation"]["groups"]
+    assert len(held_out) == 1  # one of five templates
+    assert not any(getattr(d, "group", None) in held_out for d in ds.train)
+    # OCR word spans are evaluation data; training reads the text.
+    assert all(d.page_words is None for d in ds.train if combined.source_of(d) != "synthetic")
+
+
+def test_a_missing_source_archive_is_reported(tmp_path):
+    with pytest.raises(FileNotFoundError, match="make fetch-data"):
+        combined._load_training_split("fatura", tmp_path)
+
+
+def test_a_model_trained_on_a_source_must_pass_that_source_gates():
+    from ml.training.train_classifier import check_gates
+
+    synthetic = {"test_macro_f1": 1.0, "test_min_class_recall": 1.0, "test_ece": 0.05,
+                 "test_overconfidence_error": 0.0, "test_accepted_accuracy_at_threshold": 1.0,
+                 "test_extraction_micro_f1": 0.95, "test_holdout_template_accuracy": 1.0}
+    assert check_gates(synthetic)["passed"]
+    ok = synthetic | {"fatura_test_accuracy": 0.99, "fatura_test_auto_accepted_wrong": 0}
+    assert check_gates(ok, ("fatura",))["passed"]
+    one_wrong = ok | {"fatura_test_auto_accepted_wrong": 1}
+    assert check_gates(one_wrong, ("fatura",))["failed"] == ["fatura_test_auto_accepted_wrong"]
+    # A source the model was trained on can't skip its gates by not being measured.
+    assert check_gates(synthetic, ("cuad",))["failed"] == [
+        "cuad_test_accuracy", "cuad_test_auto_accepted_wrong"]

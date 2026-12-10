@@ -31,7 +31,9 @@ import sklearn
 from ml import environment as ml_environment
 from ml.classification.baseline import ALGORITHM, TextClassifier
 from ml.datasets.build import Dataset, build
+from ml.datasets.combined import EXTERNAL_SOURCES, SYNTHETIC, combine, load_test_split, source_of
 from ml.datasets.synthetic import LABELS
+from ml.evaluation import external_eval
 from ml.evaluation import metrics as M
 from ml.evaluation.report import render_report
 from ml.extraction.extractor import EXTRACTOR_VERSION, RuleBasedExtractor
@@ -76,10 +78,14 @@ def field_threshold_effect(records, threshold: float) -> dict:
     }
 
 
-def check_gates(values: dict) -> dict:
+def check_gates(values: dict, sources: tuple[str, ...] = ()) -> dict:
+    """The synthetic gates, plus each source gate for every third-party training source."""
     spec = json.loads(GATES_FILE.read_text())
+    gates = list(spec["gates"]) + [
+        {**g, "name": f"{source}_{g['name']}"} for source in sources for g in spec["source_gates"]
+    ]
     results, failed = [], []
-    for gate in spec["gates"]:
+    for gate in gates:
         value = values.get(gate["name"])
         ok = value is not None and (value >= gate["value"] if gate["op"] == ">=" else value <= gate["value"])
         results.append({**gate, "actual": value, "passed": ok})
@@ -102,6 +108,7 @@ def train_and_evaluate(dataset: Dataset, seed: int = 13) -> dict:
     va_conf = va_proba.max(1)
     va_correct = np.array([p == d.label for p, d in zip(va_pred, va, strict=True)], dtype=float)
     cls_threshold = M.select_threshold(va_conf, va_correct, CLASSIFICATION_TARGET_ACCURACY)
+    validation_by_source = _by_source(va, va_correct, va_conf >= cls_threshold["threshold"])
 
     # --- test: classification ------------------------------------------------
     te_proba = clf.predict_proba([d.text for d in te])
@@ -156,7 +163,9 @@ def train_and_evaluate(dataset: Dataset, seed: int = 13) -> dict:
 
     # --- extraction ----------------------------------------------------------
     extractor = RuleBasedExtractor()
-    va_records = evaluate_extraction(extractor, va)
+    # Synthetic validation only: third-party gold values are partial (a value that couldn't
+    # be derived would count a correct prediction as wrong).
+    va_records = evaluate_extraction(extractor, [d for d in va if source_of(d) == SYNTHETIC])
     fld_threshold = select_field_threshold(va_records)
     te_records = evaluate_extraction(extractor, te)
     e2e_records = evaluate_extraction(extractor, te, te_pred)
@@ -194,6 +203,7 @@ def train_and_evaluate(dataset: Dataset, seed: int = 13) -> dict:
             "classification": cls_metrics,
             "calibration": calibration,
             "thresholds": {"classification": cls_threshold, "field": fld_threshold},
+            "validation_by_source": validation_by_source,
             "routing": routing,
             "slices": slices,
             "top_confusions": [{"true": a, "predicted": b, "count": n}
@@ -205,6 +215,33 @@ def train_and_evaluate(dataset: Dataset, seed: int = 13) -> dict:
         "gates": check_gates(gate_values),
         "gate_values": gate_values,
     }
+
+
+def evaluate_sources(classifier, threshold: float, sources: tuple[str, ...],
+                     data_dir: Path) -> dict[str, dict]:
+    """Classification on each training source's own frozen test split, for its gates.
+
+    The training configuration must not be tuned on these numbers (ADR 0011): they are test
+    results, measured whenever a model is trained on the source.
+    """
+    return {name: external_eval.classify(load_test_split(name, data_dir), classifier, threshold)
+            for name in sources}
+
+
+def _by_source(docs, correct: np.ndarray, accepted: np.ndarray) -> dict:
+    """Validation results per data source (ADR 0011: a model must not score by source)."""
+    out = {}
+    for name in sorted({source_of(d) for d in docs}):
+        idx = [i for i, d in enumerate(docs) if source_of(d) == name]
+        ok, acc = correct[idx], accepted[idx]
+        out[name] = {
+            "n": len(idx),
+            "accuracy": round(float(ok.mean()), 4),
+            "auto_accepted_share": round(float(acc.mean()), 4),
+            "accepted_accuracy": round(float(ok[acc].mean()), 4) if acc.any() else None,
+            "errors_auto_accepted": int(((1 - ok) * acc).sum()),
+        }
+    return out
 
 
 def log_mlflow(meta: dict, evaluation: dict, package_dir: Path) -> str | None:
@@ -236,16 +273,35 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--n-train", type=int, default=1800)
     parser.add_argument("--n-val", type=int, default=600)
     parser.add_argument("--n-test", type=int, default=800)
+    parser.add_argument("--external", default="",
+                        help="comma-separated third-party sources to add to training and "
+                             f"validation ({', '.join(EXTERNAL_SOURCES)}; ADR 0011). Needs "
+                             "`make fetch-data external-ocr`")
+    parser.add_argument("--data-dir", type=Path, default=Path("data/external"))
     parser.add_argument("--report-dir", type=Path, default=None,
                         help="also copy the markdown report here (e.g. docs/evaluation)")
     args = parser.parse_args(argv)
 
     dataset = build(seed=args.seed, n_train=args.n_train, n_val=args.n_val, n_test=args.n_test,
                     feedback=args.feedback, template_set=args.template_set)
+    external = tuple(s for s in args.external.split(",") if s)
+    unknown = set(external) - set(EXTERNAL_SOURCES)
+    if unknown:
+        parser.error(f"unknown source(s): {', '.join(sorted(unknown))}")
+    if external:
+        dataset = combine(dataset, external, args.data_dir, args.seed)
     print(f"dataset {dataset.version}: train={len(dataset.train)} "
           f"val={len(dataset.validation)} test={len(dataset.test)}")
     result = train_and_evaluate(dataset)
     ev = result["evaluation"]
+    if external:
+        ev["source_tests"] = evaluate_sources(
+            result["classifier"], ev["thresholds"]["classification"]["threshold"], external,
+            args.data_dir)
+        for name, r in ev["source_tests"].items():
+            result["gate_values"][f"{name}_test_accuracy"] = r["accuracy"]
+            result["gate_values"][f"{name}_test_auto_accepted_wrong"] = r["auto_accepted_wrong"]
+        result["gates"] = check_gates(result["gate_values"], external)
     version = args.version or datetime.now(UTC).strftime("%Y.%m.%d-%H%M")
     package_dir = Path(args.out) / MODEL_NAME / version
     package_dir.mkdir(parents=True, exist_ok=True)
@@ -258,6 +314,7 @@ def main(argv: list[str] | None = None) -> int:
         "extractor_version": EXTRACTOR_VERSION,
         "dataset_version": dataset.version,
         "dataset_manifest": dataset.manifest,
+        "training_sources": [SYNTHETIC, *external],
         "labels": result["classifier"].labels,
         "seed": args.seed,
         "created_at": datetime.now(UTC).isoformat(),

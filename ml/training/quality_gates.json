@@ -36,5 +36,18 @@
       "op": ">=",
       "value": 0.8
     }
+  ],
+  "source_gates_description": "Also required of a model trained on third-party data (ADR 0011), on each source's own test split: the synthetic gates say little about a model that has seen the sources' training splits. Classification only; extraction is the same rules for every model.",
+  "source_gates": [
+    {
+      "name": "test_accuracy",
+      "op": ">=",
+      "value": 0.95
+    },
+    {
+      "name": "test_auto_accepted_wrong",
+      "op": "<=",
+      "value": 0
+    }
   ]
 }

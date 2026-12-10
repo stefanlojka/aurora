@@ -1,0 +1,137 @@
+"""Synthetic data plus third-party training data, for training only (ADR 0011, slice 4).
+
+The synthetic dataset (`ml/datasets/build.py`) stays as it is, in every class and split.
+Each third-party source adds its own *training* split, divided by group so that validation
+measures groups the model hasn't seen, as the test splits do:
+
+* FATURA: the OCR'd sample of its 40 training templates, divided by template.
+* CUAD: the contracts not in `test.json`, divided by contract.
+
+Third-party test splits are never added here: they are measured afterwards, per source,
+for the source gates (`train_classifier.evaluate_sources`) and by
+`scripts/evaluate_external.py`. The synthetic test split stays the test split of the
+quality gates.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from ml.datasets import cuad, fatura
+from ml.datasets.build import Dataset
+from ml.datasets.cuad import ExternalDocument
+from ml.datasets.sources import SOURCES
+
+SYNTHETIC = "synthetic"
+VALIDATION_SHARE = 0.2  # of each source's groups
+EXTERNAL_SOURCES = ("cuad", "fatura")
+
+
+def source_of(doc: object) -> str:
+    return getattr(doc, "source", SYNTHETIC)
+
+
+@dataclass(frozen=True)
+class GroupSplit:
+    train: list[ExternalDocument]
+    validation: list[ExternalDocument]
+    validation_groups: list[str]
+
+
+def split_by_group(docs: list[ExternalDocument], seed: int,
+                   share: float = VALIDATION_SHARE) -> GroupSplit:
+    """Whole groups go to validation, chosen with a fixed seed; a document without a group
+    is its own group."""
+    groups = sorted({d.group or d.doc_id for d in docs})
+    n_val = max(1, round(len(groups) * share)) if len(groups) > 1 else 0
+    chosen = set(random.Random(seed).sample(groups, n_val))
+    train = [d for d in docs if (d.group or d.doc_id) not in chosen]
+    validation = [d for d in docs if (d.group or d.doc_id) in chosen]
+    return GroupSplit(train, validation, sorted(chosen))
+
+
+def _load_training_split(name: str, data_dir: Path) -> tuple[list[ExternalDocument], dict]:
+    source = SOURCES[name]
+    archive = data_dir / source.name / source.archive
+    if not archive.exists():
+        raise FileNotFoundError(f"{archive} is missing: run `make fetch-data` (and, for "
+                                "image sources, `make external-ocr`)")
+    if name == "cuad":
+        split = cuad.load(archive)
+    elif name == "fatura":
+        split = fatura.load(archive, ("train",))
+    else:
+        raise ValueError(f"unknown source {name}")
+    return split.train, {"archive_sha256": source.sha256, "license": source.license,
+                         "train": split.manifest["train"]}
+
+
+def load_test_split(name: str, data_dir: Path) -> list[ExternalDocument]:
+    """A source's frozen test split, for its gates (never for training)."""
+    source = SOURCES[name]
+    archive = data_dir / source.name / source.archive
+    if not archive.exists():
+        raise FileNotFoundError(f"{archive} is missing: run `make fetch-data`")
+    if name == "cuad":
+        return cuad.load(archive).test
+    if name == "fatura":
+        return fatura.load(archive, ("test",)).test
+    raise ValueError(f"unknown source {name}")
+
+
+def _digest(docs: list) -> str:
+    h = hashlib.sha256()
+    for d in docs:
+        h.update(f"{source_of(d)}:{d.doc_id}:{d.label}".encode())
+        h.update(hashlib.sha256(d.text.encode()).digest())
+    return h.hexdigest()
+
+
+def combine(synthetic: Dataset, sources: tuple[str, ...], data_dir: Path,
+            seed: int) -> Dataset:
+    """The synthetic dataset with each source's training split added to train and
+    validation. The test split is the synthetic one, unchanged."""
+    train, validation = list(synthetic.train), list(synthetic.validation)
+    external: dict[str, dict] = {}
+    for i, name in enumerate(sources):
+        docs, info = _load_training_split(name, data_dir)
+        # Training needs the text only; values derived for evaluation stay out of training.
+        docs = [replace(d, page_words=None) for d in docs]
+        parts = split_by_group(docs, seed + 1000 * (i + 1))
+        train += parts.train
+        validation += parts.validation
+        external[name] = {
+            **info,
+            "groups": "template" if name == "fatura" else "contract",
+            "train": {"n": len(parts.train), "sha256": _digest(parts.train)},
+            "validation": {"n": len(parts.validation), "sha256": _digest(parts.validation),
+                           "groups": parts.validation_groups},
+        }
+    content = _digest(train) + _digest(validation)
+    short = hashlib.sha256(content.encode()).hexdigest()[:10]
+    version = f"{synthetic.version}+{'+'.join(sources)}-{short}"
+    manifest = {
+        **synthetic.manifest,
+        "version": version,
+        "synthetic_version": synthetic.version,
+        "external": external,
+        "combined": {
+            "train": {"n": len(train), "sha256": _digest(train), "by_source": _count(train)},
+            "validation": {"n": len(validation), "sha256": _digest(validation),
+                           "by_source": _count(validation)},
+            "test": {"n": len(synthetic.test), "by_source": _count(synthetic.test)},
+        },
+    }
+    return Dataset(version, train, validation, list(synthetic.test), manifest)
+
+
+def _count(docs: list) -> dict[str, dict[str, int]]:
+    out: dict[str, dict[str, int]] = {}
+    for d in docs:
+        per = out.setdefault(source_of(d), {})
+        per[d.label] = per.get(d.label, 0) + 1
+    return json.loads(json.dumps(out, sort_keys=True))

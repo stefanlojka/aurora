@@ -47,15 +47,16 @@ LOADERS = {
         "party_fields": (),
     },
 }
-DEFAULT_MODEL = ROOT / "artifacts" / "models" / "document-classifier" / "1.1.0"
-SYNTHETIC_EVIDENCE = ROOT / "docs" / "evaluation" / "document-classifier-1.1.0.json"
+DEFAULT_MODEL = ROOT / "artifacts" / "models" / "document-classifier" / "1.1.1"
 
 
-def synthetic_reference(path: Path, label: str) -> dict:
-    """The same model's numbers on its synthetic test set, for side-by-side reading."""
+def synthetic_reference(model_dir: Path, label: str) -> dict:
+    """The same model's numbers on its synthetic test set (from its package), for
+    side-by-side reading."""
+    path = model_dir / "evaluation.json"
     if not path.exists():
         return {}
-    ev = json.loads(path.read_text())["evaluation"]
+    ev = json.loads(path.read_text())
     per_class = ev["classification"].get("per_class", {}).get(label, {})
     fields = ev["extraction"]["oracle_type"]["per_field"]
     return {
@@ -104,9 +105,10 @@ def main(argv: list[str] | None = None) -> int:
                   "manifest": split.manifest},
         "model": {"name": meta["name"], "version": meta["version"],
                   "dataset_version": meta["dataset_version"],
+                  "training_sources": meta.get("training_sources", ["synthetic"]),
                   "extractor_version": EXTRACTOR_VERSION, "thresholds": meta["thresholds"]},
         "label": label,
-        "synthetic_reference": synthetic_reference(SYNTHETIC_EVIDENCE, label),
+        "synthetic_reference": synthetic_reference(args.model_dir, label),
         "results": results,
     }
     args.out_dir.mkdir(parents=True, exist_ok=True)

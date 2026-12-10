@@ -9,6 +9,72 @@ def _table(headers: list[str], rows: list[list[object]]) -> str:
     return "\n".join(out)
 
 
+def _caveat(manifest: dict) -> str:
+    synthetic = ("> All numbers below were measured by `ml/training/train_classifier.py` on a "
+                 "**synthetic** corpus (see `ml/datasets/synthetic.py`)")
+    if not manifest.get("external"):
+        return (synthetic + ". They show that the pipeline, calibration and routing work as "
+                "designed; they are **not** an estimate of accuracy on real documents.")
+    return (synthetic + ", except the validation results by source and the third-party test "
+            "splits, which are named as such. Only those are measured on real documents, and "
+            "only on the document types and layouts those sources contain.")
+
+
+def _external_data(manifest: dict) -> list[str]:
+    external = manifest.get("external")
+    if not external:
+        return []
+    return [
+        "",
+        "### Third-party training data (ADR 0011)",
+        "",
+        "Added to train and validation only, divided by group so that validation measures "
+        "groups the model hasn't seen. The test split above is the synthetic one; each "
+        "source's own test split is measured for the source gates (below).",
+        "",
+        _table(["source", "license", "train", "validation", "held out for validation"],
+               [[name, x["license"], x["train"]["n"], x["validation"]["n"],
+                 f"{len(x['validation']['groups'])} {x['groups']}s"]
+                for name, x in external.items()]),
+    ]
+
+
+def _validation_by_source(ev: dict, manifest: dict) -> list[str]:
+    by = ev.get("validation_by_source")
+    if not by or not manifest.get("external"):
+        return []
+    return [
+        "",
+        "### Validation split by source",
+        "",
+        "The threshold was selected on all of these together. A model that recognised a "
+        "source instead of a document type would show it here.",
+        "",
+        _table(["source", "n", "accuracy", "auto-accepted", "accepted accuracy",
+                "errors auto-accepted"],
+               [[name, x["n"], x["accuracy"], x["auto_accepted_share"], x["accepted_accuracy"],
+                 x["errors_auto_accepted"]] for name, x in by.items()]),
+    ]
+
+
+def _source_tests(ev: dict) -> list[str]:
+    tests = ev.get("source_tests")
+    if not tests:
+        return []
+    return [
+        "",
+        "### Each third-party source's own test split",
+        "",
+        "Classification at the threshold above, for the source gates. Extraction doesn't depend "
+        "on the classifier: see `docs/evaluation/external-<source>.md`.",
+        "",
+        _table(["source", "n", "accuracy (95% CI)", "auto-accepted", "auto-accepted and wrong"],
+               [[name, x["n"], f"{x['accuracy']} ({x['accuracy_ci95'][0]}–{x['accuracy_ci95'][1]})"
+                 if x["accuracy_ci95"] else x["accuracy"], x["auto_accepted"],
+                 x["auto_accepted_wrong"]] for name, x in tests.items()]),
+    ]
+
+
 def render_report(meta: dict, ev: dict, gates: dict) -> str:
     cls = ev["classification"]
     cal = ev["calibration"]
@@ -26,10 +92,7 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         f"* Environment: Python {meta['environment']['python']}, "
         f"scikit-learn {meta['environment']['scikit_learn']}",
         "",
-        "> All numbers below were measured by `ml/training/train_classifier.py` on a "
-        "**synthetic** corpus (see `ml/datasets/synthetic.py`). They show that the pipeline, "
-        "calibration and routing work as designed; they are **not** an estimate of accuracy on "
-        "real documents.",
+        _caveat(manifest),
         "",
         "## Dataset",
         "",
@@ -44,6 +107,7 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         f"have simulated OCR noise, {manifest['splits']['test']['confuser_docs']} are cross-class "
         f"confusers. Leakage check: {manifest['leakage_check']['identical_texts_across_splits']} "
         "identical texts across splits.",
+        *_external_data(manifest),
         "",
         "## Quality gates",
         "",
@@ -107,6 +171,8 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         "",
         _table(["threshold", "coverage", "accepted accuracy"],
                [[c["threshold"], c["coverage"], c["accepted_accuracy"]] for c in routing["coverage_curve"]]),
+        *_validation_by_source(ev, manifest),
+        *_source_tests(ev),
         "",
         "### Hardest test examples",
         "",
