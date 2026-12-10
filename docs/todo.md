@@ -17,18 +17,20 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.
   - On unseen layouts, `contract_value`, `due_date` and `reference_number` score F1 0.0.
-  - Version 1.1.0 (like 1.0.0) is underconfident: 28% of documents go to review although all were correct.
+  - Version 1.1.1 (like 1.0.0 and 1.1.0) is underconfident: 28% of documents go to review although all were correct.
   - Fix in progress ([ADR 0011](adr/0011-external-data-sources.md)), in slices:
     - [x] Slice 1: pinned third-party data pipeline and CUAD contracts ([report](evaluation/external-cuad.md)). 1.0.0 recognises 97.1% of the 102 test contracts but auto-accepts none; party extraction is mostly wrong (party_a 38, party_b 6 of 102 correct) and 45 / 59 of the wrong values carry no review flag.
     - [x] Slice 2: FATURA invoices (CC BY 4.0): FATURA's own held-out split, 2,000 images of 10 unseen layouts, read by the production OCR ([report](evaluation/external-fatura.md)). 1.1.0 recognises 98.0% but auto-accepts none. Dates and vendor names are never found (flagged), and 228 wrong invoice numbers and 175 wrong totals would be shown unflagged.
-    - [ ] **Invoice fixes from slice 2**, to develop on FATURA's 800-image training sample only (`scripts/evaluate_external.py fatura --split train --out-dir …`):
-      - Dates written `14-Apr-2022` aren't parsed at all (`parsers.parse_date`).
-      - `vendor_name` needs a label or a Nordic, UK or German suffix; FATURA's sellers (LLC, PLC, Group, "X, Y and Z") have neither.
-      - Wrong invoice numbers are accepted with high confidence when OCR misreads characters (`INVI61-65/309`). Consider lower confidence for references with mixed letter and digit confusions, or rendering images below about 150 dpi at a higher resolution before OCR.
-      - The weak `total` rule takes numbers from sentences ("Total payment due in 14 days").
-      - Template 49: 38 of 200 classified as correspondence, and almost no fields found.
+    - [x] **Invoice fixes from slice 2** (extractor `rules-1.3.0`, developed on FATURA's 800-image training sample): abbreviated month names, `Invoice ID`, due-amount total labels, vendor names by legal form or letterhead, currency codes over symbols, and review hints for low OCR word confidence and implausible totals. Extended with a mid-line `Date:` rule and two vendor rules, and with an upscaled second OCR reading of small images ([ADR 0004](adr/0004-ocr-engine.md)). On FATURA test, wrong unflagged invoice numbers 228 → 9, totals 175 → 0, currency 36 → 0; dates 91–99% and vendor names 47% found ([ADR 0011](adr/0011-external-data-sources.md)).
+    - [x] **`rules-1.3.0` released** as model 1.1.1 (synthetic only; the bootstrap and CI model) and in 1.2.0. Deployments upgrade by hand ([runbook](operations/runbook.md#model-operations)).
+    - [ ] Invoice follow-ups:
+      - 9 wrong invoice numbers and 9 wrong due dates are still unflagged on FATURA test; 43 correct invoice numbers go to review.
+      - Vendor names are found in 47% of FATURA test; four test layouts give 0–50 of 200. Only the training sample may be used to find new rules.
+      - [x] Template 49 (176 of 200 recognised by 1.1.1) is recognised in all 200 by 1.2.0.
     - [ ] Slice 3: US federal blank forms (WH-380-E and an application form) filled with synthetic values, after checking each form's notices.
-    - [ ] Slice 4: train on the combined data (synthetic kept in every class, results per source), re-measure, revisit gates and thresholds.
+    - [x] Slice 4: model 1.2.0 trained on synthetic data plus CUAD's and FATURA's training splits ([report](evaluation/document-classifier-1.2.0.md)). 100% of both test splits recognised, 97 of 102 contracts and all 2,000 invoices auto-accepted, none wrong; synthetic test unchanged. Source gates added (accuracy ≥ 0.95, no auto-accepted wrong type on each source's test split). Installed by hand, since CI can't rebuild it.
+      - [ ] Each source holds one document type, so a source shortcut can't be ruled out by these test splits. A second source per type (or slice 3's forms) would test it.
+      - [ ] Application, medical certificate and correspondence still have synthetic training data only.
   - [x] **Contract party rules returned wrong names with high confidence on real contracts** (the "between X and Y" rule matched boilerplate such as "the entire agreement between the parties ..."). Fixed in extractor `rules-1.2.0` (parties from the preamble only), developed on CUAD's training split and released as model 1.1.0. On the CUAD test split, measured once: party_a 38 → 75 and party_b 6 → 53 of 102 correct; wrong unflagged values 45 → 8 and 59 → 5. Still open: party_b is found in only 52% of real contracts (missing values are flagged for review), and three-party preambles keep only the first two.
 - [x] **OCR accuracy (CER/WER) is measured** on synthetic, machine-rendered pages: `make ocr-eval`, [report](evaluation/ocr-tesseract.md), [ADR 0004](adr/0004-ocr-engine.md). The harness found and fixed two defects in the OCR path (a contrast stretch that destroyed noisy sparse pages, and a page-segmentation mode that failed on columns and skew).
 - [ ] **Still not measured:** OCR accuracy on real scans, the Tesseract vs PaddleOCR comparison, and the transformer classifier comparison.

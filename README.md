@@ -47,7 +47,7 @@ All ports bind to `127.0.0.1` only.
 3. Confirm or correct the flagged fields, then **Approve**. The **History & audit** tab shows every step: OCR, prediction with model version, validation, routing, and your decisions.
 4. As admin, open **Models**.
    - Version 0.9.0 *failed* its quality gates and can't be promoted.
-   - Version 1.1.0 is in production.
+   - Version 1.1.1 is in production. Version 1.2.0, also trained on third-party data, is installed by hand (see the runbook).
    - Each version links to its evaluation report.
 5. Create an API key for `erp-integration` under **Admin → Users**, then call:
    ```bash

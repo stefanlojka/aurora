@@ -1,61 +1,99 @@
 # Evaluation evidence
 
-Every number in this directory was **measured** by the training pipeline (`ml/training/train_classifier.py`) and exported unchanged with `scripts/export_evaluation.py`. CI retrains the release configuration (1.1.0) and fails if any documented value differs from the re-measured one (`scripts/check_evaluation.py`; tolerance 0.005; timings excluded). The 1.0.0 report is kept exactly as released: it used extractor `rules-1.1.0`, which the current code no longer contains, so it is not re-checked.
+Every number in this directory was **measured** by the training pipeline (`ml/training/train_classifier.py`) and exported unchanged with `scripts/export_evaluation.py`. CI retrains the synthetic-only release configuration (1.1.1) and fails if any documented value differs from the re-measured one (`scripts/check_evaluation.py`; tolerance 0.005; timings excluded). 1.2.0 is also trained on third-party data, which never reaches CI, so it is checked by hand with `make evaluation-check-external` after `make fetch-data external-ocr`. The 1.0.0 and 1.1.0 reports are kept exactly as released: they used extractors `rules-1.1.0` and `rules-1.2.0`, which the current code no longer contains, so they are not re-checked.
 
 | File | Content |
 |---|---|
 | `document-classifier-<v>.md` | Human-readable report: classification, calibration, thresholds, routing, slices, confusions, extraction |
-| `document-classifier-<v>.json` | Model package metadata (dataset manifest with split hashes, thresholds, gate results, environment) and the full evaluation |
-| `external-cuad.md` / `.json` | The production model and its extractor on CUAD's 102 test contracts (third-party, CC BY 4.0): classification, routing, extraction of the fields that can be scored, and what could not be scored ([ADR 0011](../adr/0011-external-data-sources.md)) |
-| `external-fatura.md` / `.json` | The production model and its extractor on FATURA's 2,000 held-out-layout invoice images (third-party, CC BY 4.0), read by the production OCR: the same sections, plus how often the OCR text contains each printed value, and results per layout |
+| `document-classifier-<v>.json` | Model package metadata (dataset manifest with split hashes, thresholds, gate results, environment) and the full evaluation. For a model trained on third-party data, also the validation split by source and the classification of each source's test split (the source gates) |
+| `external-cuad.md` / `.json` | The synthetic-only model (1.1.1) and its extractor on CUAD's 102 test contracts (third-party, CC BY 4.0): classification, routing, extraction of the fields that can be scored, and what could not be scored ([ADR 0011](../adr/0011-external-data-sources.md)) |
+| `external-fatura.md` / `.json` | The synthetic-only model (1.1.1) and its extractor on FATURA's 2,000 held-out-layout invoice images (third-party, CC BY 4.0), read by the production OCR: the same sections, plus how often the OCR text contains each printed value, and results per layout |
 | `ocr-tesseract.md` / `.json` | OCR accuracy (character and word error rate) on rendered, degraded synthetic pages: scan-quality presets, configuration comparison, one-factor sweeps, confidence versus errors, and the effect on field extraction |
 
 Reproduce:
 
 ```bash
 python -m ml.training.train_classifier --version 0.9.0 --template-set v1 --out artifacts/models
-python -m ml.training.train_classifier --version 1.1.0 --template-set v2 --out artifacts/models
-python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.0   # writes here
-make ocr-eval                                                                    # OCR report; needs the tesseract binary, about 10 minutes
-make fetch-data external-ocr external-eval                                       # CUAD and FATURA reports; downloads about 710 MB once, OCR takes about 3 minutes
+python -m ml.training.train_classifier --version 1.1.1 --template-set v2 --out artifacts/models
+python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.1   # writes here
+make ocr-eval                                                                    # OCR report; needs the tesseract binary, about 12 minutes
+make fetch-data external-ocr external-eval                                       # CUAD and FATURA reports; downloads about 710 MB once, OCR takes about 7 minutes
+make train-external                                                              # 1.2.0, after fetch-data and external-ocr
+python scripts/export_evaluation.py artifacts/models/document-classifier/1.2.0
 ```
 
 The OCR report is deterministic for a given Tesseract and Pillow version (both are recorded in it), but it is not checked in CI, which would need an exact version match. Its regression tests run in CI instead (`tests/ml/test_ocr_eval.py`).
 
 ## Third-party data (contracts)
 
-[ADR 0011](../adr/0011-external-data-sources.md) adds licensed third-party data. The first source is [CUAD](https://www.atticusprojectai.org/cuad) (Hendrycks et al., NeurIPS 2021; CC BY 4.0): commercial contracts filed with the SEC. It is downloaded by checksum into the git-ignored `data/external/`, never committed. Its own test split (102 contracts) is used, and only for measurement.
+[ADR 0011](../adr/0011-external-data-sources.md) adds licensed third-party data. The first source is [CUAD](https://www.atticusprojectai.org/cuad) (Hendrycks et al., NeurIPS 2021; CC BY 4.0): commercial contracts filed with the SEC. It is downloaded by checksum into the git-ignored `data/external/`, never committed. Its own test split (102 contracts) is used for measurement only; since slice 4, its training split also trains model 1.2.0.
 
-Results for the production model 1.1.0, trained on synthetic data only ([full report](external-cuad.md)). Its classifier is the same as 1.0.0's; only the extractor differs:
+Results for model 1.1.1, trained on synthetic data only ([full report](external-cuad.md)). Its classifier is the same as 1.0.0's and 1.1.0's; only the extractor differs. The last column is 1.2.0, which is also trained on CUAD's and FATURA's training splits (see [Training on third-party data](#training-on-third-party-data-slice-4)):
 
-| | CUAD test (102 contracts) | Synthetic test |
-|---|---|---|
-| Contracts classified as contracts | 97.1% (95% CI 93.1–100%) | 100% |
-| Auto-accepted at the 0.971 threshold | 0 (median confidence 0.879) | 71.9% of all documents |
-| `start_date` recall / precision | 12.1% / 100% (33 scorable) | F1 0.9561 |
-| `party_a` correct / wrong and unflagged | 75 / 8 of 102 (1.0.0: 38 / 45) | F1 0.9664 |
-| `party_b` correct / wrong and unflagged | 53 / 5 of 102 (1.0.0: 6 / 59) | F1 0.958 |
+| | CUAD test (102 contracts) | Synthetic test | CUAD test, 1.2.0 |
+|---|---|---|---|
+| Contracts classified as contracts | 97.1% (95% CI 93.1–100%) | 100% | 100% |
+| Auto-accepted at the classification threshold (0.971; 1.2.0: 0.968) | 0 (median confidence 0.879) | 71.9% of all documents | 97 of 102, none wrong |
+| `start_date` recall / precision | 12.1% / 100% (33 scorable) | F1 0.9561 | same extractor |
+| `party_a` correct / wrong and unflagged | 75 / 8 of 102 (1.0.0: 38 / 45) | F1 0.9664 | same extractor |
+| `party_b` correct / wrong and unflagged | 53 / 5 of 102 (1.0.0: 6 / 59) | F1 0.958 | same extractor |
 
 The synthetic numbers do not carry over to real contracts. Classification holds up but loses all its confidence. Dates are rarely found. The first measurement (1.0.0, extractor `rules-1.1.0`) found mostly wrong party names with high confidence, which are shown to a reviewer without a flag. Extractor `rules-1.2.0`, released in 1.1.0, reads parties from the preamble only (see [Extraction](#extraction)). It was developed on CUAD's 408 training contracts and measured once on the test split, with the result above. `end_date`, `contract_number` and `contract_value` cannot be scored on CUAD (its annotations are clauses, not values; the report lists every exclusion).
 
 ## Third-party data (invoices)
 
-The second source is [FATURA](https://zenodo.org/records/10371464) (Limam et al., 2023; CC BY 4.0): 10,000 invoice images generated by other authors from 50 layouts. Its own split holds out 10 layouts (2,000 images), which are read by the production OCR and used for measurement only ([full report](external-fatura.md)):
+The second source is [FATURA](https://zenodo.org/records/10371464) (Limam et al., 2023; CC BY 4.0): 10,000 invoice images generated by other authors from 50 layouts. Its own split holds out 10 layouts (2,000 images), which are read by the production OCR and used for measurement only ([full report](external-fatura.md)). A fixed sample of 800 images from its 40 training layouts is used for rule development and, since slice 4, to train 1.2.0:
 
-| | FATURA test (2,000 invoices, 10 unseen layouts) | Synthetic test |
+| | FATURA test (2,000 invoices, 10 unseen layouts), 1.1.1 | Synthetic test | FATURA test, 1.2.0 |
+|---|---|---|---|
+| Invoices classified as invoices | 98.8% (95% CI 98.2–99.2%; 1.1.0 on the earlier OCR: 98.0%) | 100% | 100% |
+| Auto-accepted at the classification threshold (0.971; 1.2.0: 0.968) | 0 (median confidence 0.865) | 71.9% of all documents | 2,000, none wrong |
+
+| Field: correct / wrong and unflagged / correct but flagged | `rules-1.2.0`, earlier OCR | `rules-1.3.0`, current OCR | Printed value in the OCR text (earlier → current OCR) | Synthetic test F1 (`rules-1.3.0`) |
+|---|---|---|---|---|
+| `invoice_number` (1,600) | 43.8% / 228 / – | 86.4% / 9 / 43 | 64.5% → 87.4% | 0.9538 |
+| `invoice_date` (2,000) | 0% / 0 / – | 90.6% / 0 / 3 | 87.5% → 91.5% | 0.9875 |
+| `due_date` (1,400) | 0% / 0 / – | 99.1% / 9 / 0 | 93.6% → 99.1% | 0.9736 |
+| `vendor_name` (1,800) | 0% / 0 / – | 47.2% / 1 / 0 | 91.0% → 94.9% | 0.9221 |
+| `total_amount` (1,800) | 76.6% / 175 / – | 99.8% / 0 / 11 | 95.0% → 99.8% | 0.977 |
+| `currency` (1,191 scorable) | 97.0% / 36 / – | 100% / 0 / 0 | – | 0.9917 |
+
+With `rules-1.2.0`, dates and vendor names were never found: the parser didn't read `14-Apr-2022`, and the vendor rules expected a label or a Nordic, UK or German company suffix. Wrong invoice numbers came mostly from OCR misreading characters in these low-resolution images, and wrong totals from the rules.
+
+Two things changed between the columns, both developed on FATURA's 800-image training sample only ([ADR 0011](../adr/0011-external-data-sources.md)):
+
+- **Extractor `rules-1.3.0`**: the date formats, vendor names by legal form or letterhead, total labels, currency codes over symbols, and review hints for a word read with low OCR confidence, a total with both a symbol and a code (`$22.34 EUR`, where `$` was a `5`), and a total far from the subtotal.
+- **OCR of small images** ([ADR 0004](../adr/0004-ocr-engine.md)): FATURA's images are about 72 dpi. An image under 1,600 px is now also read upscaled, and the more confident reading is kept. Most remaining invoice-number errors had been characters the OCR misread; the share of printed invoice numbers found intact in the OCR text rose from 64.5% to 87.4%.
+
+The test split has been measured three times for extraction: with `rules-1.2.0`, with an earlier state of `rules-1.3.0` on the earlier OCR (ADR 0011 records it), and with the result above. `vendor_name` is still found in under half of the documents: on four of the ten test layouts the rules find 0, 0, 16 and 50 of 200 (the report lists each layout). Missing values are flagged. FATURA is generated, not scanned, so this is evidence about unseen layouts, not about real invoices.
+
+## Training on third-party data (slice 4)
+
+Model 1.2.0 has 1.1.1's algorithm and synthetic data, plus CUAD's and FATURA's training splits (`ml/datasets/combined.py`, [report](document-classifier-1.2.0.md)). Each source's documents are divided by group, contract or template, into train and validation, so validation measures groups the model hasn't seen; the test splits are untouched. The synthetic test split is still the test split of the quality gates.
+
+| | 1.1.1 (synthetic only) | 1.2.0 (plus CUAD and FATURA training splits) |
 |---|---|---|
-| Invoices classified as invoices | 98.0% (95% CI 97.3–98.6%) | 100% |
-| Auto-accepted at the 0.971 threshold | 0 (median confidence 0.866) | 71.9% of all documents |
-| `invoice_number` correct / wrong and unflagged | 43.8% / 228 of 1,600 | F1 0.9538 |
-| `total_amount` correct / wrong and unflagged | 76.6% / 175 of 1,800 | F1 0.977 |
-| `currency` correct | 97.0% (1,191 scorable) | F1 0.9917 |
-| `invoice_date`, `due_date`, `vendor_name` found | 0% (in the OCR text: 87.5%, 93.6%, 91.0%) | F1 0.9854, 0.9736, 0.9163 |
+| Training / validation documents | 1,800 / 600 | 2,766 / 842 (CUAD 326 / 82 contracts, FATURA 640 / 160 from 8 held-out templates) |
+| Classification threshold (selected on validation) | 0.971 | 0.968 |
+| Synthetic test: macro-F1, review rate, ECE | 1.0, 28.1%, 0.0671 | 1.0, 28.1%, 0.08 |
+| CUAD test: recognised, auto-accepted | 97.1%, 0 of 102 | 100%, 97 of 102 |
+| FATURA test: recognised, auto-accepted | 98.8%, 0 of 2,000 | 100%, 2,000 of 2,000 |
+| FATURA template 49: recognised | 176 of 200 | 200 of 200 |
+| Auto-accepted and wrong, on any test split | 0 | 0 |
 
-The dates are missed because the parser doesn't read `14-Apr-2022`, and the vendor because the rules expect a label or a Nordic, UK or German company suffix. Those misses are flagged for review. The wrong invoice numbers and totals are not: the numbers mostly come from OCR misreading characters in these low-resolution images, and the totals from the rules. FATURA is generated, not scanned, so this is evidence about unseen layouts, not about real invoices.
+Read these with three limits in mind:
+
+- **Each source contains one document type.** All of FATURA is invoices and all of CUAD is contracts, so 100% on their test splits can't tell a model that recognises an invoice from one that recognises FATURA's generator. As a check, 100 synthetic documents of all five types were rendered, read by the production OCR at four scan qualities and classified by both models: no document changed its type or its auto-acceptance (a development check, not a test split).
+- **The test layouts are new, the sources aren't.** FATURA's test templates come from the same generator as its training templates, and CUAD's test contracts from the same SEC filings, so these are in-source results. Real invoices and contracts from other sources haven't been measured.
+- **Application, medical certificate and correspondence** have no third-party data, so 1.2.0 is still synthetic-only for them.
+
+1.2.0 can't be rebuilt by CI or by a fresh install, because the third-party data is never committed. The bootstrap therefore still trains the synthetic-only 1.1.1, and a deployment upgrades to 1.2.0 by hand ([runbook](../operations/runbook.md#model-operations)).
+
+**Source gates.** The synthetic gates say little about a model trained on a source's training split, so a model trained on third-party data must also pass, on each source's own test split: class accuracy ≥ 0.95 and no auto-accepted wrong type (`source_gates` in `ml/training/quality_gates.json`; promotion is refused otherwise). The values were chosen after 1.2.0's test results had been seen, as a floor that a future model must not fall below, and are recorded here for that reason. A source that a model was trained on but which wasn't measured fails its gates. Classification only: extraction is the same rules for every model, and its results per source are in the reports above.
 
 ## Data: synthetic, and what that means
 
-The training data is synthetic. Third-party data is used for measurement only so far (see above), and there is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:
+The training data of 1.1.1 is synthetic; 1.2.0 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:
 
 - invoice
 - contract
@@ -79,30 +117,31 @@ Dataset versions are content-addressed (`synthetic-<generator>-s<seed>-<hash>`),
 
 ## Model versions
 
-| | 0.9.0 | 1.0.0 (retired) | 1.1.0 (production) |
-|---|---|---|---|
-| Dataset | `synthetic-1.0.0-s42-427924f561` (template set v1) | `synthetic-1.1.0-s42-ac3c4a39eb` (template set v2) | same as 1.0.0 |
-| Extractor | `rules-1.2.0` | `rules-1.1.0` | `rules-1.2.0` |
-| Quality gates | **failed** (`test_min_class_recall`) | passed | passed |
-| Macro-F1 / accuracy | 0.9511 / 0.9587 | 1.0 / 1.0 | 1.0 / 1.0 |
-| Min. class recall | 0.7311 (contract) | 1.0 | 1.0 |
-| Held-out-layout accuracy | 0.8533 | 1.0 (optimistic, see below) | 1.0 (optimistic) |
-| ECE (calibrated / uncalibrated) | 0.0629 / 0.0908 | 0.0671 / 0.1228 | 0.0671 / 0.1228 |
-| Overconfidence error | 0.0112 | 0.0 | 0.0 |
-| Review rate at threshold | 0.2812 | 0.2812 | 0.2812 |
-| Field threshold | 0.475 | 0.539 | 0.475 |
-| Extraction micro-F1 (true type / end-to-end) | 0.9646 / 0.9443 | 0.9486 / 0.9486 | 0.9646 / 0.9646 |
-| Classifier p50 latency | ~1.3 ms per document (machine dependent) | ~1.4 ms | ~1.2 ms |
+| | 0.9.0 | 1.0.0 (retired) | 1.1.0 (superseded) | 1.1.1 (bootstrap production) | 1.2.0 (manual upgrade) |
+|---|---|---|---|---|---|
+| Dataset | `synthetic-1.0.0-s42-427924f561` (template set v1) | `synthetic-1.1.0-s42-ac3c4a39eb` (template set v2) | same as 1.0.0 | same as 1.0.0 | same, plus CUAD's and FATURA's training splits |
+| Extractor | `rules-1.2.0` (published report) | `rules-1.1.0` | `rules-1.2.0` | `rules-1.3.0` | `rules-1.3.0` |
+| Quality gates | **failed** (`test_min_class_recall`) | passed | passed | passed | passed, including the source gates |
+| Macro-F1 / accuracy | 0.9511 / 0.9587 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 |
+| Min. class recall | 0.7311 (contract) | 1.0 | 1.0 | 1.0 | 1.0 |
+| Held-out-layout accuracy | 0.8533 | 1.0 (optimistic, see below) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) |
+| ECE (calibrated / uncalibrated) | 0.0629 / 0.0908 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.08 / 0.1303 |
+| Overconfidence error | 0.0112 | 0.0 | 0.0 | 0.0 | 0.0 |
+| Classification threshold / review rate | – / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.968 / 0.2812 |
+| Field threshold | 0.475 | 0.539 | 0.475 | 0.475 | 0.475 |
+| Extraction micro-F1 (true type / end-to-end) | 0.9646 / 0.9443 | 0.9486 / 0.9486 | 0.9646 / 0.9646 | 0.9651 / 0.9651 | 0.9651 / 0.9651 |
+| Classifier p50 latency | ~1.3 ms per document (machine dependent) | ~1.4 ms | ~1.2 ms | ~1.3 ms | ~1.3 ms |
 
-All three share the same algorithm: TF-IDF (word 1–2-grams + character 3–5-grams), then logistic regression, then sigmoid calibration on the validation split.
+All share the same algorithm: TF-IDF (word 1–2-grams + character 3–5-grams), then logistic regression, then sigmoid calibration on the validation split. All numbers in this table are on the synthetic test split.
 
-- 0.9.0 and 1.0.0 differ only in their training layouts. 0.9.0 is retrained by the bootstrap with the current extractor, so its report shows `rules-1.2.0`.
-- 1.0.0 and 1.1.0 have the same classifier configuration and data, so every classification number is identical. They differ in the extractor, and therefore in the field threshold, which is re-selected on validation for the extractor it will run with.
-- 1.0.0 can't be reproduced from the current code. [Its report](document-classifier-1.0.0.md) is kept as released, as the record of what ran in production.
+- 0.9.0 and 1.0.0 differ only in their training layouts. The bootstrap retrains 0.9.0 with the current extractor, so a fresh deployment's 0.9.0 runs `rules-1.3.0`; its classification, and the gate it fails, don't depend on the extractor. The published report was exported with `rules-1.2.0` and isn't re-checked.
+- 1.0.0, 1.1.0 and 1.1.1 have the same classifier configuration and data, so every classification number is identical. They differ in the extractor, and therefore possibly in the field threshold, which is re-selected on validation for the extractor it will run with. A new extractor means a new model version even when the threshold doesn't move, because the package records the extractor it was evaluated with.
+- 1.2.0 differs from 1.1.1 only in its training data (see [Training on third-party data](#training-on-third-party-data-slice-4)).
+- 1.0.0 and 1.1.0 can't be reproduced from the current code. Their reports are kept as released, as the record of what ran in production.
 
 ## How 1.0.0 came about: read this before quoting its numbers
 
-Everything in this section applies to 1.1.0 as well, which has the same classifier.
+Everything in this section applies to 1.1.0 and 1.1.1 as well, which have the same classifier.
 
 1. **0.9.0 failed a gate.** Its training data had one contract layout, so it recalled only 73% of contracts. Most misses were the held-out memorandum-of-understanding layout. The gate `min_class_recall ≥ 0.8` blocked promotion, and the model registry refuses to promote it. 0.9.0 is kept in the registry as evidence that the gates work.
 2. **Fix: more diverse training layouts** (template set v2 adds a framework-agreement contract layout and an e-service application layout). The test split is identical for v1 and v2; test-only layouts are never used for training.
@@ -117,9 +156,9 @@ Everything in this section applies to 1.1.0 as well, which has the same classifi
 
 The extractor is rule-based (`ml/extraction`). Each field has anchored patterns with a strength, plus parsers that normalize dates, amounts, IBANs and names. Every value keeps its page, character span and word bounding boxes. Field confidence is pattern strength × parse quality × OCR confidence × agreement between candidates.
 
-| Field F1 (1.1.0, test) | All docs (end-to-end) | Held-out layouts | OCR-noise slice |
+| Field F1 (1.1.1, test) | All docs (end-to-end) | Held-out layouts | OCR-noise slice |
 |---|---|---|---|
-| micro | 0.9646 | 0.9578 | 0.8539 |
+| micro | 0.9651 | 0.9578 | 0.8559 |
 | total_amount | 0.977 | 0.9624 | 0.9091 |
 | iban | 0.9545 | 0.9559 | 0.825 |
 | party_a / party_b | 0.9664 / 0.958 | 0.9688 / 0.9375 | 0.8667 / 0.8333 |
@@ -141,6 +180,7 @@ The extractor is rule-based (`ml/extraction`). Each field has anchored patterns 
 | Contract party names wrapped onto the next line were cut to the first word, with high confidence | party_a F1 0.7679 → 0.8089, micro-F1 0.947 → 0.9486 |
 | Name cleaning dropped the closing bracket of names such as "Regional Social Insurance Office (Demo)" | part of the next row's change; `sender` F1 0.6813 → 0.9176 |
 | `rules-1.2.0` (released as model 1.1.0): parties matched "between X and Y" anywhere, so real contracts returned boilerplate fragments ("the parties with respect to …") with high confidence. Parties now come from the preamble only, from `Party A:` labels or after an agreement word ("This Agreement is made by and between …"). A name ends where its description starts (", a Delaware corporation", "(the …)", " of <address>"), and a value that doesn't look like a name is dropped, which routing flags as missing | party_a F1 0.8089 → 0.9664, party_b 0.9492 → 0.958, micro-F1 0.9486 → 0.9646; on CUAD test, wrong unflagged party values 45 → 8 and 59 → 5 |
+| `rules-1.3.0` (released as models 1.1.1 and 1.2.0): invoices from FATURA's training sample. Abbreviated months and dates after a mid-line `Date:` label, `Invoice ID`, due-amount labels, vendor names by legal form, letterhead or title line, currency codes over symbols, and review hints for low OCR word confidence and implausible totals | vendor_name F1 0.9163 → 0.9221, invoice_date 0.9854 → 0.9875, micro-F1 0.9646 → 0.9651; on FATURA test, together with the OCR change, wrong unflagged values 228 → 9 (invoice numbers), 175 → 0 (totals), 36 → 0 (currency) |
 
 The `rules-1.2.0` rules were developed on CUAD's training split and the synthetic validation split. CUAD's test split was measured once, afterwards. The wrapped-name defect was a *silent* error found by processing the sample documents end to end: a truncated name was accepted with confidence 0.88. Two changes followed:
 
@@ -149,10 +189,12 @@ The `rules-1.2.0` rules were developed on CUAD's training split and the syntheti
 
 ## Routing thresholds (selected on validation, reported on test)
 
-| | Selection rule | 1.1.0 value | Test result |
+| | Selection rule | 1.1.1 value | Test result |
 |---|---|---|---|
-| Classification | lowest threshold with ≥ 99% accuracy among accepted validation docs | 0.971 | coverage 71.9%, accepted accuracy 100%, **28.1% sent to review although all were correct** |
-| Field | lowest threshold with ≥ 97% precision among accepted validation fields | 0.475 (1.0.0: 0.539) | 99.97% of predicted fields auto-accepted (1 of 3,796 flagged), accepted precision 98.1% |
+| Classification | lowest threshold with ≥ 99% accuracy among accepted validation docs | 0.971 (1.2.0: 0.968) | coverage 71.9%, accepted accuracy 100%, **28.1% sent to review although all were correct** |
+| Field | lowest threshold with ≥ 97% precision among accepted *synthetic* validation fields | 0.475 (1.0.0: 0.539) | 99.97% of predicted fields auto-accepted (1 of 3,794 flagged), accepted precision 98.2% |
+
+For 1.2.0 the classification threshold is selected on the combined validation split. The field threshold is selected on synthetic validation only: third-party documents carry gold values for some fields only, so their unscored predictions would distort precision.
 
 The 28% classification review rate is the cost of the underconfident calibration described above. A reviewer confirms these documents with one click, but it is avoidable work. Recalibrating (for example temperature scaling or isotonic regression on a larger validation set), measured against the same gates, is the next improvement.
 
@@ -160,7 +202,7 @@ Field-level review also covers what thresholds can't: missing required fields, f
 
 ## Not measured (so no claims are made)
 
-- Anything on real invoices, medical certificates, applications or correspondence (CUAD covers contracts only; see [ADR 0011](../adr/0011-external-data-sources.md) for the planned sources).
+- Anything on real invoices, medical certificates, applications or correspondence. CUAD covers real contracts; FATURA's invoices are generated ([ADR 0011](../adr/0011-external-data-sources.md) lists the planned sources).
 - OCR accuracy on real scans, and any comparison between OCR engines. [`ocr-tesseract.md`](ocr-tesseract.md) measures one engine on synthetic, machine-rendered pages only.
 - A transformer or layout-aware model comparison. The `transformer` optional dependency exists, but no experiment has been run.
 - Throughput and latency of the full pipeline under load. The end-to-end demo processed 9 documents concurrently in about 2–3 s on a laptop. That is an observation, not a benchmark.

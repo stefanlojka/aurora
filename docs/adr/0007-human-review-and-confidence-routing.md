@@ -40,8 +40,9 @@ Automated results go into decisions about invoices, contracts and social-insuran
 
 ## Consequences
 
-- **Measured cost** (1.1.0, synthetic test):
+- **Measured cost** (1.1.1, synthetic test):
   - The classification threshold of 0.971 sends **28.1%** of documents to review, although all of them were correct. Calibration is underconfident.
-  - At the field threshold of 0.475 (extractor `rules-1.2.0`), 99.97% of fields are auto-accepted, at 98.1% precision. In 1.0.0 (`rules-1.1.0`) the threshold was 0.539 and test precision 96.8%, slightly below the 97% validation target. The threshold is re-selected whenever the extractor changes, which means a new model version.
+  - At the field threshold of 0.475 (extractor `rules-1.3.0`; `rules-1.2.0` gave the same threshold), 99.97% of fields are auto-accepted, at 98.2% precision. In 1.0.0 (`rules-1.1.0`) the threshold was 0.539 and test precision 96.8%, slightly below the 97% validation target. The threshold is re-selected whenever the extractor changes, which means a new model version.
+- **On third-party documents** the synthetic-only 1.1.1 auto-accepts none of CUAD's 102 test contracts and none of FATURA's 2,000 test invoices: all of them go to review. 1.2.0, trained on those sources' training splits as well, auto-accepts 97 and 2,000, with no wrong type accepted ([ADR 0011](0011-external-data-sources.md)).
 - **The next improvement is recalibration**, measured against the same gates, to cut the needless review load without raising overconfidence.
 - The review rate is exported as a metric. An alert fires when it shifts (`AuroraReviewRateShift`), serving as a proxy for drift or a bad promotion.

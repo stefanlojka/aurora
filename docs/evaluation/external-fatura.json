@@ -2,7 +2,7 @@
   "label": "invoice",
   "model": {
     "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb",
-    "extractor_version": "rules-1.2.0",
+    "extractor_version": "rules-1.3.0",
     "name": "document-classifier",
     "thresholds": {
       "classification": 0.971,
@@ -13,7 +13,10 @@
         "selected_on": "validation split"
       }
     },
-    "version": "1.1.0"
+    "training_sources": [
+      "synthetic"
+    ],
+    "version": "1.1.1"
   },
   "results": {
     "by_group": {
@@ -22,23 +25,23 @@
         "classified_correctly": 200,
         "fields_correct": {
           "currency": [
-            125,
+            130,
             130
           ],
           "due_date": [
-            0,
+            200,
             200
           ],
           "invoice_date": [
-            0,
+            200,
             200
           ],
           "invoice_number": [
-            84,
+            199,
             200
           ],
           "total_amount": [
-            187,
+            200,
             200
           ],
           "vendor_name": [
@@ -53,27 +56,27 @@
         "classified_correctly": 200,
         "fields_correct": {
           "currency": [
-            124,
+            132,
             132
           ],
           "due_date": [
-            0,
+            200,
             200
           ],
           "invoice_date": [
-            0,
+            200,
             200
           ],
           "invoice_number": [
-            92,
+            188,
             200
           ],
           "total_amount": [
-            147,
+            200,
             200
           ],
           "vendor_name": [
-            0,
+            16,
             200
           ]
         },
@@ -84,23 +87,23 @@
         "classified_correctly": 200,
         "fields_correct": {
           "currency": [
-            132,
+            136,
             136
           ],
           "invoice_date": [
-            0,
+            200,
             200
           ],
           "invoice_number": [
-            112,
+            195,
             200
           ],
           "total_amount": [
-            190,
+            200,
             200
           ],
           "vendor_name": [
-            0,
+            200,
             200
           ]
         },
@@ -111,27 +114,27 @@
         "classified_correctly": 200,
         "fields_correct": {
           "currency": [
-            126,
+            136,
             136
           ],
           "due_date": [
-            0,
+            199,
             200
           ],
           "invoice_date": [
-            0,
+            193,
             200
           ],
           "invoice_number": [
-            91,
+            197,
             200
           ],
           "total_amount": [
-            179,
+            200,
             200
           ],
           "vendor_name": [
-            0,
+            88,
             200
           ]
         },
@@ -142,23 +145,23 @@
         "classified_correctly": 200,
         "fields_correct": {
           "currency": [
-            134,
+            135,
             135
           ],
           "invoice_date": [
-            0,
+            200,
             200
           ],
           "invoice_number": [
-            115,
+            192,
             200
           ],
           "total_amount": [
-            157,
+            200,
             200
           ],
           "vendor_name": [
-            0,
+            96,
             200
           ]
         },
@@ -166,18 +169,18 @@
       },
       "template-39": {
         "auto_accepted": 0,
-        "classified_correctly": 199,
+        "classified_correctly": 200,
         "fields_correct": {
           "due_date": [
-            0,
+            200,
             200
           ],
           "invoice_date": [
-            0,
+            200,
             200
           ],
           "invoice_number": [
-            117,
+            192,
             200
           ]
         },
@@ -185,26 +188,26 @@
       },
       "template-4": {
         "auto_accepted": 0,
-        "classified_correctly": 198,
+        "classified_correctly": 199,
         "fields_correct": {
           "currency": [
-            121,
+            122,
             122
           ],
           "due_date": [
-            0,
+            200,
             200
           ],
           "invoice_date": [
-            0,
+            200,
             200
           ],
           "total_amount": [
-            185,
+            200,
             200
           ],
           "vendor_name": [
-            0,
+            200,
             200
           ]
         },
@@ -212,22 +215,22 @@
       },
       "template-49": {
         "auto_accepted": 0,
-        "classified_correctly": 162,
+        "classified_correctly": 176,
         "fields_correct": {
           "currency": [
             134,
             134
           ],
           "invoice_date": [
-            0,
+            108,
             200
           ],
           "invoice_number": [
-            1,
+            33,
             200
           ],
           "total_amount": [
-            0,
+            200,
             200
           ],
           "vendor_name": [
@@ -242,23 +245,23 @@
         "classified_correctly": 200,
         "fields_correct": {
           "currency": [
-            134,
+            135,
             135
           ],
           "due_date": [
-            0,
+            200,
             200
           ],
           "invoice_date": [
-            0,
+            112,
             200
           ],
           "total_amount": [
-            148,
+            200,
             200
           ],
           "vendor_name": [
-            0,
+            50,
             200
           ]
         },
@@ -269,27 +272,27 @@
         "classified_correctly": 200,
         "fields_correct": {
           "currency": [
-            125,
+            131,
             131
           ],
           "due_date": [
-            0,
+            188,
             200
           ],
           "invoice_date": [
-            0,
+            200,
             200
           ],
           "invoice_number": [
-            89,
-            200
-          ],
-          "total_amount": [
             186,
             200
           ],
+          "total_amount": [
+            197,
+            200
+          ],
           "vendor_name": [
-            0,
+            200,
             200
           ]
         },
@@ -297,23 +300,24 @@
       }
     },
     "classification": {
-      "accuracy": 0.9795,
+      "accuracy": 0.9875,
       "accuracy_ci95": [
-        0.973,
-        0.9855
+        0.982,
+        0.992
       ],
       "auto_accepted": 0,
       "auto_accepted_correct": 0,
       "auto_accepted_wrong": 0,
       "confidence_quantiles": {
-        "10": 0.6262,
-        "50": 0.8664,
-        "90": 0.937
+        "10": 0.6467,
+        "50": 0.8646,
+        "90": 0.9305
       },
       "n": 2000,
       "predicted": {
-        "correspondence": 41,
-        "invoice": 1959
+        "contract": 1,
+        "correspondence": 24,
+        "invoice": 1975
       },
       "sent_to_review": 2000,
       "threshold": 0.971
@@ -322,45 +326,48 @@
       "field_threshold": 0.475,
       "fields": {
         "currency": {
+          "correct_flagged": 0,
           "gold": 1191,
-          "predicted_on_docs_without_gold": 176,
+          "predicted_on_docs_without_gold": 743,
           "recall_ci95": [
-            0.9597,
-            0.979
+            1.0,
+            1.0
           ],
           "scores": {
-            "exact_match": 0.9698,
-            "f1": 0.9698,
-            "precision": 0.9698,
-            "recall": 0.9698,
+            "exact_match": 1.0,
+            "f1": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
             "support": 1191
           },
           "wrong_day_month_swapped": null,
-          "wrong_unflagged": 36
+          "wrong_unflagged": 0
         },
         "due_date": {
+          "correct_flagged": 0,
           "gold": 1400,
           "predicted_on_docs_without_gold": 0,
           "printed_value_in_text": {
             "docs": 1400,
-            "found": 1311,
-            "rate": 0.9364
+            "found": 1388,
+            "rate": 0.9914
           },
           "recall_ci95": [
-            0.0,
-            0.0
+            0.9857,
+            0.995
           ],
           "scores": {
-            "exact_match": 0.0,
-            "f1": 0.0,
-            "precision": 0.0,
-            "recall": 0.0,
+            "exact_match": 0.9907,
+            "f1": 0.9921,
+            "precision": 0.9936,
+            "recall": 0.9907,
             "support": 1400
           },
           "wrong_day_month_swapped": 0,
-          "wrong_unflagged": 0
+          "wrong_unflagged": 9
         },
         "iban": {
+          "correct_flagged": 0,
           "gold": 0,
           "predicted_on_docs_without_gold": 0,
           "recall_ci95": null,
@@ -369,92 +376,96 @@
           "wrong_unflagged": 0
         },
         "invoice_date": {
+          "correct_flagged": 3,
           "gold": 2000,
           "predicted_on_docs_without_gold": 0,
           "printed_value_in_text": {
             "docs": 2000,
-            "found": 1750,
-            "rate": 0.875
+            "found": 1829,
+            "rate": 0.9145
           },
           "recall_ci95": [
-            0.0,
-            0.0
+            0.8935,
+            0.919
           ],
           "scores": {
-            "exact_match": 0.0,
-            "f1": 0.0,
-            "precision": 0.0,
-            "recall": 0.0,
+            "exact_match": 0.9065,
+            "f1": 0.9505,
+            "precision": 0.9989,
+            "recall": 0.9065,
             "support": 2000
           },
           "wrong_day_month_swapped": 0,
           "wrong_unflagged": 0
         },
         "invoice_number": {
+          "correct_flagged": 43,
           "gold": 1600,
           "predicted_on_docs_without_gold": 0,
           "printed_value_in_text": {
             "docs": 1600,
-            "found": 1032,
-            "rate": 0.645
+            "found": 1398,
+            "rate": 0.8738
           },
           "recall_ci95": [
-            0.415,
-            0.4625
+            0.8462,
+            0.88
           ],
           "scores": {
-            "exact_match": 0.4381,
-            "f1": 0.5544,
-            "precision": 0.7546,
-            "recall": 0.4381,
+            "exact_match": 0.8638,
+            "f1": 0.9171,
+            "precision": 0.9774,
+            "recall": 0.8638,
             "support": 1600
           },
           "wrong_day_month_swapped": null,
-          "wrong_unflagged": 228
+          "wrong_unflagged": 9
         },
         "total_amount": {
-          "gold": 1800,
-          "predicted_on_docs_without_gold": 38,
-          "printed_value_in_text": {
-            "docs": 1800,
-            "found": 1710,
-            "rate": 0.95
-          },
-          "recall_ci95": [
-            0.7456,
-            0.7856
-          ],
-          "scores": {
-            "exact_match": 0.7661,
-            "f1": 0.8109,
-            "precision": 0.8613,
-            "recall": 0.7661,
-            "support": 1800
-          },
-          "wrong_day_month_swapped": null,
-          "wrong_unflagged": 175
-        },
-        "vendor_name": {
+          "correct_flagged": 11,
           "gold": 1800,
           "predicted_on_docs_without_gold": 0,
           "printed_value_in_text": {
             "docs": 1800,
-            "found": 1638,
-            "rate": 0.91
+            "found": 1797,
+            "rate": 0.9983
           },
           "recall_ci95": [
-            0.0,
-            0.0
+            0.9961,
+            1.0
           ],
           "scores": {
-            "exact_match": 0.0,
-            "f1": 0.0,
-            "precision": 0.0,
-            "recall": 0.0,
+            "exact_match": 0.9983,
+            "f1": 0.9983,
+            "precision": 0.9983,
+            "recall": 0.9983,
             "support": 1800
           },
           "wrong_day_month_swapped": null,
           "wrong_unflagged": 0
+        },
+        "vendor_name": {
+          "correct_flagged": 0,
+          "gold": 1800,
+          "predicted_on_docs_without_gold": 0,
+          "printed_value_in_text": {
+            "docs": 1800,
+            "found": 1709,
+            "rate": 0.9494
+          },
+          "recall_ci95": [
+            0.4483,
+            0.4939
+          ],
+          "scores": {
+            "exact_match": 0.4722,
+            "f1": 0.6413,
+            "precision": 0.9988,
+            "recall": 0.4722,
+            "support": 1800
+          },
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 1
         }
       }
     }
@@ -512,7 +523,7 @@
           "psm": 3,
           "reader": "ml.preprocessing.ocr.extract_image"
         },
-        "sha256": "e865f8e4c72e82241c5cfdb9d3677d3cb96cdf0217e76905276ab5f571e5922c",
+        "sha256": "5f3c3aec6f23d1933bcf4c375cf87c906a455e4d38a098122fee5b5402d6d749",
         "templates": [
           2,
           4,
@@ -544,7 +555,7 @@
       "iban": 0.9545,
       "incapacity_from": 0.9659,
       "incapacity_to": 0.9659,
-      "invoice_date": 0.9854,
+      "invoice_date": 0.9875,
       "invoice_number": 0.9538,
       "issue_date": 1.0,
       "letter_date": 0.9861,
@@ -558,7 +569,7 @@
       "start_date": 0.9561,
       "subject": 0.9471,
       "total_amount": 0.977,
-      "vendor_name": 0.9163
+      "vendor_name": 0.9221
     }
   }
 }

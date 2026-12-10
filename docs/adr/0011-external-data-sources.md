@@ -1,6 +1,6 @@
 # ADR 0011: Third-party data for training and evaluation
 
-- **Status:** accepted (2026-12-09). Slice 1 (CUAD contracts) and slice 2 (FATURA invoices, 2026-12-10) are implemented; medical certificates and applications are planned (see Decision 1).
+- **Status:** accepted (2026-12-09). Slice 1 (CUAD contracts) and slice 2 (FATURA invoices, 2026-12-10) are implemented, and slice 4 (training on both, model 1.2.0, 2026-12-10); medical certificates and applications are planned (see Decision 1).
 - **Evidence:** [external-cuad.md](../evaluation/external-cuad.md), [external-fatura.md](../evaluation/external-fatura.md)
 
 ## Context
@@ -32,10 +32,10 @@ Constraints:
 
 5. **The headline safety metric is "wrong and unflagged".** A missing or low-confidence value is flagged and blocks approval. A wrong value at or above the field threshold, with no extractor hint, is shown without a flag. That count is reported for every field.
 
-6. **When external data is used for training** (a later slice), synthetic documents stay in every class and split, and results are reported per source, so the classifier cannot score well by recognising a source (its length, wording or layout) instead of a document type.
+6. **When external data is used for training** (slice 4), synthetic documents stay in every class and split, and results are reported per source, so the classifier cannot score well by recognising a source (its length, wording or layout) instead of a document type. Only a source's training split is trained on, divided by group into train and validation. A model trained on a source must pass that source's gates on its test split (`source_gates` in `ml/training/quality_gates.json`), measured by the training run.
 
 7. **Image sources are read by the production OCR.** `make external-ocr` runs `ml.preprocessing.ocr.extract_image` in the OCR worker's image, so the text comes from the Tesseract build and code path production uses. The text is cached per split under `data/external/<source>/ocr/`, with each image's SHA-256. The evaluation refuses a cache that doesn't cover the split or was read from other images. Text shipped with a dataset is not used: FATURA's is OCR of the templates before new values were printed over them, and doesn't match the images.
-8. **Not in CI yet.** The report (`make external-eval`) is committed like the OCR report. CI runs the regression tests, which use synthetic fixtures only.
+8. **Not in CI yet.** The report (`make external-eval`) is committed like the OCR report. CI runs the regression tests, which use synthetic fixtures only. A model trained on third-party data is therefore never the bootstrap's model: it is installed by hand, and its evidence is re-checked by hand (`make evaluation-check-external`).
 
 ## Alternatives considered
 
@@ -48,7 +48,7 @@ Constraints:
 
 ## Consequences
 
-First measurement of production model 1.0.0 (trained on synthetic data only) on CUAD's 102 test contracts. The [current report](../evaluation/external-cuad.md) shows its successor, 1.1.0:
+First measurement of production model 1.0.0 (trained on synthetic data only) on CUAD's 102 test contracts. The [current report](../evaluation/external-cuad.md) shows its successor 1.1.1:
 
 - **Classification:** 99 of 102 predicted as contracts (97.1%, 95% CI 93.1–100%). None reached the classification threshold of 0.971 (median confidence 0.879), so every contract would go to review: safe, but no automation.
 - **Extraction (given the correct type):**
@@ -72,4 +72,39 @@ First measurement of production model 1.0.0 (trained on synthetic data only) on 
   - **`total_amount`:** 76.6% correct, and **175 of 1,800 wrong values unflagged**. The printed total is in the OCR text in 95.0% of the documents, so most errors are the rules. On the training sample, the weak "total" rule takes the 14 from "Total payment due in 14 days".
   - **`currency`:** 97.0% correct where it can be scored; 609 totals print only `$` and aren't scored. No IBAN was found on any document (FATURA has none).
   - These are generated invoices, not scans, and the results come from 10 layouts. They are evidence about layouts the rules weren't written for, not about real invoices.
+- **Follow-up, extractor `rules-1.3.0`, first state:** developed on the 800-image training sample only, then measured once more on the test split. This is the second measurement of FATURA's test split (the first was `rules-1.2.0` above). The rules were extended afterwards, again on the training sample only, before release (next entry).
+  - Rule changes:
+    - abbreviated month names (`14-Apr-2022`, `Apr 14, 2022`);
+    - `Invoice ID` as an invoice-number label;
+    - `BALANCE DUE`, `AMOUNT_DUE` and `DUE_AMOUNT` as total labels, and `TOTAL :` as its own rule;
+    - the weak "total" rule no longer takes a number of days or a percentage;
+    - vendor names from a legal form (`LLC`, `PLC`, `Group`, `and Sons`, …) or from the letterhead line above an `Address:` line;
+    - a currency code beats a currency symbol, because the OCR reads a leading `5` as `$` but doesn't invent a code.
+  - Three new review hints, which routing turns into `extraction_uncertain` ([ADR 0007](0007-human-review-and-confidence-routing.md)):
+    - `ocr_low_confidence`: a word of the value was read with OCR confidence below 0.6. The cutoff was chosen on the training sample, where misread invoice numbers had a median lowest word confidence of 0.41 against 0.78 for correct ones. Amounts are exempt because their misreads were read as confidently as correct values. The inference worker now loads the OCR artifact before extracting, to pass the word confidences on.
+    - `currency_marks_doubled`: a total with a symbol before it and a code after it (`$22.34 EUR`), which on the training sample was always a lost digit.
+    - `total_far_from_subtotal`: a total under half or over twice the subtotal on the same page.
+  - Test split, wrong values without a flag: `invoice_number` 228 → 55, `total_amount` 175 → 8, `currency` 36 → 0. Correct values:
+    - `invoice_number` 43.8% → 61.1%;
+    - `total_amount` 76.6% → 94.6%;
+    - `currency` 97.0% → 100% of 1,191;
+    - `invoice_date` 0 → 80.9%, `due_date` 0 → 93.3%, with 12 and 12 wrong unflagged;
+    - `vendor_name` 0 → 51.1%, at 99.8% precision, with 1 wrong unflagged.
+  - The flags have a price, now reported as *correct, flagged*: a reviewer has to check 267 correct invoice numbers, 200 correct vendor names, 36 and 19 correct dates and 15 correct totals. On the training sample only 20 of 267 correct vendor names were flagged, so the test layouts differ there. Under this decision, the test split isn't used to find out why.
+  - Synthetic test: `vendor_name` F1 0.9163 → 0.9221, micro-F1 0.9646 → 0.965; nothing else changed. CUAD is unchanged.
+  - Not fixed in this state: template 49's classification (a model issue), invoice numbers the OCR misreads with high confidence (55), and vendor names without a legal form or an `Address:` line below them.
+- **Follow-up, OCR of small images and `rules-1.3.0` as released (models 1.1.1 and 1.2.0).** Third measurement of FATURA's test split, after these changes, all developed on the training sample:
+  - The OCR reads an image under 1,600 px a second time, upscaled by a whole factor, and keeps the reading with the higher mean word confidence ([ADR 0004](0004-ocr-engine.md)). On the training sample, upscaled readings were kept for 781 of 800 images.
+  - Upscaled readings join columns more often (`Tel: … Date: 25-Oct-2018`), so a date after a `Date:` label in the middle of a line is read (strength 0.8; not after `due`, `ship`, `order`, `delivery` or `expiry`).
+  - Two vendor rules: a name on the line under an `INVOICE` title, and a name followed on the same line by the title, an `Address:` label or `Buyer`. A rule for the first line of the page was tried and dropped: on the training sample it added nine wrong values without a flag.
+  - Results with 1.1.1, wrong unflagged in brackets: `invoice_number` 86.4% (9), `invoice_date` 90.6% (0), `due_date` 99.1% (9), `vendor_name` 47.2% (1), `total_amount` 99.8% (0), `currency` 100% (0). Correct values sent to review fell from 267 to 43 invoice numbers and from 200 to 0 vendor names. Invoices recognised: 98.8% (was 98.0%), still none auto-accepted.
+  - `vendor_name` fell from 51.1% to 47.2%. The rules find 0, 0, 16 and 50 of 200 on four test layouts; under this decision the test split isn't used to find out why.
+  - Synthetic test with 1.1.1: `invoice_date` F1 0.9854 → 0.9875, `vendor_name` 0.9163 → 0.9221, micro-F1 0.9646 → 0.9651. CUAD is unchanged.
+- **Slice 4, training on third-party data** (model 1.2.0, [report](../evaluation/document-classifier-1.2.0.md)). The synthetic dataset plus CUAD's 408 training contracts and FATURA's 800-image training sample (`ml/datasets/combined.py`). Each source is divided by group (contract, template) with a fixed seed: 20% of the groups go to validation, so that validation, like the test splits, measures groups the model hasn't seen. Test splits are never trained on. Same algorithm and gates as 1.1.1:
+  - Classification threshold 0.968, selected on the combined validation split; the field threshold is selected on synthetic validation only, since third-party documents carry gold values for some fields only.
+  - Synthetic test: identical classification to 1.1.1 except ECE (0.0671 → 0.08, all underconfidence).
+  - CUAD test: 100% recognised, 97 of 102 auto-accepted (1.1.1: 97.1%, none). FATURA test: 100%, all 2,000 auto-accepted (1.1.1: 98.8%, none); template 49 is recognised in all 200. No test split has an auto-accepted wrong type. This is the first measurement of the test splits with a model trained on the sources; the gate run repeats it with the same deterministic model.
+  - Limits: each source contains one document type, so 100% can't separate "invoice" from "FATURA's generator". As a check, 100 synthetic documents of all five types, read by the production OCR at four scan qualities, were classified by 1.1.1 and 1.2.0: no type or auto-acceptance changed. The sources' test layouts are new, but they come from the same generator or the same filings.
+  - **Source gates:** a model trained on a source must also reach class accuracy ≥ 0.95 and no auto-accepted wrong type on that source's test split, and the registry refuses to promote it otherwise. The values were set after 1.2.0's results were seen, as a floor; this is recorded so that a reader can judge it.
+  - 1.2.0 can't be rebuilt by CI or the bootstrap, which never see third-party data. The bootstrap trains the synthetic-only 1.1.1; a deployment upgrades to 1.2.0 by hand ([runbook](../operations/runbook.md#model-operations)), and `make evaluation-check-external` re-checks its published evidence where the data is present.
 - Every future source adds an entry, a loader with its own gold derivation, and a report. The fetch step is manual; the data never reaches git or CI.

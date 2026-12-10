@@ -1,6 +1,6 @@
 """Copy a trained model package's evaluation evidence into docs/evaluation.
 
-    python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.0
+    python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.1
 
 Writes <name>-<version>.md (human-readable report) and <name>-<version>.json
 (metadata + full evaluation) so the documented numbers are exactly the measured ones.
