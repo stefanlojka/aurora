@@ -67,6 +67,25 @@ Two things changed between the columns, both developed on FATURA's 800-image tra
 
 The test split has been measured three times for extraction: with `rules-1.2.0`, with an earlier state of `rules-1.3.0` on the earlier OCR (ADR 0011 records it), and with the result above. `vendor_name` is still found in under half of the documents: on four of the ten test layouts the rules find 0, 0, 16 and 50 of 200 (the report lists each layout). Missing values are flagged. FATURA is generated, not scanned, so this is evidence about unseen layouts, not about real invoices.
 
+## Third-party data (medical certificates and applications, slice 3)
+
+US federal blank forms filled with synthetic values (`ml/datasets/forms.py`, [ADR 0011](../adr/0011-external-data-sources.md)): the Department of Labor's FMLA certifications (WH-380-E, WH-380-F, WH-385) and workers' compensation reports (CA-17, CA-20) as medical certificates, and the Social Security Administration's SS-5 and SSA-16 as applications. Public domain; the blank PDFs are downloaded by hand and pinned by SHA-256. Each form is filled with synthetic names and dates plus values the extractor must not take (an employer's date, a date of birth, an employee's name next to the patient's), rendered as a clean 200 dpi scan of the pages someone would submit, and read by the production OCR in the worker image (`make external-forms`). Forms are held out by family, decided before any measurement: test = CA-17 and CA-20 (OWCP), 100 instances each, and SSA-16, 100 instances; training = the FMLA forms and SS-5, 40 instances each.
+
+Measured once on the test forms, with both released models (reports with 1.1.1: [medical](external-dol-medical.md), [applications](external-ssa-applications.md); 1.2.1's numbers are recorded here):
+
+| | 1.1.1 (synthetic only) | 1.2.1 (synthetic + CUAD + FATURA) |
+|---|---|---|
+| CA-17, CA-20 (200): predicted | application 196, medical_certificate 4 | contract 200 |
+| auto-accepted | 0 (highest confidence 0.632, threshold 0.971) | 0 (median 0.917, highest 0.957, threshold 0.967) |
+| SSA-16 (100): predicted | correspondence 100 | contract 100 |
+| auto-accepted | 0 (median 0.597) | **100, all wrong** (0.9708–0.9711) |
+
+**1.2.1 auto-accepts US government forms as contracts.** This is the source shortcut that slice 4's test splits couldn't rule out: CUAD is 1.2.1's only US-English text, and it learned "US legal and administrative English" as much as "contract". On the training forms, used for development only, it auto-accepts all 120 FMLA certifications as contracts as well; 1.1.1 sends all of them to review and recognises WH-380-E and WH-380-F (80 of 80) but not WH-385. Neither model has seen these forms; the forms' training split is meant for a model trained on them (a later slice).
+
+**Extraction (1.1.1, given the correct type):** nothing correct on the test forms. The dates are in the OCR text (100%) but written mm/dd/yyyy after US labels the rules don't know, so they are missing and flagged, none wrong. The exception is `applicant_name` on SSA-16: **80 of 100 wrong and unflagged**. The training form SS-5 doesn't show this (0 wrong unflagged), so the cause has to be found on training material, not on SSA-16.
+
+Limits: three test forms, so the classification evidence is about three forms, not 300 independent documents. Typed values on clean scans: no handwriting, skew or stamps.
+
 ## Training on third-party data (slice 4)
 
 Model 1.2.1 has 1.1.1's algorithm and synthetic data, plus CUAD's and FATURA's training splits (`ml/datasets/combined.py`, [report](document-classifier-1.2.1.md)). Each source's documents are divided by group, contract or template, into train and validation, so validation measures groups the model hasn't seen; the test splits are untouched. The synthetic test split is still the test split of the quality gates.

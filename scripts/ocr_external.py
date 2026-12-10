@@ -2,6 +2,7 @@
 
     make external-ocr                                    # in the worker-ocr image
     python scripts/ocr_external.py fatura --split test   # with the local Tesseract
+    python scripts/ocr_external.py dol-medical           # filled forms (scripts/build_forms.py)
 
 `make external-ocr` runs this in the OCR worker's image, so the text comes from the same
 Tesseract build, language data and code path (`ml.preprocessing.ocr.extract_image`) as
@@ -26,12 +27,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.datasets import fatura  # noqa: E402
+from ml.datasets import fatura, forms  # noqa: E402
 from ml.preprocessing import ocr  # noqa: E402
 from scripts.fetch_datasets import sha256_of  # noqa: E402
 
 SOURCES = {"fatura": fatura}
 READER = "ml.preprocessing.ocr.extract_image"
+PDF_READER = "ml.preprocessing.ocr.extract_pdf"
 
 
 def _init() -> None:
@@ -50,6 +52,45 @@ def read(item: tuple[str, bytes]) -> dict:
     except ocr.OcrError as exc:
         # In production this run would fail; the evaluation counts it as an empty page.
         return record | {"text": "", "confidence": None, "error": str(exc)}
+
+
+def read_pdf(item: tuple[str, bytes]) -> dict:
+    """A filled form, scanned: every page goes through the production PDF path."""
+    name, blob = item
+    record = {"doc": name, "sha256": hashlib.sha256(blob).hexdigest()}
+    try:
+        pages = ocr.extract_pdf(blob, render_previews=False)
+        return record | {"pages": [{"text": p.text, "confidence": p.confidence, "method": p.method,
+                                    "words": [[t.start, t.end, t.confidence] for t in p.tokens]}
+                                   for p in pages]}
+    except ocr.OcrError as exc:
+        return record | {"pages": [{"text": "", "confidence": None, "words": []}],
+                         "error": str(exc)}
+
+
+def run_forms(name: str, data_dir: Path, split: str, workers: int) -> Path:
+    form_set = forms.FORM_SETS[name]
+    items = forms.documents(form_set, split, data_dir)
+    gold = forms.gold_path(data_dir, name, split)
+    header = {
+        "kind": "header", "source": name, "split": split, "documents": len(items),
+        "gold_sha256": sha256_of(gold), "engine": ocr.tesseract_version(), "language": "eng",
+        "psm": ocr.DEFAULT_PSM, "reader": PDF_READER,
+    }
+    out = forms.ocr_path(data_dir, name, split)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(workers, initializer=_init) as pool:
+        records = list(pool.map(read_pdf, items, chunksize=2))
+    with tempfile.NamedTemporaryFile("w", dir=out.parent, delete=False, suffix=".part") as tmp:
+        tmp.write(json.dumps(header, sort_keys=True) + "\n")
+        for r in records:
+            tmp.write(json.dumps(r, sort_keys=True) + "\n")
+    Path(tmp.name).replace(out)
+    failed = sum("error" in r for r in records)
+    pages = sum(len(r["pages"]) for r in records)
+    print(f"{name} {split}: {len(records)} documents ({pages} pages) read by "
+          f"{header['engine']}, {failed} failed -> {out}")
+    return out
 
 
 def run(source: str, archive: Path, split: str, workers: int) -> Path:
@@ -79,7 +120,7 @@ def run(source: str, archive: Path, split: str, workers: int) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("source", choices=sorted(SOURCES))
+    parser.add_argument("source", choices=sorted([*SOURCES, *forms.FORM_SETS]))
     parser.add_argument("--split", action="append", choices=("test", "train"),
                         help="repeatable; default: test")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
@@ -87,6 +128,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     from ml.datasets.sources import SOURCES as PINNED
 
+    if args.source in forms.FORM_SETS:
+        for split in args.split or ["test"]:
+            run_forms(args.source, args.data_dir, split, args.workers)
+        return 0
     archive = args.data_dir / args.source / PINNED[args.source].archive
     if not archive.exists():
         print(f"{archive} is missing: run `python scripts/fetch_datasets.py {args.source}`",

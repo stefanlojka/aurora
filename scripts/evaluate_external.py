@@ -3,6 +3,7 @@
     python scripts/fetch_datasets.py cuad
     python scripts/evaluate_external.py cuad
     python scripts/evaluate_external.py fatura      # after `make external-ocr`
+    python scripts/evaluate_external.py dol-medical # after `make external-forms`
 
 Writes docs/evaluation/external-<source>.json and .md from the test split. For rule
 development, `--split train --out-dir <dir>` evaluates the training split instead; its
@@ -22,21 +23,39 @@ import joblib
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.datasets import cuad, fatura  # noqa: E402
+from ml.datasets import cuad, fatura, forms  # noqa: E402
 from ml.datasets.sources import SOURCES  # noqa: E402
 from ml.evaluation import external_eval, external_report  # noqa: E402
 from ml.extraction.extractor import EXTRACTOR_VERSION, RuleBasedExtractor  # noqa: E402
 
+
+def _archive(data_dir: Path, name: str) -> Path:
+    path = data_dir / name / SOURCES[name].archive
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing: run `python scripts/fetch_datasets.py {name}`")
+    return path
+
+
+def _forms_description(form_set: forms.FormSet, split: str) -> str:
+    keys = [f.key for f in form_set.split_forms(split)]
+    families = sorted({f.family for f in form_set.split_forms(split)})
+    return (f"{' and '.join(keys)} ({', '.join(families)}), {forms.INSTANCES[split]} instances "
+            f"of each filled with synthetic values, scanned at {forms.DPI} dpi and read by the "
+            "production OCR; forms are held out by family")
+
+
 LOADERS = {
     "cuad": {
-        "load": lambda archive, split: cuad.load(archive),
+        "source": SOURCES["cuad"],
+        "load": lambda data_dir, split: cuad.load(_archive(data_dir, "cuad")),
         "description": {"test": "CUAD's own test split (`test.json`)",
                         "train": "CUAD's training split (all contracts not in `test.json`)"},
         "fields": tuple(cuad.DATE_FIELDS),
         "party_fields": external_eval.PARTY_FIELDS,
     },
     "fatura": {
-        "load": lambda archive, split: fatura.load(archive, (split,)),
+        "source": SOURCES["fatura"],
+        "load": lambda data_dir, split: fatura.load(_archive(data_dir, "fatura"), (split,)),
         "description": {
             "test": "FATURA's held-out templates (strategy 2 split): 10 layouts, 200 images "
                     "each, read by the production OCR",
@@ -45,6 +64,16 @@ LOADERS = {
         },
         "fields": fatura.FIELDS,
         "party_fields": (),
+    },
+    **{
+        name: {
+            "source": fs.source,
+            "load": lambda data_dir, split, fs=fs: forms.load(fs, data_dir, (split,)),
+            "description": {s: _forms_description(fs, s) for s in ("test", "train")},
+            "fields": fs.fields,
+            "party_fields": (),
+        }
+        for name, fs in forms.FORM_SETS.items()
     },
 }
 DEFAULT_MODEL = ROOT / "artifacts" / "models" / "document-classifier" / "1.1.1"
@@ -78,19 +107,18 @@ def main(argv: list[str] | None = None) -> int:
               "docs/evaluation", file=sys.stderr)
         return 2
 
-    source = SOURCES[args.source]
-    archive = args.data_dir / source.name / source.archive
-    if not archive.exists():
-        print(f"{archive} is missing: run `python scripts/fetch_datasets.py {source.name}`",
-              file=sys.stderr)
-        return 2
+    cfg = LOADERS[args.source]
+    source = cfg["source"]
     if not (args.model_dir / "model.joblib").exists():
         print(f"no model package in {args.model_dir}: train one first (see README)",
               file=sys.stderr)
         return 2
 
-    cfg = LOADERS[args.source]
-    split = cfg["load"](archive, args.split)
+    try:
+        split = cfg["load"](args.data_dir, args.split)
+    except FileNotFoundError as exc:
+        print(exc, file=sys.stderr)
+        return 2
     docs = split.test if args.split == "test" else split.train
     description = cfg["description"][args.split]
     meta = json.loads((args.model_dir / "metadata.json").read_text())

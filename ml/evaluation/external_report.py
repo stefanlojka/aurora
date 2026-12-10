@@ -49,6 +49,47 @@ TEXT = {
             "too narrow for a claim about unseen layouts in general.",
         ],
     },
+    "dol-medical": {
+        "fields_heading": "Fields",
+        "pin": "forms",
+        "unscored_intro": "Gold values are the values typed into each form. A field is scored "
+                          "only where the form has an unambiguous place for it "
+                          "(`ml/datasets/forms.py`); the rest is excluded, never guessed:",
+        "unscored_note": "A value found for an excluded field counts as found without gold.",
+        "limits": [
+            "Blank US federal forms filled by this project: the values are synthetic, typed "
+            "into the boxes and rendered as a clean 200 dpi scan. No handwriting, skew, stamps "
+            "or ticked checkboxes; real certificates are often handwritten.",
+            "Two held-out forms: the classification result is evidence about these two forms, "
+            "not about 200 independent documents. Instances of a form differ only in the "
+            "values typed into it, so the confidence intervals are far too narrow for a "
+            "claim about unseen forms in general.",
+            "US forms: mm/dd/yyyy dates and US agencies' wording. AURORA's rules were written "
+            "for European documents (day-first dates).",
+        ],
+    },
+    "ssa-applications": {
+        "fields_heading": "Fields",
+        "pin": "forms",
+        "absent_fields": ("application_number", "service_requested"),
+        "unscored_intro": "Gold values are the values typed into each form. A field is scored "
+                          "only where the form has an unambiguous place for it "
+                          "(`ml/datasets/forms.py`); the rest is excluded, never guessed:",
+        "unscored_note": "US federal applications have no AURORA-style application number, and "
+                         "their benefits are not in AURORA's list of services: a value found "
+                         "for either is a false positive.",
+        "limits": [
+            "Blank US federal forms filled by this project: the values are synthetic, typed "
+            "into the boxes and rendered as a clean 200 dpi scan. No handwriting, skew, stamps "
+            "or ticked checkboxes.",
+            "One held-out form: the classification result is evidence about that form, not "
+            "about 100 independent documents. Instances differ only in the values typed into "
+            "it, so the confidence intervals are far too narrow for a claim about unseen forms "
+            "in general.",
+            "US forms: mm/dd/yyyy dates and US agencies' wording. AURORA's rules were written "
+            "for European documents (day-first dates).",
+        ],
+    },
 }
 
 
@@ -113,8 +154,11 @@ def render(report: dict) -> str:
         f"- **Data:** {split['description']}: {split['n']} documents.",
         *_ocr(split),
         f"- **Source:** [{src['title']}]({src['homepage']}), {src['license']} "
-        f"([license]({src['license_url']})). Archive SHA-256 `{src['sha256'][:16]}…`.",
-        f"- **Citation:** {src['citation']}",
+        f"([license]({src['license_url']})). "
+        + (f"Each blank form is pinned by SHA-256 in `ml/datasets/forms.py` (digest of the pins "
+           f"`{src['sha256'][:16]}…`)." if text.get("pin") == "forms"
+           else f"Archive SHA-256 `{src['sha256'][:16]}…`."),
+        f"- **{'Forms' if text.get('pin') == 'forms' else 'Citation'}:** {src['citation']}",
         "",
         "## Classification",
         "",

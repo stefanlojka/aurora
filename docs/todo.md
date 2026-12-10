@@ -27,9 +27,13 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
       - 9 wrong invoice numbers and 9 wrong due dates are still unflagged on FATURA test; 43 correct invoice numbers go to review.
       - Vendor names are found in 47% of FATURA test; four test layouts give 0–50 of 200. Only the training sample may be used to find new rules.
       - [x] Template 49 (176 of 200 recognised by 1.1.1) is recognised in all 200 by 1.2.1.
-    - [ ] Slice 3: US federal blank forms (WH-380-E and an application form) filled with synthetic values, after checking each form's notices.
+    - [x] Slice 3: US federal blank forms filled with synthetic values: DOL WH-380-E, WH-380-F, WH-385, CA-17, CA-20 (medical certificates) and SSA SS-5, SSA-16 (applications), public domain, pinned by SHA-256, downloaded by hand ([medical](evaluation/external-dol-medical.md), [applications](evaluation/external-ssa-applications.md)). Neither model recognises the held-out forms.
+      - [ ] **1.2.1 auto-accepts the held-out SSA-16 applications as contracts (100 of 100)** and all 120 FMLA training forms; 1.1.1 sends them to review. Decide whether production should stay on 1.2.1. Fix: train on the forms' training split (FMLA forms, SS-5) and gate every model on sources it wasn't trained on.
+      - [ ] `applicant_name` is wrong and unflagged on 80 of 100 SSA-16 forms (1.1.1's rules); SS-5 doesn't reproduce it. Find the cause on training material only.
+      - [ ] US forms: mm/dd/yyyy dates and US labels are never extracted (flagged as missing). Rules from the training forms only.
+      - [ ] WH-381 and WH-382 (FMLA employer notices) were downloaded but not used: they could be correspondence, which is a product decision.
     - [x] Slice 4: model 1.2.1 trained on synthetic data plus CUAD's and FATURA's training splits ([report](evaluation/document-classifier-1.2.1.md)). 100% of both test splits recognised, 99 of 102 contracts and all 2,000 invoices auto-accepted, none wrong; synthetic test unchanged. Source gates added (accuracy ≥ 0.95, no auto-accepted wrong type on each source's test split). Installed by hand, since CI can't rebuild it.
-      - [ ] Each source holds one document type, so a source shortcut can't be ruled out by these test splits. A second source per type (or slice 3's forms) would test it.
+      - [x] Each source holds one document type, so a source shortcut couldn't be ruled out by these test splits. Slice 3's forms measured it: 1.2.1 calls US government forms contracts (above).
       - [ ] Application, medical certificate and correspondence still have synthetic training data only.
       - [x] 1.2.0's vocabulary held real people's names from CUAD (5 full names found); withdrawn. 1.2.1 keeps name-like third-party terms out of the vocabulary, and the same check finds none ([ADR 0011](adr/0011-external-data-sources.md)).
       - [x] **Pretrained 1.2.1 published** as the GitHub release `model-document-classifier-1.2.1` (commit 27ff305), archive SHA-256 as pinned in `ml/releases.py`. `make fetch-model` downloads and verifies it.

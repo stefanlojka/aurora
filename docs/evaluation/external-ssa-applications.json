@@ -1,0 +1,213 @@
+{
+  "label": "application",
+  "model": {
+    "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb",
+    "extractor_version": "rules-1.3.0",
+    "name": "document-classifier",
+    "thresholds": {
+      "classification": 0.971,
+      "field": 0.475,
+      "selection": {
+        "classification_target_accuracy": 0.99,
+        "field_target_precision": 0.97,
+        "selected_on": "validation split"
+      }
+    },
+    "training_sources": [
+      "synthetic"
+    ],
+    "version": "1.1.1"
+  },
+  "results": {
+    "by_group": {
+      "SSA-16": {
+        "auto_accepted": 0,
+        "classified_correctly": 0,
+        "fields_correct": {
+          "applicant_name": [
+            0,
+            100
+          ],
+          "application_date": [
+            0,
+            100
+          ]
+        },
+        "n": 100
+      }
+    },
+    "classification": {
+      "accuracy": 0.0,
+      "accuracy_ci95": [
+        0.0,
+        0.0
+      ],
+      "auto_accepted": 0,
+      "auto_accepted_correct": 0,
+      "auto_accepted_wrong": 0,
+      "confidence_quantiles": {
+        "10": 0.5934,
+        "50": 0.5974,
+        "90": 0.6024
+      },
+      "n": 100,
+      "predicted": {
+        "correspondence": 100
+      },
+      "sent_to_review": 100,
+      "threshold": 0.971
+    },
+    "extraction_given_type": {
+      "field_threshold": 0.475,
+      "fields": {
+        "applicant_name": {
+          "correct_flagged": 0,
+          "gold": 100,
+          "predicted_on_docs_without_gold": 0,
+          "printed_value_in_text": {
+            "docs": 100,
+            "found": 80,
+            "rate": 0.8
+          },
+          "recall_ci95": [
+            0.0,
+            0.0
+          ],
+          "scores": {
+            "exact_match": 0.0,
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "support": 100
+          },
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 80
+        },
+        "application_date": {
+          "correct_flagged": 0,
+          "gold": 100,
+          "predicted_on_docs_without_gold": 0,
+          "printed_value_in_text": {
+            "docs": 100,
+            "found": 100,
+            "rate": 1.0
+          },
+          "recall_ci95": [
+            0.0,
+            0.0
+          ],
+          "scores": {
+            "exact_match": 0.0,
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "support": 100
+          },
+          "wrong_day_month_swapped": 0,
+          "wrong_unflagged": 0
+        },
+        "application_number": {
+          "correct_flagged": 0,
+          "gold": 0,
+          "predicted_on_docs_without_gold": 0,
+          "recall_ci95": null,
+          "scores": null,
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 0
+        },
+        "service_requested": {
+          "correct_flagged": 0,
+          "gold": 0,
+          "predicted_on_docs_without_gold": 0,
+          "recall_ci95": null,
+          "scores": null,
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 0
+        }
+      }
+    }
+  },
+  "source": {
+    "archive": "forms",
+    "citation": "Social Security Administration, Application for a Social Security Card (SS-5, 12-2024); Social Security Administration, Application for Disability Insurance Benefits (SSA-16, 09-2025)",
+    "document_types": [
+      "application"
+    ],
+    "homepage": "https://www.ssa.gov/forms/",
+    "license": "Public domain (work of the US government, 17 U.S.C. \u00a7 105)",
+    "license_evidence": "each form's text: no copyright, license or trademark notice",
+    "license_url": "https://www.law.cornell.edu/uscode/text/17/105",
+    "name": "ssa-applications",
+    "sha256": "6a3a17758ebf0fb2171c738375016acd5978878f597c0f3acaa9591d779479c1",
+    "title": "US Social Security Administration application forms, filled with synthetic values",
+    "url": "https://www.ssa.gov/forms/"
+  },
+  "split": {
+    "description": "SSA-16 (SSA SSA-16), 100 instances of each filled with synthetic values, scanned at 200 dpi and read by the production OCR; forms are held out by family",
+    "excluded": {
+      "application_number: the form has no application number": 100,
+      "service_requested: disability insurance benefits are not in AURORA's list of services": 100
+    },
+    "manifest": {
+      "source": "ssa-applications",
+      "split": "by form, whole form families held out",
+      "test": {
+        "excluded": {
+          "application_number: the form has no application number": 100,
+          "service_requested: disability insurance benefits are not in AURORA's list of services": 100
+        },
+        "forms": {
+          "SSA-16": "Social Security Administration, Application for Disability Insurance Benefits (09-2025)"
+        },
+        "gold": {
+          "applicant_name": 100,
+          "application_date": 100,
+          "application_number": 0,
+          "service_requested": 0
+        },
+        "instances_per_form": 100,
+        "n": 100,
+        "ocr": {
+          "engine": "tesseract 5.5.0",
+          "language": "eng",
+          "psm": 3,
+          "reader": "ml.preprocessing.ocr.extract_pdf"
+        },
+        "sha256": "c10fe71116296d0b443009eaa2b1d401c56fed3ca13529ff5cd794d0d49db558"
+      }
+    },
+    "n": 100,
+    "name": "test"
+  },
+  "synthetic_reference": {
+    "class_recall": 1.0,
+    "fields": {
+      "applicant_name": 0.9908,
+      "application_date": 0.9686,
+      "application_number": 0.9815,
+      "contract_number": 0.9447,
+      "contract_value": 1.0,
+      "currency": 0.9917,
+      "due_date": 0.9736,
+      "end_date": 0.9929,
+      "iban": 0.9545,
+      "incapacity_from": 0.9659,
+      "incapacity_to": 0.9659,
+      "invoice_date": 0.9875,
+      "invoice_number": 0.9538,
+      "issue_date": 1.0,
+      "letter_date": 0.9861,
+      "party_a": 0.9664,
+      "party_b": 0.958,
+      "patient_name": 0.9556,
+      "physician_name": 0.9551,
+      "reference_number": 0.9402,
+      "sender": 0.9176,
+      "service_requested": 0.975,
+      "start_date": 0.9561,
+      "subject": 0.9471,
+      "total_amount": 0.977,
+      "vendor_name": 0.9221
+    }
+  }
+}
