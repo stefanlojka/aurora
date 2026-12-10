@@ -79,11 +79,18 @@ ocr-eval: ## Measure OCR accuracy (CER/WER) and rewrite docs/evaluation/ocr-tess
 
 fetch-data: ## Download and verify the pinned third-party datasets into data/external (git-ignored)
 	$(PY) scripts/fetch_datasets.py cuad
+	$(PY) scripts/fetch_datasets.py fatura
 
-external-eval: ## Evaluate the 1.1.0 package on CUAD's test split and rewrite docs/evaluation/external-cuad.*; run fetch-data and train first
+external-ocr: ## Read FATURA's test images and training sample with the production OCR (worker-ocr image); run fetch-data first
+	$(COMPOSE) build worker-ocr
+	docker run --rm -v "$(CURDIR):/src:ro" -v "$(CURDIR)/data/external:/src/data/external" -w /src \
+		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py fatura --split test --split train
+
+external-eval: ## Evaluate the 1.1.0 package on CUAD's and FATURA's test splits and rewrite docs/evaluation/external-*; run fetch-data, external-ocr and train first
 	$(PY) scripts/evaluate_external.py cuad
+	$(PY) scripts/evaluate_external.py fatura
 
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.0 docs/evaluation/document-classifier-1.1.0.json
 
-.PHONY: help env up down reset ps logs demo backup install lock infra lint test e2e web-build samples train evaluation-check ocr-eval fetch-data external-eval
+.PHONY: help env up down reset ps logs demo backup install lock infra lint test e2e web-build samples train evaluation-check ocr-eval fetch-data external-ocr external-eval

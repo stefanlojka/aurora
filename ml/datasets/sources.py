@@ -44,4 +44,19 @@ SOURCES: dict[str, Source] = {
                  "Dataset for Legal Contract Review. NeurIPS 2021 Datasets and Benchmarks.",
         document_types=("contract",),
     ),
+    "fatura": Source(
+        name="fatura",
+        title="FATURA: multi-layout invoice images",
+        # A Zenodo record's files can't change once published; a new upload gets a new record.
+        url="https://zenodo.org/records/10371464/files/FATURA2.zip",
+        sha256="984e3812b8b7c632e668a2dd92afab5ae44631face24efe53e543910e5fca474",
+        archive="FATURA2.zip",
+        license="CC BY 4.0",
+        license_url="https://creativecommons.org/licenses/by/4.0/",
+        license_evidence="https://zenodo.org/records/10371464 (record metadata: cc-by-4.0)",
+        homepage="https://zenodo.org/records/10371464",
+        citation="Limam, Dhiaf and Kessentini (2023). FATURA: A Multi-Layout Invoice Image "
+                 "Dataset for Document Analysis and Understanding. arXiv:2311.11856.",
+        document_types=("invoice",),
+    ),
 }

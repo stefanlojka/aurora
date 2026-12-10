@@ -2,9 +2,11 @@
 
     python scripts/fetch_datasets.py cuad
     python scripts/evaluate_external.py cuad
+    python scripts/evaluate_external.py fatura      # after `make external-ocr`
 
-Writes docs/evaluation/external-<source>.json and .md. Only the test split is evaluated;
-the training split is reserved for training and rule development.
+Writes docs/evaluation/external-<source>.json and .md from the test split. For rule
+development, `--split train --out-dir <dir>` evaluates the training split instead; its
+results never go to docs/evaluation.
 """
 
 from __future__ import annotations
@@ -20,12 +22,31 @@ import joblib
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.datasets import cuad  # noqa: E402
+from ml.datasets import cuad, fatura  # noqa: E402
 from ml.datasets.sources import SOURCES  # noqa: E402
 from ml.evaluation import external_eval, external_report  # noqa: E402
 from ml.extraction.extractor import EXTRACTOR_VERSION, RuleBasedExtractor  # noqa: E402
 
-LOADERS = {"cuad": (cuad.load, "CUAD's own test split (`test.json`)", tuple(cuad.DATE_FIELDS))}
+LOADERS = {
+    "cuad": {
+        "load": lambda archive, split: cuad.load(archive),
+        "description": {"test": "CUAD's own test split (`test.json`)",
+                        "train": "CUAD's training split (all contracts not in `test.json`)"},
+        "fields": tuple(cuad.DATE_FIELDS),
+        "party_fields": external_eval.PARTY_FIELDS,
+    },
+    "fatura": {
+        "load": lambda archive, split: fatura.load(archive, (split,)),
+        "description": {
+            "test": "FATURA's held-out templates (strategy 2 split): 10 layouts, 200 images "
+                    "each, read by the production OCR",
+            "train": f"a sample of {fatura.TRAIN_SAMPLE_PER_TEMPLATE} images from each of "
+                     "FATURA's 40 training templates, read by the production OCR",
+        },
+        "fields": fatura.FIELDS,
+        "party_fields": (),
+    },
+}
 DEFAULT_MODEL = ROOT / "artifacts" / "models" / "document-classifier" / "1.1.0"
 SYNTHETIC_EVIDENCE = ROOT / "docs" / "evaluation" / "document-classifier-1.1.0.json"
 
@@ -38,7 +59,7 @@ def synthetic_reference(path: Path, label: str) -> dict:
     per_class = ev["classification"].get("per_class", {}).get(label, {})
     fields = ev["extraction"]["oracle_type"]["per_field"]
     return {
-        "contract_recall": per_class.get("recall"),
+        "class_recall": per_class.get("recall"),
         "fields": {k: v["f1"] for k, v in fields.items()},
     }
 
@@ -49,7 +70,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model-dir", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     parser.add_argument("--out-dir", type=Path, default=ROOT / "docs" / "evaluation")
+    parser.add_argument("--split", choices=("test", "train"), default="test")
     args = parser.parse_args(argv)
+    if args.split == "train" and args.out_dir.resolve() == (ROOT / "docs" / "evaluation"):
+        print("training-split results are for rule development: pass --out-dir outside "
+              "docs/evaluation", file=sys.stderr)
+        return 2
 
     source = SOURCES[args.source]
     archive = args.data_dir / source.name / source.archive
@@ -62,21 +88,24 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 2
 
-    load, description, date_fields = LOADERS[args.source]
-    split = load(archive)
+    cfg = LOADERS[args.source]
+    split = cfg["load"](archive, args.split)
+    docs = split.test if args.split == "test" else split.train
+    description = cfg["description"][args.split]
     meta = json.loads((args.model_dir / "metadata.json").read_text())
     classifier = joblib.load(args.model_dir / "model.joblib")
-    results = external_eval.evaluate(split.test, classifier, RuleBasedExtractor(),
-                                     meta["thresholds"], date_fields)
-    label = split.test[0].label
+    results = external_eval.evaluate(docs, classifier, RuleBasedExtractor(),
+                                     meta["thresholds"], cfg["fields"], cfg["party_fields"])
+    label = docs[0].label
     report = {
         "source": asdict(source),
-        "split": {"description": description, "n": len(split.test),
-                  "excluded": split.manifest["test"]["excluded"],
+        "split": {"description": description, "name": args.split, "n": len(docs),
+                  "excluded": split.manifest[args.split]["excluded"],
                   "manifest": split.manifest},
         "model": {"name": meta["name"], "version": meta["version"],
                   "dataset_version": meta["dataset_version"],
                   "extractor_version": EXTRACTOR_VERSION, "thresholds": meta["thresholds"]},
+        "label": label,
         "synthetic_reference": synthetic_reference(SYNTHETIC_EVIDENCE, label),
         "results": results,
     }

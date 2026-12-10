@@ -1,0 +1,98 @@
+"""Read a third-party image dataset with AURORA's production OCR and cache the text.
+
+    make external-ocr                                    # in the worker-ocr image
+    python scripts/ocr_external.py fatura --split test   # with the local Tesseract
+
+`make external-ocr` runs this in the OCR worker's image, so the text comes from the same
+Tesseract build, language data and code path (`ml.preprocessing.ocr.extract_image`) as
+production. It writes data/external/<source>/ocr/<split>.jsonl: a header line, then one
+line per image with the image's SHA-256, the text and the mean word confidence. The
+evaluation refuses a cache that doesn't cover the split or was read from other images.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import tempfile
+import zipfile
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from ml.datasets import fatura  # noqa: E402
+from ml.preprocessing import ocr  # noqa: E402
+from scripts.fetch_datasets import sha256_of  # noqa: E402
+
+SOURCES = {"fatura": fatura}
+READER = "ml.preprocessing.ocr.extract_image"
+
+
+def _init() -> None:
+    # One Tesseract thread per process: the pool parallelizes across images instead.
+    os.environ["OMP_THREAD_LIMIT"] = "1"
+
+
+def read(item: tuple[str, bytes]) -> dict:
+    name, blob = item
+    record = {"image": name, "sha256": hashlib.sha256(blob).hexdigest()}
+    try:
+        (page,) = ocr.extract_image(blob, render_previews=False)
+        return record | {"text": page.text, "confidence": page.confidence}
+    except ocr.OcrError as exc:
+        # In production this run would fail; the evaluation counts it as an empty page.
+        return record | {"text": "", "confidence": None, "error": str(exc)}
+
+
+def run(source: str, archive: Path, split: str, workers: int) -> Path:
+    module = SOURCES[source]
+    with zipfile.ZipFile(archive) as z:
+        names = module.split_images(z, split)
+        items = [(n, z.read(module.IMAGES + n)) for n in names]
+    header = {
+        "kind": "header", "source": source, "split": split, "images": len(items),
+        "archive_sha256": sha256_of(archive), "engine": ocr.tesseract_version(),
+        "language": "eng", "psm": ocr.DEFAULT_PSM, "reader": READER,
+    }
+    out = module.ocr_path(archive, split)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(workers, initializer=_init) as pool:
+        records = list(pool.map(read, items, chunksize=8))
+    with tempfile.NamedTemporaryFile("w", dir=out.parent, delete=False, suffix=".part") as tmp:
+        tmp.write(json.dumps(header, sort_keys=True) + "\n")
+        for r in records:
+            tmp.write(json.dumps(r, sort_keys=True) + "\n")
+    Path(tmp.name).replace(out)
+    failed = sum("error" in r for r in records)
+    print(f"{source} {split}: {len(records)} images read by {header['engine']}, "
+          f"{failed} failed -> {out}")
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("source", choices=sorted(SOURCES))
+    parser.add_argument("--split", action="append", choices=("test", "train"),
+                        help="repeatable; default: test")
+    parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
+    parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    args = parser.parse_args(argv)
+    from ml.datasets.sources import SOURCES as PINNED
+
+    archive = args.data_dir / args.source / PINNED[args.source].archive
+    if not archive.exists():
+        print(f"{archive} is missing: run `python scripts/fetch_datasets.py {args.source}`",
+              file=sys.stderr)
+        return 2
+    for split in args.split or ["test"]:
+        run(args.source, archive, split, args.workers)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

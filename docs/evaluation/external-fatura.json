@@ -1,0 +1,564 @@
+{
+  "label": "invoice",
+  "model": {
+    "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb",
+    "extractor_version": "rules-1.2.0",
+    "name": "document-classifier",
+    "thresholds": {
+      "classification": 0.971,
+      "field": 0.475,
+      "selection": {
+        "classification_target_accuracy": 0.99,
+        "field_target_precision": 0.97,
+        "selected_on": "validation split"
+      }
+    },
+    "version": "1.1.0"
+  },
+  "results": {
+    "by_group": {
+      "template-10": {
+        "auto_accepted": 0,
+        "classified_correctly": 200,
+        "fields_correct": {
+          "currency": [
+            125,
+            130
+          ],
+          "due_date": [
+            0,
+            200
+          ],
+          "invoice_date": [
+            0,
+            200
+          ],
+          "invoice_number": [
+            84,
+            200
+          ],
+          "total_amount": [
+            187,
+            200
+          ],
+          "vendor_name": [
+            0,
+            200
+          ]
+        },
+        "n": 200
+      },
+      "template-12": {
+        "auto_accepted": 0,
+        "classified_correctly": 200,
+        "fields_correct": {
+          "currency": [
+            124,
+            132
+          ],
+          "due_date": [
+            0,
+            200
+          ],
+          "invoice_date": [
+            0,
+            200
+          ],
+          "invoice_number": [
+            92,
+            200
+          ],
+          "total_amount": [
+            147,
+            200
+          ],
+          "vendor_name": [
+            0,
+            200
+          ]
+        },
+        "n": 200
+      },
+      "template-2": {
+        "auto_accepted": 0,
+        "classified_correctly": 200,
+        "fields_correct": {
+          "currency": [
+            132,
+            136
+          ],
+          "invoice_date": [
+            0,
+            200
+          ],
+          "invoice_number": [
+            112,
+            200
+          ],
+          "total_amount": [
+            190,
+            200
+          ],
+          "vendor_name": [
+            0,
+            200
+          ]
+        },
+        "n": 200
+      },
+      "template-25": {
+        "auto_accepted": 0,
+        "classified_correctly": 200,
+        "fields_correct": {
+          "currency": [
+            126,
+            136
+          ],
+          "due_date": [
+            0,
+            200
+          ],
+          "invoice_date": [
+            0,
+            200
+          ],
+          "invoice_number": [
+            91,
+            200
+          ],
+          "total_amount": [
+            179,
+            200
+          ],
+          "vendor_name": [
+            0,
+            200
+          ]
+        },
+        "n": 200
+      },
+      "template-32": {
+        "auto_accepted": 0,
+        "classified_correctly": 200,
+        "fields_correct": {
+          "currency": [
+            134,
+            135
+          ],
+          "invoice_date": [
+            0,
+            200
+          ],
+          "invoice_number": [
+            115,
+            200
+          ],
+          "total_amount": [
+            157,
+            200
+          ],
+          "vendor_name": [
+            0,
+            200
+          ]
+        },
+        "n": 200
+      },
+      "template-39": {
+        "auto_accepted": 0,
+        "classified_correctly": 199,
+        "fields_correct": {
+          "due_date": [
+            0,
+            200
+          ],
+          "invoice_date": [
+            0,
+            200
+          ],
+          "invoice_number": [
+            117,
+            200
+          ]
+        },
+        "n": 200
+      },
+      "template-4": {
+        "auto_accepted": 0,
+        "classified_correctly": 198,
+        "fields_correct": {
+          "currency": [
+            121,
+            122
+          ],
+          "due_date": [
+            0,
+            200
+          ],
+          "invoice_date": [
+            0,
+            200
+          ],
+          "total_amount": [
+            185,
+            200
+          ],
+          "vendor_name": [
+            0,
+            200
+          ]
+        },
+        "n": 200
+      },
+      "template-49": {
+        "auto_accepted": 0,
+        "classified_correctly": 162,
+        "fields_correct": {
+          "currency": [
+            134,
+            134
+          ],
+          "invoice_date": [
+            0,
+            200
+          ],
+          "invoice_number": [
+            1,
+            200
+          ],
+          "total_amount": [
+            0,
+            200
+          ],
+          "vendor_name": [
+            0,
+            200
+          ]
+        },
+        "n": 200
+      },
+      "template-50": {
+        "auto_accepted": 0,
+        "classified_correctly": 200,
+        "fields_correct": {
+          "currency": [
+            134,
+            135
+          ],
+          "due_date": [
+            0,
+            200
+          ],
+          "invoice_date": [
+            0,
+            200
+          ],
+          "total_amount": [
+            148,
+            200
+          ],
+          "vendor_name": [
+            0,
+            200
+          ]
+        },
+        "n": 200
+      },
+      "template-7": {
+        "auto_accepted": 0,
+        "classified_correctly": 200,
+        "fields_correct": {
+          "currency": [
+            125,
+            131
+          ],
+          "due_date": [
+            0,
+            200
+          ],
+          "invoice_date": [
+            0,
+            200
+          ],
+          "invoice_number": [
+            89,
+            200
+          ],
+          "total_amount": [
+            186,
+            200
+          ],
+          "vendor_name": [
+            0,
+            200
+          ]
+        },
+        "n": 200
+      }
+    },
+    "classification": {
+      "accuracy": 0.9795,
+      "accuracy_ci95": [
+        0.973,
+        0.9855
+      ],
+      "auto_accepted": 0,
+      "auto_accepted_correct": 0,
+      "auto_accepted_wrong": 0,
+      "confidence_quantiles": {
+        "10": 0.6262,
+        "50": 0.8664,
+        "90": 0.937
+      },
+      "n": 2000,
+      "predicted": {
+        "correspondence": 41,
+        "invoice": 1959
+      },
+      "sent_to_review": 2000,
+      "threshold": 0.971
+    },
+    "extraction_given_type": {
+      "field_threshold": 0.475,
+      "fields": {
+        "currency": {
+          "gold": 1191,
+          "predicted_on_docs_without_gold": 176,
+          "recall_ci95": [
+            0.9597,
+            0.979
+          ],
+          "scores": {
+            "exact_match": 0.9698,
+            "f1": 0.9698,
+            "precision": 0.9698,
+            "recall": 0.9698,
+            "support": 1191
+          },
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 36
+        },
+        "due_date": {
+          "gold": 1400,
+          "predicted_on_docs_without_gold": 0,
+          "printed_value_in_text": {
+            "docs": 1400,
+            "found": 1311,
+            "rate": 0.9364
+          },
+          "recall_ci95": [
+            0.0,
+            0.0
+          ],
+          "scores": {
+            "exact_match": 0.0,
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "support": 1400
+          },
+          "wrong_day_month_swapped": 0,
+          "wrong_unflagged": 0
+        },
+        "iban": {
+          "gold": 0,
+          "predicted_on_docs_without_gold": 0,
+          "recall_ci95": null,
+          "scores": null,
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 0
+        },
+        "invoice_date": {
+          "gold": 2000,
+          "predicted_on_docs_without_gold": 0,
+          "printed_value_in_text": {
+            "docs": 2000,
+            "found": 1750,
+            "rate": 0.875
+          },
+          "recall_ci95": [
+            0.0,
+            0.0
+          ],
+          "scores": {
+            "exact_match": 0.0,
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "support": 2000
+          },
+          "wrong_day_month_swapped": 0,
+          "wrong_unflagged": 0
+        },
+        "invoice_number": {
+          "gold": 1600,
+          "predicted_on_docs_without_gold": 0,
+          "printed_value_in_text": {
+            "docs": 1600,
+            "found": 1032,
+            "rate": 0.645
+          },
+          "recall_ci95": [
+            0.415,
+            0.4625
+          ],
+          "scores": {
+            "exact_match": 0.4381,
+            "f1": 0.5544,
+            "precision": 0.7546,
+            "recall": 0.4381,
+            "support": 1600
+          },
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 228
+        },
+        "total_amount": {
+          "gold": 1800,
+          "predicted_on_docs_without_gold": 38,
+          "printed_value_in_text": {
+            "docs": 1800,
+            "found": 1710,
+            "rate": 0.95
+          },
+          "recall_ci95": [
+            0.7456,
+            0.7856
+          ],
+          "scores": {
+            "exact_match": 0.7661,
+            "f1": 0.8109,
+            "precision": 0.8613,
+            "recall": 0.7661,
+            "support": 1800
+          },
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 175
+        },
+        "vendor_name": {
+          "gold": 1800,
+          "predicted_on_docs_without_gold": 0,
+          "printed_value_in_text": {
+            "docs": 1800,
+            "found": 1638,
+            "rate": 0.91
+          },
+          "recall_ci95": [
+            0.0,
+            0.0
+          ],
+          "scores": {
+            "exact_match": 0.0,
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "support": 1800
+          },
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 0
+        }
+      }
+    }
+  },
+  "source": {
+    "archive": "FATURA2.zip",
+    "citation": "Limam, Dhiaf and Kessentini (2023). FATURA: A Multi-Layout Invoice Image Dataset for Document Analysis and Understanding. arXiv:2311.11856.",
+    "document_types": [
+      "invoice"
+    ],
+    "homepage": "https://zenodo.org/records/10371464",
+    "license": "CC BY 4.0",
+    "license_evidence": "https://zenodo.org/records/10371464 (record metadata: cc-by-4.0)",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "name": "fatura",
+    "sha256": "984e3812b8b7c632e668a2dd92afab5ae44631face24efe53e543910e5fca474",
+    "title": "FATURA: multi-layout invoice images",
+    "url": "https://zenodo.org/records/10371464/files/FATURA2.zip"
+  },
+  "split": {
+    "description": "FATURA's held-out templates (strategy 2 split): 10 layouts, 200 images each, read by the production OCR",
+    "excluded": {
+      "currency:dollar_sign_only": 609,
+      "currency:no_annotation": 200,
+      "due_date:no_annotation": 600,
+      "invoice_number:no_annotation": 400,
+      "total_amount:no_annotation": 200,
+      "vendor_name:no_annotation": 200
+    },
+    "manifest": {
+      "source": "fatura",
+      "split": "FATURA's strategy 2 (held-out templates)",
+      "test": {
+        "excluded": {
+          "currency:dollar_sign_only": 609,
+          "currency:no_annotation": 200,
+          "due_date:no_annotation": 600,
+          "invoice_number:no_annotation": 400,
+          "total_amount:no_annotation": 200,
+          "vendor_name:no_annotation": 200
+        },
+        "gold": {
+          "currency": 1191,
+          "due_date": 1400,
+          "iban": 0,
+          "invoice_date": 2000,
+          "invoice_number": 1600,
+          "total_amount": 1800,
+          "vendor_name": 1800
+        },
+        "n": 2000,
+        "ocr": {
+          "engine": "tesseract 5.5.0",
+          "language": "eng",
+          "psm": 3,
+          "reader": "ml.preprocessing.ocr.extract_image"
+        },
+        "sha256": "e865f8e4c72e82241c5cfdb9d3677d3cb96cdf0217e76905276ab5f571e5922c",
+        "templates": [
+          2,
+          4,
+          7,
+          10,
+          12,
+          25,
+          32,
+          39,
+          49,
+          50
+        ]
+      }
+    },
+    "n": 2000,
+    "name": "test"
+  },
+  "synthetic_reference": {
+    "class_recall": 1.0,
+    "fields": {
+      "applicant_name": 0.9908,
+      "application_date": 0.9686,
+      "application_number": 0.9815,
+      "contract_number": 0.9447,
+      "contract_value": 1.0,
+      "currency": 0.9917,
+      "due_date": 0.9736,
+      "end_date": 0.9929,
+      "iban": 0.9545,
+      "incapacity_from": 0.9659,
+      "incapacity_to": 0.9659,
+      "invoice_date": 0.9854,
+      "invoice_number": 0.9538,
+      "issue_date": 1.0,
+      "letter_date": 0.9861,
+      "party_a": 0.9664,
+      "party_b": 0.958,
+      "patient_name": 0.9556,
+      "physician_name": 0.9551,
+      "reference_number": 0.9402,
+      "sender": 0.9176,
+      "service_requested": 0.975,
+      "start_date": 0.9561,
+      "subject": 0.9471,
+      "total_amount": 0.977,
+      "vendor_name": 0.9163
+    }
+  }
+}

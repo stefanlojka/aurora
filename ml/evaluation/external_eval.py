@@ -78,8 +78,15 @@ def _swapped(iso: str) -> str | None:
         return None
 
 
-def _date_field(name: str, docs, found, threshold: float) -> dict:
+def _normalized(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def _field(name: str, docs, found, threshold: float) -> dict:
+    """Exact match on normalized values, for any field with one gold value per document."""
+    is_date = name.endswith("_date")
     records, hits, swaps, wrong_unflagged, predicted_without_gold = [], [], 0, 0, 0
+    printed = in_text = 0
     for d, f in zip(docs, found, strict=True):
         e = f.get(name)
         pred = e.value if e else None
@@ -91,17 +98,25 @@ def _date_field(name: str, docs, found, threshold: float) -> dict:
         ok = pred is not None and M._eq(truth, pred)
         hits.append(ok)
         if pred is not None and not ok:
-            swaps += _swapped(pred) == truth
+            swaps += is_date and _swapped(pred) == truth
             wrong_unflagged += _unflagged(e, threshold)
+        if name in d.printed:
+            printed += 1
+            in_text += _normalized(d.printed[name]) in _normalized(d.text)
     scored = M.extraction_metrics(records)["per_field"].get(name) if records else None
-    return {
+    out = {
         "gold": len(records),
         "scores": scored,
         "recall_ci95": _ci(hits),
         "wrong_unflagged": wrong_unflagged,
-        "wrong_day_month_swapped": swaps,
+        "wrong_day_month_swapped": swaps if is_date else None,
         "predicted_on_docs_without_gold": predicted_without_gold,
     }
+    if printed:
+        # Separates OCR from the rules: a value the OCR text doesn't contain can't be found.
+        out["printed_value_in_text"] = {"docs": printed, "found": in_text,
+                                        "rate": _rate(in_text, printed)}
+    return out
 
 
 def _party_field(name: str, docs, found, threshold: float) -> dict:
@@ -134,17 +149,51 @@ def _party_field(name: str, docs, found, threshold: float) -> dict:
     }
 
 
+def _found(docs: Sequence[ExternalDocument], extractor: RuleBasedExtractor) -> list[dict]:
+    return [{e.name: e for e in extractor.extract(d.label, d.pages, d.page_confidences)}
+            for d in docs]
+
+
 def extract(docs: Sequence[ExternalDocument], extractor: RuleBasedExtractor,
-            threshold: float, date_fields: Sequence[str]) -> dict:
-    found = [{e.name: e for e in extractor.extract(d.label, d.pages)} for d in docs]
-    out = {name: _date_field(name, docs, found, threshold) for name in date_fields}
-    out |= {name: _party_field(name, docs, found, threshold) for name in PARTY_FIELDS}
+            threshold: float, fields: Sequence[str], party_fields: Sequence[str] = ()) -> dict:
+    found = _found(docs, extractor)
+    out = {name: _field(name, docs, found, threshold) for name in fields}
+    out |= {name: _party_field(name, docs, found, threshold) for name in party_fields}
     return {"field_threshold": threshold, "fields": out}
 
 
+def by_group(docs: Sequence[ExternalDocument], classifier, extractor: RuleBasedExtractor,
+             thresholds: dict, fields: Sequence[str]) -> dict:
+    """Per layout: a source with few layouts can look good on average and fail on one."""
+    groups: dict[str, list[int]] = {}
+    for i, d in enumerate(docs):
+        groups.setdefault(d.group, []).append(i)
+    proba = classifier.predict_proba([d.text for d in docs])
+    labels = classifier.labels
+    found = _found(docs, extractor)
+    out = {}
+    for g, idx in sorted(groups.items(), key=lambda kv: (len(kv[0]), kv[0])):
+        right = [labels[int(proba[i].argmax())] == docs[i].label for i in idx]
+        accepted = [bool(proba[i].max() >= thresholds["classification"]) for i in idx]
+        per_field = {}
+        for name in fields:
+            scored = [i for i in idx if name in docs[i].fields]
+            if scored:
+                correct = sum(1 for i in scored if found[i].get(name) and found[i][name].value
+                              and M._eq(docs[i].fields[name], found[i][name].value))
+                per_field[name] = [correct, len(scored)]
+        out[g] = {"n": len(idx), "classified_correctly": sum(right),
+                  "auto_accepted": int(sum(accepted)), "fields_correct": per_field}
+    return out
+
+
 def evaluate(docs: Sequence[ExternalDocument], classifier, extractor: RuleBasedExtractor,
-             thresholds: dict, date_fields: Sequence[str]) -> dict:
-    return {
+             thresholds: dict, fields: Sequence[str], party_fields: Sequence[str] = ()) -> dict:
+    out = {
         "classification": classify(docs, classifier, thresholds["classification"]),
-        "extraction_given_type": extract(docs, extractor, thresholds["field"], date_fields),
+        "extraction_given_type": extract(docs, extractor, thresholds["field"], fields,
+                                         party_fields),
     }
+    if all(d.group for d in docs):
+        out["by_group"] = by_group(docs, classifier, extractor, thresholds, fields)
+    return out

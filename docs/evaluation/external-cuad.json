@@ -1,4 +1,5 @@
 {
+  "label": "contract",
   "model": {
     "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb",
     "extractor_version": "rules-1.2.0",
@@ -154,10 +155,11 @@
         "sha256": "154d7c137ac591c4e735b2c97bfff25c45cde45a4cc9a68dbb41460ff5199044"
       }
     },
-    "n": 102
+    "n": 102,
+    "name": "test"
   },
   "synthetic_reference": {
-    "contract_recall": 1.0,
+    "class_recall": 1.0,
     "fields": {
       "applicant_name": 0.9908,
       "application_date": 0.9686,

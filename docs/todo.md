@@ -20,7 +20,13 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - Version 1.1.0 (like 1.0.0) is underconfident: 28% of documents go to review although all were correct.
   - Fix in progress ([ADR 0011](adr/0011-external-data-sources.md)), in slices:
     - [x] Slice 1: pinned third-party data pipeline and CUAD contracts ([report](evaluation/external-cuad.md)). 1.0.0 recognises 97.1% of the 102 test contracts but auto-accepts none; party extraction is mostly wrong (party_a 38, party_b 6 of 102 correct) and 45 / 59 of the wrong values carry no review flag.
-    - [ ] Slice 2: FATURA invoices (CC BY 4.0), a recorded random subset of about 2,000 images through the production OCR.
+    - [x] Slice 2: FATURA invoices (CC BY 4.0): FATURA's own held-out split, 2,000 images of 10 unseen layouts, read by the production OCR ([report](evaluation/external-fatura.md)). 1.1.0 recognises 98.0% but auto-accepts none. Dates and vendor names are never found (flagged), and 228 wrong invoice numbers and 175 wrong totals would be shown unflagged.
+    - [ ] **Invoice fixes from slice 2**, to develop on FATURA's 800-image training sample only (`scripts/evaluate_external.py fatura --split train --out-dir …`):
+      - Dates written `14-Apr-2022` aren't parsed at all (`parsers.parse_date`).
+      - `vendor_name` needs a label or a Nordic, UK or German suffix; FATURA's sellers (LLC, PLC, Group, "X, Y and Z") have neither.
+      - Wrong invoice numbers are accepted with high confidence when OCR misreads characters (`INVI61-65/309`). Consider lower confidence for references with mixed letter and digit confusions, or rendering images below about 150 dpi at a higher resolution before OCR.
+      - The weak `total` rule takes numbers from sentences ("Total payment due in 14 days").
+      - Template 49: 38 of 200 classified as correspondence, and almost no fields found.
     - [ ] Slice 3: US federal blank forms (WH-380-E and an application form) filled with synthetic values, after checking each form's notices.
     - [ ] Slice 4: train on the combined data (synthetic kept in every class, results per source), re-measure, revisit gates and thresholds.
   - [x] **Contract party rules returned wrong names with high confidence on real contracts** (the "between X and Y" rule matched boilerplate such as "the entire agreement between the parties ..."). Fixed in extractor `rules-1.2.0` (parties from the preamble only), developed on CUAD's training split and released as model 1.1.0. On the CUAD test split, measured once: party_a 38 → 75 and party_b 6 → 53 of 102 correct; wrong unflagged values 45 → 8 and 59 → 5. Still open: party_b is found in only 52% of real contracts (missing values are flagged for review), and three-party preambles keep only the first two.

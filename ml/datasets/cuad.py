@@ -97,6 +97,11 @@ class ExternalDocument:
     fields: dict[str, str]                       # gold normalized values that could be derived
     parties: list[str] = field(default_factory=list)   # normalized annotated party spans
     excluded: dict[str, str] = field(default_factory=dict)  # field -> reason not scored
+    # Set for documents read by OCR: the extractor weighs values by page confidence, as the
+    # OCR worker's output makes it do in production.
+    page_confidences: list[float | None] | None = None
+    printed: dict[str, str] = field(default_factory=dict)  # field -> the value as printed
+    group: str | None = None  # layout or template, for results per group
 
     @property
     def text(self) -> str:

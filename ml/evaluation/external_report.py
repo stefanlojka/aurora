@@ -15,11 +15,85 @@ def _row(cells) -> str:
     return "| " + " | ".join(str(c) for c in cells) + " |"
 
 
+# Wording that depends on the source. Everything else in the report is generic.
+TEXT = {
+    "cuad": {
+        "fields_heading": "Dates",
+        "unscored_intro": "Gold values are derived from CUAD's clause annotations only when the "
+                          "annotated span is a single unambiguous date or a party name "
+                          "(`ml/datasets/cuad.py`). The rest is excluded, never guessed:",
+        "unscored_note": "`contract_number` and `contract_value` have no CUAD category and are "
+                         "not measured here.",
+        "limits": [
+            "One document type, from one source: these are US commercial contracts filed with "
+            "the SEC, in English, mostly long. They say nothing about the other four types.",
+        ],
+    },
+    "fatura": {
+        "fields_heading": "Fields",
+        "absent_fields": ("iban",),  # not on any FATURA invoice: every value found is wrong
+        "unscored_intro": "Gold values are derived from FATURA's per-class annotations only when "
+                          "the annotated text has a known label form (`ml/datasets/fatura.py`). "
+                          "The rest is excluded, never guessed. Not every layout prints every "
+                          "field, so most exclusions are fields the invoice doesn't have:",
+        "unscored_note": "FATURA has no IBANs: an IBAN found on these invoices is a false "
+                         "positive. A bare `$` doesn't say which dollar, so those currencies "
+                         "aren't scored.",
+        "limits": [
+            "One document type, from one generator: FATURA's invoices are synthetic too, made "
+            "by other authors from 50 layouts, in English, one page each, rendered at about "
+            "72 dpi. They are not scans, and the generated content isn't consistent (totals "
+            "don't add up, due dates can precede invoice dates).",
+            "10 layouts: the results per layout below show how much one layout can move the "
+            "average. The confidence intervals resample documents, not layouts, so they are "
+            "too narrow for a claim about unseen layouts in general.",
+        ],
+    },
+}
+
+
+def _ocr(split: dict) -> list[str]:
+    ocr = split.get("manifest", {}).get(split.get("name", "test"), {}).get("ocr")
+    if not ocr:
+        return []
+    return [f"- **Text:** read from the images by `{ocr['reader']}` with {ocr['engine']} "
+            f"(language `{ocr['language']}`, page segmentation mode {ocr['psm']}), in the OCR "
+            "worker's image: what production would read (`make external-ocr`)."]
+
+
+def _by_group(groups: dict) -> list[str]:
+    if not groups:
+        return []
+    fields = sorted({f for g in groups.values() for f in g["fields_correct"]})
+    lines = [
+        "",
+        "## Results per layout",
+        "",
+        "Documents classified correctly, auto-accepted, and correct values out of the "
+        "documents with a gold value for each field (– when the layout doesn't print it).",
+        "",
+        _row(["layout", "docs", "classified correctly", "auto-accepted",
+              *[f"`{f}`" for f in fields]]),
+        _row(["---"] * (4 + len(fields))),
+    ]
+    for name, g in groups.items():
+        cells = []
+        for f in fields:
+            c = g["fields_correct"].get(f)
+            cells.append("–" if c is None else f"{c[0]}/{c[1]}")
+        lines.append(_row([name, g["n"], g["classified_correctly"], g["auto_accepted"],
+                           *cells]))
+    return lines
+
+
 def render(report: dict) -> str:
     src, model, split = report["source"], report["model"], report["split"]
+    text = TEXT[src.get("name", "cuad")]
     res = report["results"]
     cls, ext = res["classification"], res["extraction_given_type"]
     syn = report.get("synthetic_reference", {})
+    label = report.get("label", "contract")
+    in_text = any("printed_value_in_text" in f for f in ext["fields"].values())
     lines = [
         f"# External evaluation: {src['title']}",
         "",
@@ -30,18 +104,20 @@ def render(report: dict) -> str:
         "documents in this report were used to train or tune either. Rules may be developed on "
         "the source's training split only (ADR 0011).",
         f"- **Data:** {split['description']}: {split['n']} documents.",
+        *_ocr(split),
         f"- **Source:** [{src['title']}]({src['homepage']}), {src['license']} "
         f"([license]({src['license_url']})). Archive SHA-256 `{src['sha256'][:16]}…`.",
         f"- **Citation:** {src['citation']}",
         "",
         "## Classification",
         "",
-        "Every document here is a contract. Auto-accepted means the confidence reached the "
-        "package's classification threshold; everything else goes to a reviewer.",
+        f"Every document here is {'an' if label[0] in 'aeiou' else 'a'} {label}. Auto-accepted "
+        "means the confidence reached the package's classification threshold; everything else "
+        "goes to a reviewer.",
         "",
         _row(["", "value"]),
         _row(["---", "---"]),
-        _row(["accuracy (predicted `contract`)",
+        _row([f"accuracy (predicted `{label}`)",
               f"{_pct(cls['accuracy'])} (95% CI {_ci(cls['accuracy_ci95'])})"]),
         _row(["predicted labels", ", ".join(f"{k}: {v}" for k, v in cls["predicted"].items())]),
         _row(["auto-accepted (confidence ≥ "
@@ -51,9 +127,9 @@ def render(report: dict) -> str:
         _row(["confidence p10 / p50 / p90",
               " / ".join(str(v) for v in cls["confidence_quantiles"].values())]),
     ]
-    if syn.get("contract_recall") is not None:
-        lines.append(_row(["synthetic test set, contract recall (reference)",
-                           _pct(syn["contract_recall"])]))
+    if syn.get("class_recall") is not None:
+        lines.append(_row([f"synthetic test set, {label} recall (reference)",
+                           _pct(syn["class_recall"])]))
     lines += [
         "",
         "## Extraction, given the correct type",
@@ -64,28 +140,63 @@ def render(report: dict) -> str:
         "flag: a reviewer sees them without a warning, and a document that is not routed "
         "to review passes them on with no human check.",
         "",
-        "### Dates",
+        f"### {text['fields_heading']}",
         "",
-        _row(["field", "scored docs", "precision", "recall (95% CI)", "F1",
-              "wrong, unflagged", "wrong, day/month swapped", "synthetic F1 (reference)"]),
-        _row(["---"] * 8),
     ]
+    if in_text:
+        lines += [
+            "*In OCR text* is the share of documents whose OCR text contains the value as "
+            "printed (case and spacing ignored). A value that isn't there can't be extracted, "
+            "so this separates OCR errors from rule errors.",
+            "",
+        ]
+    header = ["field", "scored docs", "precision", "recall (95% CI)", "F1",
+              "wrong, unflagged", "wrong, day/month swapped", "synthetic F1 (reference)"]
+    if in_text:
+        header.insert(5, "in OCR text")
+    lines += [_row(header), _row(["---"] * len(header))]
+    unscored_predictions = []
     for name, f in ext["fields"].items():
         if "gold" not in f:
             continue
         s = f["scores"]
         ref = syn.get("fields", {}).get(name)
+        swapped = f["wrong_day_month_swapped"]
         if not s:
-            lines.append(_row([f"`{name}`", 0, "–", "not scorable", "–", "–", "–",
-                               "–" if ref is None else ref]))
+            if f["predicted_on_docs_without_gold"] and name in text.get("absent_fields", ()):
+                unscored_predictions.append(f"`{name}` on {f['predicted_on_docs_without_gold']}")
+            cells = [f"`{name}`", 0, "–", "not scorable", "–", "–", "–",
+                     "–" if ref is None else ref]
+            if in_text:
+                cells.insert(5, "–")
+            lines.append(_row(cells))
             continue
-        lines.append(_row([
+        cells = [
             f"`{name}`", f["gold"], _pct(s["precision"]),
             f"{_pct(s['recall'])} ({_ci(f['recall_ci95'])})", s["f1"],
-            f["wrong_unflagged"], f["wrong_day_month_swapped"],
+            f["wrong_unflagged"], "–" if swapped is None else swapped,
             "–" if ref is None else ref,
-        ]))
+        ]
+        if in_text:
+            seen = f.get("printed_value_in_text")
+            cells.insert(5, _pct(seen["rate"]) if seen else "–")
+        lines.append(_row(cells))
+    if unscored_predictions:
+        lines += ["", "Values found for fields these documents don't have (false positives): "
+                  + ", ".join(unscored_predictions) + " documents."]
     lines += [
+        "",
+        "Exact match after normalization: a value with one character misread by OCR counts as "
+        "wrong, as it would be for whoever uses it.",
+    ] if in_text else []
+    if any("docs_with_gold" in f for f in ext["fields"].values()):
+        lines += _parties(ext, syn)
+    lines += _by_group(res.get("by_group", {}))
+    return _tail(lines, split, text)
+
+
+def _parties(ext: dict, syn: dict) -> list[str]:
+    lines = [
         "",
         "### Parties",
         "",
@@ -109,26 +220,26 @@ def render(report: dict) -> str:
             _pct(f["match_rate_when_predicted"]), f["near_misses"], f["wrong_unflagged"],
             "–" if ref is None else ref,
         ]))
+    return lines
+
+
+def _tail(lines: list[str], split: dict, text: dict) -> str:
     excluded = split.get("excluded", {})
     lines += [
         "",
         "## What could not be scored",
         "",
-        "Gold values are derived from CUAD's clause annotations only when the annotated span "
-        "is a single unambiguous date or a party name (`ml/datasets/cuad.py`). The rest is "
-        "excluded, never guessed:",
+        text["unscored_intro"],
         "",
         _row(["field: reason", "documents"]),
         _row(["---", "---"]),
         *[_row([f"`{k}`", v]) for k, v in excluded.items()],
         "",
-        "`contract_number` and `contract_value` have no CUAD category and are not measured "
-        "here.",
+        text["unscored_note"],
         "",
         "## Limits",
         "",
-        "- One document type, from one source: these are US commercial contracts filed with "
-        "the SEC, in English, mostly long. They say nothing about the other four types.",
+        *[f"- {limit}" for limit in text["limits"]],
         "- Small samples for some fields: see the intervals. A difference inside them is not "
         "a measured difference.",
         "- The extractor is scored given the correct type; end-to-end routing also depends on "

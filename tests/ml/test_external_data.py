@@ -187,7 +187,7 @@ def test_date_scores_and_day_month_swaps_are_measured():
         _doc(CONTRACT.format(start="1 March 2024")),  # no gold: not scored
     ]
     out = external_eval.extract(docs, RuleBasedExtractor(), threshold=0.5,
-                                date_fields=["start_date"])["fields"]["start_date"]
+                                fields=["start_date"])["fields"]["start_date"]
     assert out["gold"] == 2
     assert out["scores"]["precision"] == 0.5 and out["scores"]["recall"] == 0.5
     assert out["wrong_day_month_swapped"] == 1
@@ -201,14 +201,15 @@ def test_parties_match_any_annotated_party_and_wrong_confident_values_are_counte
         _doc(text, parties=["alpha ab", "beta ltd"]),
         _doc(text, parties=["alpha", "gamma oy"]),   # predicted Alpha AB: a near miss
     ]
-    fields = external_eval.extract(docs, RuleBasedExtractor(), threshold=0.5,
-                                   date_fields=[])["fields"]
+    fields = external_eval.extract(docs, RuleBasedExtractor(), threshold=0.5, fields=[],
+                                   party_fields=external_eval.PARTY_FIELDS)["fields"]
     a, b = fields["party_a"], fields["party_b"]
     assert (a["predicted"], a["matches_an_annotated_party"], a["near_misses"]) == (2, 1, 1)
     assert a["wrong_unflagged"] == 1
     assert (b["matches_an_annotated_party"], b["wrong_unflagged"]) == (1, 1)
     # Above the threshold nothing is flagged; below it the same wrong values would be.
-    high = external_eval.extract(docs, RuleBasedExtractor(), threshold=1.01, date_fields=[])
+    high = external_eval.extract(docs, RuleBasedExtractor(), threshold=1.01, fields=[],
+                                 party_fields=external_eval.PARTY_FIELDS)
     assert high["fields"]["party_a"]["wrong_unflagged"] == 0
 
 
@@ -217,14 +218,14 @@ def test_report_renders_every_section():
                  ["alpha ab", "beta ltd"])]
     results = external_eval.evaluate(docs, FakeClassifier([0.9]), RuleBasedExtractor(),
                                      {"classification": 0.95, "field": 0.5},
-                                     ["start_date", "end_date"])
+                                     ["start_date", "end_date"], external_eval.PARTY_FIELDS)
     report = {
         "source": {k: getattr(SOURCES["cuad"], k) for k in
                    ("title", "homepage", "license", "license_url", "sha256", "citation")},
         "model": {"name": "m", "version": "1", "dataset_version": "synthetic",
                   "extractor_version": "rules-9.9.9"},
         "split": {"description": "test", "n": 1, "excluded": {"end_date:not_a_date": 1}},
-        "synthetic_reference": {"contract_recall": 1.0, "fields": {"start_date": 0.95}},
+        "synthetic_reference": {"class_recall": 1.0, "fields": {"start_date": 0.95}},
         "results": results,
     }
     md = external_report.render(report)
@@ -232,3 +233,5 @@ def test_report_renders_every_section():
                     "## Limits", "CC BY 4.0", "`rules-9.9.9`"):
         assert heading in md
     assert "not scorable" in md  # end_date has no gold here
+    assert "false positives" not in md  # missing gold isn't evidence the field is absent
+    assert "Results per layout" not in md  # CUAD documents have no layout groups
