@@ -2,9 +2,9 @@
 
 import pytest
 
-from ml.datasets import combined
+from ml.datasets import combined, forms
 from ml.datasets.build import build
-from ml.datasets.cuad import ExternalDocument
+from ml.datasets.cuad import ExternalDocument, ExternalSplit
 
 
 def _doc(i, source="fatura", label="invoice", group=None):
@@ -151,17 +151,39 @@ def test_the_report_lists_the_unseen_sources():
 
 
 def test_the_filled_forms_join_training_divided_by_form(synthetic, monkeypatch):
-    docs = [_doc(i, "us-application-forms", "application", group=form)
-            for i, form in enumerate(["SS-5", "SS-4", "W-7"] * 4)]
+    docs = [_doc(i, "us-medical-forms", "medical_certificate", group=form)
+            for i, form in enumerate(["WH-380-E", "WH-385", "DBQ-HAND"] * 4)]
     monkeypatch.setattr(combined, "_load_training_split",
                         lambda name, data_dir: (docs, {"forms_sha256": "x"}))
-    ds = combined.combine(synthetic, ("us-application-forms",), data_dir=None, seed=3)
-    info = ds.manifest["external"]["us-application-forms"]
+    ds = combined.combine(synthetic, ("us-medical-forms",), data_dir=None, seed=3)
+    info = ds.manifest["external"]["us-medical-forms"]
     assert info["groups"] == "form"
     assert len(info["validation"]["groups"]) == 1  # one whole form of three
     held_out = info["validation"]["groups"][0]
     assert all(d.group != held_out for d in ds.train if combined.source_of(d) != "synthetic")
     assert {d.group for d in ds.validation if combined.source_of(d) != "synthetic"} == {held_out}
+
+
+def test_a_form_set_with_enough_training_families_is_divided_by_family():
+    # Dividing by form within a family the model trains on hid 1.3.0's failure.
+    assert combined.form_grouping(forms.FORM_SETS["us-application-forms"]) == "family"
+    assert combined.form_grouping(forms.FORM_SETS["us-medical-forms"]) == "form"  # 2 families
+
+
+def test_divided_by_family_a_family_goes_to_validation_whole(monkeypatch):
+    form_set = forms.FORM_SETS["us-application-forms"]
+    train_forms = form_set.split_forms("train")
+    docs = [_doc(i, form_set.name, "application", group=f.key)
+            for i, f in enumerate(train_forms * 3)]
+    monkeypatch.setattr(forms, "load", lambda fs, data_dir, splits: ExternalSplit(
+        fs.name, docs, [], {"train": {"n": len(docs)}}))
+    loaded, _ = combined._load_training_split(form_set.name, None)
+    family = {f.key: f.family for f in train_forms}
+    assert [d.group for d in loaded] == [family[d.group] for d in docs]
+    parts = combined.split_by_group(loaded, seed=7)
+    held_out = set(parts.validation_groups)
+    assert len(held_out) == 1 and held_out <= set(family.values())
+    assert not held_out & {d.group for d in parts.train}
 
 
 def test_every_form_set_is_a_training_source(tmp_path):

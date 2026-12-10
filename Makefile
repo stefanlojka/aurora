@@ -77,8 +77,8 @@ train: ## Train + evaluate the release model configuration (synthetic data only)
 train-external: ## Train + evaluate model 1.2.1 on synthetic data plus CUAD's and FATURA's training splits; run fetch-data and external-ocr first
 	$(PY) -m ml.training.train_classifier --version 1.2.1 --template-set v2 --external cuad,fatura --out artifacts/models
 
-train-forms: ## Train + evaluate model 1.3.0 on synthetic data plus CUAD's, FATURA's and the filled forms' training splits; run fetch-data, external-ocr and external-forms first
-	$(PY) -m ml.training.train_classifier --version 1.3.0 --template-set v2 --external cuad,fatura,us-medical-forms,us-application-forms --out artifacts/models
+train-forms: ## Train + evaluate model 1.4.0 on synthetic data plus CUAD's, FATURA's and the filled forms' training splits (1.3.0 was trained on fewer application forms); run fetch-data, external-ocr and external-forms first
+	$(PY) -m ml.training.train_classifier --version 1.4.0 --template-set v2 --external cuad,fatura,us-medical-forms,us-application-forms --out artifacts/models --report-dir docs/evaluation
 
 ocr-eval: ## Measure OCR accuracy (CER/WER) and rewrite docs/evaluation/ocr-tesseract.*; needs the tesseract binary, takes several minutes
 	$(PY) scripts/evaluate_ocr.py

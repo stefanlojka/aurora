@@ -23,8 +23,12 @@ date of signature, an employee's name next to the patient's.
 and wording, so a family is held out as a whole. Medical certificates: the DOL Wage and Hour
 Division's FMLA certifications and the VA's examination forms for training; the DOL Office of
 Workers' Compensation Programs' reports and the DOT's commercial-driver forms for test.
-Applications: SSA's SS-5 and the IRS's SS-4 and W-7 for training; SSA's SSA-16 and the VA's
-applications for test. The VA's forms are medical certificates in training and applications
+Applications: SSA's SS-5, the IRS's SS-4 and W-7, OPM's retirement applications, SBA's loan
+forms and CMS's Medicare Part B application for training; SSA's SSA-16, the VA's
+applications, the FAA's edition of the SF-424 and USDA's FSA-2001 for test. (OPM, SBA, CMS,
+SF-424 and FSA-2001 were added after model 1.3.0 had been measured, which called every
+application a medical certificate; the two new test families were held out before any model
+was measured on them.) The VA's forms are medical certificates in training and applications
 in test, which measures whether a model learned the agency instead of the document type.
 With so few forms, the classification evidence is per form, not per instance: 100 instances
 of one form are 100 readings of the same layout and wording.
@@ -625,6 +629,230 @@ def fill_mcsa5876(v: Values) -> Filled:
     return widgets, gold, printed, {"incapacity_from": FITNESS, "incapacity_to": FITNESS}
 
 
+
+# --- applications from further agencies (added for the second application attempt) ------
+
+FEDERAL_EMPLOYERS = ["Department of the Interior, Bureau of Land Management",
+                     "Department of Agriculture, Forest Service",
+                     "Department of Commerce, National Weather Service",
+                     "Department of Health and Human Services, Indian Health Service",
+                     "Department of Transportation, Federal Highway Administration"]
+LOAN_USES = ["Purchase of equipment", "Working capital", "Purchase of inventory",
+             "Renovation of business premises"]
+FARM_USES = ["Purchase of livestock", "Purchase of farm machinery", "Annual operating expenses",
+             "Purchase of seed and fertilizer"]
+NOT_A_PERSON = ("the applicant is an organization, named by its legal name; the people on the "
+                "form are its contact and its authorized representative")
+
+
+def _opm(v: Values, phone: dict[str, str], service: str) -> Filled:
+    """SF 3107 and SF 2801 share their layout and field names."""
+    first, last = _names(v)
+    signed = v.day()
+    born = v.day(date(1955, 1, 1), date(1968, 12, 31))
+    town, state, zip_code = _town(v)
+    widgets = {
+        "Name": f"{last}, {first}", "Address": _street(v), "Address line 2": f"{town}, {state}",
+        "Address line 3": zip_code, "time to call": v.r.choice(["Mornings", "Afternoons"]),
+        "DOB": us(born), "dept": v.r.choice(FEDERAL_EMPLOYERS),
+        "sep date": us(signed + timedelta(days=v.r.randint(14, 90))),
+        "title": v.r.choice(JOB_TITLES), "financial inst name": f"{town} Federal Credit Union",
+        "date signed I": us(signed), **phone,
+    }
+    if v.r.random() < 0.6:  # married: the spouse's name and two more dates
+        widgets |= {"Spouse's Name": f"{last}, {_names(v)[0]}",
+                    "Spouse's DOB": us(v.day(date(1955, 1, 1), date(1975, 12, 31))),
+                    "Place of marriage": f"{v.r.choice(TOWNS)}, {v.r.choice(STATES)}",
+                    "marriage date": us(v.day(date(1978, 1, 1), date(2005, 12, 31)))}
+    gold = {"applicant_name": f"{first} {last}", "application_date": signed.isoformat()}
+    printed = {"application_date": us(signed)}  # the name is printed last name first
+    return widgets, gold, printed, {
+        "application_number": NO_NUMBER,
+        "service_requested": f"{service} is not in AURORA's list of services"}
+
+
+def fill_sf3107(v: Values) -> Filled:
+    return _opm(v, {"phone number": _phone(v)}, "a FERS retirement annuity")
+
+
+def fill_sf2801(v: Values) -> Filled:
+    area, rest = _phone(v)[1:].split(") ")
+    return _opm(v, {"area code": area, "phone number": rest}, "a CSRS retirement annuity")
+
+
+def _split_phone(v: Values) -> tuple[str, str, str]:
+    area, rest = _phone(v)[1:].split(") ")
+    middle, last4 = rest.split("-")
+    return area, middle, last4
+
+
+def fill_sba5c(v: Values) -> Filled:
+    first, last = _names(v)
+    signed = v.day()
+    born = v.day(date(1945, 1, 1), date(2000, 12, 31))
+    town, state, zip_code = _town(v)
+    street = _street(v)
+    bm, bd, by = _boxes(born)
+    sm, sd, sy = _boxes(signed)
+    area, middle, last4 = _split_phone(v)
+    number = f"{state[:2].upper()}{v.r.randint(10000, 99999)}"  # the disaster's number
+    widgets = {
+        **{f"Which disaster event affected you? Disaster Number (e.g. TX-01234) - Character "
+           f"{i + 1} of 7": c for i, c in enumerate(number)},
+        "What is the address for the home impacted by this disaster? ADDRESS LINE 1": street,
+        "CITY 1": town, "STATE": state[:2].upper(), "ZIP CODE 2": zip_code,
+        "NAME OF HOMEOWNERS OR RENTERS INSURANCE COMPANY": f"{v.company()} Insurance",
+        "FIRST NAME": first, "LAST NAME": last, "MONTH": bm, "DAY": bd, "YEAR": by,
+        "Primary Applicant - What is your primary phone number? Enter area code": area,
+        "Primary Applicant - What is your primary phone number? Enter next 3 digits": middle,
+        "Primary Applicant - What is your primary phone number? Enter last 4 digits": last4,
+        "ADDRESS LINE 1_2": street, "CITY_2": town, "STATE_2": state[:2].upper(),
+        "ZIP CODE_2": zip_code,
+        "ANNUAL INCOME  SINGLE INDIVIDUAL": f"{v.r.randint(28, 140)},000",
+        "NUMBER OF DEPENDENTS  SINGLE INDIVIDUAL": str(v.r.randint(0, 4)),
+        "MONTH_3": sm, "DAY_3": sd, "YEAR_3": sy,
+    }
+    if v.r.random() < 0.5:  # a joint applicant: another name and date of birth, signing too
+        jm, jd, jy = _boxes(v.day(date(1945, 1, 1), date(2000, 12, 31)))
+        widgets |= {"FIRST NAME_2": _names(v)[0], "LAST NAME_2": last, "MONTH_2": jm,
+                    "DAY_2": jd, "YEAR_2": jy, "MONTH_4": sm, "DAY_4": sd, "YEAR_4": sy}
+    gold = {"applicant_name": f"{first} {last}", "application_date": signed.isoformat()}
+    return widgets, gold, {}, {  # name and date are both in separate boxes
+        "application_number": "the form has no application number (the disaster number is "
+                              "the disaster's)",
+        "service_requested": "a disaster home loan is not in AURORA's list of services"}
+
+
+SBA1919 = "form1[0].Page1[0]."
+
+
+def fill_sba1919(v: Values) -> Filled:
+    first, last = _names(v)
+    name = f"{first} {last}"  # a sole proprietorship: the legal name is the owner's
+    signed = v.day()
+    born = v.day(date(1950, 1, 1), date(2000, 12, 31))
+    town, state, zip_code = _town(v)
+    address = f"{_street(v)}, {town}, {state} {zip_code}"
+    p2, p5, p6, p8 = (SBA1919 + "P2[0].ApplicantDetails[0].", SBA1919 + "P5[0].SecISignature"
+                      "Details[0].", SBA1919 + "P6[0].IndOwnerDetails[0].",
+                      SBA1919 + "P8[0].SecIISignatureDetails[0].")
+    owner = SBA1919 + "P2[0].OwnershipofApp[0].Row1[0]."
+    widgets = {
+        p2 + "AppBusLegalName[0].appBusLegalName[0]": name,
+        p2 + "DBAOrTradeName[0].dbaOrTradeName[0]": v.company(),
+        p2 + "PrimaryBusInformation[0].Row2[0].primaryBusAddress[0]": address,
+        p2 + "PrimaryBusInformation[0].Row2[0].primaryBusPhone[0]": _phone(v),
+        p2 + "ProjectInformation[0].Row2[0].brokerAddress[0]": name,
+        p2 + "LoanRequest[0].tangibleNetWorth[0]": f"{v.r.randint(2, 35) * 10},000",
+        p2 + "LoanRequest[0].numofEmp[0]": str(v.r.randint(1, 12)),
+        p2 + "PurposeofLoan[0].purposeofLoan1[0]": v.r.choice(LOAN_USES),
+        owner + "ownerLegalName[0]": name, owner + "title[0]": "Owner", owner + "owned[0]": "100",
+        p5 + "date[0]": us(signed), p5 + "printName[0]": name, p5 + "title[0]": "Owner",
+        p6 + "indOwnerFullLegalName[0]": name, p6 + "dob[0]": us(born),
+        p6 + "placeofBirth[0]": f"{v.r.choice(TOWNS)}, {v.r.choice(STATES)}, USA",
+        p6 + "homeAddress[0]": address, p6 + "homePhone[0]": _phone(v),
+        p6 + "ownership[0]": "100", p6 + "appLegalName[0]": name,
+        p8 + "date[0]": us(signed), p8 + "printNameTitle[0]": f"{name}, Owner",
+    }
+    gold = {"applicant_name": name, "application_date": signed.isoformat()}
+    printed = {"applicant_name": name, "application_date": us(signed)}
+    return widgets, gold, printed, {
+        "application_number": NO_NUMBER,
+        "service_requested": "an SBA 7(a) business loan is not in AURORA's list of services"}
+
+
+def fill_cms40b(v: Values) -> Filled:
+    first, last = _names(v)
+    name = f"{first} {last}"
+    signed = v.day()
+    town, state, zip_code = _town(v)
+    area, middle, last4 = _split_phone(v)
+    sm, sd, sy = _boxes(signed)
+    widgets = {"1-2": name, "1-3-1": _street(v), "1-3-2": town, "1-3-3": state[:2].upper(),
+               "1-3-4": zip_code, "1-4-1": area, "1-4-2": middle, "1-4-3": last4,
+               "2-3-2-1": sm, "2-3-2-2": sd, "2-3-2-3": sy}
+    if v.r.random() < 0.6:  # employer coverage ended: a month and year on either side
+        start = v.day(date(1995, 1, 1), date(2018, 12, 31))
+        end = signed - timedelta(days=v.r.randint(10, 200))
+        widgets |= {"1-2-3-1": f"{start.month:02d}", "1-2-3-2": f"{start.year}",
+                    "1-2-3-3": f"{end.month:02d}", "1-2-3-4": f"{end.year}"}
+    if v.r.random() < 0.5:  # a witness signs too: another name and the same date
+        widgets |= {"2-3-3": v.person(), "2-5-1": sm, "2-5-2": sd, "2-5-3": sy}
+    gold = {"applicant_name": name, "application_date": signed.isoformat()}
+    printed = {"applicant_name": name}  # the date is in three boxes
+    return widgets, gold, printed, {
+        "application_number": NO_NUMBER,
+        "service_requested": "Medicare Part B is not in AURORA's list of services"}
+
+
+def fill_sf424(v: Values) -> Filled:
+    signed = v.day()
+    town, state, zip_code = _town(v)
+    contact, signer = _names(v), _names(v)
+    start = signed + timedelta(days=v.r.randint(30, 180))
+    widgets = {
+        "LegalName": v.r.choice([f"City of {town}", f"{town} Regional Airport Authority",
+                                 f"{town} County"]),
+        "Street1": _street(v), "City": town, "County": f"{town} County", "State": state[:2].upper(),
+        "Province": "USA", "ZIPcode": zip_code, "DeptName": "Public Works",
+        "DivName": "Airport Division", "POCFirstName": contact[0], "POCLastName": contact[1],
+        "POCTitle": "Airport Manager", "POCphone": _phone(v),
+        "ApplicantType1": v.r.choice(["C. City or Township Government",
+                                      "B. County Government"]),
+        "FedAgencyName": "Federal Aviation Administration",
+        "TitleDescript": v.r.choice(["Rehabilitate runway 4/22", "Construct taxiway B",
+                                     "Acquire aircraft rescue and firefighting vehicle"]),
+        "ProjStartDate": us(start),
+        "ProjEndDate": us(start + timedelta(days=v.r.randint(120, 720))),
+        "FundFedShare": f"{v.r.randint(200, 4000)},000",
+        "AuthRepFirstName": signer[0], "AuthRepLastName": signer[1],
+        "AuthRepTitle": v.r.choice(["Mayor", "Airport Director", "County Administrator"]),
+        "AuthRepPhoneNum": _phone(v), "AuthRepSignDate": us(signed),
+    }
+    gold = {"application_date": signed.isoformat()}
+    return widgets, gold, {"application_date": us(signed)}, {
+        "applicant_name": NOT_A_PERSON, "application_number": NO_NUMBER,
+        "service_requested": "a federal airport grant is not in AURORA's list of services"}
+
+
+FSA = "form1[0].#subform["
+
+
+def fill_fsa2001(v: Values) -> Filled:
+    first, last = _names(v)
+    name = f"{first} {last}"
+    signed = v.day()
+    born = v.day(date(1950, 1, 1), date(2002, 12, 31))
+    town, state, zip_code = _town(v)
+    a, b, f = FSA + "2].PartA[0].", FSA + "2].PartB[0].", FSA + "12].PartE[0]."
+    sign = FSA + "39].PartJ2[0]."
+    widgets = {
+        a + "ExactFullLegalName1[0]": name, a + "StreetAddress2A[0]": _street(v),
+        a + "City2B[0]": town, a + "State2C[0]": state[:2].upper(), a + "Zio2D[0]": zip_code,
+        a + "PhoneNumber3[0]": _phone(v), b + "Birthday2[0]": us(born),
+        b + "County3[0]": f"{town} County",
+        f + "Number1AE[0]": "1", f + "TextField19[0]": v.r.choice(FARM_USES),
+        f + "AmountRequestedE1BE[0]": f"{v.r.randint(15, 300)},000",
+        FSA + "12].PartF[0].yearstarted[0]": str(v.r.randint(1985, 2022)),
+        sign + "p10-2_printedName[0]": name, sign + "p10-3_date[0]": us(signed),
+    }
+    initials = f"{first[0]}{last[0]}"
+    for page, field_name in (("2].Page1Footer[0].", "DateField1[0]"),
+                             ("8].Page2Footer[0].", "DateField2[0]"),
+                             ("12].Page3Footer[0].", "DateField3[0]"),
+                             ("35].Page9Footer[0].", "p9-2_date[0]")):
+        initials_field = "p9-1_Initials[0]" if page.startswith("35") else "TextField1[0]"
+        widgets |= {FSA + page + initials_field: initials, FSA + page + field_name: us(signed)}
+    if v.r.random() < 0.5:  # the spouse signs too: another name, the same date
+        widgets |= {sign + "p10-6_printedName[0]": f"{_names(v)[0]} {last}",
+                    sign + "p10-7_date[0]": us(signed)}
+    gold = {"applicant_name": name, "application_date": signed.isoformat()}
+    printed = {"applicant_name": name, "application_date": us(signed)}
+    return widgets, gold, printed, {
+        "application_number": NO_NUMBER,
+        "service_requested": "a farm loan is not in AURORA's list of services"}
+
+
 DOL_WHD, DOL_OWCP = "U.S. Department of Labor, Wage and Hour Division", \
     "U.S. Department of Labor, Office of Workers' Compensation Programs"
 SSA = "Social Security Administration"
@@ -637,6 +865,17 @@ VA_PAGE = "https://www.va.gov/find-forms/"
 DBQ_PAGE = "https://www.benefits.va.gov/compensation/dbq_publicdbqs.asp"
 FMCSA_PAGE = "https://www.fmcsa.dot.gov/medical/driver-medical-requirements"
 HOMEPAGE = "https://www.usa.gov/federal-agencies"
+OPM = "U.S. Office of Personnel Management"
+SBA = "U.S. Small Business Administration"
+CMS = "U.S. Department of Health and Human Services, Centers for Medicare & Medicaid Services"
+FAA = "U.S. Department of Transportation, Federal Aviation Administration"
+USDA_FSA = "U.S. Department of Agriculture, Farm Service Agency"
+OPM_PAGE = "https://www.opm.gov/forms/"
+SBA5C_PAGE = "https://www.sba.gov/document/sba-form-5c-disaster-home-loan-application"
+SBA1919_PAGE = "https://www.sba.gov/document/sba-form-1919-borrower-information-form"
+CMS_PAGE = "https://www.cms.gov/medicare/cms-forms/cms-forms/downloads/cms40b-e.pdf"
+FAA_PAGE = "https://www.faa.gov/airports/resources/forms/media/SF424"
+FSA_PAGE = "https://www.fsa.usda.gov/resources/programs/direct-loan-application-fsa2001-instructions"
 
 FORM_SETS: dict[str, FormSet] = {
     "us-medical-forms": FormSet(
@@ -703,7 +942,8 @@ FORM_SETS: dict[str, FormSet] = {
     ),
     "us-application-forms": FormSet(
         name="us-application-forms", label="application",
-        title="US federal application forms (SSA, IRS, VA), filled with synthetic values",
+        title="US federal application forms (SSA, IRS, OPM, SBA, CMS, VA, FAA, USDA), filled "
+              "with synthetic values",
         homepage=HOMEPAGE,
         fields=("application_number", "applicant_name", "application_date",
                 "service_requested"),
@@ -732,6 +972,39 @@ FORM_SETS: dict[str, FormSet] = {
                  "48d87f2b679f61e4857b2cd1ad3354f46e68ed347897ff0a8fb7c23c5068a0e4",
                  "Application for Disability Compensation and Related Compensation Benefits", VBA,
                  "JAN 2026", VA_PAGE, (9, 10, 11, 12, 13), "VA", "test", fill_526ez),
+            # Added after 1.3.0's measurement: more training families, and two test
+            # families held out before any model was measured on them.
+            Form("SF-3107", "sf3107.pdf",
+                 "849fb67a65a37171a19fbed9a68fa950e653e71a66d3d1ff1504ab225f0ec023",
+                 "Application for Immediate Retirement, Federal Employees Retirement System",
+                 OPM, "Revised May 2014", OPM_PAGE, (5, 6, 7), "OPM retirement", "train",
+                 fill_sf3107),
+            Form("SF-2801", "sf2801.pdf",
+                 "ef3ca6d97c51ec12985f5a7824b49b9f9e98b304f548258b4c290b7206853a04",
+                 "Application for Immediate Retirement, Civil Service Retirement System", OPM,
+                 "Revised June 2013", OPM_PAGE, (12, 13, 14), "OPM retirement", "train",
+                 fill_sf2801),
+            Form("SBA-5C", "SBA-Disaster-Form-5c.pdf",
+                 "98034ba716e10a602596e39384f8b01817d02eb3b088ce0c90cfe4b431e9a3e0",
+                 "Disaster Home Loan Application", SBA, "05/23", SBA5C_PAGE,
+                 tuple(range(1, 21)), "SBA", "train", fill_sba5c),
+            Form("SBA-1919", "Form1919_Borrower_Information.pdf",
+                 "db85db3c70f0bbaea38766569ee212693f2ec5952cc8c8aa171af235a116d01f",
+                 "Borrower Information Form (7(a) loans)", SBA, "Revised 09/20", SBA1919_PAGE,
+                 tuple(range(2, 9)), "SBA", "train", fill_sba1919),
+            Form("CMS-40B", "cms40b-e.pdf",
+                 "c991595989dafd5bff332bef16bc8f18bf2263db0799b738bdb9c528d51cf470",
+                 "Application for Enrollment in Medicare Part B (Medical Insurance)", CMS,
+                 "07/2025", CMS_PAGE, (2, 3), "CMS", "train", fill_cms40b),
+            Form("SF-424", "sf424.pdf",
+                 "9c675c8c048e763258ac1c70f8a74aae4382c36623b1331b3c6273af0f111798",
+                 "Application for Federal Assistance (SF-424), FAA airport grants edition", FAA,
+                 "OMB 2120-0569, expires 12/31/2026", FAA_PAGE, (1, 2, 3), "SF-424", "test",
+                 fill_sf424),
+            Form("FSA-2001", "Form_FSA_2001_Request_For_Direct_Loan_Assistance.pdf",
+                 "5e6c8b8af351c166e442dad334ad73cc7a940312bb47224df98c828003771848",
+                 "Request for Direct Loan Assistance", USDA_FSA, "1/13/2023", FSA_PAGE,
+                 tuple(range(3, 13)), "USDA FSA", "test", fill_fsa2001),
         ),
     ),
 }

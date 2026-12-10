@@ -7,9 +7,12 @@ measures groups the model hasn't seen, as the test splits do:
 * FATURA: the OCR'd sample of its 40 training templates, divided by template.
 * CUAD: the contracts not in `test.json`, divided by contract.
 * The filled US federal forms (`ml/datasets/forms.py`): the training forms' instances,
-  divided by form, so validation measures a form the model hasn't seen. (Dividing by form
-  family would leave half of the medical training forms, or a third of the application
-  ones, for validation.) The test forms are other families.
+  divided by form family when a set has at least `MIN_FAMILIES` training families, else by
+  form. Families are what the test holds out, and dividing by form within a family the model
+  trains on missed 1.3.0's failure: its held-out W-7 was an IRS form like SS-4 in training.
+  The applications have five training families, so one goes to validation; the medical
+  certificates have two, and holding one out would leave a single family to train on, so
+  they stay divided by form. The test forms are other families.
 
 Third-party test splits are never added here: they are measured afterwards, per source,
 for the source gates (`train_classifier.evaluate_sources`) and by
@@ -36,7 +39,8 @@ EXTERNAL_SOURCES = ("cuad", "fatura", *forms.FORM_SETS)
 # Every source with a frozen test split. A model trained on third-party data is gated on each:
 # the sources it was trained on by `source_gates`, the others by `unseen_source_gates`.
 TEST_SOURCES = EXTERNAL_SOURCES
-GROUPED_BY = {"cuad": "contract", "fatura": "template"}  # the form sets: by form
+GROUPED_BY = {"cuad": "contract", "fatura": "template"}  # the form sets: see _form_groups
+MIN_FAMILIES = 3
 
 
 def source_of(doc: object) -> str:
@@ -62,13 +66,21 @@ def split_by_group(docs: list[ExternalDocument], seed: int,
     return GroupSplit(train, validation, sorted(chosen))
 
 
+def form_grouping(form_set: forms.FormSet) -> str:
+    families = {f.family for f in form_set.split_forms("train")}
+    return "family" if len(families) >= MIN_FAMILIES else "form"
+
+
 def _load_training_split(name: str, data_dir: Path) -> tuple[list[ExternalDocument], dict]:
     if name in forms.FORM_SETS:
         form_set = forms.FORM_SETS[name]
         split = forms.load(form_set, data_dir, ("train",))
-        return split.train, {"forms_sha256": form_set.source.sha256,
-                             "license": form_set.source.license,
-                             "train": split.manifest["train"]}
+        docs = split.train
+        if form_grouping(form_set) == "family":
+            family = {f.key: f.family for f in form_set.forms}
+            docs = [replace(d, group=family[d.group]) for d in docs]
+        return docs, {"forms_sha256": form_set.source.sha256,
+                      "license": form_set.source.license, "train": split.manifest["train"]}
     source = SOURCES[name]
     archive = data_dir / source.name / source.archive
     if not archive.exists():
@@ -122,7 +134,8 @@ def combine(synthetic: Dataset, sources: tuple[str, ...], data_dir: Path,
         validation += parts.validation
         external[name] = {
             **info,
-            "groups": GROUPED_BY.get(name, "form"),
+            "groups": (form_grouping(forms.FORM_SETS[name]) if name in forms.FORM_SETS
+                       else GROUPED_BY[name]),
             "train": {"n": len(parts.train), "sha256": _digest(parts.train)},
             "validation": {"n": len(parts.validation), "sha256": _digest(parts.validation),
                            "groups": parts.validation_groups},
