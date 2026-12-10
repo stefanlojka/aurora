@@ -29,7 +29,7 @@ import numpy as np
 import sklearn
 
 from ml import environment as ml_environment
-from ml.classification.baseline import ALGORITHM
+from ml.classification.baseline import CALIBRATION_METHODS, algorithm
 from ml.datasets.build import Dataset, build
 from ml.datasets.combined import (
     EXTERNAL_SOURCES,
@@ -39,13 +39,18 @@ from ml.datasets.combined import (
     load_test_split,
     source_of,
 )
-from ml.datasets.synthetic import LABELS
+from ml.datasets.synthetic import LABELS, TEMPLATE_SETS
 from ml.evaluation import external_eval
 from ml.evaluation import metrics as M
 from ml.evaluation.report import render_report
 from ml.extraction.extractor import EXTRACTOR_VERSION, RuleBasedExtractor
 from ml.training import left_out_layouts
-from ml.training.fitting import CLASSIFICATION_TARGET_ACCURACY, fit, select_classification_threshold
+from ml.training.fitting import (
+    CALIBRATIONS,
+    CLASSIFICATION_TARGET_ACCURACY,
+    fit,
+    select_classification_threshold,
+)
 
 MODEL_NAME = "document-classifier"
 FIELD_TARGET_PRECISION = 0.97
@@ -108,13 +113,23 @@ def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, 
     return {"passed": not failed, "failed": failed, "results": results}
 
 
-def train_and_evaluate(dataset: Dataset, seed: int = 13) -> dict:
+def train_and_evaluate(dataset: Dataset, seed: int = 13, out_of_layout=None,
+                       calibrate_on: str = "validation", method: str = "sigmoid") -> dict:
+    """`out_of_layout`: (confidence, correct) on synthetic training layouts, each predicted by
+    a model trained without it (`left_out_layouts.out_of_layout_evidence`). Given, the
+    classification threshold is selected on validation plus those predictions (an option
+    added after 1.4.0, used by no released model)."""
     tr, va, te = dataset.train, dataset.validation, dataset.test
-    clf, raw, exclude = fit(tr, va, seed)
+    clf, raw, exclude = fit(tr, va, seed, calibrate_on, method)
     labels = clf.labels
 
     # --- validation: threshold selection -------------------------------------
     cls_threshold, va_conf, va_correct = select_classification_threshold(clf, va)
+    if out_of_layout is not None:
+        cls_threshold = {**left_out_layouts.threshold(va_conf, va_correct, "left-out-layouts",
+                                                      out_of_layout),
+                         "selected_on": "validation split and left-out synthetic training layouts",
+                         "out_of_layout_n": len(out_of_layout[0])}
     validation_by_source = _by_source(va, va_correct, va_conf >= cls_threshold["threshold"])
 
     # --- test: classification ------------------------------------------------
@@ -296,8 +311,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=42, help="dataset seed")
     parser.add_argument("--feedback", type=Path, default=None,
                         help="JSONL from `app.cli export-feedback` to add to training data")
-    parser.add_argument("--template-set", choices=["v1", "v2"], default="v2",
-                        help="synthetic training layouts (v1 = original, v2 = more diverse)")
+    parser.add_argument("--template-set", choices=list(TEMPLATE_SETS), default="v2",
+                        help="synthetic training layouts (v1 = original, v2 = more diverse, "
+                             "v3 = two more per type, added after 1.4.0)")
     parser.add_argument("--n-train", type=int, default=1800)
     parser.add_argument("--n-val", type=int, default=600)
     parser.add_argument("--n-test", type=int, default=800)
@@ -309,6 +325,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--left-out-layouts", action="store_true",
                         help="also run the left-out-layout gate for a synthetic-only model "
                              "(always run for a model trained on third-party data)")
+    parser.add_argument("--threshold-on", choices=left_out_layouts.THRESHOLD_POLICIES,
+                        default="validation",
+                        help="select the classification threshold on the validation split, or "
+                             "on it plus each synthetic training layout predicted by a model "
+                             "trained without it (added after 1.4.0; no released model "
+                             "uses it)")
+    parser.add_argument("--calibrate-on", choices=CALIBRATIONS, default="validation",
+                        help="calibrate the probabilities on the whole validation split, or on "
+                             "its synthetic documents only (added after 1.4.0; no released "
+                             "model uses it); thresholds are selected on "
+                             "the whole split either way")
+    parser.add_argument("--calibration", choices=CALIBRATION_METHODS, default="sigmoid",
+                        help="one sigmoid per class, or one temperature for every class "
+                             "(added after 1.4.0; no released model uses it)")
     parser.add_argument("--report-dir", type=Path, default=None,
                         help="also copy the markdown report here (e.g. docs/evaluation)")
     args = parser.parse_args(argv)
@@ -323,7 +353,14 @@ def main(argv: list[str] | None = None) -> int:
         dataset = combine(dataset, external, args.data_dir, args.seed)
     print(f"dataset {dataset.version}: train={len(dataset.train)} "
           f"val={len(dataset.validation)} test={len(dataset.test)}")
-    result = train_and_evaluate(dataset)
+    # Training data only: each synthetic training layout left out in turn (no test split).
+    policy = args.threshold_on
+    runs = (left_out_layouts.run(dataset, calibrate_on=args.calibrate_on, method=args.calibration)
+            if external or args.left_out_layouts or policy != "validation" else None)
+    result = train_and_evaluate(
+        dataset, out_of_layout=(left_out_layouts.out_of_layout_evidence(runs)
+                                if policy != "validation" else None),
+        calibrate_on=args.calibrate_on, method=args.calibration)
     ev = result["evaluation"]
     if external:
         ev["source_tests"] = evaluate_sources(
@@ -342,8 +379,9 @@ def main(argv: list[str] | None = None) -> int:
             result["gate_values"][f"{name}_test_auto_accepted_wrong"] = r.get("auto_accepted_wrong")
     else:
         unseen_tests = {}
-    # Training data only: each synthetic training layout left out in turn (no test split).
-    layouts = left_out_layouts.evaluate(dataset) if external or args.left_out_layouts else None
+    layouts = ({**left_out_layouts.summarize(runs, policy), "calibrated_on": args.calibrate_on,
+                "calibration_method": args.calibration}
+               if runs is not None else None)
     if layouts is not None:
         result["gate_values"][left_out_layouts.GATE] = layouts["auto_accepted_wrong"]
     if external or layouts is not None:
@@ -357,7 +395,9 @@ def main(argv: list[str] | None = None) -> int:
     meta = {
         "name": MODEL_NAME,
         "version": version,
-        "algorithm": ALGORITHM,
+        "algorithm": algorithm(args.calibration),
+        **({"calibrated_on": "synthetic validation documents"}
+           if args.calibrate_on == "synthetic" else {}),
         "extractor_version": EXTRACTOR_VERSION,
         "dataset_version": dataset.version,
         "dataset_manifest": dataset.manifest,
@@ -373,7 +413,8 @@ def main(argv: list[str] | None = None) -> int:
             "selection": {
                 "classification_target_accuracy": CLASSIFICATION_TARGET_ACCURACY,
                 "field_target_precision": FIELD_TARGET_PRECISION,
-                "selected_on": "validation split",
+                "selected_on": ev["thresholds"]["classification"].get("selected_on",
+                                                                      "validation split"),
             },
         },
         "metrics": {

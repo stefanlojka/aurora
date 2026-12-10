@@ -17,8 +17,33 @@ def test_dataset_is_deterministic_and_leak_free():
 def test_test_split_is_identical_across_template_sets():
     v1 = build(seed=5, n_train=60, n_val=20, n_test=60, template_set="v1")
     v2 = build(seed=5, n_train=60, n_val=20, n_test=60, template_set="v2")
-    assert [d.text for d in v1.test] == [d.text for d in v2.test]
-    assert v1.version != v2.version
+    v3 = build(seed=5, n_train=60, n_val=20, n_test=60, template_set="v3")
+    assert [d.text for d in v1.test] == [d.text for d in v2.test] == [d.text for d in v3.test]
+    assert len({v1.version, v2.version, v3.version}) == 3
+
+
+def test_adding_a_template_set_leaves_the_earlier_sets_unchanged():
+    # The documented evaluation evidence of 1.1.1 was built from this dataset version.
+    assert build(seed=42, template_set="v2").version == "synthetic-1.1.0-s42-ac3c4a39eb"
+
+
+def test_v3_layouts_train_only_and_give_their_types_fields():
+    import random
+
+    from ml.datasets.synthetic import ADDED_IN, TEMPLATES, Values
+
+    v3 = build(seed=7, n_train=1500, n_val=200, n_test=300, template_set="v3")
+    added = {name for name, s in ADDED_IN.items() if s == "v3"}
+    assert added <= {d.template for d in v3.train}
+    assert not added & {d.template for d in v3.test}
+    for layouts in TEMPLATES.values():
+        known = set().union(*(fn(Values(random.Random(1)))[1] for name, fn, _ in layouts
+                              if name not in added))
+        for name, fn, holdout in layouts:
+            if name in added:
+                assert not holdout
+                fields = fn(Values(random.Random(2)))[1]
+                assert fields and set(fields) <= known, (name, set(fields) - known)
 
 
 def test_ece_and_overconfidence():

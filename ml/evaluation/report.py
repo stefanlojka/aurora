@@ -123,7 +123,10 @@ def _left_out_layouts(meta: dict) -> list[str]:
         "",
         "Each layout is left out of train and validation, the model is trained without it, and "
         "the layout's documents are classified at that model's threshold. A wrong type must not "
-        "be auto-accepted (`layout_gates`).",
+        "be auto-accepted (`layout_gates`)."
+        + (" Each model's threshold was selected on its validation split plus the other layouts' "
+           "left-out documents, never the layout's own, as the released model's threshold was."
+           if result.get("threshold_policy") == "left-out-layouts" else ""),
         "",
         _table(["layout", "type", "n", "correct", "predicted", "median confidence",
                 "threshold", "auto-accepted", "auto-accepted and wrong"], rows),
@@ -216,7 +219,8 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         "",
         "## Confidence-based routing",
         "",
-        f"Threshold **{routing['threshold']}** was selected on the *validation* split as the lowest "
+        f"Threshold **{routing['threshold']}** was selected on the "
+        f"*{ev['thresholds']['classification'].get('selected_on', 'validation split')}* as the lowest "
         f"confidence at which accepted predictions reach "
         f"{ev['thresholds']['classification']['target_accuracy']:.0%} accuracy. On the test split:",
         "",

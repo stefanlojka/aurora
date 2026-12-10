@@ -27,7 +27,7 @@ from decimal import Decimal
 # Template sets: "v1" = original training layouts; "v2" adds more diverse
 # *training* layouts (added after model 0.9.0 failed its quality gates on the
 # held-out contract layout). Held-out test templates are identical in both.
-TEMPLATE_SETS = {"v1": "1.0.0", "v2": "1.1.0"}
+TEMPLATE_SETS = {"v1": "1.0.0", "v2": "1.1.0", "v3": "1.2.0"}
 GENERATOR_VERSION = TEMPLATE_SETS["v2"]
 
 LABELS = ["invoice", "contract", "application", "medical_certificate", "correspondence"]
@@ -635,20 +635,303 @@ def application_d_v2(v: Values):
                     "application_date": d.isoformat(), "service_requested": service}, []
 
 
+# Template set v3 (added after 1.4.0's results, ADR 0011): two more training layouts per type.
+# Diagnosing 1.4.0 on training data showed a model trained without one layout confidently
+# misreading it when that layout alone carried a confusion: health-related vocabulary in an
+# application, or a letter about another document type. These layouts spread those confusions
+# over several layouts of several types. None of them is used in the test split.
+
+
+def invoice_e_v3(v: Values):
+    """E-invoice summary with a payment reference."""
+    vendor, buyer = v.company(), v.agency()
+    inv_date = v.day()
+    due = inv_date + timedelta(days=v.r.choice([14, 20, 30]))
+    cur = v.r.choice(CURRENCIES)
+    net = v.amount(300, 80_000)
+    vat = (net * Decimal("0.25")).quantize(Decimal("0.01"))
+    grand = net + vat
+    inv_no = v.ref("EI", 6)
+    iban = v.iban()
+    text = "\n".join(
+        [
+            "E-INVOICE",
+            f"Seller: {vendor}",
+            f"Buyer: {buyer}",
+            f"Invoice number: {inv_no}",
+            f"Invoice date: {v.fmt_date(inv_date)}",
+            f"Due date: {v.fmt_date(due)}",
+            f"Net amount: {net:.2f}",
+            f"VAT 25%: {vat:.2f}",
+            f"Total amount due: {v.fmt_amount(grand, cur)}",
+            f"IBAN: {v.spaced_iban(iban)}",
+            f"Payment reference: {v.r.randint(10**9, 10**10 - 1)}",
+        ]
+    )
+    fields = {
+        "invoice_number": inv_no, "invoice_date": inv_date.isoformat(), "due_date": due.isoformat(),
+        "vendor_name": vendor, "total_amount": f"{grand:.2f}", "currency": cur, "iban": iban,
+    }
+    return [text], fields, []
+
+
+def invoice_f_v3(v: Values):
+    """A clinic invoicing an agency for medical examinations: health vocabulary in an invoice."""
+    vendor, buyer = v.r.choice(CLINICS), v.agency()
+    inv_date = v.day()
+    due = inv_date + timedelta(days=30)
+    cur = v.r.choice(["SEK", "SEK", "EUR"])
+    count = v.r.randint(1, 25)
+    price = v.amount(400, 3_000)
+    grand = count * price
+    inv_no = v.ref("INV")
+    text = "\n".join(
+        [
+            vendor,
+            f"Invoice to: {buyer}",
+            f"Invoice number: {inv_no}",
+            f"Invoice date: {v.fmt_date(inv_date)}",
+            f"Due date: {v.fmt_date(due)}",
+            "",
+            v.r.choice(["Occupational health examinations", "Medical assessments for sick leave cases",
+                        "Physician consultations"]) + f": {count} x {price:.2f}",
+            "Patient details are not shown on invoices.",
+            f"Total amount due: {v.fmt_amount(grand, cur)}",
+        ]
+    )
+    fields = {
+        "invoice_number": inv_no, "invoice_date": inv_date.isoformat(), "due_date": due.isoformat(),
+        "vendor_name": vendor, "total_amount": f"{grand:.2f}", "currency": cur,
+    }
+    return [text], fields, ["confuser"]
+
+
+def contract_e_v3(v: Values):
+    """Employment agreement."""
+    a, b = v.agency(), v.person()
+    start = v.day()
+    no = v.ref("EMP", 5)
+    text = "\n".join(
+        [
+            "EMPLOYMENT AGREEMENT",
+            f"Agreement no.: {no}",
+            f"Employer: {a}",
+            f"Employee: {b}",
+            f"Start date: {v.fmt_date(start)}",
+            f"Position: {v.r.choice(['Case officer', 'Administrator', 'Engineer', 'Accountant'])}",
+            "Employment is permanent with a six-month probationary period.",
+            "Salary, working hours and holiday entitlement follow the collective agreement.",
+            "Signed by the employer and the employee.",
+        ]
+    )
+    fields = {"contract_number": no, "party_a": a, "party_b": b, "start_date": start.isoformat()}
+    return [text], fields, []
+
+
+def contract_f_v3(v: Values):
+    """Care services agreement: health vocabulary in a contract."""
+    a, b = v.agency(), v.company()
+    start = v.day()
+    end = start + timedelta(days=v.r.choice([365, 730]))
+    no = v.ref("CTR")
+    text = "\n".join(
+        [
+            "AGREEMENT ON CARE SERVICES",
+            f"Contract number: {no}",
+            f"between {a} (the Purchaser) and {b} (the Provider)",
+            f"Term: {v.fmt_date(start)} to {v.fmt_date(end)}",
+            "",
+            "The Provider shall deliver home care assistance and rehabilitation support to residents",
+            "referred by the Purchaser. Medical decisions remain with each resident's physician.",
+            "Remuneration is paid per delivered hour against monthly invoices.",
+        ]
+    )
+    fields = {"contract_number": no, "party_a": a, "party_b": b, "start_date": start.isoformat(),
+              "end_date": end.isoformat()}
+    return [text], fields, ["confuser"]
+
+
+def application_e_v3(v: Values):
+    """Application form for a health-related benefit."""
+    name = v.person()
+    service = v.r.choice(["Rehabilitation allowance", "Sickness benefit", "Disability support",
+                          "Home care assistance"])
+    d = v.day()
+    start = d - timedelta(days=v.r.randint(5, 40))
+    no = v.ref("APP")
+    text = "\n".join(
+        [
+            v.agency(),
+            f"APPLICATION FOR {service.upper()}",
+            f"Application number: {no}",
+            f"Applicant name: {name}",
+            f"Date of application: {v.fmt_date(d)}",
+            f"Unable to work since: {v.fmt_date(start)}",
+            "Medical certificate attached: " + v.r.choice(["Yes", "Yes", "Will be sent later"]),
+            "Treating physician or clinic: " + v.r.choice(CLINICS),
+            "I apply for the benefit above and consent to the office contacting my physician.",
+        ]
+    )
+    return [text], {"application_number": no, "applicant_name": name,
+                    "application_date": d.isoformat(), "service_requested": service}, ["confuser"]
+
+
+def application_f_v3(v: Values):
+    """Application written as a letter, for a service that isn't health-related."""
+    name = v.person()
+    service = v.r.choice(["Building permit", "Childcare place", "Business license",
+                          "Housing allowance", "Student financial aid"])
+    d = v.day()
+    no = v.ref("APP", 5)
+    text = "\n".join(
+        [
+            f"{name}",
+            v.address(),
+            f"{v.fmt_date(d)}",
+            "",
+            f"To {v.agency()}",
+            f"Application for {service.lower()} (application number {no})",
+            "",
+            "Dear Sir or Madam,",
+            f"I hereby apply for {service.lower()}. The required documents are enclosed.",
+            "",
+            "Yours faithfully,",
+            name,
+        ]
+    )
+    return [text], {"application_number": no, "applicant_name": name,
+                    "application_date": d.isoformat(), "service_requested": service}, []
+
+
+def medical_e_v3(v: Values):
+    """Sick note."""
+    patient, doctor = v.person(), v.person()
+    issue = v.day()
+    start = issue
+    end = start + timedelta(days=v.r.randint(2, 21))
+    text = "\n".join(
+        [
+            "SICK NOTE",
+            f"{v.r.choice(CLINICS)}, {v.fmt_date(issue)}",
+            f"Patient: {patient}",
+            f"Sick leave from {v.fmt_date(start)} to {v.fmt_date(end)}.",
+            "Reason: illness (details confidential).",
+            f"Dr. {doctor}",
+        ]
+    )
+    return [text], {"patient_name": patient, "issue_date": issue.isoformat(),
+                    "incapacity_from": start.isoformat(), "incapacity_to": end.isoformat(),
+                    "physician_name": doctor}, []
+
+
+def medical_f_v3(v: Values):
+    """Medical certificate supporting an application: application vocabulary in a certificate."""
+    patient, doctor = v.person(), v.person()
+    issue = v.day()
+    service = v.r.choice(["Parking permit for disabled persons", "Disability support",
+                          "Home care assistance"])
+    text = "\n".join(
+        [
+            v.r.choice(CLINICS),
+            f"Medical certificate in support of an application for {service.lower()}",
+            f"Patient: {patient}",
+            f"Date of issue: {v.fmt_date(issue)}",
+            "",
+            "The patient has a lasting impairment that limits mobility and daily activities.",
+            "The applicant's need is confirmed by examination; the decision rests with the agency.",
+            f"Physician: Dr. {doctor}",
+        ]
+    )
+    return [text], {"patient_name": patient, "issue_date": issue.isoformat(),
+                    "physician_name": doctor}, ["confuser"]
+
+
+def letter_e_v3(v: Values):
+    """Clinic letter about an appointment: health vocabulary in correspondence."""
+    sender, recipient = v.r.choice(CLINICS), v.person()
+    d = v.day()
+    ref = v.ref("REF", 5)
+    subject = "Appointment confirmation"
+    text = "\n".join(
+        [
+            sender,
+            f"Date: {v.fmt_date(d)}",
+            f"Our reference: {ref}",
+            f"Subject: {subject}",
+            "",
+            f"Dear {recipient},",
+            f"Your appointment with Dr. {v.person()} is confirmed for {v.fmt_date(v.day())}.",
+            "Please bring any previous medical certificates and arrive ten minutes early.",
+            "",
+            "Kind regards,",
+            "Patient services",
+        ]
+    )
+    return [text], {"reference_number": ref, "letter_date": d.isoformat(), "sender": sender,
+                    "subject": subject}, ["confuser"]
+
+
+def letter_f_v3(v: Values):
+    """E-mail reply about an invoice, a contract or an application."""
+    sender = v.agency()
+    d = v.day()
+    topic = v.r.choice(["invoice", "contract", "application"])
+    subject = {"invoice": "Re: question about your invoice",
+               "contract": "Re: draft agreement for review",
+               "application": "Re: missing documents for your application"}[topic]
+    body = {"invoice": f"Thank you for your e-mail. Invoice {v.ref('INV')} has been forwarded to "
+                       "our accounts payable team, who will reply within five working days.",
+            "contract": "Please find our comments on the draft agreement below. We propose to "
+                        "shorten the notice period and to add a clause on data protection.",
+            "application": "We are still missing a copy of your identification. Your application "
+                           "will be processed once it has been received."}[topic]
+    text = "\n".join(
+        [
+            f"From: {v.person()} <case.officer@example.org>",
+            f"Sent: {v.fmt_date(d)}",
+            f"Subject: {subject}",
+            "",
+            "Hello,",
+            body,
+            "",
+            "Best wishes,",
+            sender,
+        ]
+    )
+    return [text], {"letter_date": d.isoformat(), "sender": sender, "subject": subject}, [
+        "confuser", f"about_{topic}"]
+
+
 TEMPLATES: dict[str, list[tuple[str, object, bool]]] = {
     "invoice": [("invoice_a", invoice_a, False), ("invoice_b", invoice_b, False),
-                ("invoice_c", invoice_c_holdout, True)],
+                ("invoice_c", invoice_c_holdout, True), ("invoice_e", invoice_e_v3, False),
+                ("invoice_f", invoice_f_v3, False)],
     "contract": [("contract_a", contract_a, False), ("contract_b", contract_b, False),
-                 ("contract_c", contract_c_holdout, True), ("contract_d", contract_d_v2, False)],
+                 ("contract_c", contract_c_holdout, True), ("contract_d", contract_d_v2, False),
+                 ("contract_e", contract_e_v3, False), ("contract_f", contract_f_v3, False)],
     "application": [("application_a", application_a, False), ("application_b", application_b, False),
                     ("application_c", application_c_holdout, True),
-                    ("application_d", application_d_v2, False)],
+                    ("application_d", application_d_v2, False),
+                    ("application_e", application_e_v3, False),
+                    ("application_f", application_f_v3, False)],
     "medical_certificate": [("medical_a", medical_a, False), ("medical_b", medical_b, False),
-                            ("medical_c", medical_c_holdout, True)],
+                            ("medical_c", medical_c_holdout, True), ("medical_e", medical_e_v3, False),
+                            ("medical_f", medical_f_v3, False)],
     "correspondence": [("letter_a", letter_a, False), ("letter_b", letter_b_confuser, False),
-                       ("letter_c", letter_c_holdout, True)],
+                       ("letter_c", letter_c_holdout, True), ("letter_e", letter_e_v3, False),
+                       ("letter_f", letter_f_v3, False)],
 }
-V2_ONLY_TEMPLATES = {"contract_d", "application_d"}
+# The template set each layout was added in; the others are in every set. New layouts are
+# appended to TEMPLATES, so an earlier set draws exactly the documents it always did.
+ADDED_IN = {"contract_d": "v2", "application_d": "v2",
+            **dict.fromkeys(("invoice_e", "invoice_f", "contract_e", "contract_f", "application_e",
+                             "application_f", "medical_e", "medical_f", "letter_e", "letter_f"),
+                            "v3")}
+
+
+def in_template_set(name: str, template_set: str) -> bool:
+    sets = list(TEMPLATE_SETS)
+    return sets.index(ADDED_IN.get(name, "v1")) <= sets.index(template_set)
 
 
 # ---------------------------------------------------------------------------
@@ -682,13 +965,12 @@ def ocr_noise(text: str, rng: random.Random, rate: float) -> str:
 
 def generate_document(rng: random.Random, label: str, *, allow_holdout: bool, idx: int,
                       noise_share: float = 0.25, template_set: str = "v2") -> SyntheticDocument:
+    if template_set not in TEMPLATE_SETS:
+        raise ValueError(f"unknown template set {template_set}")
     options = [t for t in TEMPLATES[label] if allow_holdout or not t[2]]
-    if template_set == "v1":
-        options = [t for t in options if t[0] not in V2_ONLY_TEMPLATES]
-    if allow_holdout:
-        # Held-out evaluation documents never use the v2 training layouts either,
-        # so the test split is identical across template sets.
-        options = [t for t in options if t[0] not in V2_ONLY_TEMPLATES]
+    # Held-out evaluation documents use only the v1 layouts, so the test split is identical
+    # across template sets.
+    options = [t for t in options if in_template_set(t[0], "v1" if allow_holdout else template_set)]
     if allow_holdout:
         # In the test split roughly a third of documents use the held-out layout.
         holdouts = [t for t in options if t[2]]

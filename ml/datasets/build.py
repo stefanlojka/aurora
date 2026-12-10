@@ -142,7 +142,7 @@ def main() -> None:
     parser.add_argument("--out", default="data/datasets")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--feedback", type=Path, default=None)
-    parser.add_argument("--template-set", choices=["v1", "v2"], default="v2")
+    parser.add_argument("--template-set", choices=list(TEMPLATE_SETS), default="v2")
     args = parser.parse_args()
     ds = build(seed=args.seed, feedback=args.feedback, template_set=args.template_set)
     path = write(ds, Path(args.out))

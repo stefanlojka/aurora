@@ -35,10 +35,10 @@ def test_each_layout_is_classified_by_a_model_trained_without_it(synthetic, monk
     seen = []
     real_fit = left_out_layouts.fit
 
-    def spy(train, validation, seed=13):
+    def spy(train, validation, seed=13, calibrate_on="validation", method="sigmoid"):
         seen.append(({d.template for d in train if source_of(d) == SYNTHETIC},
                      {d.template for d in validation if source_of(d) == SYNTHETIC}))
-        return real_fit(train, validation, seed)
+        return real_fit(train, validation, seed, calibrate_on, method)
 
     monkeypatch.setattr(left_out_layouts, "fit", spy)
     result = left_out_layouts.evaluate(synthetic)
@@ -74,3 +74,74 @@ def test_the_report_lists_the_left_out_layouts():
                           "threshold": 0.86, "auto_accepted": 174, "auto_accepted_wrong": 174}}}}))
     assert ("| application_b | application | 176 | 0 | medical_certificate: 176 | 0.969 | 0.86 "
             "| 174 | 174 |") in lines
+
+
+def test_a_layouts_own_documents_never_set_its_threshold():
+    import numpy as np
+
+    def run_(layout, conf, correct):
+        return {"layout": layout, "label": "x", "pred": ["x"] * len(conf), "conf": np.array(conf),
+                "correct": np.array(correct, dtype=float),
+                "val_conf": np.full(30, 0.99), "val_correct": np.ones(30)}
+
+    # Layout "b" alone is confidently wrong; with the others' evidence only, its threshold
+    # stays where validation puts it, so its own errors don't lower or raise it.
+    runs = [run_("a", [0.9] * 30, [1] * 30), run_("b", [0.95] * 30, [0] * 30)]
+    by_validation = left_out_layouts.summarize(runs, "validation")["layouts"]
+    by_layouts = left_out_layouts.summarize(runs, "left-out-layouts")["layouts"]
+    assert by_validation["b"]["threshold"] == 0.99
+    assert by_layouts["b"]["threshold"] == 0.9        # from layout a's evidence only
+    assert by_layouts["a"]["threshold"] == 0.99       # b's wrong 0.95s keep a's above them
+    assert by_layouts["b"]["auto_accepted_wrong"] == 30
+
+
+def test_the_release_threshold_uses_every_layouts_out_of_layout_evidence():
+    import numpy as np
+
+    conf, correct = left_out_layouts.out_of_layout_evidence(
+        [{"layout": "a", "conf": np.array([0.5, 0.6]), "correct": np.array([1.0, 0.0])},
+         {"layout": "b", "conf": np.array([0.7]), "correct": np.array([1.0])}])
+    assert list(conf) == [0.5, 0.6, 0.7] and list(correct) == [1.0, 0.0, 1.0]
+    with pytest.raises(ValueError):
+        left_out_layouts.threshold(conf, correct, "test-split")
+
+
+
+def test_calibrating_on_synthetic_validation_leaves_third_party_documents_out(monkeypatch):
+    from ml.classification.baseline import TextClassifier
+    from ml.training import fitting
+
+    seen = {}
+
+    def fake_train(texts, labels, calib_texts, calib_labels, **kwargs):
+        seen["calibration"] = list(calib_texts)
+        return None, None
+
+    monkeypatch.setattr(TextClassifier, "train", staticmethod(fake_train))
+    synthetic = build(seed=5, n_train=40, n_val=20, n_test=5)
+    forms = [ExternalDocument(f"f-{i}", "us-medical-forms", "medical_certificate", [f"form {i}"], {},
+                              group="DBQ-DIABETES") for i in range(3)]
+    validation = [*synthetic.validation, *forms]
+    fitting.fit(synthetic.train, validation, calibrate_on="synthetic")
+    assert seen["calibration"] == [d.text for d in synthetic.validation]
+    fitting.fit(synthetic.train, validation)
+    assert seen["calibration"] == [d.text for d in validation]
+    with pytest.raises(ValueError):
+        fitting.fit(synthetic.train, validation, calibrate_on="test")
+
+
+def test_temperature_scaling_shares_one_temperature_and_keeps_the_ranking():
+    import numpy as np
+
+    from ml.classification.baseline import TextClassifier
+
+    data = build(seed=5, n_train=300, n_val=100, n_test=5)
+    texts, labels = [d.text for d in data.train], [d.label for d in data.train]
+    val = ([d.text for d in data.validation], [d.label for d in data.validation])
+    clf, raw = TextClassifier.train(texts, labels, *val, method="temperature")
+    assert clf.model.temperature > 0
+    p, r = clf.predict_proba(val[0]), raw.predict_proba(val[0])
+    assert np.allclose(p.sum(axis=1), 1)
+    assert (p.argmax(axis=1) == r.argmax(axis=1)).all()
+    with pytest.raises(ValueError):
+        TextClassifier.train(texts, labels, *val, method="isotonic")

@@ -181,6 +181,54 @@ Anything changed now (more application forms, balancing the types, holding out b
 - **The forms help recognition.** With all four sources, every left-out medical-certificate layout is recognised (synthetic only: 31 of 304); the failure is in auto-accepting what it gets wrong.
 - 1.4.0's synthetic test errors (36 applications in layout c, held out for test) weren't auto-accepted; this gate shows that its configuration can auto-accept a whole layout it hasn't seen. The published 1.1.1 and 1.2.1 packages were gated before this gate existed and pass it.
 
+**After 1.4.0: diagnosis and attempted fixes (2026-12-10; training data only; nothing released).** Everything here was designed after 1.4.0's test results and measured on the training and validation splits only: no test split was read and no model was trained for release. Every configuration below has all four sources in training unless it says otherwise.
+
+*The cause: calibration.* Application layout b left out of train and validation, by training data:
+
+| Training data | Median confidence on application b | Auto-accepted and wrong (of 176) |
+|---|---|---|
+| synthetic only | 0.575 | 0 |
+| all four sources | 0.969 | 174 |
+| all four except the medical forms | 0.555 | 0 |
+| all four except the application forms | 0.945 | 159 |
+| both form sets only | 0.939 | 174 |
+| the medical forms only | 0.861 | 0 (threshold 0.967) |
+
+- The same terms push these applications toward medical certificate in every configuration ("incapacity for work", "physician", "medical certificate", "period of"), and the uncalibrated model is never sure of them (median top probability 0.40–0.59).
+- The per-class sigmoid is fitted on validation, whose only third-party medical certificates are 40 fills of one form (DBQ-DIABETES). They all score 1.49–1.56 for medical certificate (synthetic certificates: 4.4–5.6), and no other validation document scores above −0.21. The fitted sigmoid puts its midpoint at 0.69 (2.6 without the medical forms), so application b, at about 1.25, gets 0.86 for that class, then 0.97 after the classes are normalised.
+
+*Attempted fixes*, by the left-out-layout gate (auto-accepted and wrong; 0 passes), with the threshold selected on validation, or on validation plus every other layout's left-out documents (`--threshold-on left-out-layouts`, so a layout never sets its own threshold):
+
+| Template set | Calibration | Threshold on validation | On validation and left-out layouts | Failing layout (second) |
+|---|---|---|---|---|
+| v2 (1.4.0) | sigmoid, all of validation | 255 | 174 | application b |
+| v2 | sigmoid, each validation group weighing 1 | 748 | 165 | letter b |
+| v2 | sigmoid, group weights scaled to the document count | 341 | 163 | application b |
+| v2 | sigmoid, synthetic validation only | 326 | 81 | letter b |
+| v2 | temperature, all of validation | 305 | 81 | letter b |
+| v3 | sigmoid, all of validation | 89 | 60 | application b (59) |
+| v3 | sigmoid, synthetic validation only | 293 | 105 | letter f |
+| v3 | temperature, all of validation | 259 | 93 | letter f (91) |
+
+- **Group weights** made each form or layout count once in calibration. Platt scaling smooths its targets by each class's total weight, so weights of 1 per group capped every probability near the middle and changed the predicted type: recognition of letter layout a fell from 134 of 274 to 0. Scaled to the document count, the gap between the single form and everything else stayed empty. Removed from the code.
+- **Template set v3** adds two training layouts per type (`ml/datasets/synthetic.py`) that spread the confusions found here over several layouts and types: health vocabulary in an application form, an invoice, a contract and a letter, an application written as a letter, and an e-mail about other document types. The test split is unchanged, and v2's documents are drawn exactly as before (dataset version unchanged). It helps most, from 255 to 89, but doesn't pass.
+- In every configuration, one layout fails the second policy: the model trained without it is confidently wrong on it, and no other layout's left-out documents raise its threshold. Which layout depends on the data and the calibration. The synthetic-only configurations pass because the model is unsure of every unseen layout and their thresholds are about 0.97; with the forms in training, some layout is always more confidently wrong than any other layout's left-out documents.
+
+*A novelty guard*: a document goes to review when its highest cosine similarity to any training document (the classifier's own TF-IDF features) is below the 1st percentile of validation documents' similarity, over all documents or per predicted type. Fixed before any result was seen; v2 unless stated:
+
+| | Without | One cut-off | Per type |
+|---|---|---|---|
+| Left-out-layout gate, 1.1.1's data / 1.2.1's | 0 / 0 | 0 / 0 | 0 / 0 |
+| Left-out-layout gate, 1.4.0's data | 255 | 45 | 24 |
+| Left-out-layout gate, v3 with all four sources | 89 | 55 | 34 |
+| 1.2.1's data, the medical forms' training split (280, unseen source) | 240 | 0 | 27 |
+| 1.2.1's data, the application forms' training split (320, unseen source) | 120 | 80 | 80 |
+| Validation documents no longer auto-accepted | – | about 1% | about 1% |
+
+Synthetic-only, the cut-off is high (0.57) and unseen layouts score well below it (about 0.30–0.36). Third-party validation documents are themselves unseen contracts and forms, so the cut-off falls to about 0.35: on this measure, a new layout of a known type looks like a new document from a known source. A higher cut-off would be set against the gate it is meant to pass; there are no real documents to set it with.
+
+*Outcome.* No 1.5.0 is trained, and no test split was measured for any of this. The threshold policy, `--calibrate-on synthetic`, `--calibration temperature` and template set v3 stay as options that no released model uses; `python -m ml.training.left_out_layouts --external cuad,fatura,us-medical-forms,us-application-forms` with `--template-set`, `--calibrate-on`, `--calibration` and `--threshold-on` reproduces each row of the second table. The source ablations, the calibrator inspection and the novelty guard were scratch scripts and are not in the repository. Of the released models, only 1.1.1 passes every current gate, and the deployment this project runs on was switched back to it from 1.2.1 ([runbook](../operations/runbook.md)).
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:

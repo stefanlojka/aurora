@@ -20,6 +20,52 @@ from sklearn.pipeline import FeatureUnion, Pipeline
 from ml.preprocessing.text import normalize_for_classification
 
 ALGORITHM = "tfidf(word1-2+char3-5) + logistic-regression + sigmoid-calibration"
+# Calibration methods: one sigmoid per class (Platt scaling, every released model), or one
+# temperature shared by every class (added after 1.4.0, used by no released model: a per-class
+# sigmoid fitted on a single third-party form's fills mapped a middling medical-certificate
+# score to near certainty).
+CALIBRATION_METHODS = ("sigmoid", "temperature")
+
+
+def algorithm(method: str = "sigmoid") -> str:
+    return ALGORITHM if method == "sigmoid" else ALGORITHM.replace("sigmoid-calibration",
+                                                                   "temperature-scaling")
+
+
+@dataclass
+class TemperatureScaled:
+    """softmax(scores / temperature) of a fitted multinomial model: one parameter for every
+    class, so calibration can't move one class's confidence on its own."""
+
+    model: object  # fitted pipeline with decision_function
+    temperature: float
+
+    @property
+    def classes_(self):
+        return self.model.classes_
+
+    def predict_proba(self, texts) -> np.ndarray:
+        scores = self.model.decision_function(texts) / self.temperature
+        scores -= scores.max(axis=1, keepdims=True)
+        e = np.exp(scores)
+        return e / e.sum(axis=1, keepdims=True)
+
+    @classmethod
+    def fit(cls, model, texts, labels) -> TemperatureScaled:
+        """The temperature minimizing the log loss on (texts, labels)."""
+        from scipy.optimize import minimize_scalar
+
+        scores = model.decision_function(texts)
+        index = {c: i for i, c in enumerate(model.classes_)}
+        y = np.array([index[label] for label in labels])
+
+        def nll(log_t):
+            s = scores / np.exp(log_t)
+            s = s - s.max(axis=1, keepdims=True)
+            return float(-(s[np.arange(len(y)), y] - np.log(np.exp(s).sum(axis=1))).mean())
+
+        best = minimize_scalar(nll, bounds=(-5, 5), method="bounded")
+        return cls(model, float(np.exp(best.x)))
 WORD_NGRAMS = (1, 2)
 WORD_MIN_DF = 2
 WORD_MAX_FEATURES = 40_000
@@ -72,12 +118,15 @@ class TextClassifier:
         seed: int = 13,
         calibrate: bool = True,
         exclude_terms: set[str] | None = None,
+        method: str = "sigmoid",
     ) -> tuple[TextClassifier, TextClassifier]:
         """Return (calibrated, uncalibrated) classifiers trained on the same data.
 
         `exclude_terms` are kept out of the word vocabulary (`ml/classification/vocabulary.py`);
-        only the vocabulary that is kept is stored in the model.
+        only the vocabulary that is kept is stored in the model. `method`: CALIBRATION_METHODS.
         """
+        if method not in CALIBRATION_METHODS:
+            raise ValueError(f"unknown calibration method {method}")
         texts = [normalize_for_classification(t) for t in train_texts]
         vocab = word_vocabulary(texts, exclude_terms) if exclude_terms else None
         pipe = build_pipeline(seed, word_vocab=vocab)
@@ -85,8 +134,12 @@ class TextClassifier:
         raw = cls(pipe, list(pipe.classes_))
         if not calibrate or calib_texts is None:
             return raw, raw
-        calibrated = CalibratedClassifierCV(FrozenEstimator(pipe), method="sigmoid")
-        calibrated.fit([normalize_for_classification(t) for t in calib_texts], calib_labels)
+        calib = [normalize_for_classification(t) for t in calib_texts]
+        if method == "temperature":
+            calibrated = TemperatureScaled.fit(pipe, calib, calib_labels)
+        else:
+            calibrated = CalibratedClassifierCV(FrozenEstimator(pipe), method="sigmoid")
+            calibrated.fit(calib, calib_labels)
         return cls(calibrated, list(calibrated.classes_)), raw
 
     def predict_proba(self, texts: list[str]) -> np.ndarray:
