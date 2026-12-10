@@ -96,7 +96,13 @@ external-eval: ## Evaluate the 1.1.1 package on CUAD's and FATURA's test splits 
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.1 docs/evaluation/document-classifier-1.1.1.json
 
+model-release: ## Build the release archive of the third-party-trained package into artifacts/releases (after evaluation-check-external)
+	$(PY) scripts/build_model_release.py artifacts/models/document-classifier/1.2.1
+
+fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/models and print the register command
+	$(PY) scripts/fetch_model.py 1.2.1
+
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env up down reset ps logs demo backup install lock infra lint test e2e web-build samples train train-external evaluation-check evaluation-check-external ocr-eval fetch-data external-ocr external-eval
+.PHONY: help env up down reset ps logs demo backup install lock infra lint test e2e web-build samples train train-external evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-eval

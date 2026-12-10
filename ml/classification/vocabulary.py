@@ -16,6 +16,7 @@ it keeps, never the excluded terms.
 
 from __future__ import annotations
 
+import itertools
 import re
 import unicodedata
 from collections import Counter
@@ -76,3 +77,55 @@ def excluded_terms(third_party: Iterable[str], synthetic: Iterable[str],
             if term not in synthetic_terms and any(t in names for t in term.split()):
                 out.add(term)
     return out
+
+
+# --- Release check: does a vocabulary still hold people's names? -------------------------
+# Names as contracts print them in signature blocks, notices and salutations. Counts only:
+# the check never returns or prints a name.
+_NAME = r"([A-Z][a-z]+(?:\s+[A-Z]\.)?\s+[A-Z][a-z'\-]+)"
+_NAME_PATTERNS = [re.compile(p) for p in (
+    rf"\bName\s*:\s*{_NAME}",
+    rf"\bBy\s*:\s*(?:/s/\s*)?{_NAME}",
+    rf"/s/\s*{_NAME}",
+    rf"\b(?:Attention|Attn)\s*:?\s*{_NAME}",
+    rf"\b(?:Mr|Mrs|Ms|Dr)\.?\s+{_NAME}",
+)]
+# A pair with one of these words is a job title or a company, not a person.
+_NOT_A_PERSON = frozenset([
+    "chief", "executive", "officer", "president", "vice", "financial", "general", "counsel",
+    "director", "manager", "secretary", "treasurer", "chairman", "senior", "operating",
+    "managing", "partner", "member", "authorized", "signatory", "title", "corporate", "company",
+    "inc", "llc", "corporation", "the", "and", "agreement", "notice",
+])
+
+
+def names_in_vocabulary(vocabulary: Iterable[str], texts: Iterable[str]) -> dict[str, int]:
+    """How many first-and-last names printed in these texts are word pairs of the vocabulary.
+
+    A pair that the texts also write as a lower-case phrase is an ordinary phrase that a
+    pattern caught by mistake. Returns counts only.
+    """
+    vocabulary = set(vocabulary)
+    texts = list(texts)
+    names: set[str] = set()
+    for text in texts:
+        for pattern in _NAME_PATTERNS:
+            names.update(m.group(1) for m in pattern.finditer(text))
+    pairs = set()
+    for name in names:
+        tokens = [t.lower() for t in _TOKEN.findall(name)]
+        pairs.update(f"{a} {b}" for a, b in itertools.pairwise(tokens))
+    in_vocabulary = pairs & vocabulary
+    candidates = {p for p in in_vocabulary if not set(p.split()) & _NOT_A_PERSON}
+    def written_in_lower_case(pair: str) -> bool:
+        pattern = re.compile(r"\b" + r"\s+".join(map(re.escape, pair.split())) + r"\b")
+        return any(pattern.search(t) for t in texts)
+
+    lower_phrases = {p for p in candidates if written_in_lower_case(p)}
+    return {
+        "names_found_in_text": len(names),
+        "name_pairs_in_vocabulary": len(in_vocabulary),
+        "job_titles_or_companies": len(in_vocabulary - candidates),
+        "ordinary_lower_case_phrases": len(lower_phrases),
+        "likely_person_names": len(candidates - lower_phrases),
+    }
