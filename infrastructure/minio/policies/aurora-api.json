@@ -1,0 +1,23 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "UploadReadAndDeleteDocuments",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": ["arn:aws:s3:::aurora-originals/*"]
+    },
+    {
+      "Sid": "ServePageImagesAndDeleteDerivedFiles",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:DeleteObject"],
+      "Resource": ["arn:aws:s3:::aurora-derived/*"]
+    },
+    {
+      "Sid": "ReadinessCheckAndDeletionByPrefix",
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::aurora-originals", "arn:aws:s3:::aurora-derived"]
+    }
+  ]
+}

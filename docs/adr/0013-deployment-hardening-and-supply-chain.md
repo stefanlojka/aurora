@@ -13,9 +13,10 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
 1. **Containers.** Our containers (api, workers, scheduler, init, web) run with `cap_drop: [ALL]`, `no-new-privileges` and a read-only root filesystem, plus a 256 MB `/tmp` tmpfs. PostgreSQL, Redis and MinIO keep their images' defaults, because their entrypoints change user at start.
 2. **OCR database role.** The OCR worker connects as `aurora_ocr`. This role has `SELECT`/`UPDATE` on documents, runs and stages; `SELECT`/`INSERT`/`DELETE` on document pages; and `INSERT` on audit events, where it can read back only the new id. `init` creates the role and re-applies its grants on every start (`python -m app.cli ensure-db-roles`, `app/core/db_roles.py`), revoking everything first. Tables added later stay closed to the role until they are listed. The inference worker keeps the owner role: it writes predictions, fields, validation and approvals, and reads the model registry, which covers most of the schema.
 3. **Tesseract's lifetime.** On Linux, Tesseract runs under `setpriv --pdeathsig KILL`, so a worker child killed at its hard time limit takes it along.
-4. **Redis password.** Redis requires a password (`requirepass`), and the strict profiles refuse a Redis URL without one.
-5. **Edge TLS is optional.** nginx serves HTTPS on 8443 when `infrastructure/tls/` holds a certificate and key, and HTTP on 8080 then redirects to it with a 308. Without them it serves HTTP. With only one of the two files it refuses to start. `make dev-cert` creates a self-signed certificate for local use.
-6. **Supply chain.**
+4. **Credentials per service** (added the same day). The OCR worker gets no `.env`: it gets its own database and object-storage credentials, the Redis URL, and every non-secret setting by name. It gets no JWT secret; in demo and production a process without one can't sign or check tokens, and the API refuses to start without one. Each service has a MinIO user limited by a policy in `infrastructure/minio/policies/`. A one-shot `storage-users` job applies the policies before `init` on every start, with `mc` from the pinned MinIO image, so there is no new Python dependency. The root key stays with MinIO, `init` (buckets, model registration) and that job. The API, inference worker and scheduler keep `.env` but use their own MinIO users.
+5. **Redis password.** Redis requires a password (`requirepass`), and the strict profiles refuse a Redis URL without one.
+6. **Edge TLS is optional.** nginx serves HTTPS on 8443 when `infrastructure/tls/` holds a certificate and key, and HTTP on 8080 then redirects to it with a 308. Without them it serves HTTP. With only one of the two files it refuses to start. `make dev-cert` creates a self-signed certificate for local use.
+7. **Supply chain.**
    - Actions are pinned by commit SHA.
    - Trivy runs from its release image, pinned by digest, and gets each image as a tarball rather than the Docker socket. It fails CI on HIGH and CRITICAL findings that have a fix.
    - Dependabot proposes updates for actions, npm, base images and compose images after a 7-day cooldown.
@@ -32,8 +33,15 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
 
 ## Consequences
 
-- An OCR parser exploit can no longer read credentials or review data from PostgreSQL, change or delete audit events, write to the image's filesystem, or use capabilities. It still holds the MinIO root key and the other secrets in `.env`, which every app container receives; per-service S3 credentials are the next step. It could also change document statuses and page text.
+- An OCR parser exploit can no longer:
+  - read credentials or review data from PostgreSQL, or change or delete audit events;
+  - reach the owner database password, the JWT secret or the root storage key;
+  - delete or list stored documents, or read models;
+  - write to the image's filesystem or use capabilities.
+
+  It can still change document statuses and page text, read originals and overwrite derived files.
+- The API, inference worker and scheduler still receive the whole `.env`, including the owner database password; the inference worker and scheduler also get the JWT secret they don't use. They don't parse binary uploads.
 - Anything that writes outside `/tmp` now fails with "Read-only file system" ([runbook](../operations/runbook.md#start-stop-upgrade)).
-- An existing `.env` needs `REDIS_PASSWORD`, the matching `AURORA_REDIS_URL` and `AURORA_OCR_DB_PASSWORD` added. Compose stops with an error that names the missing one.
+- An existing `.env` needs `REDIS_PASSWORD`, the matching `AURORA_REDIS_URL`, `AURORA_OCR_DB_PASSWORD` and the three `AURORA_*_S3_SECRET_KEY` values added. Compose stops with an error that names the missing one.
 - Traffic inside the compose network stays plaintext, including database and Redis credentials. There is no HSTS by default.
 - A newly published, fixable HIGH or CRITICAL vulnerability in a base image turns CI red until the image is rebuilt or the finding is accepted in `.trivyignore` with a reason. The scan runs on push only, not on a schedule.

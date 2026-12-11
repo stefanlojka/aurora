@@ -11,13 +11,14 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, model_validator
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Seconds between Celery's soft time limit (raises in the task) and the hard limit (the
 # prefork child is killed).
 TASK_KILL_GRACE_SECONDS = 60
 
+DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me-0123456789"  # noqa: S105 - dev/test only
 INSECURE_PLACEHOLDERS = {"", "change-me", "changeme", "secret", "password", "minioadmin"}
 
 
@@ -61,7 +62,10 @@ class Settings(BaseSettings):
     s3_read_timeout_s: float = 30.0
 
     # --- Security ------------------------------------------------------------
-    jwt_secret: str = Field(default="dev-only-insecure-jwt-secret-change-me-0123456789")
+    # Unset in demo/production means this process holds no signing secret (the OCR worker):
+    # anything that signs or checks a token then fails (signing_secret()). Development and
+    # test fall back to DEV_JWT_SECRET.
+    jwt_secret: str = ""
     jwt_issuer: str = "aurora"
     jwt_audience: str = "aurora-api"
     access_token_ttl_minutes: int = 60
@@ -121,6 +125,12 @@ class Settings(BaseSettings):
     seed_demo_users: bool = False
     demo_password: str | None = None
 
+    def signing_secret(self) -> str:
+        """The JWT secret; raises in a process that was deliberately given none."""
+        if not self.jwt_secret:
+            raise RuntimeError("AURORA_JWT_SECRET is not set: this process can't sign or check tokens")
+        return self.jwt_secret
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [v.strip() for v in self.cors_origins.split(",") if v.strip()]
@@ -128,9 +138,11 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _validate_secrets(self) -> Settings:
         strict = self.profile in {"demo", "production"}
+        if not strict and not self.jwt_secret:
+            self.jwt_secret = DEV_JWT_SECRET
         if strict:
             problems = []
-            if len(self.jwt_secret) < 32 or "insecure" in self.jwt_secret:
+            if self.jwt_secret and (len(self.jwt_secret) < 32 or "insecure" in self.jwt_secret):
                 problems.append("AURORA_JWT_SECRET must be a random value of >= 32 characters")
             if self.s3_secret_key.lower() in INSECURE_PLACEHOLDERS:
                 problems.append("AURORA_S3_SECRET_KEY uses an insecure placeholder")

@@ -1,0 +1,36 @@
+#!/bin/sh
+# One object-storage user per service, each limited by its policy in policies/.
+# Runs in the MinIO image (which has mc) on every `docker compose up`, before `init`:
+# it re-applies every policy and resets every secret from .env, so an edit to a policy
+# or a rotated secret takes effect on the next start. Only this job and `init` hold the
+# root key.
+#
+#   aurora-api        originals and derived: read, write, delete (uploads, page images, deletion)
+#   aurora-ocr        originals: read; derived: write
+#   aurora-inference  derived and models: read (the scheduler uses it too)
+set -eu
+: "${MINIO_ROOT_USER:?}" "${MINIO_ROOT_PASSWORD:?}"
+# mc reads the root credentials from the environment rather than writing them to a config file.
+export MC_HOST_aurora="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio:9000"
+export MC_CONFIG_DIR=/tmp/mc
+
+apply() {  # $1 = user, $2 = secret
+    user=$1
+    secret=$2
+    if [ "${#secret}" -lt 16 ]; then
+        echo "storage-users: the secret for $user must have >= 16 characters" >&2
+        exit 1
+    fi
+    mc admin policy create aurora "$user" "/setup/policies/$user.json" >/dev/null
+    mc admin user add aurora "$user" "$secret" >/dev/null
+    # The image has no grep; attaching a policy twice is an error.
+    case "$(mc admin user info aurora "$user" --json)" in
+        *"\"policyName\":\"$user\""*) ;;
+        *) mc admin policy attach aurora "$user" --user "$user" >/dev/null ;;
+    esac
+    echo "storage-users: $user ready"
+}
+
+apply aurora-api "${AURORA_API_S3_SECRET_KEY:?set AURORA_API_S3_SECRET_KEY in .env}"
+apply aurora-ocr "${AURORA_OCR_S3_SECRET_KEY:?set AURORA_OCR_S3_SECRET_KEY in .env}"
+apply aurora-inference "${AURORA_INFERENCE_S3_SECRET_KEY:?set AURORA_INFERENCE_S3_SECRET_KEY in .env}"

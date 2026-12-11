@@ -54,13 +54,17 @@ p=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)
 printf 'REDIS_PASSWORD=%s\nAURORA_REDIS_URL=redis://:%s@localhost:6379/0\n' "$p" "$p" >> .env
 ```
 
-The OCR worker now connects as its own database role, so add its password too:
+The OCR worker now connects as its own database role, and each service has its own object-storage user, so add those secrets too:
 
 ```bash
-printf 'AURORA_OCR_DB_PASSWORD=%s\n' "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)" >> .env
+for k in AURORA_OCR_DB_PASSWORD AURORA_API_S3_SECRET_KEY AURORA_OCR_S3_SECRET_KEY AURORA_INFERENCE_S3_SECRET_KEY; do
+    printf '%s=%s\n' "$k" "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)" >> .env
+done
 ```
 
-`init` creates the `aurora_ocr` role on the next `make up` and sets its password from `.env` on every start. The same upgrade signs everyone out once: tokens issued before it carry no version (ADR 0008).
+On the next `make up`, `init` creates the `aurora_ocr` role and `storage-users` creates the MinIO users. Both reset the passwords from `.env` on every start, so rotating one is an edit to `.env` and a `make up`. The same upgrade signs everyone out once: tokens issued before it carry no version (ADR 0008).
+
+**Object-storage users.** Only MinIO, `init` and the one-shot `storage-users` job hold the root key. The API, the OCR worker and the inference worker (the scheduler shares its user) each have a MinIO user limited by `infrastructure/minio/policies/`. A new feature that touches a bucket in a new way fails with `AccessDenied` until its policy allows it. `scripts/check-storage-users.sh` tries what each user may and may not do against the running stack; CI runs it. The policies name the default buckets, so renaming a bucket means editing them too.
 
 **Hardened containers.** Our containers (api, workers, scheduler, init, web) run read-only with no Linux capabilities and `no-new-privileges`; only `/tmp` (256 MB, in memory) is writable. Something that must write elsewhere fails with "Read-only file system": give it a path under `/tmp`, or another `tmpfs` entry in `docker-compose.yml`.
 
@@ -201,7 +205,7 @@ Backups contain personal data. Store them encrypted, restrict access, and includ
   - TLS at the edge is optional ([HTTPS](#https)); inside the compose network everything is plaintext.
   - Redis has a password (`REDIS_PASSWORD`) but no TLS: traffic inside the compose network is plaintext.
   - Signing out ends all of a user's sessions, not only the current one (there is no session table).
-  - Every app container receives the whole `.env`, including the MinIO root key. The OCR worker's database access is limited (`aurora_ocr`); its object-storage access is not.
+  - Per-service credentials (ADR 0013): the OCR worker gets no `.env`, only its own credentials and the non-secret settings. The API, inference worker and scheduler still get the whole `.env` (the owner database password, and the JWT secret, which only the API needs), but their own object-storage users instead of the root key.
 - **Operations gaps.**
   - Alerts have no notification channel.
   - Retention purging isn't scheduled.

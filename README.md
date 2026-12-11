@@ -26,7 +26,7 @@ The first start runs a one-shot `init` job. It applies migrations, creates the b
 | Prometheus | http://localhost:9090 |
 | MinIO console | http://localhost:9001 |
 
-All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-11 lacks `REDIS_PASSWORD` and `AURORA_OCR_DB_PASSWORD`, and `make up` then stops with an error naming the missing one: see the [runbook](docs/operations/runbook.md#start-stop-upgrade).
+All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-11 lacks `REDIS_PASSWORD`, `AURORA_OCR_DB_PASSWORD` and the `AURORA_*_S3_SECRET_KEY` values, and `make up` then stops with an error naming the missing one: see the [runbook](docs/operations/runbook.md#start-stop-upgrade).
 
 **Demo users.** The password is `AURORA_DEMO_PASSWORD` in `.env` (`grep DEMO_PASSWORD .env`).
 

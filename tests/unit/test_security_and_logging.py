@@ -109,3 +109,24 @@ def test_nginx_overwrites_the_forwarded_client_address():
     conf = (Path(__file__).resolve().parents[2] / "infrastructure/docker/nginx/app.conf").read_text()
     assert "proxy_set_header X-Forwarded-For $remote_addr;" in conf
     assert "$proxy_add_x_forwarded_for" not in conf
+
+
+def test_a_process_without_a_jwt_secret_fails_closed(monkeypatch):
+    """The OCR worker gets no AURORA_JWT_SECRET: accepted, but nothing can sign or check tokens."""
+    ok = {"s3_secret_key": "s3-" + "y" * 30, "redis_url": "redis://:" + "r" * 40 + "@redis:6379/0"}
+    s = Settings(_env_file=None, profile="production", **ok)
+    assert s.jwt_secret == ""
+    with pytest.raises(RuntimeError, match="AURORA_JWT_SECRET is not set"):
+        security.create_access_token(s, uuid.uuid4(), "admin", 0)
+    with pytest.raises(RuntimeError, match="AURORA_JWT_SECRET is not set"):
+        security.decode_access_token(s, "a.b.c")
+    from app import main
+    monkeypatch.setattr(main, "get_settings", lambda: s)
+    with pytest.raises(RuntimeError, match="AURORA_JWT_SECRET is not set"):
+        main.create_app()
+
+
+def test_development_and_test_profiles_fall_back_to_the_dev_secret():
+    from app.core.config import DEV_JWT_SECRET
+    for profile in ("development", "test"):
+        assert Settings(_env_file=None, profile=profile).signing_secret() == DEV_JWT_SECRET

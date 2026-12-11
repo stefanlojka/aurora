@@ -24,17 +24,21 @@ x-hardening: &hardening
   security_opt: ["no-new-privileges:true"]
   tmpfs: ["/tmp:size=256m"]
 
-x-app: &app
+x-app-base: &app-base
   <<: *hardening
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+# Services that get the whole .env. The OCR worker doesn't (see worker-ocr).
+x-app: &app
+  <<: *app-base
   env_file: .env
   environment:
     AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
     AURORA_REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
     AURORA_S3_ENDPOINT_URL: http://minio:9000
-  restart: unless-stopped
-  logging:
-    driver: json-file
-    options: { max-size: "10m", max-file: "3" }
 
 x-depends-infra: &depends-infra
   postgres: { condition: service_healthy }
@@ -91,6 +95,22 @@ services:
       retries: 20
     restart: unless-stopped
 
+  storage-users:
+    # One-shot: a MinIO user per service, limited by infrastructure/minio/policies/.
+    image: cgr.dev/chainguard/minio@sha256:a297e7c5e7f9f28dc7915cccf952f9a0acda26a1e22f667a502b1c751eee7096
+    <<: *hardening
+    entrypoint: ["sh", "/setup/storage-users.sh"]
+    environment:
+      MINIO_ROOT_USER: ${AURORA_S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${AURORA_S3_SECRET_KEY}
+      AURORA_API_S3_SECRET_KEY: ${AURORA_API_S3_SECRET_KEY:?set AURORA_API_S3_SECRET_KEY in .env}
+      AURORA_OCR_S3_SECRET_KEY: ${AURORA_OCR_S3_SECRET_KEY:?set AURORA_OCR_S3_SECRET_KEY in .env}
+      AURORA_INFERENCE_S3_SECRET_KEY: ${AURORA_INFERENCE_S3_SECRET_KEY:?set AURORA_INFERENCE_S3_SECRET_KEY in .env}
+    volumes: ["./infrastructure/minio:/setup:ro"]
+    restart: "no"
+    depends_on:
+      minio: { condition: service_healthy }
+
   # ------------------------------------------------------------------ application
   init:
     <<: *app
@@ -98,7 +118,9 @@ services:
     image: aurora/ops:local
     command: ["/app/scripts/bootstrap.sh"]
     restart: "no"
-    depends_on: *depends-infra
+    depends_on:
+      <<: *depends-infra
+      storage-users: { condition: service_completed_successfully }
 
   api:
     <<: *app
@@ -108,6 +130,8 @@ services:
       AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aurora}
       AURORA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
+      AURORA_S3_ACCESS_KEY: aurora-api
+      AURORA_S3_SECRET_KEY: ${AURORA_API_S3_SECRET_KEY:?set AURORA_API_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-api
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
@@ -123,7 +147,12 @@ services:
         limits: { cpus: "1.0", memory: 768M }
 
   worker-ocr:
-    <<: *app
+    # Not the whole .env: this worker parses untrusted files, so it gets its own
+    # least-privilege credentials and the non-secret settings by name, and nothing else
+    # (no owner database password, no JWT secret, no root storage key). Without
+    # AURORA_JWT_SECRET it can't sign or check tokens at all (Settings.signing_secret).
+    # tests/unit/test_compose_secrets.py keeps this list complete and secret-free.
+    <<: *app-base
     build: { context: ., dockerfile: infrastructure/docker/worker-ocr.Dockerfile }
     image: aurora/worker-ocr:local
     environment:
@@ -131,8 +160,48 @@ services:
       AURORA_DATABASE_URL: postgresql+psycopg://aurora_ocr:${AURORA_OCR_DB_PASSWORD:?set AURORA_OCR_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
       AURORA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
+      AURORA_S3_ACCESS_KEY: aurora-ocr
+      AURORA_S3_SECRET_KEY: ${AURORA_OCR_S3_SECRET_KEY:?set AURORA_OCR_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-worker-ocr
       WORKER_METRICS_PORT: "9101"
+      # Non-secret settings, from .env when set there (otherwise the code default).
+      AURORA_PROFILE:
+      AURORA_LOG_LEVEL:
+      AURORA_DB_POOL_SIZE:
+      AURORA_DB_STATEMENT_TIMEOUT_MS:
+      AURORA_OCR_DB_ROLE:
+      AURORA_S3_REGION:
+      AURORA_S3_BUCKET_ORIGINALS:
+      AURORA_S3_BUCKET_DERIVED:
+      AURORA_S3_BUCKET_MODELS:
+      AURORA_S3_CONNECT_TIMEOUT_S:
+      AURORA_S3_READ_TIMEOUT_S:
+      AURORA_JWT_ISSUER:
+      AURORA_JWT_AUDIENCE:
+      AURORA_ACCESS_TOKEN_TTL_MINUTES:
+      AURORA_LOGIN_MAX_FAILURES_PER_ACCOUNT:
+      AURORA_LOGIN_MAX_FAILURES_PER_ADDRESS:
+      AURORA_LOGIN_FAILURE_WINDOW_MINUTES:
+      AURORA_LOGIN_LOCKOUT_MINUTES:
+      AURORA_CORS_ORIGINS:
+      AURORA_MAX_UPLOAD_BYTES:
+      AURORA_MAX_PDF_PAGES:
+      AURORA_MAX_IMAGE_PIXELS:
+      AURORA_STAGE_MAX_ATTEMPTS:
+      AURORA_STAGE_LEASE_SECONDS:
+      AURORA_STAGE_MAX_RUNTIME_SECONDS:
+      AURORA_OCR_TIMEOUT_SECONDS:
+      AURORA_OCR_TASK_TIMEOUT_SECONDS:
+      AURORA_INFERENCE_TIMEOUT_SECONDS:
+      AURORA_OCR_RENDER_DPI:
+      AURORA_OCR_LANGUAGE:
+      AURORA_OCR_CONCURRENCY:
+      AURORA_STUCK_RUN_MINUTES:
+      AURORA_CLASSIFICATION_THRESHOLD_OVERRIDE:
+      AURORA_FIELD_THRESHOLD_OVERRIDE:
+      AURORA_AUTO_APPROVE_STRAIGHT_THROUGH:
+      AURORA_QUALITY_GATES_FILE:
+      AURORA_RETENTION_DAYS:
     # Prefork pool, started by the image's CMD (workers/start-prefork.sh ocr).
     # A task killed at its hard time limit takes its Tesseract with it (setpriv --pdeathsig,
     # ml/preprocessing/ocr.py); init: reaps what is left.
@@ -152,6 +221,8 @@ services:
       AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aurora}
       AURORA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
+      AURORA_S3_ACCESS_KEY: aurora-inference
+      AURORA_S3_SECRET_KEY: ${AURORA_INFERENCE_S3_SECRET_KEY:?set AURORA_INFERENCE_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-worker-inference
       WORKER_METRICS_PORT: "9102"
     # Prefork pool, started by the image's CMD (workers/start-prefork.sh inference).
@@ -171,6 +242,8 @@ services:
       AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aurora}
       AURORA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
+      AURORA_S3_ACCESS_KEY: aurora-inference
+      AURORA_S3_SECRET_KEY: ${AURORA_INFERENCE_S3_SECRET_KEY:?set AURORA_INFERENCE_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-scheduler
     command: ["celery", "-A", "workers.inference.app", "beat", "--loglevel", "INFO",
               "--schedule", "/tmp/celerybeat-schedule"]

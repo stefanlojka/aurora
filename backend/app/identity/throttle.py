@@ -26,7 +26,7 @@ ADDRESS = "address"
 
 
 def key(settings: Settings, scope: str, value: str) -> str:
-    secret = hashlib.sha256(b"aurora-login-throttle:" + settings.jwt_secret.encode()).digest()
+    secret = hashlib.sha256(b"aurora-login-throttle:" + settings.signing_secret().encode()).digest()
     return hmac.new(secret, f"{scope}:{value}".encode(), hashlib.sha256).hexdigest()
 
 

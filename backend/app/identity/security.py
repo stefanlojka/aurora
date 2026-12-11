@@ -50,14 +50,14 @@ def create_access_token(
         # The user's token_version when issued: raising it ends this session.
         "ver": version,
     }
-    return jwt.encode(claims, settings.jwt_secret, algorithm="HS256"), ttl
+    return jwt.encode(claims, settings.signing_secret(), algorithm="HS256"), ttl
 
 
 def decode_access_token(settings: Settings, token: str) -> tuple[uuid.UUID, int]:
     try:
         claims = jwt.decode(
             token,
-            settings.jwt_secret,
+            settings.signing_secret(),
             algorithms=["HS256"],
             audience=settings.jwt_audience,
             issuer=settings.jwt_issuer,
