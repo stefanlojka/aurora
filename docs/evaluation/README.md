@@ -229,6 +229,61 @@ Synthetic-only, the cut-off is high (0.57) and unseen layouts score well below i
 
 *Outcome.* No 1.5.0 is trained, and no test split was measured for any of this. The threshold policy, `--calibrate-on synthetic`, `--calibration temperature` and template set v3 stay as options that no released model uses; `python -m ml.training.left_out_layouts --external cuad,fatura,us-medical-forms,us-application-forms` with `--template-set`, `--calibrate-on`, `--calibration` and `--threshold-on` reproduces each row of the second table. The source ablations, the calibrator inspection and the novelty guard were scratch scripts and are not in the repository. Of the released models, only 1.1.1 passes every current gate, and the deployment this project runs on was switched back to it from 1.2.1 ([runbook](../operations/runbook.md)).
 
+**Pre-registration: more form families (1.5.0). Written on 2026-12-10, before any fill code was written and before any model was trained or measured on these forms.** It is itself designed after 1.3.0's and 1.4.0's test results; what it fixes in advance is everything from here on.
+
+*Why.* The diagnosis above found the failure in calibration and threshold selection, which are fitted on validation, and validation's third-party part was fills of one or two forms. Fills of one form are one piece of evidence, so the remedy tried here is more distinct form families: validation gets whole families of both types, from agencies that appear in no other split.
+
+*Forms.* Fifteen new public-domain US federal forms were downloaded on 2026-12-10, some by hand through a browser where the agency refuses scripts. Each has fillable fields and no copyright, licence or trademark notice. Ten are used:
+
+- **Medical certificates:** CMS's certificates of medical necessity CMS-484 and CMS-847; GSA's SF 88 (report of medical examination); OPM's OF 178 (certificate of medical examination); USCIS's I-693 (report of immigration medical examination); NRC Form 396 (certification of medical examination).
+- **Applications:** USCIS's I-90 (application to replace a permanent resident card); NRC Form 398 (personal qualification statement, an operator licence application); FWS Form 3-200-60 (wildlife permit application); the Department of Education's total and permanent disability discharge application, applicant pages only (its physician's certification section is left out).
+- **Decided:** a certificate of medical necessity counts as a medical certificate (the product owner's decision, 2026-12-10). It certifies a need for equipment rather than incapacity, so its incapacity fields are excluded from extraction scoring.
+- **Not used:** DOL's CM-911 (an application from OWCP, whose medical forms are a test family) and SSA-4814 (a medical report from SSA, whose SSA-16 is a test application family). Training on them would change what those test families measure. Also not used: OWCP-5c (a test family's agency), DD 2808 and USPTO's application data sheet (XFA-only, so they can't be filled), CMS-846, CMS-848, HUD-52515 and FEMA's flood insurance application (no form fields), and SF 93 (a medical history the patient fills in, not a certificate).
+- **Dropped while the fill code was written, before any form was filled or measured:** CMS-849 and SF 3112C, which this pre-registration first listed. CMS-849 has no field for the patient's or the physician's name. In SF 3112C only the applicant's identifying section can be filled; the physician answers on separate pages. The split and the criterion are otherwise as first written.
+
+*Split, by agency.* No agency is in two of the new splits. The existing test families are unchanged.
+
+| Split | Medical certificates | Applications |
+|---|---|---|
+| Train | DOL WHD FMLA forms, VA examination forms (both as before); OPM (OF 178); CMS certificates of medical necessity (CMS-484, CMS-847) | SS-5, IRS, OPM retirement, SBA, CMS-40B (all as before); Department of Education |
+| Validation (new) | NRC 396, USCIS I-693, SF 88 | NRC 398, USCIS I-90, FWS 3-200-60 |
+| Test (unchanged) | DOL OWCP FECA, DOT FMCSA | SSA-16, VA, SF-424, USDA FSA-2001 |
+
+USCIS and NRC each have one form of each type in validation, so calibration and the threshold see the same agency's forms under different labels. Each training and validation form is filled 40 times and each test form 100 times, as before. The forms' validation families replace the seeded division of their training split.
+
+*New gate: left-out families.* The left-out-layout gate, applied to the forms: each training family of each form set is left out of train and validation in turn, a model is trained without it exactly as a release is, and its documents are classified at that model's threshold. A model trained on the forms must auto-accept no wrong type on any of them (`family_gates`). Training data only.
+
+*Configuration.* Training starts from the released defaults: template set v2, sigmoid calibration on all of validation, threshold selected on validation. It may be changed only on evidence from the training and validation splits (the gates that use them), and every configuration tried is recorded here with its gate results, whether or not it passes.
+
+*Success criterion*, fixed now:
+
+1. **The training-data gates pass first:** the synthetic gates, `layout_gates` and the new `family_gates`. Until a configuration passes them, no test split is read.
+2. **Then trained once and measured once** on every test split. 1.5.0 counts as better than 1.1.1 only if all of the following hold:
+   - it passes every gate in `quality_gates.json`, including the source gates (accuracy ≥ 0.95 on each form set's test split) and the unseen-source gates;
+   - it auto-accepts no wrong type on any test split;
+   - it auto-accepts at least one held-out test form, where 1.1.1 auto-accepts none.
+3. **If it fails,** the result is recorded here and nothing is released, as with 1.3.0 and 1.4.0.
+
+*Limits, stated in advance:*
+- **The test families aren't fresh.** 1.3.0 and 1.4.0 were measured on them, and SSA-16 and the VA applications shaped 1.4.0's design, so a pass is weaker evidence than a first measurement would be. This is reported next to the result.
+- **Synthetic fills of real forms aren't real documents.** A pass says nothing about real scans, handwriting or other countries' forms.
+
+*Configurations tried (stage 1, training data only; no test split was read):*
+
+| # | Configuration | Synthetic gates | `layout_gates` (wrong auto-accepted) | `family_gates` (wrong auto-accepted) | Result |
+|---|---|---|---|---|---|
+| 1 | Released defaults: CUAD, FATURA and both form sets; template set v2; sigmoid calibration on all of validation; threshold on validation (0.698) | pass | 287 | 0 | **fails** |
+
+Configuration 1, measured on 2026-12-11:
+- **Families:** every left-out training family is recognised, all of its documents correct, and nothing wrong is auto-accepted. This covers CMS-40B, the Education application, IRS, OPM retirement, SBA and SS-5 among the applications, and the CMS certificates of medical necessity, the FMLA forms, OF 178 and the VA forms among the medical certificates. The new validation families are all classified correctly (240 of 240).
+- **Layouts:** the left-out synthetic layouts fail as they did for 1.4.0, at lower thresholds (about 0.70, against about 0.85 for 1.4.0):
+  - the health-related application layout: 174 of 176 called medical certificates, 175 auto-accepted wrong;
+  - one letter layout: 189 of 265 wrong (invoice 81, application 77, contract 31), 110 auto-accepted wrong;
+  - another letter layout: 2 auto-accepted wrong.
+- **Reading:** more validation families made the third-party forms easy to recognise even when left out, but did not fix the calibration's overconfidence on synthetic layouts the model hasn't seen. A richer validation split lets the selected threshold fall, so more of those errors are auto-accepted. Reproduce with the three gates on the defaults (`python -m ml.training.left_out_layouts --external cuad,fatura,us-medical-forms,us-application-forms`, and `python -m ml.training.left_out_families` with the same sources).
+
+*Outcome.* 1.5.0 was closed on 2026-12-11 after configuration 1, by the product owner's decision. No other configuration was tried, no 1.5.0 was trained, and no test split was read. The configurations that remained were the options already tried after 1.4.0, none of which had brought the left-out-layout gate below 24. Kept in the code: the ten forms, the forms' own validation families and `family_gates`. Every later model trained on the forms is held to the family gate, and the validation families stay out of every test. 1.1.1 remains the production model.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:
