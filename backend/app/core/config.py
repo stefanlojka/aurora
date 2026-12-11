@@ -119,6 +119,8 @@ class Settings(BaseSettings):
     quality_gates_file: str = "ml/training/quality_gates.json"
 
     # --- Retention -----------------------------------------------------------
+    # Documents older than this are deleted daily at 03:00 UTC by the maintenance worker
+    # (app/workflows/retention.py). 0 turns automatic deletion off.
     retention_days: int = 365
 
     # --- Demo ----------------------------------------------------------------
@@ -177,6 +179,8 @@ class Settings(BaseSettings):
                     f"renewing at {self.stage_max_runtime_seconds}s "
                     "(AURORA_STAGE_MAX_RUNTIME_SECONDS); the kill must come first"
                 )
+        if self.retention_days < 0:
+            raise ValueError("AURORA_RETENTION_DAYS must be >= 0 (0 turns automatic deletion off)")
         if self.profile == "production" and self.seed_demo_users:
             raise ValueError("Demo users must not be seeded in the production profile")
         return self

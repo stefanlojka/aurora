@@ -34,6 +34,7 @@ ROOT_SECRET=$(env_value AURORA_S3_SECRET_KEY)
 API=$(env_value AURORA_API_S3_SECRET_KEY)
 OCR=$(env_value AURORA_OCR_S3_SECRET_KEY)
 INF=$(env_value AURORA_INFERENCE_S3_SECRET_KEY)
+MNT=$(env_value AURORA_MAINTENANCE_S3_SECRET_KEY)
 
 cleanup() { for b in $O $D $M; do mc_as "$ROOT_USER" "$ROOT_SECRET" rm --force "t/$b/$P" || true; done; }
 trap cleanup EXIT
@@ -65,6 +66,27 @@ expect deny  "api writes models"            aurora-api "$API" pipe "t/$M/$P"
 expect allow "api writes originals"         aurora-api "$API" pipe "t/$O/$P"
 expect allow "api deletes derived"          aurora-api "$API" rm "t/$D/$P"
 expect allow "api deletes originals"        aurora-api "$API" rm "t/$O/$P"
+
+# The api checks deleted the probes: write them again for the maintenance user to delete.
+for b in $O $D; do echo probe | mc_as "$ROOT_USER" "$ROOT_SECRET" pipe "t/$b/$P"; done
+expect allow "maintenance lists originals"  aurora-maintenance "$MNT" ls "t/$O/"
+expect allow "maintenance lists derived"    aurora-maintenance "$MNT" ls "t/$D/"
+expect deny  "maintenance reads originals"  aurora-maintenance "$MNT" cat "t/$O/$P"
+expect deny  "maintenance reads derived"    aurora-maintenance "$MNT" cat "t/$D/$P"
+expect deny  "maintenance writes originals" aurora-maintenance "$MNT" pipe "t/$O/$P"
+expect deny  "maintenance writes derived"   aurora-maintenance "$MNT" pipe "t/$D/$P"
+expect deny  "maintenance reads models"     aurora-maintenance "$MNT" cat "t/$M/$P"
+expect deny  "maintenance deletes models"   aurora-maintenance "$MNT" rm "t/$M/$P"
+# Like the purge: list a document's prefix and delete what is in it, without reading it
+# (a single-object `mc rm` reads the object's metadata first, which this user may not).
+expect allow "maintenance deletes derived"  aurora-maintenance "$MNT" rm --recursive --force "t/$D/${P%/*}/"
+expect allow "maintenance deletes originals" aurora-maintenance "$MNT" rm --recursive --force "t/$O/${P%/*}/"
+for b in $O $D; do
+    if mc_as "$ROOT_USER" "$ROOT_SECRET" stat "t/$b/$P"; then
+        echo "FAIL  maintenance delete left the probe in $b"
+        failures=$((failures + 1))
+    fi
+done
 
 expect deny  "a wrong secret is refused"    aurora-ocr "wrong-secret-0123456789" cat "t/$O/$P"
 expect deny  "service users can't administer" aurora-api "$API" admin user list t

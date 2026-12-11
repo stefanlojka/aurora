@@ -83,7 +83,7 @@ Details in the [threat model](security/threat-model.md).
 - [ ] Signing out ends all of a user's sessions, not just one (no session table). The token stays in `sessionStorage` (ADR 0008's trade-off, with a strict CSP).
 - [x] **The OCR worker has its own database role** (2026-12-11): `aurora_ocr`, five tables, insert-only audit; our containers drop all capabilities and run read-only with `no-new-privileges`.
 - [x] **Credentials per service** (2026-12-11): a MinIO user per service, limited by a policy; the OCR worker gets no `.env` and no JWT secret (ADR 0013).
-- [ ] The API, inference worker and scheduler still get the whole `.env`. The inference worker could have its own database role and no JWT secret, like the OCR worker.
+- [ ] The API, inference worker, maintenance worker and scheduler still get the whole `.env`. The inference worker could have its own database role and no JWT secret, like the OCR worker.
 - [ ] Workers have no health check, so `make up --wait` doesn't notice a worker that crashes at start (it is caught by the end-to-end tests and the heartbeat alert).
 - [x] **A hard-killed OCR task takes Tesseract with it** (2026-12-11): `setpriv --pdeathsig KILL`, tested on Linux.
 - [x] **Dependency vulnerability scanning** (2026-12-11): `pip-audit` on `constraints.txt` and `npm audit` on `package-lock.json`, on every push and every Monday (`.github/workflows/audit.yml`). Both clean when added.
@@ -94,7 +94,7 @@ Details in the [threat model](security/threat-model.md).
 ## Operations
 
 - [ ] Prometheus alerts have no notification channel (no Alertmanager).
-- [ ] `purge-expired` (retention) is not scheduled.
+- [x] **Retention is scheduled** (2026-12-11): daily at 03:00 UTC on a maintenance worker that may only list and delete stored files (ADR 0014). CI also runs weekly, rescanning freshly built images.
 - [ ] Single host: no replication, so the recovery point is the backup interval.
 - [ ] No Kubernetes setup (`infrastructure/kubernetes/` is empty on purpose, see its README).
 - [ ] Backups are unencrypted and contain personal data.

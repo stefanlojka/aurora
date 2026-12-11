@@ -28,7 +28,8 @@ OCR_EXPLICIT = {"service_name", "database_url", "redis_url", "s3_endpoint_url", 
 OCR_WITHHELD = {"ocr_db_password", "demo_password", "seed_demo_users", "jwt_secret"}
 # .env entries that are secrets but not Settings fields.
 OTHER_SECRETS = {"POSTGRES_PASSWORD", "GRAFANA_ADMIN_PASSWORD", "REDIS_PASSWORD",
-                 "AURORA_API_S3_SECRET_KEY", "AURORA_INFERENCE_S3_SECRET_KEY"}
+                 "AURORA_API_S3_SECRET_KEY", "AURORA_INFERENCE_S3_SECRET_KEY",
+                 "AURORA_MAINTENANCE_S3_SECRET_KEY"}
 
 
 def env_name(field: str) -> str:
@@ -63,6 +64,7 @@ def test_the_ocr_worker_uses_its_own_credentials():
     ("api", "aurora-api", "AURORA_API_S3_SECRET_KEY"),
     ("worker-inference", "aurora-inference", "AURORA_INFERENCE_S3_SECRET_KEY"),
     ("scheduler", "aurora-inference", "AURORA_INFERENCE_S3_SECRET_KEY"),
+    ("worker-maintenance", "aurora-maintenance", "AURORA_MAINTENANCE_S3_SECRET_KEY"),
 ])
 def test_services_use_their_own_storage_user_not_the_root_key(service, user, secret):
     env = SERVICES[service]["environment"]
@@ -106,6 +108,10 @@ def test_storage_policies_grant_exactly_the_documented_access():
         ("aurora-ocr", f"{derived}/*"): {"s3:PutObject"},
         ("aurora-inference", f"{derived}/*"): {"s3:GetObject"},
         ("aurora-inference", f"{models}/*"): {"s3:GetObject"},
+        ("aurora-maintenance", originals): {"s3:ListBucket"},
+        ("aurora-maintenance", derived): {"s3:ListBucket"},
+        ("aurora-maintenance", f"{originals}/*"): {"s3:DeleteObject"},
+        ("aurora-maintenance", f"{derived}/*"): {"s3:DeleteObject"},
     }
 
 

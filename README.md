@@ -78,7 +78,7 @@ The specification lives in [`docs/01`–`08`](CLAUDE.md#read-the-project-documen
 | Area | Implementation |
 |---|---|
 | Backend | Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2, Alembic |
-| Workers | Celery 5 on Redis (queues `ocr`, `inference`, `maintenance`); beat runs the reconciler |
+| Workers | Celery 5 on Redis (queues `ocr`, `inference`, `maintenance`); beat triggers the reconciler and the daily retention purge |
 | OCR | Text layer via PDFium when present, otherwise Tesseract 5 with word boxes |
 | ML | scikit-learn: TF-IDF + logistic regression, sigmoid-calibrated; rule-based extraction with provenance |
 | Storage | PostgreSQL 17 (state, audit, full-text search), MinIO (S3 API) |
@@ -115,7 +115,7 @@ A second workflow ([`.github/workflows/audit.yml`](.github/workflows/audit.yml))
 
 ```
 backend/app/        modular monolith: api, identity, documents, workflows, mlops, audit, core
-workers/            Celery entrypoints: ocr, inference, maintenance (reconciler)
+workers/            Celery entrypoints: ocr, inference, maintenance (reconciler, retention)
 ml/                 independent ML library: preprocessing (OCR), classification, extraction,
                     datasets (synthetic generator), training, evaluation
 frontend/web-app/   React SPA + Playwright tests

@@ -9,7 +9,7 @@ source_dir=${1:?usage: scripts/restore.sh <backup-dir> --yes}
 source_dir=$(cd "$source_dir" && pwd)
 ( cd "$source_dir" && shasum -a 256 -c SHA256SUMS --quiet ) || { echo "checksum verification failed" >&2; exit 1; }
 
-APP_SERVICES="api worker-ocr worker-inference scheduler web"
+APP_SERVICES="api worker-ocr worker-inference worker-maintenance scheduler web"
 restart() { echo "[restore] starting application services"; docker compose up -d --wait $APP_SERVICES >/dev/null; }
 # Whatever happens below, do not leave the application stopped.
 trap restart EXIT

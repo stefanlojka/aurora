@@ -107,24 +107,20 @@ def register_model(args: argparse.Namespace) -> int:
 
 
 def purge_expired(args: argparse.Namespace) -> int:
-    from app.documents import service as documents
-    from app.workflows import pipeline
+    from app.core.db import get_session_factory
+    from app.workflows import retention
 
-    settings = get_settings()
-    days = args.days or settings.retention_days
-    with session_scope() as session:
-        expired = documents.expired_documents(session, days)
-        ids = [d.id for d in expired]
-    if args.dry_run:
-        print(f"{len(ids)} documents older than {days} days would be deleted")
+    days = get_settings().retention_days if args.days is None else args.days
+    if days <= 0:
+        print("retention is off (AURORA_RETENTION_DAYS=0): nothing deleted")
         return 0
-    for document_id in ids:
-        with session_scope() as session:
-            pipeline.delete_document(
-                session, get_storage(), SYSTEM, document_id, f"retention policy ({days} days)"
-            )
-    print(f"deleted {len(ids)} documents older than {days} days")
-    return 0
+    result = retention.purge_expired(get_session_factory(), get_storage(), days, dry_run=args.dry_run)
+    if args.dry_run:
+        print(f"{result.expired} documents older than {days} days would be deleted")
+        return 0
+    print(f"deleted {result.deleted} of {result.expired} documents older than {days} days"
+          + (f"; {result.failed} failed (see the log)" if result.failed else ""))
+    return 1 if result.failed else 0
 
 
 def export_feedback(args: argparse.Namespace) -> int:

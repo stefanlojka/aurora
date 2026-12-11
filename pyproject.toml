@@ -142,9 +142,9 @@ source_modules = ["app"]
 forbidden_modules = ["workers", "ml"]
 
 [[tool.importlinter.contracts]]
-name = "OCR and inference workers are independent of each other"
+name = "OCR, inference and maintenance workers are independent of each other"
 type = "independence"
-modules = ["workers.ocr", "workers.inference"]
+modules = ["workers.ocr", "workers.inference", "workers.maintenance"]
 
 [[tool.importlinter.contracts]]
 name = "Business modules only talk through their public service layer"

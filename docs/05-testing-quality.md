@@ -72,13 +72,13 @@ are updated. - Any architectural change is recorded in an ADR.
 
 ## Implementation notes
 
-CI (`.github/workflows/ci.yml`) runs five jobs:
+CI (`.github/workflows/ci.yml`) runs five jobs, on every push and pull request and every Monday at 05:00 UTC (so images are rebuilt from current base images and rescanned without a code change):
 
 1. **backend**: installs from the lock and checks every installed package is in it (`scripts/check_lock.py`), then ruff, import-linter, the indentation check (below), Alembic upgrade, drift check and downgrade, and pytest against real PostgreSQL, Redis, MinIO and Tesseract.
 2. **model**: retrains the synthetic-only release configuration (1.1.3), checks the gates, and verifies the published evaluation numbers. A model trained on third-party data (1.2.1) can't be retrained in CI; `make evaluation-check-external` verifies it by hand where the data has been fetched ([ADR 0011](adr/0011-external-data-sources.md)).
 3. **frontend**: build and type check.
 4. **images**: builds all five images and smoke-tests their imports. It checks the web image's HTTP and HTTPS modes (`scripts/check-web-tls.sh`), and scans every image with Trivy for HIGH and CRITICAL vulnerabilities that have a fix (`scripts/scan-images.sh`, accepted findings in `.trivyignore`).
-5. **e2e**: Playwright against the full compose stack.
+5. **e2e**: Playwright against the full compose stack, then `scripts/check-storage-users.sh`, which tries what each service's object-storage user may and may not do (34 checks).
 
 A second workflow (`.github/workflows/audit.yml`) checks the locked dependencies for known vulnerabilities, on every push and pull request and every Monday, since a new advisory needs no code change:
 
@@ -125,4 +125,4 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 
 - **Storage unavailability** is covered only through the retryable-error classification. No test stops MinIO or PostgreSQL mid-run.
 - Worker crash recovery was exercised manually on the running stack (see the [runbook](operations/runbook.md#failure-handling-how-the-pipeline-recovers-by-itself)), not in CI.
-- The image scan runs only on push, not weekly, so a new advisory against an unchanged image surfaces at the next push. Base images are pinned by tag, not digest (except MinIO); Dependabot proposes their updates.
+- The weekly run rebuilds images from the current base images, so a newly published fixable vulnerability fails CI within a week even without a push. GitHub disables scheduled workflows after 60 days without repository activity. Base images are pinned by tag, not digest (except MinIO); Dependabot proposes their updates.

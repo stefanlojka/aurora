@@ -33,8 +33,9 @@ flowchart TB
         web[web<br/>nginx: static SPA + /api proxy]
         api[api<br/>FastAPI modular monolith]
         ocr[worker-ocr<br/>Celery, queue: ocr<br/>PDFium + Tesseract]
-        inf[worker-inference<br/>Celery, queues: inference, maintenance<br/>scikit-learn + rules]
-        beat[scheduler<br/>Celery beat: reconcile every 60 s]
+        inf[worker-inference<br/>Celery, queue: inference<br/>scikit-learn + rules]
+        mnt[worker-maintenance<br/>Celery, queue: maintenance<br/>reconcile, retention purge]
+        beat[scheduler<br/>Celery beat: reconcile every 60 s,<br/>purge daily 03:00 UTC]
         init[init, one-shot<br/>migrations, buckets, demo users,<br/>train + register bootstrap model]
         pg[(PostgreSQL 17<br/>state, audit, full-text index)]
         redis[(Redis 8<br/>broker, AOF on)]
@@ -52,17 +53,21 @@ flowchart TB
     api -- "publish task (after commit)" --> redis
     redis --> ocr
     redis --> inf
-    beat -- "publish reconcile" --> redis
+    redis --> mnt
+    beat -- "publish reconcile, purge" --> redis
     ocr -- "short transactions: begin, complete, fail" --> pg
     ocr -- "get original, put pages + ocr.json" --> minio
     ocr -- "publish inference task" --> redis
     inf -- "short transactions" --> pg
     inf -- "get ocr.json, get model (sha256-verified)" --> minio
+    mnt -- "short transactions" --> pg
+    mnt -- "list + delete expired documents' files" --> minio
     init --> pg
     init --> minio
     prom -- "scrape /metrics" --> api
     prom -- "scrape :9101" --> ocr
     prom -- "scrape :9102" --> inf
+    prom -- "scrape :9103" --> mnt
     graf --> prom
 ```
 
@@ -239,6 +244,7 @@ flowchart TB
             api
             wocr[worker-ocr<br/>prefork x2, metrics :9101]
             winf[worker-inference<br/>prefork x2, metrics :9102]
+            wmnt[worker-maintenance<br/>prefork x2, metrics :9103]
             sched[scheduler]
             init[init, exits 0]
             pg[(postgres :5432)]
@@ -262,7 +268,7 @@ flowchart TB
 |---|---|---|---|
 | `aurora/api` | python:3.12-slim | uid 10001 | `.[api]` only; no ML libraries |
 | `aurora/worker-ocr` | python:3.12-slim + tesseract-ocr-eng, tesseract-ocr-swe | uid 10001 | `.[ocr]` |
-| `aurora/worker-inference` (target `worker`) | python:3.12-slim | uid 10001 | `.[inference]`; also used by the scheduler |
+| `aurora/worker-inference` (target `worker`) | python:3.12-slim | uid 10001 | `.[inference]`; also used by the maintenance worker and the scheduler |
 | `aurora/ops` (target `ops`) | worker + `.[ops]` | uid 10001 | one-shot `init`; contains training code and the bootstrap script |
 | `aurora/web` | nginx:1.30-alpine, own `nginx.conf` for a non-root user | nginx, uid 101 | static build; CSP and security headers; proxies only `/api/` |
 

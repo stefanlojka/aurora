@@ -16,3 +16,6 @@ scrape_configs:
   - job_name: aurora-worker-inference
     static_configs:
       - targets: ["worker-inference:9102"]
+  - job_name: aurora-worker-maintenance
+    static_configs:
+      - targets: ["worker-maintenance:9103"]

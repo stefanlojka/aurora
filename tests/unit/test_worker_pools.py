@@ -118,3 +118,37 @@ def test_metrics_of_child_processes_are_visible_to_the_parent(tmp_path):
     result = json.loads(out.stdout.strip().splitlines()[-1])
     assert result["pages"] == [7.0]  # 3 + 3 from the children, 1 from the parent
     assert result["heartbeat"] == [200.0]  # one series, the maximum across processes
+
+
+def test_the_maintenance_worker_alone_consumes_the_maintenance_queue():
+    """Retention needs the maintenance worker's storage user (list and delete); the
+    inference worker's can only read, so maintenance tasks must not land there."""
+    script = (ROOT / "workers/start-prefork.sh").read_text()
+    assert "app=workers.inference.app; queues=inference;" in script
+    assert "app=workers.maintenance.app; queues=maintenance;" in script
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+    assert compose["worker-maintenance"]["command"] == ["/app/workers/start-prefork.sh", "maintenance"]
+    assert compose["scheduler"]["command"][:3] == ["celery", "-A", "workers.maintenance.app"]
+
+
+def test_retention_runs_daily_on_the_maintenance_queue():
+    from celery.schedules import crontab
+
+    from app.core.queue import QUEUE_MAINTENANCE, TASK_PURGE_EXPIRED, TASK_ROUTES, get_celery
+    from workers.maintenance import tasks as maintenance
+
+    conf = get_celery().conf
+    entry = next(e for e in conf.beat_schedule.values() if e["task"] == TASK_PURGE_EXPIRED)
+    assert entry["schedule"] == crontab(hour=3, minute=0)
+    assert conf.timezone == "UTC"
+    assert TASK_ROUTES[TASK_PURGE_EXPIRED] == {"queue": QUEUE_MAINTENANCE}
+    # Killed before the broker's visibility timeout, so it's never delivered twice at once.
+    task = get_celery().tasks[TASK_PURGE_EXPIRED]
+    assert task.time_limit == maintenance.PURGE_TIME_LIMIT_SECONDS + TASK_KILL_GRACE_SECONDS
+    assert task.time_limit < conf.broker_transport_options["visibility_timeout"]
+
+
+def test_retention_days_cannot_be_negative():
+    assert Settings(_env_file=None, profile="test", retention_days=0).retention_days == 0
+    with pytest.raises(ValueError, match="AURORA_RETENTION_DAYS must be >= 0"):
+        Settings(_env_file=None, profile="test", retention_days=-1)

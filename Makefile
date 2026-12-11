@@ -31,7 +31,7 @@ ps: ## Service status
 	$(COMPOSE) ps
 
 logs: ## Follow application logs (JSON)
-	$(COMPOSE) logs -f --tail 50 api worker-ocr worker-inference scheduler
+	$(COMPOSE) logs -f --tail 50 api worker-ocr worker-inference worker-maintenance scheduler
 
 demo: ## Upload all sample documents through the API (stack must be running)
 	$(PY) scripts/demo_upload.py

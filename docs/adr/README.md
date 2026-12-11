@@ -43,4 +43,5 @@ them for decisions with meaningful long-term consequences.
 | [0011](0011-external-data-sources.md) | Third-party data: pinned, verified, never committed; frozen splits; "wrong and unflagged" as the safety metric | accepted; CUAD implemented, other sources planned |
 | [0012](0012-embedding-novelty-guard.md) | A novelty guard in a text-embedding space in front of the classifier (1.2.2) | rejected: failed its pre-registered first stage (2026-12-11) |
 | [0013](0013-deployment-hardening-and-supply-chain.md) | Least privilege per container and an OCR database role, optional HTTPS at nginx, actions pinned by SHA, Trivy and Dependabot | accepted |
+| [0014](0014-scheduled-retention-and-maintenance-worker.md) | Daily retention purge on a separate maintenance worker that may only list and delete stored files | accepted |
 | 0010 | Search/RAG authorization and citation | not written: RAG is not implemented; full-text search authorization is covered by 0003 and 0008 |

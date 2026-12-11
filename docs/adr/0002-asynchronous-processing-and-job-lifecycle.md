@@ -11,7 +11,7 @@ Processing has two stages (OCR, then inference). Each takes from milliseconds to
 
 - **PostgreSQL is the source of truth.** Each `processing_run` has one `stage_executions` row per stage, holding status, attempt count, lease (`locked_until`) and last error. **Redis/Celery is only a wake-up signal.** Messages carry nothing but a run id.
 - **Dispatch after commit.** The API and workers commit state first, then publish. A failed publish is logged, not raised.
-- **Reconciler** (Celery beat, every 60 s) recovers lost work:
+- **Reconciler** (Celery beat, every 60 s; run by the maintenance worker since [ADR 0014](0014-scheduled-retention-and-maintenance-worker.md)) recovers lost work:
   - stages with expired leases are re-dispatched;
   - stages left `pending` for too long are re-sent;
   - expired leases on the final attempt go to `FAILED`.

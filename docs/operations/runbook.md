@@ -57,7 +57,7 @@ printf 'REDIS_PASSWORD=%s\nAURORA_REDIS_URL=redis://:%s@localhost:6379/0\n' "$p"
 The OCR worker now connects as its own database role, and each service has its own object-storage user, so add those secrets too:
 
 ```bash
-for k in AURORA_OCR_DB_PASSWORD AURORA_API_S3_SECRET_KEY AURORA_OCR_S3_SECRET_KEY AURORA_INFERENCE_S3_SECRET_KEY; do
+for k in AURORA_OCR_DB_PASSWORD AURORA_API_S3_SECRET_KEY AURORA_OCR_S3_SECRET_KEY AURORA_INFERENCE_S3_SECRET_KEY AURORA_MAINTENANCE_S3_SECRET_KEY; do
     printf '%s=%s\n' "$k" "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)" >> .env
 done
 ```
@@ -66,7 +66,7 @@ On the next `make up`, `init` creates the `aurora_ocr` role and `storage-users` 
 
 **Infrastructure image upgrades (2026-12-11): Redis 7.4 → 8.6, Grafana 11.4 → 13.3.2, Prometheus 3.1 → 3.16.** Redis and Grafana convert their volumes on first start, so going back means removing `redis-data` or `grafana-data`. Little lives there: Redis holds queued tasks and sign-in throttling, and Grafana's dashboard and data source are provisioned from the repository. Let queued work finish first (the *Overview* shows nothing in progress), then `make up`.
 
-**Object-storage users.** Only MinIO, `init` and the one-shot `storage-users` job hold the root key. The API, the OCR worker and the inference worker (the scheduler shares its user) each have a MinIO user limited by `infrastructure/minio/policies/`. A new feature that touches a bucket in a new way fails with `AccessDenied` until its policy allows it. `scripts/check-storage-users.sh` tries what each user may and may not do against the running stack; CI runs it. The policies name the default buckets, so renaming a bucket means editing them too.
+**Object-storage users.** Only MinIO, `init` and the one-shot `storage-users` job hold the root key. The API, the OCR worker, the inference worker (the scheduler shares its user) and the maintenance worker each have a MinIO user limited by `infrastructure/minio/policies/`. The maintenance worker's may list and delete, but not read or write: it deletes a document's files by prefix. A new feature that touches a bucket in a new way fails with `AccessDenied` until its policy allows it. `scripts/check-storage-users.sh` tries what each user may and may not do against the running stack; CI runs it. The policies name the default buckets, so renaming a bucket means editing them too.
 
 **Hardened containers.** Our containers (api, workers, scheduler, init, web) run read-only with no Linux capabilities and `no-new-privileges`; only `/tmp` (256 MB, in memory) is writable. Something that must write elsewhere fails with "Read-only file system": give it a path under `/tmp`, or another `tmpfs` entry in `docker-compose.yml`.
 
@@ -117,7 +117,7 @@ The API runs as a **single uvicorn process** on purpose: Prometheus client count
 | `AuroraTargetDown` | a scrape target is down for 2 min | `docker compose ps`; logs of that service |
 | `AuroraWorkerHeartbeatStale` | no heartbeat for over 120 s | the worker is hung or dead: `docker compose restart worker-…`. Leases make this safe (see below). |
 | `AuroraQueueBacklog` | a queue holds more than 50 messages for 10 min | check the worker is consuming; scale with `docker compose up -d --scale worker-ocr=2` |
-| `AuroraStuckProcessing` | the oldest pending job is over 15 min old | the reconciler should recover it; check `scheduler` logs and *Admin → Failed runs* |
+| `AuroraStuckProcessing` | the oldest pending job is over 15 min old | the reconciler should recover it; check the `scheduler` and `worker-maintenance` logs and *Admin → Failed runs* |
 | `AuroraStageFailures` | more than 3 failed stages in 15 min | *Admin → Failed runs* shows the stage error; fix the cause, then reprocess |
 | `AuroraHighServerErrorRate` | over 5% of requests return 5xx for 5 min | API logs, filtered by `level=ERROR`; `request_id` links to client reports |
 | `AuroraReviewRateShift` | over 60% of documents need review over 6 h | possible drift or a bad promotion: compare `aurora_predictions_total` by `model_version`; roll back under *Models* |
@@ -138,7 +138,7 @@ Alerts are evaluated by Prometheus and visible on its *Alerts* page. No Alertman
 
 **Reprocessing.** Under *Admin → Failed runs*, select a run and choose **Reprocess**, or call `POST /api/v1/documents/{id}/reprocess`. Each reprocess creates a new run; earlier runs and their audit trail are kept.
 
-**Manual reconciliation.** `docker compose exec worker-inference python -m app.cli reconcile`.
+**Manual reconciliation.** `docker compose exec worker-maintenance python -m app.cli reconcile`.
 
 This recovery path was exercised for real during development. A thread-safety defect in PDF handling hung OCR threads (before the OCR worker moved to the prefork pool). The leases expired, the reconciler retried, the final attempt dead-lettered the documents, and after the fix an admin reprocessed them successfully. After the move to prefork, a simulated unresponsive OCR child was killed by the hard time limit and its stage was retried to completion ([ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md#consequences)).
 
@@ -198,7 +198,8 @@ Backups contain personal data. Store them encrypted, restrict access, and includ
   - OCR text and extracted values
 
   Review-decision values are redacted. The audit trail is kept: it records who deleted what and why, and contains no document content.
-- `python -m app.cli purge-expired [--days N] [--dry-run]` applies `AURORA_RETENTION_DAYS` (default 365) the same way. **It is not scheduled automatically.** Run it from cron or a scheduler in any real deployment.
+- **Retention runs daily at 03:00 UTC** on `worker-maintenance` ([ADR 0014](../adr/0014-scheduled-retention-and-maintenance-worker.md)). It deletes documents created more than `AURORA_RETENTION_DAYS` (default 365) days ago the same way, with the reason `retention policy (N days)` in the audit trail. Each run logs `retention purge finished` with how many documents expired, were deleted and failed; a failed document is retried on the next run. `AURORA_RETENTION_DAYS=0` turns it off.
+- To see what the next run would delete: `docker compose exec worker-maintenance python -m app.cli purge-expired --dry-run`. Without `--dry-run` it purges now; `--days N` overrides the setting for that run.
 
 ## Known limitations
 
@@ -207,10 +208,9 @@ Backups contain personal data. Store them encrypted, restrict access, and includ
   - TLS at the edge is optional ([HTTPS](#https)); inside the compose network everything is plaintext.
   - Redis has a password (`REDIS_PASSWORD`) but no TLS: traffic inside the compose network is plaintext.
   - Signing out ends all of a user's sessions, not only the current one (there is no session table).
-  - Per-service credentials (ADR 0013): the OCR worker gets no `.env`, only its own credentials and the non-secret settings. The API, inference worker and scheduler still get the whole `.env` (the owner database password, and the JWT secret, which only the API needs), but their own object-storage users instead of the root key.
+  - Per-service credentials (ADR 0013): the OCR worker gets no `.env`, only its own credentials and the non-secret settings. The API, inference worker, maintenance worker and scheduler still get the whole `.env` (the owner database password, and the JWT secret, which only the API needs), but their own object-storage users instead of the root key.
 - **Operations gaps.**
   - Alerts have no notification channel.
-  - Retention purging isn't scheduled.
 - **Processing limits.**
   - Both workers run the prefork pool, so task time limits are enforced (OCR 600 s soft, inference 60 s soft, each killed 60 s later). Startup fails if a kill time is not before `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
   - A hard-killed OCR task takes its Tesseract subprocess with it (`setpriv --pdeathsig`, Linux only; tested in CI).

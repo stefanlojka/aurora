@@ -161,8 +161,8 @@ design that was never built.
 
 The diagrams are maintained in [architecture/diagrams.md](architecture/diagrams.md), and the decisions in [ADRs 0001–0009](adr/README.md). How the implementation relates to this specification:
 
-- **Style.** A FastAPI modular monolith (`backend/app`: `api`, `workflows`, `mlops`, `documents`, `identity`, `audit`, `core`) and two Celery workers (`workers/ocr`, `workers/inference`) that deploy separately. `ml/` is a standalone library. Module boundaries are enforced by four import-linter contracts in CI ([ADR 0001](adr/0001-modular-monolith-and-workers.md)).
-- **Components beyond §3.** `mlops` (model registry) is its own module; scheduled recovery runs as a Celery beat `scheduler` container.
+- **Style.** A FastAPI modular monolith (`backend/app`: `api`, `workflows`, `mlops`, `documents`, `identity`, `audit`, `core`) and three Celery workers (`workers/ocr`, `workers/inference`, `workers/maintenance`) that deploy separately. `ml/` is a standalone library. Module boundaries are enforced by four import-linter contracts in CI ([ADR 0001](adr/0001-modular-monolith-and-workers.md)).
+- **Components beyond §3.** `mlops` (model registry) is its own module; a Celery beat `scheduler` container triggers recovery (every 60 s) and retention (daily), which the `worker-maintenance` container runs ([ADR 0014](adr/0014-scheduled-retention-and-maintenance-worker.md)).
 - **Stack: chosen against the proposal in §5.**
 
   | Area | Built with | Note |

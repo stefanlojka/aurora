@@ -12,6 +12,7 @@ from functools import lru_cache
 from typing import Protocol
 
 from celery import Celery
+from celery.schedules import crontab
 from kombu import Queue
 
 from app.core.config import get_settings
@@ -25,11 +26,13 @@ QUEUE_MAINTENANCE = "maintenance"
 TASK_OCR = "aurora.ocr.run"
 TASK_INFERENCE = "aurora.inference.run"
 TASK_RECONCILE = "aurora.maintenance.reconcile"
+TASK_PURGE_EXPIRED = "aurora.maintenance.purge_expired"
 
 TASK_ROUTES = {
     TASK_OCR: {"queue": QUEUE_OCR},
     TASK_INFERENCE: {"queue": QUEUE_INFERENCE},
     TASK_RECONCILE: {"queue": QUEUE_MAINTENANCE},
+    TASK_PURGE_EXPIRED: {"queue": QUEUE_MAINTENANCE},
 }
 
 
@@ -50,8 +53,17 @@ def get_celery() -> Celery:
         worker_prefetch_multiplier=1,
         broker_connection_retry_on_startup=True,
         broker_transport_options={"visibility_timeout": 3600},
+        timezone="UTC",
         beat_schedule={
             "reconcile-stuck-runs": {"task": TASK_RECONCILE, "schedule": 60.0},
+            # Retention (AURORA_RETENTION_DAYS). Runs on the maintenance worker, the only
+            # service whose storage user may delete objects without uploading them.
+            "purge-expired-documents": {
+                "task": TASK_PURGE_EXPIRED,
+                "schedule": crontab(hour=3, minute=0),
+                # A run missed by more than a day is skipped: the next one catches up.
+                "options": {"expires": 23 * 3600},
+            },
         },
     )
     return celery

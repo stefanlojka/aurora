@@ -41,9 +41,9 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
   - write to the image's filesystem or use capabilities.
 
   It can still change document statuses and page text, read originals and overwrite derived files.
-- The API, inference worker and scheduler still receive the whole `.env`, including the owner database password; the inference worker and scheduler also get the JWT secret they don't use. They don't parse binary uploads.
+- The API, inference worker, scheduler and (since ADR 0014) maintenance worker still receive the whole `.env`, including the owner database password; the inference worker and scheduler also get the JWT secret they don't use. They don't parse binary uploads.
 - Anything that writes outside `/tmp` now fails with "Read-only file system" ([runbook](../operations/runbook.md#start-stop-upgrade)).
 - An existing `.env` needs `REDIS_PASSWORD`, the matching `AURORA_REDIS_URL`, `AURORA_OCR_DB_PASSWORD` and the three `AURORA_*_S3_SECRET_KEY` values added. Compose stops with an error that names the missing one.
 - Traffic inside the compose network stays plaintext, including database and Redis credentials. There is no HSTS by default.
-- A newly published, fixable HIGH or CRITICAL vulnerability in a base image turns CI red until the image is rebuilt or the finding is accepted in `.trivyignore` with a reason. The scan runs on push only, not on a schedule.
+- A newly published, fixable HIGH or CRITICAL vulnerability in a base image turns CI red until the image is rebuilt or the finding is accepted in `.trivyignore` with a reason. The scan runs on every push, and every Monday on freshly built images (CI is scheduled weekly).
 - Upgrading OS packages at build time makes images less reproducible: the same commit can build different package versions on different days. The base image tags already float, so this doesn't lose a guarantee the build had.
