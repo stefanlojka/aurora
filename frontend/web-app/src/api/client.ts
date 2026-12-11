@@ -43,7 +43,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<Respons
         } catch {
             /* non-JSON error */
         }
-        if (res.status === 401 && path !== "/auth/token") onUnauthorized();
+        if (res.status === 401 && path !== "/auth/token" && path !== "/auth/logout") onUnauthorized();
         throw new ApiError(res.status, body.error ?? "error", body.message ?? res.statusText, body.details, body.request_id);
     }
     return res as Response & { json(): Promise<T> };

@@ -150,6 +150,20 @@ def reconcile(_: argparse.Namespace) -> int:
     return 0
 
 
+def ensure_db_roles(_: argparse.Namespace) -> int:
+    from app.core.db import get_engine
+    from app.core.db_roles import ensure_ocr_role
+
+    settings = get_settings()
+    if not settings.ocr_db_password:
+        print("AURORA_OCR_DB_PASSWORD not set: the OCR worker connects as the owner role")
+        return 0
+    with get_engine().begin() as conn:
+        ensure_ocr_role(conn, settings.ocr_db_role, settings.ocr_db_password)
+    print(f"database role {settings.ocr_db_role} is ready")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     configure_logging("aurora-cli", get_settings().log_level)
     parser = argparse.ArgumentParser(prog="aurora")
@@ -173,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--output", default="data/feedback/reviewed.jsonl")
     p.set_defaults(fn=export_feedback)
     sub.add_parser("reconcile").set_defaults(fn=reconcile)
+    sub.add_parser("ensure-db-roles").set_defaults(fn=ensure_db_roles)
     args = parser.parse_args(argv)
     return int(args.fn(args) or 0)
 

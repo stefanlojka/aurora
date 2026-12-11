@@ -13,8 +13,8 @@ from app.audit import service as audit
 from app.audit.service import Actor
 from app.core.config import Settings
 from app.core.db import utcnow
-from app.core.errors import Conflict, NotFound, Unauthenticated, ValidationFailed
-from app.identity import security
+from app.core.errors import Conflict, NotFound, TooManyRequests, Unauthenticated, ValidationFailed
+from app.identity import security, throttle
 from app.identity.models import ApiKey, Role, User
 from app.identity.policy import Principal
 
@@ -43,33 +43,74 @@ def _validate_groups(groups: list[str]) -> list[str]:
 
 
 def authenticate_password(
-    session: Session, settings: Settings, email: str, password: str
+    session: Session, settings: Settings, email: str, password: str, address: str | None = None
 ) -> tuple[User, str, int]:
-    user = session.scalar(select(User).where(User.email == email.lower().strip()))
+    """Check a password sign-in; `address` is the client's, for throttling."""
+    email = email.lower().strip()
+    user = session.scalar(select(User).where(User.email == email))
+    actor = Actor(id=user.id if user else None, type="user", label=email[:200])
+    wait = throttle.retry_after(session, settings, email, address)
+    if wait is not None:
+        # Refused before the password is checked: a locked account is no password oracle.
+        audit.record(session, actor, "auth.login", "user", user.id if user else None,
+                     outcome="denied", details={"reason": "locked"})
+        session.commit()
+        raise TooManyRequests("Too many failed sign-ins. Try again later.", retry_after_seconds=wait)
     ok = security.verify_password(password, user.password_hash if user else None)
     if not user or not ok or not user.is_active or user.role == Role.INTEGRATION:
-        audit.record(
-            session,
-            Actor(id=user.id if user else None, type="user", label=email[:200]),
-            "auth.login",
-            "user",
-            user.id if user else None,
-            outcome="denied",
-        )
+        audit.record(session, actor, "auth.login", "user", user.id if user else None, outcome="denied")
+        for lock in throttle.record_failure(session, settings, email, address):
+            audit.record(session, actor, "auth.locked", "user", user.id if user else None,
+                         outcome="denied", details={"scope": lock.scope, "seconds": lock.seconds})
+            log.warning("sign-in locked", extra={"scope": lock.scope})
         session.commit()
         raise Unauthenticated("Invalid credentials")
-    token, ttl = security.create_access_token(settings, user.id, user.role)
+    throttle.clear_account(session, settings, email)
+    token, ttl = security.create_access_token(settings, user.id, user.role, user.token_version)
     audit.record(session, to_principal(user).actor, "auth.login", "user", user.id)
     session.commit()
     return user, token, ttl
 
 
 def principal_from_token(session: Session, settings: Settings, token: str) -> Principal:
-    user_id = security.decode_access_token(settings, token)
+    user_id, version = security.decode_access_token(settings, token)
     user = session.get(User, user_id)
     if not user or not user.is_active:
         raise Unauthenticated("Account disabled or unknown")
+    if version != user.token_version:
+        raise Unauthenticated("Session ended")
     return to_principal(user)
+
+
+def end_sessions(session: Session, actor: Actor, user: User, action: str) -> None:
+    """Invalidate every access token issued to `user` so far."""
+    user.token_version += 1
+    audit.record(session, actor, action, "user", user.id)
+
+
+def sign_out(session: Session, principal: Principal) -> None:
+    if principal.auth_method != "password":
+        raise ValidationFailed("Only a signed-in user can sign out; API keys are revoked by an administrator")
+    user = session.get(User, principal.id)
+    end_sessions(session, principal.actor, user, "auth.logout")
+
+
+def revoke_sessions(session: Session, actor: Actor, user_id: uuid.UUID) -> User:
+    user = session.get(User, user_id)
+    if not user:
+        raise NotFound("User not found")
+    end_sessions(session, actor, user, "user.sessions_revoked")
+    return user
+
+
+def unlock(session: Session, settings: Settings, actor: Actor, user_id: uuid.UUID) -> User:
+    """Lift a lock on the account before it expires. Address locks only expire."""
+    user = session.get(User, user_id)
+    if not user:
+        raise NotFound("User not found")
+    was_locked = throttle.clear_account(session, settings, user.email)
+    audit.record(session, actor, "user.unlocked", "user", user.id, details={"was_locked": was_locked})
+    return user
 
 
 def principal_from_api_key(session: Session, full_key: str) -> Principal:
@@ -85,6 +126,10 @@ def principal_from_api_key(session: Session, full_key: str) -> Principal:
     key.last_used_at = utcnow()
     session.commit()
     return to_principal(user, auth_method="api_key")
+
+
+def account_locks(session: Session, settings: Settings, emails: list[str]) -> dict:
+    return throttle.account_locks(session, settings, emails)
 
 
 def list_users(session: Session) -> list[User]:
@@ -144,6 +189,9 @@ def update_user(
     if access_groups is not None:
         user.access_groups = _validate_groups(access_groups)
     if is_active is not None:
+        if user.is_active and not is_active:
+            # Its tokens would otherwise work again if the account were reactivated.
+            user.token_version += 1
         user.is_active = is_active
     after = {"role": user.role, "access_groups": list(user.access_groups), "active": user.is_active}
     audit.record(

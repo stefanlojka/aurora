@@ -123,3 +123,17 @@ test("the documents list shows the true total and pages through it", async ({ pa
         await expect(pager).toContainText(new RegExp(`11.${Math.min(20, total)} of ${total}`));
     }
 });
+
+test("signing out ends the session on the server, not only in the tab", async ({ page, request }) => {
+    // reader@ is used by no other test here: signing out ends all of a user's sessions.
+    await signIn(page, "reader@aurora.example");
+    const token = await page.evaluate(() => sessionStorage.getItem("aurora.token"));
+    expect(token).toBeTruthy();
+    const me = () => request.get("/api/v1/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+    expect((await me()).status()).toBe(200);
+
+    await page.getByRole("button", { name: "sign out" }).click();
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    // The copied token no longer works either.
+    expect((await me()).status()).toBe(401);
+});

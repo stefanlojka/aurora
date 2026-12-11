@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -40,6 +41,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://aurora:aurora@localhost:5432/aurora"
     db_pool_size: int = 10
     db_statement_timeout_ms: int = 15_000
+    # The OCR worker's least-privilege database role (app/core/db_roles.py). Without a
+    # password, `ensure-db-roles` does nothing and the worker uses database_url as given.
+    ocr_db_role: str = "aurora_ocr"
+    ocr_db_password: str | None = None
 
     # --- Queue ---------------------------------------------------------------
     redis_url: str = "redis://localhost:6379/0"
@@ -60,6 +65,12 @@ class Settings(BaseSettings):
     jwt_issuer: str = "aurora"
     jwt_audience: str = "aurora-api"
     access_token_ttl_minutes: int = 60
+    # Login throttling (ADR 0008): this many failed sign-ins within the window lock the
+    # account, or the client address, for the lockout period. 0 turns a limit off.
+    login_max_failures_per_account: int = 5
+    login_max_failures_per_address: int = 20
+    login_failure_window_minutes: int = 15
+    login_lockout_minutes: int = 15
     # Comma-separated list of allowed browser origins.
     cors_origins: str = "http://localhost:5173,http://localhost:8080"
 
@@ -123,12 +134,18 @@ class Settings(BaseSettings):
                 problems.append("AURORA_JWT_SECRET must be a random value of >= 32 characters")
             if self.s3_secret_key.lower() in INSECURE_PLACEHOLDERS:
                 problems.append("AURORA_S3_SECRET_KEY uses an insecure placeholder")
+            redis_password = urlsplit(self.redis_url).password or ""
+            if len(redis_password) < 16:
+                problems.append("AURORA_REDIS_URL must carry a Redis password of >= 16 characters "
+                                "(redis://:<password>@host:6379/0; set REDIS_PASSWORD in .env)")
             if self.seed_demo_users and not self.demo_password:
                 problems.append("AURORA_DEMO_PASSWORD is required when seeding demo users")
             placeholders = [name for name, value in (
                 ("AURORA_JWT_SECRET", self.jwt_secret),
                 ("AURORA_S3_SECRET_KEY", self.s3_secret_key),
                 ("AURORA_DEMO_PASSWORD", self.demo_password or ""),
+                ("REDIS_PASSWORD", urlsplit(self.redis_url).password or ""),
+                ("AURORA_OCR_DB_PASSWORD", self.ocr_db_password or ""),
             ) if "change-me" in value.lower()]
             if placeholders:
                 names = ", ".join(placeholders)

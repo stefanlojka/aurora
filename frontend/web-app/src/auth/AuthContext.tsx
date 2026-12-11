@@ -18,21 +18,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [loading, setLoading] = useState(Boolean(tokenStore.get()));
     const queryClient = useQueryClient();
 
-    const logout = useCallback(() => {
+    // Forget the session in this tab (the server already refused the token).
+    const clearSession = useCallback(() => {
         tokenStore.clear();
         setMe(null);
         queryClient.clear();
     }, [queryClient]);
 
+    // Signing out ends the session on the server too: every token of this user stops working.
+    const logout = useCallback(() => {
+        if (tokenStore.get()) api.post("/auth/logout").catch(() => {}).finally(clearSession);
+        else clearSession();
+    }, [clearSession]);
+
     useEffect(() => {
-        setUnauthorizedHandler(logout);
+        setUnauthorizedHandler(clearSession);
         if (!tokenStore.get()) return;
         api
             .get<Me>("/auth/me")
             .then(setMe)
-            .catch(logout)
+            .catch(clearSession)
             .finally(() => setLoading(false));
-    }, [logout]);
+    }, [clearSession]);
 
     const login = useCallback(async (email: string, password: string) => {
         const res = await api.post<{ access_token: string }>("/auth/token", { email, password });

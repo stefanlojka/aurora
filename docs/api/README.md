@@ -11,7 +11,7 @@ This page explains the parts the schema does not capture well: authentication, a
 
 | Client | How | Notes |
 |---|---|---|
-| Users (web UI) | `POST /api/v1/auth/token` with `{"email", "password"}`, then `Authorization: Bearer <JWT>` | HS256; issuer `aurora`, audience `aurora-api`; 60 min TTL; failed logins return a generic 401 and are audited |
+| Users (web UI) | `POST /api/v1/auth/token` with `{"email", "password"}`, then `Authorization: Bearer <JWT>` | HS256; issuer `aurora`, audience `aurora-api`; 60 min TTL; failed logins return a generic 401 and are audited. After 5 failures on an account within 15 minutes, or 20 from one client address, sign-in returns **429** with `Retry-After` for 15 minutes, even with the right password; an unknown email locks the same way. `POST /api/v1/auth/logout` (204) ends **every** session of the user. A token also stops working when an admin ends the user's sessions or deactivates the account. |
 | Integration clients | `X-API-Key: <key>` | Keys are created by an admin (`POST /admin/users/{id}/api-keys`) and shown once. Only a SHA-256 hash is stored. Integration identities can't log in with a password. |
 
 ## Authorization
@@ -68,7 +68,8 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 | `POST /documents/{id}/review/classification` | Change the document type. Fields are aligned with the new type's schema (fields it lacks are dropped, its fields are added empty for the reviewer to fill); extraction is not re-run. |
 | `POST /documents/{id}/review/approve`, `…/reject` | Final decision. Approve publishes the result to the integration API. |
 | `GET /models`, `POST /models/{id}/promote`, `POST /models/rollback/{name}` | Registry: metrics, gates, evaluation report |
-| `GET /admin/audit-events`, `/admin/failed-runs`, `/admin/users`, `/admin/config` | Administration |
+| `GET /admin/audit-events`, `/admin/failed-runs`, `/admin/users`, `/admin/config` | Administration (`/admin/users` shows `locked_until` for a locked account) |
+| `POST /admin/users/{id}/unlock`, `…/revoke-sessions` | Lift a sign-in lock early; end all of a user's sessions. Both audited. |
 | `GET /overview` | Counts by status, review backlog, recent activity |
 
 ## Integration API (versioned: `/api/v1/integration/v1/…`)

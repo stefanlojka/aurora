@@ -24,13 +24,26 @@ def test_password_hash_roundtrip():
 def test_token_roundtrip_and_tamper_detection():
     s = settings()
     uid = uuid.uuid4()
-    token, _ = security.create_access_token(s, uid, "reviewer")
-    assert security.decode_access_token(s, token) == uid
+    token, _ = security.create_access_token(s, uid, "reviewer", 3)
+    assert security.decode_access_token(s, token) == (uid, 3)
     with pytest.raises(Unauthenticated):
-        security.decode_access_token(s, token[:-2] + ("A" if token[-1] != "A" else "B") + token[-1])
+        # Change a signature character that carries all 6 bits (the last one carries 4).
+        security.decode_access_token(s, token[:-2] + ("A" if token[-2] != "A" else "B") + token[-1])
     other = settings(jwt_secret="another-secret-of-sufficient-length-0123456789")
     with pytest.raises(Unauthenticated):
         security.decode_access_token(other, token)
+
+
+def test_a_token_without_a_version_is_refused():
+    """Tokens issued before versions existed can't be ended by sign-out, so they're refused."""
+    import jwt
+
+    s = settings()
+    token, _ = security.create_access_token(s, uuid.uuid4(), "reviewer", 0)
+    claims = jwt.decode(token, s.jwt_secret, algorithms=["HS256"], audience=s.jwt_audience)
+    for bad in ({k: v for k, v in claims.items() if k != "ver"}, {**claims, "ver": "0"}):
+        with pytest.raises(Unauthenticated):
+            security.decode_access_token(s, jwt.encode(bad, s.jwt_secret, algorithm="HS256"))
 
 
 def test_api_keys_are_stored_hashed():
@@ -51,12 +64,22 @@ def test_strict_profiles_reject_insecure_secrets():
 
 def test_strict_profiles_reject_unreplaced_example_placeholders():
     ok = {"jwt_secret": "x" * 40, "s3_secret_key": "s3-" + "y" * 30, "seed_demo_users": True,
-          "demo_password": "Demo-password-1"}
+          "demo_password": "Demo-password-1", "redis_url": "redis://:" + "r" * 40 + "@redis:6379/0"}
     Settings(_env_file=None, profile="demo", **ok)  # valid configuration is accepted
     for key in ("jwt_secret", "s3_secret_key", "demo_password"):
         values = {**ok, key: "CHANGE-ME-generate-a-long-random-value-here"}
         with pytest.raises(ValueError, match="CHANGE-ME"):
             Settings(_env_file=None, profile="demo", **values)
+    with pytest.raises(ValueError, match="CHANGE-ME"):
+        Settings(_env_file=None, profile="demo", **{**ok, "redis_url": "redis://:CHANGE-ME-redis-password@redis:6379/0"})
+
+
+def test_strict_profiles_require_a_redis_password():
+    ok = {"jwt_secret": "x" * 40, "s3_secret_key": "s3-" + "y" * 30}
+    for url in ("redis://redis:6379/0", "redis://:short@redis:6379/0"):
+        with pytest.raises(ValueError, match="Redis password"):
+            Settings(_env_file=None, profile="production", **ok, redis_url=url)
+    Settings(_env_file=None, profile="production", **ok, redis_url="redis://:" + "r" * 40 + "@redis:6379/0")
 
 
 def test_masking_of_personal_data():
@@ -74,3 +97,15 @@ def test_json_logs_redact_sensitive_keys():
     assert out["text"] == "[redacted]"
     assert out["run_id"] == "r1"
     assert out["service"] == "test"
+
+
+def test_nginx_overwrites_the_forwarded_client_address():
+    """The API takes the first X-Forwarded-For entry as the client (login throttling, logs).
+
+    Appending ($proxy_add_x_forwarded_for) would let a client pick that entry itself.
+    """
+    from pathlib import Path
+
+    conf = (Path(__file__).resolve().parents[2] / "infrastructure/docker/nginx/app.conf").read_text()
+    assert "proxy_set_header X-Forwarded-For $remote_addr;" in conf
+    assert "$proxy_add_x_forwarded_for" not in conf

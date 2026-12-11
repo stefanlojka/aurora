@@ -1,0 +1,39 @@
+# ADR 0013: Least privilege in the deployment, optional edge TLS, pinned supply chain
+
+- **Status:** accepted (2026-12-11)
+
+## Context
+
+The OCR worker runs native parsers (PDFium, Tesseract) on untrusted uploads ([threat model](../security/threat-model.md) T3). Before this decision every app container ran with Docker's default capabilities and a writable root filesystem. Each connected to PostgreSQL as the owner role, and Redis accepted clients without a password. A parser exploit would therefore have reached everything: user and API-key hashes, review decisions, and the queue.
+
+The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed updates, and the images' operating-system packages were not scanned. Tags can be moved: in March 2026 the `aquasecurity/trivy-action` tags were replaced with credential stealers (GHSA-69fq-xp46-6x23).
+
+## Decision
+
+1. **Containers.** Our containers (api, workers, scheduler, init, web) run with `cap_drop: [ALL]`, `no-new-privileges` and a read-only root filesystem, plus a 256 MB `/tmp` tmpfs. PostgreSQL, Redis and MinIO keep their images' defaults, because their entrypoints change user at start.
+2. **OCR database role.** The OCR worker connects as `aurora_ocr`. This role has `SELECT`/`UPDATE` on documents, runs and stages; `SELECT`/`INSERT`/`DELETE` on document pages; and `INSERT` on audit events, where it can read back only the new id. `init` creates the role and re-applies its grants on every start (`python -m app.cli ensure-db-roles`, `app/core/db_roles.py`), revoking everything first. Tables added later stay closed to the role until they are listed. The inference worker keeps the owner role: it writes predictions, fields, validation and approvals, and reads the model registry, which covers most of the schema.
+3. **Tesseract's lifetime.** On Linux, Tesseract runs under `setpriv --pdeathsig KILL`, so a worker child killed at its hard time limit takes it along.
+4. **Redis password.** Redis requires a password (`requirepass`), and the strict profiles refuse a Redis URL without one.
+5. **Edge TLS is optional.** nginx serves HTTPS on 8443 when `infrastructure/tls/` holds a certificate and key, and HTTP on 8080 then redirects to it with a 308. Without them it serves HTTP. With only one of the two files it refuses to start. `make dev-cert` creates a self-signed certificate for local use.
+6. **Supply chain.**
+   - Actions are pinned by commit SHA.
+   - Trivy runs from its release image, pinned by digest, and gets each image as a tarball rather than the Docker socket. It fails CI on HIGH and CRITICAL findings that have a fix.
+   - Dependabot proposes updates for actions, npm, base images and compose images after a 7-day cooldown.
+   - Python updates stay manual: a re-lock (`make lock`) and a model evaluation.
+
+## Alternatives considered
+
+- **HTTPS always, with a generated certificate.** Browsers would warn on every local start and the Playwright suite would need to ignore certificate errors. The user chose optional HTTPS.
+- **A TLS-terminating proxy as a separate service** (Caddy, Traefik). It adds a service only to do what nginx, already the edge, can do.
+- **Per-request database roles or row-level security.** This was rejected in ADR 0008 for the API. Per-service roles give most of the containment for workers without that complexity.
+- **A restricted role for the inference worker as well.** It would exclude only users, API keys and the login-throttle table. The worker processes text, not untrusted binaries, so it is not done yet.
+- **`aquasecurity/trivy-action` or `setup-trivy`.** These are the tags that were hijacked; a digest-pinned image doesn't depend on a mutable tag.
+- **Dependabot for Python.** A one-line bump in `pyproject.toml` would disagree with `constraints.txt`, and ML upgrades change the trained model. pip-audit reports known vulnerabilities weekly instead.
+
+## Consequences
+
+- An OCR parser exploit can no longer read credentials or review data from PostgreSQL, change or delete audit events, write to the image's filesystem, or use capabilities. It still holds the MinIO root key and the other secrets in `.env`, which every app container receives; per-service S3 credentials are the next step. It could also change document statuses and page text.
+- Anything that writes outside `/tmp` now fails with "Read-only file system" ([runbook](../operations/runbook.md#start-stop-upgrade)).
+- An existing `.env` needs `REDIS_PASSWORD`, the matching `AURORA_REDIS_URL` and `AURORA_OCR_DB_PASSWORD` added. Compose stops with an error that names the missing one.
+- Traffic inside the compose network stays plaintext, including database and Redis credentials. There is no HSTS by default.
+- A newly published, fixable HIGH or CRITICAL vulnerability in a base image turns CI red until the image is rebuilt or the finding is accepted in `.trivyignore` with a reason. The scan runs on push only, not on a schedule.

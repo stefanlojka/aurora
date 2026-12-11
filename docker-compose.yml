@@ -16,11 +16,20 @@
 
 name: aurora
 
+# Our own containers parse untrusted documents: no Linux capabilities, no privilege
+# gain through setuid binaries, and a read-only root filesystem with a small /tmp.
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=256m"]
+
 x-app: &app
+  <<: *hardening
   env_file: .env
   environment:
     AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
-    AURORA_REDIS_URL: redis://redis:6379/0
+    AURORA_REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
     AURORA_S3_ENDPOINT_URL: http://minio:9000
   restart: unless-stopped
   logging:
@@ -51,11 +60,15 @@ services:
 
   redis:
     image: redis:7.4-alpine
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction",
+              "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
     volumes: [redis-data:/data]
     ports: ["127.0.0.1:6379:6379"]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # Without the password redis-cli prints NOAUTH and still exits 0: look for the reply.
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -93,7 +106,7 @@ services:
     image: aurora/api:local
     environment:
       AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_REDIS_URL: redis://redis:6379/0
+      AURORA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_SERVICE_NAME: aurora-api
     ports: ["127.0.0.1:8000:8000"]
@@ -114,13 +127,15 @@ services:
     build: { context: ., dockerfile: infrastructure/docker/worker-ocr.Dockerfile }
     image: aurora/worker-ocr:local
     environment:
-      AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_REDIS_URL: redis://redis:6379/0
+      # Least-privilege role (backend/app/core/db_roles.py), created by `init`.
+      AURORA_DATABASE_URL: postgresql+psycopg://aurora_ocr:${AURORA_OCR_DB_PASSWORD:?set AURORA_OCR_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
+      AURORA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_SERVICE_NAME: aurora-worker-ocr
       WORKER_METRICS_PORT: "9101"
     # Prefork pool, started by the image's CMD (workers/start-prefork.sh ocr).
-    # init: reaps Tesseract processes orphaned when a task is killed at its hard time limit.
+    # A task killed at its hard time limit takes its Tesseract with it (setpriv --pdeathsig,
+    # ml/preprocessing/ocr.py); init: reaps what is left.
     init: true
     depends_on:
       <<: *depends-infra
@@ -135,7 +150,7 @@ services:
     image: aurora/worker-inference:local
     environment:
       AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_REDIS_URL: redis://redis:6379/0
+      AURORA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_SERVICE_NAME: aurora-worker-inference
       WORKER_METRICS_PORT: "9102"
@@ -154,7 +169,7 @@ services:
     image: aurora/worker-inference:local
     environment:
       AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_REDIS_URL: redis://redis:6379/0
+      AURORA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_SERVICE_NAME: aurora-scheduler
     command: ["celery", "-A", "workers.inference.app", "beat", "--loglevel", "INFO",
@@ -164,9 +179,15 @@ services:
       init: { condition: service_completed_successfully }
 
   web:
+    <<: *hardening
     build: { context: ., dockerfile: infrastructure/docker/web.Dockerfile }
     image: aurora/web:local
-    ports: ["127.0.0.1:8080:8080"]
+    # HTTPS when infrastructure/tls holds cert.pem and key.pem (scripts/make-dev-cert.sh
+    # makes a self-signed pair); plain HTTP otherwise. See the runbook.
+    environment:
+      AURORA_HTTPS_PORT: ${AURORA_HTTPS_PORT:-8443}
+    volumes: ["./infrastructure/tls:/etc/nginx/tls:ro"]
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:${AURORA_HTTPS_PORT:-8443}:8443"]
     depends_on:
       api: { condition: service_healthy }
     restart: unless-stopped

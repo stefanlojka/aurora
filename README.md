@@ -20,13 +20,13 @@ The first start runs a one-shot `init` job. It applies migrations, creates the b
 
 | What | Where |
 |---|---|
-| Web UI | http://localhost:8080 |
+| Web UI | http://localhost:8080, or https://localhost:8443 after `make dev-cert` ([HTTPS](docs/operations/runbook.md#https)) |
 | API (OpenAPI / Swagger UI) | http://localhost:8000/api/v1/docs |
 | Grafana (user `admin`, password `GRAFANA_ADMIN_PASSWORD` in `.env`) | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
 | MinIO console | http://localhost:9001 |
 
-All ports bind to `127.0.0.1` only.
+All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-11 lacks `REDIS_PASSWORD` and `AURORA_OCR_DB_PASSWORD`, and `make up` then stops with an error naming the missing one: see the [runbook](docs/operations/runbook.md#start-stop-upgrade).
 
 **Demo users.** The password is `AURORA_DEMO_PASSWORD` in `.env` (`grep DEMO_PASSWORD .env`).
 
@@ -109,7 +109,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs:
 - image builds with per-image import checks
 - the full compose stack with Playwright
 
-A second workflow ([`.github/workflows/audit.yml`](.github/workflows/audit.yml)) checks the locked Python and npm dependencies for known vulnerabilities, on every push and every Monday.
+A second workflow ([`.github/workflows/audit.yml`](.github/workflows/audit.yml)) checks the locked Python and npm dependencies for known vulnerabilities, on every push and every Monday. CI also scans the built images with Trivy; actions are pinned by commit SHA, and Dependabot proposes updates ([testing](docs/05-testing-quality.md#implementation-notes)).
 
 ## Repository layout
 

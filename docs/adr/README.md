@@ -42,4 +42,5 @@ them for decisions with meaningful long-term consequences.
 | [0009](0009-self-hosted-inference.md) | Self-hosted in-process inference behind a stable worker contract | accepted |
 | [0011](0011-external-data-sources.md) | Third-party data: pinned, verified, never committed; frozen splits; "wrong and unflagged" as the safety metric | accepted; CUAD implemented, other sources planned |
 | [0012](0012-embedding-novelty-guard.md) | A novelty guard in a text-embedding space in front of the classifier (1.2.2) | rejected: failed its pre-registered first stage (2026-12-11) |
+| [0013](0013-deployment-hardening-and-supply-chain.md) | Least privilege per container and an OCR database role, optional HTTPS at nginx, actions pinned by SHA, Trivy and Dependabot | accepted |
 | 0010 | Search/RAG authorization and citation | not written: RAG is not implemented; full-text search authorization is covered by 0003 and 0008 |

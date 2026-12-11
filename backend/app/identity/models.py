@@ -4,7 +4,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -30,6 +30,24 @@ class User(TimestampMixin, Base):
     # access_group is in this list. Administrators may access all groups.
     access_groups: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Carried in every access token as `ver`. Raising it ends all of the user's sessions
+    # (sign-out, an administrator's revocation, deactivation).
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+
+
+class LoginThrottle(Base):
+    """Failed sign-ins per account or client address, and the lock they caused.
+
+    `key` is an HMAC of the email or address (identity.throttle), so neither is stored.
+    """
+
+    __tablename__ = "login_throttle"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    scope: Mapped[str] = mapped_column(String(10), nullable=False)  # account|address
+    window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    failures: Mapped[int] = mapped_column(Integer, nullable=False)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ApiKey(TimestampMixin, Base):

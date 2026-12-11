@@ -10,6 +10,8 @@ Users are admins, reviewers and read-only staff, and integration clients are mac
 ## Decision
 
 - **Users:** local accounts with Argon2id password hashes. Login returns a short-lived **JWT** (HS256, issuer and audience checked, 60 min). Failed logins return a generic message and are audited.
+- **Login throttling** (added 2026-12-11). 5 failed sign-ins on an account within 15 minutes, or 20 from one client address, lock it for 15 minutes: sign-in returns 429 with `Retry-After`, checked before the password, so a locked account is no password oracle. An unknown email counts and locks like a real one, so a lock reveals nothing about which accounts exist. Counts live in PostgreSQL (`login_throttle`), which login needs anyway, so a Redis outage can't lock everyone out; rows are keyed by an HMAC of the email or address, so neither is stored. A successful sign-in resets the account's count. Admins can unlock an account early; locks and unlocks are audited. All four numbers are settings (0 turns a limit off). nginx overwrites `X-Forwarded-For` with the address it saw, so a client can't choose the address it is counted under.
+- **Ending sessions** (added 2026-12-11). Every user has a `token_version`, carried in each token as `ver`; a token whose version is not the user's current one is refused. Signing out (`POST /auth/logout`), an admin's *End sessions* and deactivation raise it, so all of that user's tokens stop working at once. Role and group changes already apply on the next request, because each request reloads the user.
 - **Integration clients:** an `integration` role that **can't log in with a password**. They use random API keys sent in `X-API-Key`. Only a lookup prefix and a SHA-256 hash are stored, and a key is shown once.
 - **Two checks on every document operation:**
   1. Role → permission, from a static matrix in `app/identity/policy.py`.
@@ -28,5 +30,7 @@ Users are admins, reviewers and read-only staff, and integration clients are mac
 ## Consequences
 
 - Authorization is covered by integration tests: unauthenticated access, the role matrix, cross-group access, uploads into foreign groups, reader restrictions, download auditing, and search filtering. A Playwright test covers cross-group visibility in the UI.
-- There is no rate limiting, lockout, MFA or token revocation yet. These are residual risks documented in the threat model.
+- Signing out ends all of a user's sessions, not only the current one: per-session revocation would need a session table. Tokens issued before 2026-12-11 carry no version and are refused, so users signed in again once.
+- A lock can be used to keep a known user out for 15 minutes at a time by failing on purpose. That's the cost of locking the account rather than only the address; the limits are settings.
+- There is no MFA or SSO; both come with an OIDC provider (see *Alternatives*). These are residual risks documented in the threat model.
 - Access groups are a flat list, with no hierarchy and no per-field masking.

@@ -19,7 +19,7 @@ All configuration is in environment variables, prefixed `AURORA_`. It is read by
 | `demo` | `docker compose` default in `.env.example` | strict: no placeholders, JWT secret ≥ 32 characters | seeded if `AURORA_SEED_DEMO_USERS=true` |
 | `production` | | strict | refused |
 
-- `make env` (`scripts/init-env.sh`) writes `.env` with random secrets and never overwrites an existing file.
+- `make env` (`scripts/init-env.sh`) writes `.env` with random secrets and never overwrites an existing file. That includes `REDIS_PASSWORD`, which Redis requires; the strict profiles refuse a Redis URL without a password of at least 16 characters.
 - The effective, secret-free configuration is visible to admins at `GET /api/v1/admin/config`.
 - Notable settings:
   - Thresholds: `AURORA_CLASSIFICATION_THRESHOLD_OVERRIDE` and `AURORA_FIELD_THRESHOLD_OVERRIDE`. By default, the model's validated thresholds apply.
@@ -27,6 +27,7 @@ All configuration is in environment variables, prefixed `AURORA_`. It is read by
   - `AURORA_STAGE_MAX_ATTEMPTS`, `AURORA_STAGE_LEASE_SECONDS` and `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
   - `AURORA_OCR_TIMEOUT_SECONDS` (one Tesseract call) and `AURORA_OCR_TASK_TIMEOUT_SECONDS` (a whole OCR task; it plus 60 s must stay below `AURORA_STAGE_MAX_RUNTIME_SECONDS`, which startup validation enforces). `AURORA_INFERENCE_TIMEOUT_SECONDS` is the same budget for an inference task (default 60 s, same rule). `AURORA_OCR_CONCURRENCY` and `AURORA_INFERENCE_CONCURRENCY` set the number of worker processes per container (default 2 each).
   - `AURORA_RETENTION_DAYS`.
+  - Login throttling: `AURORA_LOGIN_MAX_FAILURES_PER_ACCOUNT` (5), `AURORA_LOGIN_MAX_FAILURES_PER_ADDRESS` (20), `AURORA_LOGIN_FAILURE_WINDOW_MINUTES` (15) and `AURORA_LOGIN_LOCKOUT_MINUTES` (15); 0 turns a limit off. A locked user is unlocked early under *Admin → Users* (an address lock only expires). Every lock is audited as `auth.locked`. The address is the one nginx saw: behind another proxy all clients share its address, so raise or turn off the address limit there.
 
 ## Start, stop, upgrade
 
@@ -45,6 +46,33 @@ The `init` job is idempotent and runs on every `up`:
 4. If there is no production model, train and register the bootstrap models.
 
 Application services start only after `init` exits successfully. An upgrade is therefore `git pull && make up`. Migrations run before new code serves traffic.
+
+**Upgrading a `.env` made before 2026-12-11.** Redis now requires a password, and `docker compose` refuses to start without `REDIS_PASSWORD`. Add it, and the matching URL for host-side tools, without printing it:
+
+```bash
+p=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)
+printf 'REDIS_PASSWORD=%s\nAURORA_REDIS_URL=redis://:%s@localhost:6379/0\n' "$p" "$p" >> .env
+```
+
+The OCR worker now connects as its own database role, so add its password too:
+
+```bash
+printf 'AURORA_OCR_DB_PASSWORD=%s\n' "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)" >> .env
+```
+
+`init` creates the `aurora_ocr` role on the next `make up` and sets its password from `.env` on every start. The same upgrade signs everyone out once: tokens issued before it carry no version (ADR 0008).
+
+**Hardened containers.** Our containers (api, workers, scheduler, init, web) run read-only with no Linux capabilities and `no-new-privileges`; only `/tmp` (256 MB, in memory) is writable. Something that must write elsewhere fails with "Read-only file system": give it a path under `/tmp`, or another `tmpfs` entry in `docker-compose.yml`.
+
+## HTTPS
+
+The web container serves HTTPS on port 8443 when `infrastructure/tls/` holds `cert.pem` and `key.pem` (the directory is git-ignored), and then redirects HTTP on 8080 to it with a 308. Without them it serves plain HTTP on 8080. With only one of the two files it refuses to start, rather than fall back to plaintext.
+
+- **Local:** `make dev-cert` writes a self-signed certificate for `localhost` and `127.0.0.1`; then `docker compose restart web` and open https://localhost:8443. Browsers warn about it. `make dev-cert` refuses to overwrite; delete both files and restart `web` to go back to HTTP.
+- **Shared deployment:** put a certificate from a CA your users trust, with its chain, in `cert.pem`, and its key in `key.pem`. nginx runs as uid 101 in the container, so the key must be readable by that user: `chown 101 key.pem && chmod 600 key.pem`. Set `AURORA_HTTPS_PORT` if the published port isn't 8443; the redirect uses it.
+- TLS 1.2 and 1.3 only. No HSTS: on `localhost` it would apply to every local port. Add it in `infrastructure/docker/nginx/https.conf` for a real host name.
+- `scripts/check-web-tls.sh` checks all three modes against the image (CI runs it).
+- Only the edge is encrypted. API, PostgreSQL, Redis and MinIO talk plaintext inside the compose network.
 
 ## Health
 
@@ -170,15 +198,16 @@ Backups contain personal data. Store them encrypted, restrict access, and includ
 
 - **Single host.** PostgreSQL, Redis and MinIO each run as one container without replication, so the RPO is the backup interval. No Kubernetes manifests: there is no concrete scaling need yet.
 - **Infrastructure security.**
-  - No TLS inside the compose network or at the edge; put a TLS reverse proxy in front of any shared deployment.
-  - Redis has no password.
-  - No login rate limiting.
+  - TLS at the edge is optional ([HTTPS](#https)); inside the compose network everything is plaintext.
+  - Redis has a password (`REDIS_PASSWORD`) but no TLS: traffic inside the compose network is plaintext.
+  - Signing out ends all of a user's sessions, not only the current one (there is no session table).
+  - Every app container receives the whole `.env`, including the MinIO root key. The OCR worker's database access is limited (`aurora_ocr`); its object-storage access is not.
 - **Operations gaps.**
   - Alerts have no notification channel.
   - Retention purging isn't scheduled.
 - **Processing limits.**
   - Both workers run the prefork pool, so task time limits are enforced (OCR 600 s soft, inference 60 s soft, each killed 60 s later). Startup fails if a kill time is not before `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
-  - A hard-killed OCR task can leave its Tesseract subprocess running until it finishes by itself. The container's init process reaps it, but nothing bounds its lifetime.
+  - A hard-killed OCR task takes its Tesseract subprocess with it (`setpriv --pdeathsig`, Linux only; tested in CI).
   - Each inference child process holds its own copy of the model (`AURORA_INFERENCE_CONCURRENCY`, default 2). Mind the container memory limit when raising it or loading a larger model.
   - OCR throughput is set by `AURORA_OCR_CONCURRENCY` processes per container and by the number of containers (`--scale worker-ocr=N`).
 - **Model quality** (see [evaluation](../evaluation/README.md)):

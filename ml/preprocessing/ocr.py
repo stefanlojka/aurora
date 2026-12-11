@@ -18,6 +18,7 @@ import io
 import math
 import shutil
 import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -172,13 +173,24 @@ def ocr_image(
     return reading
 
 
+def dies_with_parent(cmd: list[str]) -> list[str]:
+    """Make `cmd` die with the process that started it, where Linux allows.
+
+    A worker child killed at its hard time limit can't stop its Tesseract, which would run
+    on until done. `setpriv --pdeathsig KILL` has the kernel kill it when its parent dies;
+    a Python preexec_fn could do the same but isn't safe in a process with threads.
+    """
+    setpriv = shutil.which("setpriv") if sys.platform == "linux" else None
+    return [setpriv, "--pdeathsig", "KILL", *cmd] if setpriv else cmd
+
+
 def _tesseract(exe: str, prepared: Image.Image, *, language: str, timeout: int, psm: int
                ) -> tuple[str, list[Token], float | None]:
     buf = io.BytesIO()
     prepared.save(buf, format="PNG")
     try:
         proc = subprocess.run(  # noqa: S603 - fixed executable, no shell
-            [exe, "stdin", "stdout", "-l", language, "--psm", str(psm), "tsv"],
+            dies_with_parent([exe, "stdin", "stdout", "-l", language, "--psm", str(psm), "tsv"]),
             input=buf.getvalue(),
             capture_output=True,
             timeout=timeout,

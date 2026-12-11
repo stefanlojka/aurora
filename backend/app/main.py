@@ -22,6 +22,15 @@ log = logging.getLogger("aurora.api")
 API_PREFIX = "/api/v1"
 
 
+def _error_headers(exc: AuroraError) -> dict[str, str] | None:
+    if exc.status_code == 401:
+        return {"WWW-Authenticate": "Bearer"}
+    retry_after = exc.details.get("retry_after_seconds")
+    if exc.status_code == 429 and isinstance(retry_after, int):
+        return {"Retry-After": str(retry_after)}
+    return None
+
+
 def create_app() -> FastAPI:
     settings = get_settings()  # fails fast on invalid configuration
     configure_logging(settings.service_name, settings.log_level)
@@ -89,7 +98,7 @@ def create_app() -> FastAPI:
                 "details": exc.details,
                 "request_id": request_id_var.get(),
             },
-            headers={"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None,
+            headers=_error_headers(exc),
         )
 
     @app.exception_handler(RequestValidationError)

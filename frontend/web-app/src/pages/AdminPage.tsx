@@ -25,6 +25,8 @@ function Users() {
         onSuccess: () => { refresh(); setForm({ email: "", display_name: "", role: "reviewer", access_groups: "", password: "" }); },
     });
     const toggle = useMutation({ mutationFn: (u: UserOut) => api.patch(`/admin/users/${u.id}`, { is_active: !u.is_active }), onSuccess: refresh });
+    const unlock = useMutation({ mutationFn: (u: UserOut) => api.post(`/admin/users/${u.id}/unlock`), onSuccess: refresh });
+    const endSessions = useMutation({ mutationFn: (u: UserOut) => api.post(`/admin/users/${u.id}/revoke-sessions`), onSuccess: refresh });
     const newKey = useMutation({
         mutationFn: (u: UserOut) => api.post<{ api_key: string }>(`/admin/users/${u.id}/api-keys`, { name: `key-${new Date().toISOString().slice(0, 10)}` }),
         onSuccess: (r) => setApiKey(r.api_key),
@@ -33,7 +35,7 @@ function Users() {
 
     return (
         <>
-            <ErrorAlert error={users.error ?? create.error ?? toggle.error ?? newKey.error} />
+            <ErrorAlert error={users.error ?? create.error ?? toggle.error ?? unlock.error ?? endSessions.error ?? newKey.error} />
             {apiKey && <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setApiKey(null)}>New API key (shown once, store it securely): <code>{apiKey}</code></Alert>}
             <Paper component="form" onSubmit={submit} sx={{ p: 2, mb: 2, display: "flex", gap: 1, flexWrap: "wrap" }}>
                 <TextField size="small" label="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
@@ -54,9 +56,17 @@ function Users() {
                                 <TableCell>{u.email}<Typography variant="caption" sx={{ display: "block" }}>{u.display_name}</Typography></TableCell>
                                 <TableCell><Chip size="small" label={u.role} /></TableCell>
                                 <TableCell>{u.access_groups.join(", ") || "–"}</TableCell>
-                                <TableCell><Switch size="small" checked={u.is_active} onChange={() => toggle.mutate(u)} /></TableCell>
+                                <TableCell>
+                                    <Switch size="small" checked={u.is_active} onChange={() => toggle.mutate(u)} />
+                                    {u.locked_until && <Chip size="small" color="warning" label={`Locked until ${formatDate(u.locked_until)}`} />}
+                                </TableCell>
                                 <TableCell>{formatDate(u.created_at)}</TableCell>
-                                <TableCell>{u.role === "integration" && <Button size="small" onClick={() => newKey.mutate(u)}>New API key</Button>}</TableCell>
+                                <TableCell>
+                                    {u.locked_until && <Button size="small" onClick={() => unlock.mutate(u)}>Unlock</Button>}
+                                    {u.role === "integration"
+                                        ? <Button size="small" onClick={() => newKey.mutate(u)}>New API key</Button>
+                                        : <Button size="small" onClick={() => endSessions.mutate(u)}>End sessions</Button>}
+                                </TableCell>
                             </TableRow>
                         ))}
                     </TableBody>

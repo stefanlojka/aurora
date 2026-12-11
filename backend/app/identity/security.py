@@ -34,7 +34,9 @@ def verify_password(password: str, password_hash: str | None) -> bool:
         return False
 
 
-def create_access_token(settings: Settings, user_id: uuid.UUID, role: str) -> tuple[str, int]:
+def create_access_token(
+    settings: Settings, user_id: uuid.UUID, role: str, version: int
+) -> tuple[str, int]:
     ttl = settings.access_token_ttl_minutes * 60
     now = utcnow()
     claims = {
@@ -45,11 +47,13 @@ def create_access_token(settings: Settings, user_id: uuid.UUID, role: str) -> tu
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(seconds=ttl)).timestamp()),
         "jti": secrets.token_hex(8),
+        # The user's token_version when issued: raising it ends this session.
+        "ver": version,
     }
     return jwt.encode(claims, settings.jwt_secret, algorithm="HS256"), ttl
 
 
-def decode_access_token(settings: Settings, token: str) -> uuid.UUID:
+def decode_access_token(settings: Settings, token: str) -> tuple[uuid.UUID, int]:
     try:
         claims = jwt.decode(
             token,
@@ -57,9 +61,11 @@ def decode_access_token(settings: Settings, token: str) -> uuid.UUID:
             algorithms=["HS256"],
             audience=settings.jwt_audience,
             issuer=settings.jwt_issuer,
-            options={"require": ["exp", "iat", "sub", "iss", "aud"]},
+            options={"require": ["exp", "iat", "sub", "iss", "aud", "ver"]},
         )
-        return uuid.UUID(claims["sub"])
+        if not isinstance(claims["ver"], int):
+            raise ValueError("token version is not an integer")
+        return uuid.UUID(claims["sub"]), claims["ver"]
     except (jwt.PyJWTError, ValueError) as exc:
         raise Unauthenticated("Invalid or expired token") from exc
 

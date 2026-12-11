@@ -1,6 +1,6 @@
 #!/bin/sh
 # One-shot initialisation, safe to run on every `docker compose up`:
-#  1. apply database migrations
+#  1. apply database migrations; create the OCR worker's least-privilege role
 #  2. create object-storage buckets
 #  3. seed demo users (only when AURORA_SEED_DEMO_USERS=true)
 #  4. if no production model exists: train, evaluate and register models
@@ -15,6 +15,7 @@ cd /app
 
 echo "[bootstrap] migrating database"
 alembic -c backend/alembic.ini upgrade head
+python -m app.cli ensure-db-roles
 
 echo "[bootstrap] preparing object storage"
 python -m app.cli init-storage

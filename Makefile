@@ -12,6 +12,9 @@ help: ## List commands
 env: ## Create .env with freshly generated secrets (never overwrites)
 	./scripts/init-env.sh
 
+dev-cert: ## Self-signed certificate for local HTTPS on :8443 (restart web to use it)
+	./scripts/make-dev-cert.sh
+
 up: ## Build and start the full stack; waits until healthy (first run trains the bootstrap model)
 	$(COMPOSE) up -d --build --wait --wait-timeout 600
 	@echo "Web UI:      http://localhost:8080   (demo users: see README; password: grep DEMO_PASSWORD .env)"
@@ -118,4 +121,4 @@ fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/mode
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env up down reset ps logs demo backup install lock infra lint test e2e web-build samples train train-external train-forms evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-forms external-eval
+.PHONY: help env dev-cert up down reset ps logs demo backup install lock infra lint test e2e web-build samples train train-external train-forms evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-forms external-eval

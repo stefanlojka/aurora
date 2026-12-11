@@ -48,6 +48,13 @@ class UnsupportedFile(AuroraError):
     code = "unsupported_file"
 
 
+class TooManyRequests(AuroraError):
+    """Refused for now; `retry_after_seconds` becomes the Retry-After header."""
+
+    status_code = 429
+    code = "too_many_requests"
+
+
 class FileTooLarge(AuroraError):
     status_code = 413
     code = "file_too_large"

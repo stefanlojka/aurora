@@ -16,7 +16,9 @@ def _configure_test_environment() -> None:
 
     url = os.environ.get("AURORA_TEST_DATABASE_URL")
     if not url:
-        base = Settings().database_url
+        # Only the URL is needed: profile="test" skips the strict checks a developer's
+        # demo-profile .env would otherwise apply to unrelated settings.
+        base = Settings(profile="test").database_url
         url = base.rsplit("/", 1)[0] + "/aurora_test"
     os.environ["AURORA_DATABASE_URL"] = url
     os.environ["AURORA_PROFILE"] = "test"

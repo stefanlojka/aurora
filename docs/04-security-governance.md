@@ -76,6 +76,7 @@ The threat model is in [security/threat-model.md](security/threat-model.md); the
 - **Identity.**
   - Implemented: RBAC with the four roles named in §1 (admin, reviewer, reader, integration), document-level access groups, and authorization in the data-access layer for every endpoint, list and search query. Invisible documents return 404.
   - Authentication is **local**: Argon2id passwords, JWT, API keys for integrations. **OIDC is not integrated**; the reason and the migration path are in ADR 0008.
+  - Failed sign-ins lock the account or client address for a while, and signing out ends the user's sessions on the server (ADR 0008). No MFA: it comes with an OIDC provider.
   - Multi-tenancy is not implemented. Access groups provide the isolation, and it is tested at the data-access layer.
 - **Data protection.**
   - Sample data is synthetic.
@@ -84,7 +85,8 @@ The threat model is in [security/threat-model.md](security/threat-model.md); the
   - Retention and deletion are covered in the [runbook](operations/runbook.md#retention-and-deletion).
   - No external AI services are used.
   - Logs are masked.
-  - **Not implemented: encryption in transit and at rest** in the local deployment (no TLS; MinIO and PostgreSQL volumes are unencrypted). They are documented as known limitations.
+  - Least privilege at runtime: our containers have no Linux capabilities, `no-new-privileges` and a read-only root filesystem. The OCR worker, which parses untrusted files, uses its own database role (`aurora_ocr`). Redis requires a password.
+  - **Encryption in transit is optional and only at the edge:** nginx serves HTTPS when given a certificate ([runbook](operations/runbook.md#https)); traffic inside the compose network is plaintext. **Encryption at rest is not implemented** (MinIO and PostgreSQL volumes are unencrypted). Both are documented as known limitations.
 - **Audit.** Every event type in §3 is recorded: upload, deletion, access, download, export, status changes, predictions with model version, validation, review actions, and model or user administration. The table is append-only and enforced by a database trigger.
 - **AI governance.**
   - Model version is stored per prediction, and thresholds are selected on validation data.

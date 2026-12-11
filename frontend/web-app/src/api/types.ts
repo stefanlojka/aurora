@@ -234,6 +234,8 @@ export interface UserOut {
     access_groups: string[];
     is_active: boolean;
     created_at: string;
+    // Set while too many failed sign-ins lock the account.
+    locked_until?: string | null;
 }
 
 export interface FailedRun { document: DocumentOut; run: Run; stages: Stage[] }

@@ -42,6 +42,8 @@ class UserOut(ORM):
     access_groups: list[str]
     is_active: bool
     created_at: datetime
+    # Set while too many failed sign-ins lock the account.
+    locked_until: datetime | None = None
 
 
 class MeOut(UserOut):

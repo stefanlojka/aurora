@@ -1,5 +1,12 @@
 """Defaults of the OCR image path, each the fix for a defect found by measuring it."""
 
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
 import numpy as np
 import pytest
 from PIL import Image, ImageOps
@@ -97,3 +104,48 @@ def test_missing_language_data_fails_instead_of_reading_with_less(monkeypatch):
     with pytest.raises(ocr.OcrError, match="lacks language data") as exc:
         ocr._tesseract("tesseract", Image.new("L", (10, 10), 255), language="eng+swe", timeout=5, psm=3)
     assert not exc.value.retryable
+
+
+@pytest.mark.skipif(not (sys.platform == "linux" and shutil.which("setpriv")),
+                    reason="parent-death signals need Linux and setpriv")
+def test_tesseract_dies_when_the_worker_process_is_killed(tmp_path):
+    """A worker child killed at its hard time limit must not leave Tesseract running."""
+    pid_file = tmp_path / "tesseract.pid"
+    fake = tmp_path / "tesseract"
+    fake.write_text(f"#!/bin/sh\necho $$ > {pid_file}\nexec sleep 60\n")
+    fake.chmod(0o755)
+    worker = subprocess.Popen([sys.executable, "-c", (  # noqa: S603 - fixed interpreter, test code
+        "from PIL import Image; from ml.preprocessing import ocr; "
+        f"ocr._tesseract({str(fake)!r}, Image.new('L', (10, 10), 255), language='eng', timeout=120, psm=3)")])
+    deadline = time.monotonic() + 30
+    while not pid_file.exists() or not pid_file.read_text().strip():
+        assert time.monotonic() < deadline and worker.poll() is None, "fake tesseract never started"
+        time.sleep(0.05)
+    tesseract_pid = int(pid_file.read_text())
+    worker.kill()  # what Celery does at the hard time limit
+    worker.wait()
+    deadline = time.monotonic() + 10
+    while _alive(tesseract_pid):
+        assert time.monotonic() < deadline, "tesseract outlived the killed worker"
+        time.sleep(0.05)
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # A zombie no one has reaped yet is dead too.
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().split(") ")[-1]
+    except (FileNotFoundError, ProcessLookupError):  # reaped meanwhile
+        return False
+    return not state.startswith("Z")
+
+
+def test_dies_with_parent_only_wraps_on_linux_with_setpriv(monkeypatch):
+    monkeypatch.setattr(ocr.sys, "platform", "darwin")
+    assert ocr.dies_with_parent(["tesseract", "x"]) == ["tesseract", "x"]
+    monkeypatch.setattr(ocr.sys, "platform", "linux")
+    monkeypatch.setattr(ocr.shutil, "which", lambda name: "/usr/bin/setpriv" if name == "setpriv" else None)
+    assert ocr.dies_with_parent(["tesseract", "x"]) == ["/usr/bin/setpriv", "--pdeathsig", "KILL", "tesseract", "x"]

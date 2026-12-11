@@ -1,0 +1,2 @@
+# Vulnerabilities accepted for the container image scan (scripts/scan-images.sh).
+# One id per line, each with a comment: why it doesn't apply, who decided, when to review.

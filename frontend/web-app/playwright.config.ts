@@ -11,6 +11,9 @@ export default defineConfig({
     reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
     use: {
         baseURL: process.env.AURORA_E2E_BASE_URL ?? "http://localhost:8080",
+        // For the self-signed certificate of `make dev-cert`:
+        //   AURORA_E2E_BASE_URL=https://localhost:8443 AURORA_E2E_SELF_SIGNED=1 npm run e2e
+        ignoreHTTPSErrors: process.env.AURORA_E2E_SELF_SIGNED === "1",
         trace: "retain-on-failure",
         screenshot: "only-on-failure",
     },

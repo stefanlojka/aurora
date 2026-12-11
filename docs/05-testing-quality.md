@@ -77,7 +77,7 @@ CI (`.github/workflows/ci.yml`) runs five jobs:
 1. **backend**: installs from the lock and checks every installed package is in it (`scripts/check_lock.py`), then ruff, import-linter, the indentation check (below), Alembic upgrade, drift check and downgrade, and pytest against real PostgreSQL, Redis, MinIO and Tesseract.
 2. **model**: retrains the synthetic-only release configuration (1.1.3), checks the gates, and verifies the published evaluation numbers. A model trained on third-party data (1.2.1) can't be retrained in CI; `make evaluation-check-external` verifies it by hand where the data has been fetched ([ADR 0011](adr/0011-external-data-sources.md)).
 3. **frontend**: build and type check.
-4. **images**: builds all five images and smoke-tests their imports.
+4. **images**: builds all five images and smoke-tests their imports. It checks the web image's HTTP and HTTPS modes (`scripts/check-web-tls.sh`), and scans every image with Trivy for HIGH and CRITICAL vulnerabilities that have a fix (`scripts/scan-images.sh`, accepted findings in `.trivyignore`).
 5. **e2e**: Playwright against the full compose stack.
 
 A second workflow (`.github/workflows/audit.yml`) checks the locked dependencies for known vulnerabilities, on every push and pull request and every Monday, since a new advisory needs no code change:
@@ -85,7 +85,13 @@ A second workflow (`.github/workflows/audit.yml`) checks the locked dependencies
 - **Python:** `pip-audit` reads `constraints.txt` without installing it (`--strict`: a package it can't audit fails the job). The `tracking` and `transformer` extras aren't in the lock, so they aren't audited.
 - **Frontend:** `npm audit` over `package-lock.json`, build and test tools included, failing at any severity.
 - **A finding with no fix** is accepted only explicitly: `--ignore-vuln <ID>` in the workflow with the reason and date, or an npm `overrides` entry, and an item in the [to-do list](todo.md).
-- Both were clean when added (2026-12-11). The container images' operating-system packages are not scanned.
+- Both were clean when added (2026-12-11).
+
+**Supply chain.**
+
+- Every action in the workflows is pinned by commit SHA, with its version in a comment.
+- Trivy runs from its release image, pinned by digest. It does not use the `aquasecurity` actions, whose tags were hijacked in March 2026 (GHSA-69fq-xp46-6x23).
+- Dependabot (`.github/dependabot.yml`) proposes updates weekly for actions, npm, Dockerfile base images and compose images, each only once the release is 7 days old. Python is excluded: an update needs `make lock` and a model evaluation, and pip-audit covers its known vulnerabilities.
 
 **Code style.** Indentation is 4 spaces, never tabs, as configured in `.editorconfig`, which editors also read:
 
@@ -118,4 +124,4 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 
 - **Storage unavailability** is covered only through the retryable-error classification. No test stops MinIO or PostgreSQL mid-run.
 - Worker crash recovery was exercised manually on the running stack (see the [runbook](operations/runbook.md#failure-handling-how-the-pipeline-recovers-by-itself)), not in CI.
-- The container images' operating-system packages (Debian, including Tesseract) are not scanned for vulnerabilities; the Python and npm locks are.
+- The image scan runs only on push, not weekly, so a new advisory against an unchanged image surfaces at the next push. Base images are pinned by tag, not digest (except MinIO); Dependabot proposes their updates.

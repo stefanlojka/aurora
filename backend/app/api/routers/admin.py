@@ -42,9 +42,13 @@ def _role(value: str) -> Role:
 
 @router.get("/users", response_model=list[UserOut])
 def list_users(
-    _: Principal = Depends(requires(Permission.USERS_MANAGE)), session: Session = Depends(get_db)
+    _: Principal = Depends(requires(Permission.USERS_MANAGE)),
+    session: Session = Depends(get_db),
+    settings: Settings = Depends(settings_dep),
 ) -> list[UserOut]:
-    return [UserOut.model_validate(u) for u in identity.list_users(session)]
+    users = identity.list_users(session)
+    locks = identity.account_locks(session, settings, [u.email for u in users])
+    return [UserOut.model_validate(u).model_copy(update={"locked_until": locks.get(u.email)}) for u in users]
 
 
 @router.post("/users", response_model=UserOut, status_code=201)
@@ -83,6 +87,31 @@ def update_user(
         access_groups=body.access_groups,
         is_active=body.is_active,
     )
+    session.commit()
+    return UserOut.model_validate(user)
+
+
+@router.post("/users/{user_id}/unlock", response_model=UserOut)
+def unlock_user(
+    user_id: uuid.UUID,
+    principal: Principal = Depends(requires(Permission.USERS_MANAGE)),
+    session: Session = Depends(get_db),
+    settings: Settings = Depends(settings_dep),
+) -> UserOut:
+    """Lift a sign-in lock before it expires."""
+    user = identity.unlock(session, settings, principal.actor, user_id)
+    session.commit()
+    return UserOut.model_validate(user)
+
+
+@router.post("/users/{user_id}/revoke-sessions", response_model=UserOut)
+def revoke_sessions(
+    user_id: uuid.UUID,
+    principal: Principal = Depends(requires(Permission.USERS_MANAGE)),
+    session: Session = Depends(get_db),
+) -> UserOut:
+    """End every session of the user: their access tokens stop working at once."""
+    user = identity.revoke_sessions(session, principal.actor, user_id)
     session.commit()
     return UserOut.model_validate(user)
 
@@ -148,6 +177,10 @@ def effective_config(
         "max_upload_bytes": settings.max_upload_bytes,
         "max_pdf_pages": settings.max_pdf_pages,
         "retention_days": settings.retention_days,
+        "login_max_failures_per_account": settings.login_max_failures_per_account,
+        "login_max_failures_per_address": settings.login_max_failures_per_address,
+        "login_failure_window_minutes": settings.login_failure_window_minutes,
+        "login_lockout_minutes": settings.login_lockout_minutes,
         "ruleset_version": RULESET_VERSION,
         "schema_version": SCHEMA_VERSION,
         "document_types": {k: [f.__dict__ for f in v] for k, v in DOCUMENT_TYPES.items()},
