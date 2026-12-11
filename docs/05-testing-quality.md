@@ -80,6 +80,13 @@ CI (`.github/workflows/ci.yml`) runs five jobs:
 4. **images**: builds all five images and smoke-tests their imports.
 5. **e2e**: Playwright against the full compose stack.
 
+A second workflow (`.github/workflows/audit.yml`) checks the locked dependencies for known vulnerabilities, on every push and pull request and every Monday, since a new advisory needs no code change:
+
+- **Python:** `pip-audit` reads `constraints.txt` without installing it (`--strict`: a package it can't audit fails the job). The `tracking` and `transformer` extras aren't in the lock, so they aren't audited.
+- **Frontend:** `npm audit` over `package-lock.json`, build and test tools included, failing at any severity.
+- **A finding with no fix** is accepted only explicitly: `--ignore-vuln <ID>` in the workflow with the reason and date, or an npm `overrides` entry, and an item in the [to-do list](todo.md).
+- Both were clean when added (2026-12-11). The container images' operating-system packages are not scanned.
+
 **Code style.** Indentation is 4 spaces, never tabs, as configured in `.editorconfig`, which editors also read:
 
 - Ruff enforces it for Python (W191, E111, E114, E117).
@@ -111,4 +118,4 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 
 - **Storage unavailability** is covered only through the retryable-error classification. No test stops MinIO or PostgreSQL mid-run.
 - Worker crash recovery was exercised manually on the running stack (see the [runbook](operations/runbook.md#failure-handling-how-the-pipeline-recovers-by-itself)), not in CI.
-- Dependency vulnerability scanning is not in CI yet.
+- The container images' operating-system packages (Debian, including Tesseract) are not scanned for vulnerabilities; the Python and npm locks are.

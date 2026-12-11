@@ -109,6 +109,8 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs:
 - image builds with per-image import checks
 - the full compose stack with Playwright
 
+A second workflow ([`.github/workflows/audit.yml`](.github/workflows/audit.yml)) checks the locked Python and npm dependencies for known vulnerabilities, on every push and every Monday.
+
 ## Repository layout
 
 ```

@@ -37,8 +37,8 @@ jobs:
       AURORA_S3_SECRET_KEY: ci-only-secret-key
       AURORA_REQUIRE_INTEGRATION: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -73,7 +73,7 @@ jobs:
           alembic -c backend/alembic.ini downgrade base
       - name: Tests (unit, ML, integration incl. authorization)
         run: pytest -q --cov=app --cov=ml --cov=workers --cov-report=term --cov-report=xml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage
@@ -83,8 +83,8 @@ jobs:
     name: Model quality gates and reproducible evaluation evidence
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -99,7 +99,7 @@ jobs:
           python -c "import json,sys; g=json.load(open('artifacts/models/document-classifier/1.1.3/metadata.json'))['quality_gates']; print(json.dumps(g, indent=2)); sys.exit(0 if g['passed'] else 1)"
       - name: Documented evaluation (docs/evaluation) is reproduced by this code
         run: python scripts/check_evaluation.py artifacts/models/document-classifier/1.1.3 docs/evaluation/document-classifier-1.1.3.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: evaluation-report
@@ -112,8 +112,8 @@ jobs:
       run:
         working-directory: frontend/web-app
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -126,7 +126,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [backend]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build
         run: |
           docker build -f infrastructure/docker/api.Dockerfile -t aurora/api:ci .
@@ -149,7 +149,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [images, frontend]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure with generated secrets
         run: ./scripts/init-env.sh
       - name: Start the stack (builds images, runs migrations and the bootstrap model)
@@ -157,7 +157,7 @@ jobs:
       - name: Bootstrap log
         if: always()
         run: docker compose logs init | tail -40
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -172,7 +172,7 @@ jobs:
       - name: Service logs on failure
         if: failure()
         run: docker compose logs --tail 200 api worker-ocr worker-inference
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report

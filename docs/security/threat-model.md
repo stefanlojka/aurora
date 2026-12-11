@@ -48,4 +48,4 @@ Scope: the Docker Compose deployment in this repository. The trust boundaries ar
 - Secret validation.
 - Error-envelope hygiene.
 
-The tests live in `tests/integration/test_api_security.py`, `tests/unit/test_security_and_logging.py`, `tests/unit/test_file_validation.py` and `frontend/web-app/e2e/review.spec.ts`. Dependency vulnerability scanning is not yet in CI (next step: `pip-audit`, `npm audit`, image scanning).
+The tests live in `tests/integration/test_api_security.py`, `tests/unit/test_security_and_logging.py`, `tests/unit/test_file_validation.py` and `frontend/web-app/e2e/review.spec.ts`. The locked Python and npm dependencies are checked for known vulnerabilities on every push and weekly (`.github/workflows/audit.yml`, [testing](../05-testing-quality.md#implementation-notes)). The container images' operating-system packages are not scanned yet.

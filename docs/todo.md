@@ -80,7 +80,9 @@ Details in the [threat model](security/threat-model.md).
 - [ ] Tokens can't be revoked, and the token is kept in `sessionStorage`.
 - [ ] Workers hold full database credentials. Give OCR a narrower role, drop capabilities, use a read-only root filesystem.
 - [ ] A hard-killed OCR task can leave an orphaned Tesseract process. The container's init process reaps it, but nothing bounds its lifetime, and this case is untested.
-- [ ] Dependency vulnerability scanning is not in CI (`pip-audit`, `npm audit`, image scanning).
+- [x] **Dependency vulnerability scanning** (2026-12-11): `pip-audit` on `constraints.txt` and `npm audit` on `package-lock.json`, on every push and every Monday (`.github/workflows/audit.yml`). Both clean when added.
+- [ ] Container images aren't scanned (Debian packages, including Tesseract), and the `tracking` and `transformer` extras aren't locked, so they aren't audited.
+- [ ] Actions are pinned by major version tag, not commit SHA, and nothing proposes dependency updates (Dependabot or similar).
 
 ## Operations
 
