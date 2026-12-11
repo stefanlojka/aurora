@@ -19,7 +19,8 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
 7. **Supply chain.**
    - Actions are pinned by commit SHA.
    - Trivy runs from its release image, pinned by digest, and gets each image as a tarball rather than the Docker socket. It fails CI on HIGH and CRITICAL findings that have a fix.
-   - Dependabot proposes updates for actions, npm, base images and compose images after a 7-day cooldown.
+   - Every image upgrades its OS packages when it is built (`apt-get upgrade`, `apk upgrade`), so a security fix doesn't wait for the base image to be rebuilt. The first scan found 9 HIGH findings in each Python image and 78 (3 CRITICAL) in the web image, which was on nginx 1.27, a line no longer rebuilt. On 1.30, 6 remained in nginx itself: `nginxinc/nginx-unprivileged` hadn't been rebuilt since 2026-10-19, so it lacked two nginx security releases the official image had. The web image is now built on the official `nginx:1.30-alpine` (the stable line), with its own `nginx.conf` to run as uid 101 on a read-only filesystem.
+   - Dependabot proposes updates for actions, npm, base images and compose images after a 7-day cooldown. For nginx it proposes patch releases only.
    - Python updates stay manual: a re-lock (`make lock`) and a model evaluation.
 
 ## Alternatives considered
@@ -45,3 +46,4 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
 - An existing `.env` needs `REDIS_PASSWORD`, the matching `AURORA_REDIS_URL`, `AURORA_OCR_DB_PASSWORD` and the three `AURORA_*_S3_SECRET_KEY` values added. Compose stops with an error that names the missing one.
 - Traffic inside the compose network stays plaintext, including database and Redis credentials. There is no HSTS by default.
 - A newly published, fixable HIGH or CRITICAL vulnerability in a base image turns CI red until the image is rebuilt or the finding is accepted in `.trivyignore` with a reason. The scan runs on push only, not on a schedule.
+- Upgrading OS packages at build time makes images less reproducible: the same commit can build different package versions on different days. The base image tags already float, so this doesn't lose a guarantee the build had.

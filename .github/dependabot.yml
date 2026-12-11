@@ -28,6 +28,11 @@ updates:
     directory: /infrastructure/docker
     schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
+    ignore:
+      # Patch releases only: nginx's odd minor versions are its development line, and
+      # moving to the next stable line (1.32) is a deliberate change.
+      - dependency-name: nginx
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: docker-compose
     directory: /

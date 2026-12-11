@@ -264,7 +264,7 @@ flowchart TB
 | `aurora/worker-ocr` | python:3.12-slim + tesseract-ocr-eng, tesseract-ocr-swe | uid 10001 | `.[ocr]` |
 | `aurora/worker-inference` (target `worker`) | python:3.12-slim | uid 10001 | `.[inference]`; also used by the scheduler |
 | `aurora/ops` (target `ops`) | worker + `.[ops]` | uid 10001 | one-shot `init`; contains training code and the bootstrap script |
-| `aurora/web` | nginx-unprivileged | nginx (non-root) | static build; CSP and security headers; proxies only `/api/` |
+| `aurora/web` | nginx:1.30-alpine, own `nginx.conf` for a non-root user | nginx, uid 101 | static build; CSP and security headers; proxies only `/api/` |
 
 The API's `/metrics` and `/health/*` are not exposed through `web`. Prometheus scrapes them inside the network.
 
