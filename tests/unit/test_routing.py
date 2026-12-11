@@ -80,6 +80,9 @@ def test_extractor_review_hint_routes_even_above_field_threshold():
     ("ocr_low_confidence", "low confidence"),
     ("currency_marks_doubled", "misread digit"),
     ("total_far_from_subtotal", "subtotal"),
+    ("name_role_unclear", "employee"),
+    ("name_implausible", "misread"),
+    ("date_order_unknown", "month-first"),
 ])
 def test_every_extractor_hint_has_a_reviewer_message(hint, words):
     fs = fields(confidence=0.99)

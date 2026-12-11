@@ -2,7 +2,7 @@
   "label": "medical_certificate",
   "model": {
     "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb",
-    "extractor_version": "rules-1.3.0",
+    "extractor_version": "rules-1.4.0",
     "name": "document-classifier",
     "thresholds": {
       "classification": 0.971,
@@ -16,7 +16,7 @@
     "training_sources": [
       "synthetic"
     ],
-    "version": "1.1.1"
+    "version": "1.1.2"
   },
   "results": {
     "by_group": {
@@ -52,7 +52,7 @@
             100
           ],
           "physician_name": [
-            0,
+            20,
             100
           ]
         },
@@ -90,7 +90,7 @@
             100
           ],
           "physician_name": [
-            0,
+            26,
             100
           ]
         },
@@ -194,7 +194,7 @@
             "support": 400
           },
           "wrong_day_month_swapped": null,
-          "wrong_unflagged": 96
+          "wrong_unflagged": 0
         },
         "physician_name": {
           "correct_flagged": 0,
@@ -206,25 +206,25 @@
             "rate": 0.83
           },
           "recall_ci95": [
-            0.0,
-            0.0
+            0.1133,
+            0.1967
           ],
           "scores": {
-            "exact_match": 0.0,
-            "f1": 0.0,
-            "precision": 0.0,
-            "recall": 0.0,
+            "exact_match": 0.1533,
+            "f1": 0.2606,
+            "precision": 0.8679,
+            "recall": 0.1533,
             "support": 300
           },
           "wrong_day_month_swapped": null,
-          "wrong_unflagged": 0
+          "wrong_unflagged": 3
         }
       }
     }
   },
   "source": {
     "archive": "forms",
-    "citation": "U.S. Department of Labor, Wage and Hour Division, Certification of Health Care Provider for Employee's Serious Health Condition (WH-380-E, Revised June 2020); U.S. Department of Labor, Wage and Hour Division, Certification of Health Care Provider for Family Member's Serious Health Condition (WH-380-F, Revised June 2020); U.S. Department of Labor, Wage and Hour Division, Certification for Serious Injury or Illness of a Current Servicemember (WH-385, Revised June 2020); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Examination for Housebound Status or Permanent Need for Regular Aid and Attendance (VA-21-2680, June 2026); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Back (Thoracolumbar Spine) Conditions Disability Benefits Questionnaire (DBQ-BACK, Updated on: 2024-12-20 ~v24_4); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Diabetes Mellitus Disability Benefits Questionnaire (DBQ-DIABETES, Updated on: 2026-03-16 ~v26_1); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Hand and Fingers Disability Benefits Questionnaire (DBQ-HAND, Updated on: 2024-09-27 ~v24_2); U.S. Department of Labor, Office of Workers' Compensation Programs, Duty Status Report (CA-17, OMB No. 1240-0046); U.S. Department of Labor, Office of Workers' Compensation Programs, Attending Physician's Report (CA-20, Revised 08/2023); U.S. Department of Transportation, Federal Motor Carrier Safety Administration, Medical Examination Report Form (for Commercial Driver Medical Certification) (MCSA-5875, Rev 3/27/2025); U.S. Department of Transportation, Federal Motor Carrier Safety Administration, Medical Examiner's Certificate (for Commercial Driver Medical Certification) (MCSA-5876, Rev 3/27/25)",
+    "citation": "U.S. Department of Labor, Wage and Hour Division, Certification of Health Care Provider for Employee's Serious Health Condition (WH-380-E, Revised June 2020); U.S. Department of Labor, Wage and Hour Division, Certification of Health Care Provider for Family Member's Serious Health Condition (WH-380-F, Revised June 2020); U.S. Department of Labor, Wage and Hour Division, Certification for Serious Injury or Illness of a Current Servicemember (WH-385, Revised June 2020); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Examination for Housebound Status or Permanent Need for Regular Aid and Attendance (VA-21-2680, June 2026); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Back (Thoracolumbar Spine) Conditions Disability Benefits Questionnaire (DBQ-BACK, Updated on: 2024-12-20 ~v24_4); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Diabetes Mellitus Disability Benefits Questionnaire (DBQ-DIABETES, Updated on: 2026-03-16 ~v26_1); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Hand and Fingers Disability Benefits Questionnaire (DBQ-HAND, Updated on: 2024-09-27 ~v24_2); U.S. Department of Labor, Office of Workers' Compensation Programs, Duty Status Report (CA-17, OMB No. 1240-0046); U.S. Department of Labor, Office of Workers' Compensation Programs, Attending Physician's Report (CA-20, Revised 08/2023); U.S. Department of Transportation, Federal Motor Carrier Safety Administration, Medical Examination Report Form (for Commercial Driver Medical Certification) (MCSA-5875, Rev 3/27/2025); U.S. Department of Transportation, Federal Motor Carrier Safety Administration, Medical Examiner's Certificate (for Commercial Driver Medical Certification) (MCSA-5876, Rev 3/27/25); U.S. Office of Personnel Management, Certificate of Medical Examination (OF-178, April 2012); U.S. Department of Health and Human Services, Centers for Medicare & Medicaid Services, Certificate of Medical Necessity: Oxygen (CMS-484, 12/18); U.S. Department of Health and Human Services, Centers for Medicare & Medicaid Services, Certificate of Medical Necessity: Osteogenesis Stimulators (CMS-847, 06/19); U.S. General Services Administration (standard form), Report of Medical Examination (SF-88, Rev. 10-94); U.S. Department of Homeland Security, U.S. Citizenship and Immigration Services, Report of Immigration Medical Examination and Vaccination Record (I-693, Edition 01/20/25); U.S. Nuclear Regulatory Commission, Certification of Medical Examination by Facility Licensee (NRC-396, 05-05-2026)",
     "document_types": [
       "medical_certificate"
     ],
@@ -233,8 +233,8 @@
     "license_evidence": "each form's text: no copyright, license or trademark notice",
     "license_url": "https://www.law.cornell.edu/uscode/text/17/105",
     "name": "us-medical-forms",
-    "sha256": "5e096ad72e5166271a9ecf9cc8e751cad87e807ad182ad1fc34ec7bda6bb8489",
-    "title": "US federal medical certification forms (DOL, VA, DOT), filled with synthetic values",
+    "sha256": "68f9954b79edf9aba15f462be89dd21c29985cc1ca0ae7a967a897dfa2ff4944",
+    "title": "US federal medical certification forms (DOL, VA, DOT, OPM, CMS, GSA, USCIS, NRC), filled with synthetic values",
     "url": "https://www.usa.gov/federal-agencies"
   },
   "split": {
@@ -289,7 +289,7 @@
   "synthetic_reference": {
     "class_recall": 1.0,
     "fields": {
-      "applicant_name": 0.9908,
+      "applicant_name": 0.9846,
       "application_date": 0.9686,
       "application_number": 0.9815,
       "contract_number": 0.9447,
@@ -307,7 +307,7 @@
       "party_a": 0.9664,
       "party_b": 0.958,
       "patient_name": 0.9556,
-      "physician_name": 0.9551,
+      "physician_name": 0.9667,
       "reference_number": 0.9402,
       "sender": 0.9176,
       "service_requested": 0.975,

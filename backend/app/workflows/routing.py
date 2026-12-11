@@ -43,6 +43,16 @@ REVIEW_HINT_MESSAGES = {
         "The amount has a currency symbol before it and a code after it; the symbol may be a misread "
         "digit"
     ),
+    "name_role_unclear": (
+        "The form names this person only as the employee; check that the employee is also the patient"
+    ),
+    "name_implausible": (
+        "The name is one word, contains a digit or runs onto the next line; it may be incomplete or "
+        "misread"
+    ),
+    "date_order_unknown": (
+        "The date could be day-first or month-first and the document does not show which; check it"
+    ),
 }
 
 

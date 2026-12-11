@@ -2,7 +2,7 @@
   "label": "application",
   "model": {
     "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb",
-    "extractor_version": "rules-1.3.0",
+    "extractor_version": "rules-1.4.0",
     "name": "document-classifier",
     "thresholds": {
       "classification": 0.971,
@@ -16,10 +16,36 @@
     "training_sources": [
       "synthetic"
     ],
-    "version": "1.1.1"
+    "version": "1.1.2"
   },
   "results": {
     "by_group": {
+      "FSA-2001": {
+        "auto_accepted": 0,
+        "classified_correctly": 100,
+        "fields_correct": {
+          "applicant_name": [
+            0,
+            100
+          ],
+          "application_date": [
+            21,
+            100
+          ]
+        },
+        "n": 100
+      },
+      "SF-424": {
+        "auto_accepted": 0,
+        "classified_correctly": 100,
+        "fields_correct": {
+          "application_date": [
+            0,
+            100
+          ]
+        },
+        "n": 100
+      },
       "SSA-16": {
         "auto_accepted": 0,
         "classified_correctly": 0,
@@ -67,25 +93,25 @@
       }
     },
     "classification": {
-      "accuracy": 0.6667,
+      "accuracy": 0.8,
       "accuracy_ci95": [
-        0.6167,
-        0.7167
+        0.764,
+        0.834
       ],
       "auto_accepted": 0,
       "auto_accepted_correct": 0,
       "auto_accepted_wrong": 0,
       "confidence_quantiles": {
-        "10": 0.4367,
+        "10": 0.4376,
         "50": 0.597,
-        "90": 0.612
+        "90": 0.862
       },
-      "n": 300,
+      "n": 500,
       "predicted": {
-        "application": 200,
+        "application": 400,
         "correspondence": 100
       },
-      "sent_to_review": 300,
+      "sent_to_review": 500,
       "threshold": 0.971
     },
     "extraction_given_type": {
@@ -93,35 +119,12 @@
       "fields": {
         "applicant_name": {
           "correct_flagged": 0,
-          "gold": 300,
-          "predicted_on_docs_without_gold": 0,
-          "printed_value_in_text": {
-            "docs": 100,
-            "found": 82,
-            "rate": 0.82
-          },
-          "recall_ci95": [
-            0.0,
-            0.0
-          ],
-          "scores": {
-            "exact_match": 0.0,
-            "f1": 0.0,
-            "precision": 0.0,
-            "recall": 0.0,
-            "support": 300
-          },
-          "wrong_day_month_swapped": null,
-          "wrong_unflagged": 178
-        },
-        "application_date": {
-          "correct_flagged": 0,
-          "gold": 300,
+          "gold": 400,
           "predicted_on_docs_without_gold": 0,
           "printed_value_in_text": {
             "docs": 200,
-            "found": 116,
-            "rate": 0.58
+            "found": 167,
+            "rate": 0.835
           },
           "recall_ci95": [
             0.0,
@@ -132,7 +135,30 @@
             "f1": 0.0,
             "precision": 0.0,
             "recall": 0.0,
-            "support": 300
+            "support": 400
+          },
+          "wrong_day_month_swapped": null,
+          "wrong_unflagged": 0
+        },
+        "application_date": {
+          "correct_flagged": 0,
+          "gold": 500,
+          "predicted_on_docs_without_gold": 0,
+          "printed_value_in_text": {
+            "docs": 400,
+            "found": 216,
+            "rate": 0.54
+          },
+          "recall_ci95": [
+            0.026,
+            0.06
+          ],
+          "scores": {
+            "exact_match": 0.042,
+            "f1": 0.0806,
+            "precision": 1.0,
+            "recall": 0.042,
+            "support": 500
           },
           "wrong_day_month_swapped": 0,
           "wrong_unflagged": 0
@@ -160,7 +186,7 @@
   },
   "source": {
     "archive": "forms",
-    "citation": "Social Security Administration, Application for a Social Security Card (SS-5, 12-2024); U.S. Department of the Treasury, Internal Revenue Service, Application for Employer Identification Number (SS-4, Rev. December 2026); U.S. Department of the Treasury, Internal Revenue Service, Application for IRS Individual Taxpayer Identification Number (W-7, Rev. December 2024); Social Security Administration, Application for Disability Insurance Benefits (SSA-16, 09-2025); U.S. Department of Veterans Affairs, Veterans Health Administration, Application for Health Benefits (VA-10-10EZ, FEB 2025); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Application for Disability Compensation and Related Compensation Benefits (VA-21-526EZ, JAN 2026)",
+    "citation": "Social Security Administration, Application for a Social Security Card (SS-5, 12-2024); U.S. Department of the Treasury, Internal Revenue Service, Application for Employer Identification Number (SS-4, Rev. December 2026); U.S. Department of the Treasury, Internal Revenue Service, Application for IRS Individual Taxpayer Identification Number (W-7, Rev. December 2024); Social Security Administration, Application for Disability Insurance Benefits (SSA-16, 09-2025); U.S. Department of Veterans Affairs, Veterans Health Administration, Application for Health Benefits (VA-10-10EZ, FEB 2025); U.S. Department of Veterans Affairs, Veterans Benefits Administration, Application for Disability Compensation and Related Compensation Benefits (VA-21-526EZ, JAN 2026); U.S. Office of Personnel Management, Application for Immediate Retirement, Federal Employees Retirement System (SF-3107, Revised May 2014); U.S. Office of Personnel Management, Application for Immediate Retirement, Civil Service Retirement System (SF-2801, Revised June 2013); U.S. Small Business Administration, Disaster Home Loan Application (SBA-5C, 05/23); U.S. Small Business Administration, Borrower Information Form (7(a) loans) (SBA-1919, Revised 09/20); U.S. Department of Health and Human Services, Centers for Medicare & Medicaid Services, Application for Enrollment in Medicare Part B (Medical Insurance) (CMS-40B, 07/2025); U.S. Department of Transportation, Federal Aviation Administration, Application for Federal Assistance (SF-424), FAA airport grants edition (SF-424, OMB 2120-0569, expires 12/31/2026); U.S. Department of Agriculture, Farm Service Agency, Request for Direct Loan Assistance (FSA-2001, 1/13/2023); U.S. Department of Education, Federal Student Aid, Discharge Application: Total and Permanent Disability (applicant's pages) (ED-TPD, OMB 1845-0065, expires 02/28/2027); U.S. Department of Homeland Security, U.S. Citizenship and Immigration Services, Application to Replace Permanent Resident Card (I-90, Edition 01/20/25); U.S. Nuclear Regulatory Commission, Personal Qualification Statement, Licensee (NRC-398, 09-24-2026); U.S. Department of the Interior, U.S. Fish and Wildlife Service, Federal Fish and Wildlife Permit Application: Interstate Commerce (FWS-3-200-60, Rev. 10/2020)",
     "document_types": [
       "application"
     ],
@@ -169,15 +195,18 @@
     "license_evidence": "each form's text: no copyright, license or trademark notice",
     "license_url": "https://www.law.cornell.edu/uscode/text/17/105",
     "name": "us-application-forms",
-    "sha256": "4f09c5a2ac53d1b9a9b6aca2c827b08b72316bc7ec212d812d868645625cac3b",
-    "title": "US federal application forms (SSA, IRS, VA), filled with synthetic values",
+    "sha256": "e4e8b9002ab3abc5aa6c8b32471a8f97b3e175263b487b1f151dbc60326ce0c1",
+    "title": "US federal application forms (SSA, IRS, OPM, SBA, CMS, VA, FAA, USDA, Education, USCIS, NRC, FWS), filled with synthetic values",
     "url": "https://www.usa.gov/federal-agencies"
   },
   "split": {
-    "description": "SSA-16 and VA-10-10EZ and VA-21-526EZ (SSA SSA-16, VA), 100 instances of each filled with synthetic values, scanned at 200 dpi and read by the production OCR; forms are held out by family",
+    "description": "SSA-16 and VA-10-10EZ and VA-21-526EZ and SF-424 and FSA-2001 (SF-424, SSA SSA-16, USDA FSA, VA), 100 instances of each filled with synthetic values, scanned at 200 dpi and read by the production OCR; forms are held out by family",
     "excluded": {
-      "application_number: the form has no application number": 300,
+      "applicant_name: the applicant is an organization, named by its legal name; the people on the form are its contact and its authorized representative": 100,
+      "application_number: the form has no application number": 500,
       "service_requested: VA health care is not in AURORA's list of services": 100,
+      "service_requested: a farm loan is not in AURORA's list of services": 100,
+      "service_requested: a federal airport grant is not in AURORA's list of services": 100,
       "service_requested: disability compensation is not in AURORA's list of services": 100,
       "service_requested: disability insurance benefits are not in AURORA's list of services": 100
     },
@@ -186,40 +215,45 @@
       "split": "by form, whole form families held out",
       "test": {
         "excluded": {
-          "application_number: the form has no application number": 300,
+          "applicant_name: the applicant is an organization, named by its legal name; the people on the form are its contact and its authorized representative": 100,
+          "application_number: the form has no application number": 500,
           "service_requested: VA health care is not in AURORA's list of services": 100,
+          "service_requested: a farm loan is not in AURORA's list of services": 100,
+          "service_requested: a federal airport grant is not in AURORA's list of services": 100,
           "service_requested: disability compensation is not in AURORA's list of services": 100,
           "service_requested: disability insurance benefits are not in AURORA's list of services": 100
         },
         "forms": {
+          "FSA-2001": "U.S. Department of Agriculture, Farm Service Agency, Request for Direct Loan Assistance (1/13/2023)",
+          "SF-424": "U.S. Department of Transportation, Federal Aviation Administration, Application for Federal Assistance (SF-424), FAA airport grants edition (OMB 2120-0569, expires 12/31/2026)",
           "SSA-16": "Social Security Administration, Application for Disability Insurance Benefits (09-2025)",
           "VA-10-10EZ": "U.S. Department of Veterans Affairs, Veterans Health Administration, Application for Health Benefits (FEB 2025)",
           "VA-21-526EZ": "U.S. Department of Veterans Affairs, Veterans Benefits Administration, Application for Disability Compensation and Related Compensation Benefits (JAN 2026)"
         },
         "gold": {
-          "applicant_name": 300,
-          "application_date": 300,
+          "applicant_name": 400,
+          "application_date": 500,
           "application_number": 0,
           "service_requested": 0
         },
         "instances_per_form": 100,
-        "n": 300,
+        "n": 500,
         "ocr": {
           "engine": "tesseract 5.5.0",
           "language": "eng",
           "psm": 3,
           "reader": "ml.preprocessing.ocr.extract_pdf"
         },
-        "sha256": "0710ce2d850c83aebd848738f7b1896bfca22eb847a6fbf75b66fe56cf7c90a8"
+        "sha256": "6a84628604774874c095162318d74b39926813cced37a5afb74f7ed84a33156b"
       }
     },
-    "n": 300,
+    "n": 500,
     "name": "test"
   },
   "synthetic_reference": {
     "class_recall": 1.0,
     "fields": {
-      "applicant_name": 0.9908,
+      "applicant_name": 0.9846,
       "application_date": 0.9686,
       "application_number": 0.9815,
       "contract_number": 0.9447,
@@ -237,7 +271,7 @@
       "party_a": 0.9664,
       "party_b": 0.958,
       "patient_name": 0.9556,
-      "physician_name": 0.9551,
+      "physician_name": 0.9667,
       "reference_number": 0.9402,
       "sender": 0.9176,
       "service_requested": 0.975,

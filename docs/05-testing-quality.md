@@ -75,7 +75,7 @@ are updated. - Any architectural change is recorded in an ADR.
 CI (`.github/workflows/ci.yml`) runs five jobs:
 
 1. **backend**: installs from the lock and checks every installed package is in it (`scripts/check_lock.py`), then ruff, import-linter, the indentation check (below), Alembic upgrade, drift check and downgrade, and pytest against real PostgreSQL, Redis, MinIO and Tesseract.
-2. **model**: retrains the synthetic-only release configuration (1.1.1), checks the gates, and verifies the published evaluation numbers. A model trained on third-party data (1.2.1) can't be retrained in CI; `make evaluation-check-external` verifies it by hand where the data has been fetched ([ADR 0011](adr/0011-external-data-sources.md)).
+2. **model**: retrains the synthetic-only release configuration (1.1.2), checks the gates, and verifies the published evaluation numbers. A model trained on third-party data (1.2.1) can't be retrained in CI; `make evaluation-check-external` verifies it by hand where the data has been fetched ([ADR 0011](adr/0011-external-data-sources.md)).
 3. **frontend**: build and type check.
 4. **images**: builds all five images and smoke-tests their imports.
 5. **e2e**: Playwright against the full compose stack.

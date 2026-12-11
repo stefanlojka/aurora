@@ -1,21 +1,21 @@
 # Evaluation evidence
 
-Every number in this directory was **measured** by the training pipeline (`ml/training/train_classifier.py`) and exported unchanged with `scripts/export_evaluation.py`. CI retrains the synthetic-only release configuration (1.1.1) and fails if any documented value differs from the re-measured one (`scripts/check_evaluation.py`; tolerance 0.005; timings excluded). 1.2.1 is also trained on third-party data, which never reaches CI, so it is checked by hand with `make evaluation-check-external` after `make fetch-data external-ocr`. The 1.0.0, 1.1.0 and 1.2.0 reports are kept exactly as released and are not re-checked: 1.0.0 and 1.1.0 used extractors the current code no longer contains, and 1.2.0 was trained without the vocabulary filter (see [Training on third-party data](#training-on-third-party-data-slice-4)).
+Every number in this directory was **measured** by the training pipeline (`ml/training/train_classifier.py`) and exported unchanged with `scripts/export_evaluation.py`. CI retrains the synthetic-only release configuration (1.1.2) and fails if any documented value differs from the re-measured one (`scripts/check_evaluation.py`; tolerance 0.005; timings excluded). 1.2.1 is also trained on third-party data, which never reaches CI, so it is checked by hand with `make evaluation-check-external` after `make fetch-data external-ocr`. 1.2.1's report was measured with extractor `rules-1.3.0`; since `rules-1.4.0` (2026-12-11) a rebuild runs the new rules, so that check can no longer reproduce its extraction numbers (it hasn't been re-run). The pinned pretrained package is unchanged. The 1.0.0, 1.1.0, 1.1.1 and 1.2.0 reports are kept exactly as released and are not re-checked: 1.0.0, 1.1.0 and 1.1.1 used extractors the current code no longer contains, and 1.2.0 was trained without the vocabulary filter (see [Training on third-party data](#training-on-third-party-data-slice-4)).
 
 | File | Content |
 |---|---|
 | `document-classifier-<v>.md` | Human-readable report: classification, calibration, thresholds, routing, slices, confusions, extraction |
 | `document-classifier-<v>.json` | Model package metadata (dataset manifest with split hashes, thresholds, gate results, environment) and the full evaluation. For a model trained on third-party data, also the validation split by source and the classification of each source's test split (the source gates) |
-| `external-cuad.md` / `.json` | The synthetic-only model (1.1.1) and its extractor on CUAD's 102 test contracts (third-party, CC BY 4.0): classification, routing, extraction of the fields that can be scored, and what could not be scored ([ADR 0011](../adr/0011-external-data-sources.md)) |
-| `external-fatura.md` / `.json` | The synthetic-only model (1.1.1) and its extractor on FATURA's 2,000 held-out-layout invoice images (third-party, CC BY 4.0), read by the production OCR: the same sections, plus how often the OCR text contains each printed value, and results per layout |
+| `external-cuad.md` / `.json` | The synthetic-only model (1.1.2) and its extractor on CUAD's 102 test contracts (third-party, CC BY 4.0): classification, routing, extraction of the fields that can be scored, and what could not be scored ([ADR 0011](../adr/0011-external-data-sources.md)) |
+| `external-fatura.md` / `.json` | The synthetic-only model (1.1.2) and its extractor on FATURA's 2,000 held-out-layout invoice images (third-party, CC BY 4.0), read by the production OCR: the same sections, plus how often the OCR text contains each printed value, and results per layout |
 | `ocr-tesseract.md` / `.json` | OCR accuracy (character and word error rate) on rendered, degraded synthetic pages: scan-quality presets, configuration comparison, one-factor sweeps, confidence versus errors, and the effect on field extraction |
 
 Reproduce:
 
 ```bash
 python -m ml.training.train_classifier --version 0.9.0 --template-set v1 --out artifacts/models
-python -m ml.training.train_classifier --version 1.1.1 --template-set v2 --out artifacts/models
-python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.1   # writes here
+python -m ml.training.train_classifier --version 1.1.2 --template-set v2 --out artifacts/models
+python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.2   # writes here
 make ocr-eval                                                                    # OCR report; needs the tesseract binary, about 12 minutes
 make fetch-data external-ocr external-eval                                       # CUAD and FATURA reports; downloads about 710 MB once, OCR takes about 7 minutes
 make train-external                                                              # 1.2.1, after fetch-data and external-ocr
@@ -78,7 +78,19 @@ US federal blank forms filled with synthetic values (`ml/datasets/forms.py`, [AD
 
 The VA's forms are medical certificates in training and applications in test: no model has been trained on them yet, but a model that is will show whether it learned the agency or the type.
 
-**Second measurement (generator `forms-2`, 2026-12-10).** Measured once on the test forms with both released models (reports with 1.1.1: [medical](external-us-medical-forms.md), [applications](external-us-application-forms.md); 1.2.1's numbers are recorded here):
+**Third measurement (model 1.1.2, extractor `rules-1.4.0`, 2026-12-11).** Measured once on the test forms, now with all nine test families ([medical](external-us-medical-forms.md), [applications](external-us-application-forms.md)); see [rules-1.4.0](#rules-140-us-forms-model-112) for how the rules were made. 1.1.2 has 1.1.1's classifier, so its classification of the seven earlier test forms is the table below; it also recognises all 100 SF-424 and all 100 FSA-2001 and auto-accepts none of the 900 test forms. Extraction, given the correct type:
+
+| Field (test forms) | Correct | Wrong, unflagged | `rules-1.3.0` (second measurement) |
+|---|---|---|---|
+| `patient_name` (400) | 0 | **0** | 0 correct, 96 wrong unflagged |
+| `physician_name` (300) | 46 (CA-20 20, MCSA-5876 26), precision 86.8% | 3 | 0 |
+| `issue_date` (400), `incapacity_from` (100) | 0 | 0 | 0 |
+| `applicant_name` (400; SF-424 not scored) | 0 | **0** | 0 correct, 178 wrong unflagged of 300 |
+| `application_date` (500) | 21 (all FSA-2001), precision 100% | 0 | 0 |
+
+The rules were written for the training forms' layouts and barely transfer to the held-out ones. What they do change is safety: on the 900 test forms 3 names or dates are wrong without a flag, all physician names, where `rules-1.3.0` had 274 on the 700 forms measured then.
+
+**Second measurement (generator `forms-2`, 2026-12-10).** Measured once on the test forms with both released models (reports with 1.1.1, since replaced by the third measurement's: [medical](external-us-medical-forms.md), [applications](external-us-application-forms.md); 1.2.1's numbers are recorded here):
 
 | Test form (100 each) | 1.1.1 recognised | 1.1.1 auto-accepted | 1.2.1 predicted | 1.2.1 auto-accepted |
 |---|---|---|---|---|
@@ -97,7 +109,7 @@ The VA's forms are medical certificates in training and applications in test: no
 
 **1.2.1 auto-accepts US government forms as contracts.** This is the source shortcut that slice 4's test splits couldn't rule out: CUAD is 1.2.1's only US-English text, and it learned "US legal and administrative English" as much as "contract". The second measurement shows it on four agencies' forms (DOL, DOT, SSA, VA). The forms' training split is there for a model trained on these types.
 
-**Extraction (the same rules for both models, given the correct type):** nothing correct on any test form. Dates are in the OCR text (100% on the medical forms, 58% on the applications, where several are typed into separate month, day and year boxes) but written mm/dd/yyyy after US labels the rules don't know, so they are missing and flagged, none wrong. Names are the exception: **`patient_name` is wrong and unflagged on 96 of 400 medical forms and `applicant_name` on 178 of 300 applications** (80 of 100 SSA-16 forms in the first measurement). The cause has to be found on the training forms, not on these.
+**Extraction in the second measurement (`rules-1.3.0`, the same rules for both models, given the correct type):** nothing correct on any test form. Dates are in the OCR text (100% on the medical forms, 58% on the applications, where several are typed into separate month, day and year boxes) but written mm/dd/yyyy after US labels the rules don't know, so they are missing and flagged, none wrong. Names are the exception: **`patient_name` is wrong and unflagged on 96 of 400 medical forms and `applicant_name` on 178 of 300 applications** (80 of 100 SSA-16 forms in the first measurement). The cause has to be found on the training forms, not on these.
 
 Limits: seven test forms from four families, so the classification evidence is about seven forms, not 700 independent documents. Typed values on clean scans: no handwriting, skew, stamps or ticked checkboxes.
 
@@ -353,33 +365,34 @@ Dataset versions are content-addressed (`synthetic-<generator>-s<seed>-<hash>`),
 
 ## Model versions
 
-| | 0.9.0 | 1.0.0 (retired) | 1.1.0 (superseded) | 1.1.1 (bootstrap production) | 1.2.1 (manual upgrade) | 1.3.0 (not released) | 1.4.0 (not released) |
-|---|---|---|---|---|---|---|---|
-| Dataset | `synthetic-1.0.0-s42-427924f561` (template set v1) | `synthetic-1.1.0-s42-ac3c4a39eb` (template set v2) | same as 1.0.0 | same as 1.0.0 | same, plus CUAD's and FATURA's training splits | same, plus CUAD's, FATURA's and the filled forms' training splits | same, with five more application forms |
-| Extractor | `rules-1.2.0` (published report) | `rules-1.1.0` | `rules-1.2.0` | `rules-1.3.0` | `rules-1.3.0` | `rules-1.3.0` | `rules-1.3.0` |
-| Quality gates | **failed** (`test_min_class_recall`) | passed | passed | passed | passed, including the source gates | **failed** (`us-application-forms_test_accuracy`) | **failed** (`test_min_class_recall`) |
-| Macro-F1 / accuracy | 0.9511 / 0.9587 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 0.9423 / 0.955 |
-| Min. class recall | 0.7311 (contract) | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 0.7805 (application) |
-| Held-out-layout accuracy | 0.8533 | 1.0 (optimistic, see below) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 0.84 |
-| ECE (calibrated / uncalibrated) | 0.0629 / 0.0908 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0764 / 0.1304 | 0.0599 / 0.1234 | 0.0391 / 0.1211 |
-| Overconfidence error | 0.0112 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0092 |
-| Classification threshold / review rate | – / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.967 / 0.2812 | 0.922 / 0.1725 | 0.847 / 0.1325 |
-| Field threshold | 0.475 | 0.539 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 |
-| Extraction micro-F1 (true type / end-to-end) | 0.9646 / 0.9443 | 0.9486 / 0.9486 | 0.9646 / 0.9646 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9467 |
-| Classifier p50 latency | ~1.3 ms per document (machine dependent) | ~1.4 ms | ~1.2 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms |
+| | 0.9.0 | 1.0.0 (retired) | 1.1.0 (superseded) | 1.1.1 (superseded) | 1.1.2 (bootstrap production) | 1.2.1 (manual upgrade) | 1.3.0 (not released) | 1.4.0 (not released) |
+|---|---|---|---|---|---|---|---|---|
+| Dataset | `synthetic-1.0.0-s42-427924f561` (template set v1) | `synthetic-1.1.0-s42-ac3c4a39eb` (template set v2) | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same, plus CUAD's and FATURA's training splits | same, plus CUAD's, FATURA's and the filled forms' training splits | same, with five more application forms |
+| Extractor | `rules-1.2.0` (published report) | `rules-1.1.0` | `rules-1.2.0` | `rules-1.3.0` | `rules-1.4.0` | `rules-1.3.0` (published report) | `rules-1.3.0` | `rules-1.3.0` |
+| Quality gates | **failed** (`test_min_class_recall`) | passed | passed | passed | passed | passed, including the source gates | **failed** (`us-application-forms_test_accuracy`) | **failed** (`test_min_class_recall`) |
+| Macro-F1 / accuracy | 0.9511 / 0.9587 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 0.9423 / 0.955 |
+| Min. class recall | 0.7311 (contract) | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 0.7805 (application) |
+| Held-out-layout accuracy | 0.8533 | 1.0 (optimistic, see below) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 0.84 |
+| ECE (calibrated / uncalibrated) | 0.0629 / 0.0908 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0764 / 0.1304 | 0.0599 / 0.1234 | 0.0391 / 0.1211 |
+| Overconfidence error | 0.0112 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0092 |
+| Classification threshold / review rate | – / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.967 / 0.2812 | 0.922 / 0.1725 | 0.847 / 0.1325 |
+| Field threshold | 0.475 | 0.539 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 |
+| Extraction micro-F1 (true type / end-to-end) | 0.9646 / 0.9443 | 0.9486 / 0.9486 | 0.9646 / 0.9646 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9467 |
+| Classifier p50 latency | ~1.3 ms per document (machine dependent) | ~1.4 ms | ~1.2 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms |
 
 All share the same algorithm: TF-IDF (word 1–2-grams + character 3–5-grams), then logistic regression, then sigmoid calibration on the validation split. All numbers in this table are on the synthetic test split.
 
 - 0.9.0 and 1.0.0 differ only in their training layouts. The bootstrap retrains 0.9.0 with the current extractor, so a fresh deployment's 0.9.0 runs `rules-1.3.0`; its classification, and the gate it fails, don't depend on the extractor. The published report was exported with `rules-1.2.0` and isn't re-checked.
-- 1.0.0, 1.1.0 and 1.1.1 have the same classifier configuration and data, so every classification number is identical. They differ in the extractor, and therefore possibly in the field threshold, which is re-selected on validation for the extractor it will run with. A new extractor means a new model version even when the threshold doesn't move, because the package records the extractor it was evaluated with.
+- 1.0.0, 1.1.0, 1.1.1 and 1.1.2 have the same classifier configuration and data, so every classification number is identical. They differ in the extractor, and therefore possibly in the field threshold, which is re-selected on validation for the extractor it will run with. A new extractor means a new model version even when the threshold doesn't move, because the package records the extractor it was evaluated with.
 - 1.2.1 differs from 1.1.1 in its training data and in keeping name-like third-party terms out of its vocabulary. 1.2.0, the same without that filter, is withdrawn (see [Training on third-party data](#training-on-third-party-data-slice-4)); [its report](document-classifier-1.2.0.md) is kept.
 - 1.3.0 adds the filled forms' training splits and fails a source gate: it calls every held-out application a medical certificate ([1.3.0](#training-on-third-party-data-slice-4)). Its report is kept; it isn't released, and it can't be rebuilt from the current code (the application training split has grown).
 - 1.4.0 adds five application training forms and holds out an application family in validation. It passes every external gate and fails `test_min_class_recall` on synthetic applications in held-out layouts ([1.4.0](#training-on-third-party-data-slice-4)). Its report is kept; it isn't released.
-- 1.0.0 and 1.1.0 can't be reproduced from the current code. Their reports are kept as released, as the record of what ran in production.
+- 1.0.0, 1.1.0 and 1.1.1 can't be reproduced from the current code. Their reports are kept as released, as the record of what ran in production.
+- The extractor runs from the code, not from the package: a deployment on 1.2.1 runs `rules-1.4.0` since 1.1.2, while 1.2.1's report shows `rules-1.3.0`.
 
 ## How 1.0.0 came about: read this before quoting its numbers
 
-Everything in this section applies to 1.1.0 and 1.1.1 as well, which have the same classifier.
+Everything in this section applies to 1.1.0, 1.1.1 and 1.1.2 as well, which have the same classifier.
 
 1. **0.9.0 failed a gate.** Its training data had one contract layout, so it recalled only 73% of contracts. Most misses were the held-out memorandum-of-understanding layout. The gate `min_class_recall ≥ 0.8` blocked promotion, and the model registry refuses to promote it. 0.9.0 is kept in the registry as evidence that the gates work.
 2. **Fix: more diverse training layouts** (template set v2 adds a framework-agreement contract layout and an e-service application layout). The test split is identical for v1 and v2; test-only layouts are never used for training.
@@ -394,9 +407,9 @@ Everything in this section applies to 1.1.0 and 1.1.1 as well, which have the sa
 
 The extractor is rule-based (`ml/extraction`). Each field has anchored patterns with a strength, plus parsers that normalize dates, amounts, IBANs and names. Every value keeps its page, character span and word bounding boxes. Field confidence is pattern strength × parse quality × OCR confidence × agreement between candidates.
 
-| Field F1 (1.1.1, test) | All docs (end-to-end) | Held-out layouts | OCR-noise slice |
+| Field F1 (1.1.2, test) | All docs (end-to-end) | Held-out layouts | OCR-noise slice |
 |---|---|---|---|
-| micro | 0.9651 | 0.9578 | 0.8559 |
+| micro | 0.9651 | 0.9568 | 0.8559 |
 | total_amount | 0.977 | 0.9624 | 0.9091 |
 | iban | 0.9545 | 0.9559 | 0.825 |
 | party_a / party_b | 0.9664 / 0.958 | 0.9688 / 0.9375 | 0.8667 / 0.8333 |
@@ -419,11 +432,34 @@ The extractor is rule-based (`ml/extraction`). Each field has anchored patterns 
 | Name cleaning dropped the closing bracket of names such as "Regional Social Insurance Office (Demo)" | part of the next row's change; `sender` F1 0.6813 → 0.9176 |
 | `rules-1.2.0` (released as model 1.1.0): parties matched "between X and Y" anywhere, so real contracts returned boilerplate fragments ("the parties with respect to …") with high confidence. Parties now come from the preamble only, from `Party A:` labels or after an agreement word ("This Agreement is made by and between …"). A name ends where its description starts (", a Delaware corporation", "(the …)", " of <address>"), and a value that doesn't look like a name is dropped, which routing flags as missing | party_a F1 0.8089 → 0.9664, party_b 0.9492 → 0.958, micro-F1 0.9486 → 0.9646; on CUAD test, wrong unflagged party values 45 → 8 and 59 → 5 |
 | `rules-1.3.0` (released as models 1.1.1 and 1.2.1): invoices from FATURA's training sample. Abbreviated months and dates after a mid-line `Date:` label, `Invoice ID`, due-amount labels, vendor names by legal form, letterhead or title line, currency codes over symbols, and review hints for low OCR word confidence and implausible totals | vendor_name F1 0.9163 → 0.9221, invoice_date 0.9854 → 0.9875, micro-F1 0.9646 → 0.9651; on FATURA test, together with the OCR change, wrong unflagged values 228 → 9 (invoice numbers), 175 → 0 (totals), 36 → 0 (currency) |
+| `rules-1.4.0` (released as model 1.1.2): US forms' names and dates, from the filled forms' training splits ([below](#rules-140-us-forms-model-112)) | physician_name 0.9551 → 0.9667, applicant_name 0.9908 → 0.9846, micro-F1 unchanged (0.9651); on the US test forms, names and dates wrong and unflagged 274 (700 forms) → 3 (900 forms) |
 
 The `rules-1.2.0` rules were developed on CUAD's training split and the synthetic validation split. CUAD's test split was measured once, afterwards. The wrapped-name defect was a *silent* error found by processing the sample documents end to end: a truncated name was accepted with confidence 0.88. Two changes followed:
 
 - Rules that might truncate a value now attach an explicit `possibly_truncated` hint.
 - Routing turns that hint into a review reason, whatever the learned field threshold is.
+
+### rules-1.4.0: US forms (model 1.1.2)
+
+Names and dates on US federal forms, developed on the filled forms' training splits (19 families, 40 fills each) and checked on the synthetic validation split, FATURA's and CUAD's training splits:
+
+- **Dates:** a document's numeric date order is read from the document itself: `mm/dd/yyyy` hints (also as OCR misreads them), "Month, Day, Year", and dates that are valid in only one order. A date that could be either, on a document that shows neither, keeps the day-first reading and gets the `date_order_unknown` review hint. Rules for US labels: signature dates, "Date signed", "Today's date", "Date (mm/dd/yyyy)" boxes, and the FMLA incapacity period.
+- **Names:** a name is a run of capitalised words that stops at a form word ("Last", "Date", "Social Security", a job title) instead of running to the end of the line, so a label after the name on the same line is no longer taken with it. Rules for names under their labels, names written "Last, First", and first and last name in separate boxes. "Dr." and credentials (MD, DO, NP, PA-C, …) are dropped. Two review hints: `name_implausible` (one word, a digit, or a name that runs onto the next line) and `name_role_unclear` (a medical form that names only the employee, who may not be the patient). An implausible name ranks lower and no longer stops weaker rules from being tried.
+
+Results, as measured ("correct" and "wrong" count unflagged values only):
+
+| | `rules-1.3.0` | `rules-1.4.0` |
+|---|---|---|
+| Training forms (development), names: correct / wrong and unflagged | 64 / 218 (plus 7 wrong only in a diacritic) | 747 / 28 (plus 93 wrong only in a diacritic) |
+| Training forms (development), dates: correct / wrong and unflagged | 0 / 17 | 483 / 5 |
+| Validation families (6 families, 240 forms, measured once) | 0 correct, 80 names wrong and unflagged | 16 correct physician names, 1 wrong and unflagged (a diacritic) |
+| Synthetic test, micro-F1 (end to end / held-out layouts) | 0.9651 / 0.9578 | 0.9651 / 0.9568 |
+| US test forms (measured once each) | 0 correct, 274 wrong and unflagged (700 forms, second measurement) | 67 correct, 3 wrong and unflagged (900 forms) |
+
+- **OCR loses diacritics, and no rule can restore them.** Tesseract with the English model reads "Ström" as "Strém" or "Str6m" and "Almqvist" as "Almavist". Most of the training forms' remaining wrong names are of this kind. Names with a digit get the `name_implausible` hint; the others don't.
+- **The rules don't transfer to new layouts.** On the validation families and the test forms most fields are missing, which routing sends to review. The gain on unseen forms is in safety, not accuracy.
+- **Disclosure: the synthetic test split was measured twice.** The first measurement, with an earlier state of `rules-1.4.0`, showed `applicant_name` recall 0.9878 → 0.9756 and `physician_name` precision 0.977 → 0.966 against 1.1.1. The test documents weren't inspected. The cause was looked for on 4,000 fresh noisy documents from the synthetic *training* layouts (seed 1000, in no split), which showed two defects: an OCR-misread letter cut a name short and that fragment hid a complete name further down, and "Dr," (OCR's comma for the full stop) was taken as a name. Both were fixed, as was a full stop ending a name, so these changes were designed after a test result. The second measurement is the one in the table: `physician_name` improved (F1 0.9551 → 0.9667), `applicant_name` still loses 2 of 164 documents (2 of 52 in held-out layouts, the same 2 in the noise slice). Those 2 aren't reproduced on training layouts and weren't chased further, since only the held-out layouts could show their cause.
+- The validation families were scored once, with both extractors, after development had ended.
 
 ## Routing thresholds (selected on validation, reported on test)
 

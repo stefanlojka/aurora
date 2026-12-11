@@ -24,10 +24,44 @@ from ml.extraction.parties import find_labelled, find_parties
 # 1.3.0: invoices from FATURA's training sample (ADR 0011): abbreviated month names
 # ("14-Apr-2022"), "Invoice ID", due-amount labels, vendor names by legal form or letterhead,
 # and a review hint for values the OCR read with low word confidence.
-EXTRACTOR_VERSION = "rules-1.3.0"
+# 1.4.0: US federal forms, from the filled forms' training splits only (ADR 0011): a person's
+# name is matched case-sensitively and never contains form words; names under their label on
+# the next line, "Last, First" reordered, separate first and last name boxes; US signature-date
+# labels; numeric dates read in the document's own order (month first where the form says
+# "mm/dd/yyyy" or a date can only be read that way), and review hints for a date whose order is
+# unknown, a name from another role's label, and a name that looks incomplete or misread.
+EXTRACTOR_VERSION = "rules-1.4.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
+# Words printed on forms around a name, never part of one ("Name: Anna Berg Last 4 digits",
+# "Applicant Business Legal Name", "Sara Lind Owner").
+FORM_WORDS = (
+    "Name|Names|First|Middle|Last|Suffix|Initial|Date|Signature|Signed|Applicant|Information|"
+    "Business|Legal|Section|Part|Address|Number|Print|Printed|Title|Form|Social|Security|"
+    "Telephone|Phone|Email|Employee|Patient|Physician|Provider|Examiner|Veteran|Owner|"
+    "Representative|Authorized|Trustee|Joint|Card|Application|Certificate|Medical|Contact|Page|"
+    "See|Instructions|Optional|Required|Birth|Sex|Male|Female|Street|City|State|County|Country|"
+    "Mailing|Home|Office|Department|Agency|Supplier|Facility|Diagnosis|Condition|Leave|Of|And|The|"
+    # Job titles printed after a name ("Linnea Lindgren, MD Staff physician")
+    "Staff|Chief|Senior|Attending|Resident|Specialist|Nurse|Practitioner|Assistant|"
+    # Titles: never a name word ("Physician: Dr, Elin Berg" with OCR's comma for the full stop)
+    "Dr|Doctor|Mr|Mrs|Ms"
+)
+# A word of a person's name, matched case-sensitively: a capital, then at least one lower-case
+# letter somewhere (not a heading in capitals), and not a form word.
+_PERSON_WORD = (rf"(?!(?:{FORM_WORDS})\b)[A-ZÅÄÖÉÜ](?=[\w'’\-.]*[a-zåäöéüæø])[\w'’\-.]+")
+# "Dr." before a name; OCR reads its full stop as a comma or drops it. A name may start with
+# one (the parser drops it), but it is never a word of the name.
+DR = r"(?:Dr[.,]?[ \t]+)"
+PERSON = rf"{DR}?{_PERSON_WORD}(?:[ \t]{_PERSON_WORD}){{0,4}}"
+# "Petersen, Astrid" or "Petersen, Astrid M."
+LAST_FIRST = rf"{_PERSON_WORD},[ \t]*{_PERSON_WORD}(?:[ \t][A-ZÅÄÖÉÜ][\w'’\-]*\.?)?"
+# The rest of a label's line, then the start of the next line (where a box's value is read).
+_NEXT_LINE = r"[^\n]*\n[ \t_|]*"
+# A numbered label at the start of a line: "1 Name", "18B. ", "6. "
+_ITEM = r"^[ \t]*(?:\(?\d{1,2}[A-Za-z]?[.)]?[ \t]+)?"
+MULTI = re.MULTILINE
 ORG = r"[A-ZÅÄÖÉÜ][\w'’\-.&,()]*(?: [\w'’\-.&,()]+){0,8}"
 REF = r"[A-Z0-9][A-Z0-9\-/]{3,29}"
 # Legal forms that end a company name: Nordic, German, UK and US.
@@ -51,6 +85,8 @@ class Rule:
     # Set on rules whose match is known to be possibly incomplete. Routing turns it
     # into an explicit review reason, independent of the (learned) field threshold.
     review_hint: str | None = None
+    # Names printed "Last, First" are returned "First Last".
+    reorder: bool = False
 
 
 @dataclass(frozen=True)
@@ -72,8 +108,23 @@ class Extraction:
     review_hints: tuple[str, ...] = ()
 
 
-def R(pattern: str, strength: float, flags: int = re.IGNORECASE, review_hint: str | None = None) -> Rule:
-    return Rule(pattern, strength, flags=flags, review_hint=review_hint)
+def R(pattern: str, strength: float, flags: int = re.IGNORECASE, review_hint: str | None = None,
+      reorder: bool = False) -> Rule:
+    """A rule's value is the group "v", or the groups "first" and "last" (separate boxes)."""
+    return Rule(pattern, strength, flags=flags, review_hint=review_hint, reorder=reorder)
+
+
+# Review hints this extractor sets (messages in backend/app/workflows/routing.py).
+# "Employee name:" on an FMLA certification is the patient only when the employee is.
+NAME_ROLE_UNCLEAR = "name_role_unclear"
+# One word ("Jonas": the surname is in another box) or a digit inside ("Wikstr6m": misread).
+NAME_IMPLAUSIBLE = "name_implausible"
+# "03/04/2025" with nothing on the document saying whether the day or the month is first.
+DATE_ORDER_UNKNOWN = "date_order_unknown"
+# A name the form's box was too narrow for, wrapped onto the next line ("Amira Fal" / "k, MD",
+# "Dr. Anna" / "Hedlund"): the rest of the line is empty and the next line is only a fragment.
+_CONTINUES = re.compile(r"[ \t]*\n[ \t]*(?:[a-zåäöéü]+|[A-ZÅÄÖÉÜ][a-zåäöéü]+)(?:,[ \t]*[A-Z.]{2,5})?[ \t]*$",
+                        re.MULTILINE)
 
 
 SERVICES_RE = (
@@ -160,12 +211,38 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             R(r"(?:application|case|request)\s*(?:number|no\.?|id|reference)?\s*[:.]?\s*(?P<v>(?:APP|CASE|REQ)[A-Z0-9\-/]{3,26})", 0.96),
         )),
         FieldDef("applicant_name", "name", (
-            R(rf"(?:applicant name|name of applicant|applicant)\s*[:.]*\s*(?P<v>{NAME})\s*$", 0.96,
-              re.IGNORECASE | re.MULTILINE),
-            R(rf"^\s*signature\s*:\s*(?P<v>{NAME})\s*$", 0.8, re.IGNORECASE | re.MULTILINE),
+            R(rf"(?i:applicant name|name of applicant|applicant legal name)[ \t.]*:?[ \t.]*"
+              rf"(?P<v>{PERSON})", 0.96, MULTI),
+            R(rf"(?i:applicant)[ \t]*:[ \t]*(?P<v>{PERSON})", 0.95, MULTI),
+            # SS-5: "NAME ... TO BE SHOWN ON CARD Erik Larsen"
+            R(rf"(?i:to be shown on card)[ \t]+(?P<v>{PERSON})", 0.95, MULTI),
+            # "1 Name (last, first, middle)" with "Bergman, Erik" under it
+            R(rf"{_ITEM}(?i:name)[ \t]*\((?i:last),[ \t]*(?i:first){_NEXT_LINE}(?P<v>{LAST_FIRST})",
+              0.93, MULTI, reorder=True),
+            # SS-4: the entity's legal name, for an individual the applicant
+            R(rf"(?i:legal name of entity \(or individual\)){_NEXT_LINE}(?P<v>{PERSON})", 0.93, MULTI),
+            # Column headers "First name Middle name Last name" with the name under them
+            R(rf"{_ITEM}(?i:first)(?: (?i:full))?(?: (?i:name))?[^\n]*(?i:last)(?: (?i:name))?[ \t]*"
+              rf"(?:(?i:suffix)[ \t]*)?\n[ \t_|]*(?:\([^)\n]*\)[ \t]*)?(?P<v>{PERSON})", 0.9, MULTI),
+            # Separate boxes: "FIRST NAME" / value / ... / "LAST NAME" / value
+            R(rf"^[ \t]*(?i:first name)[ \t]*\n[ \t_|]*(?P<first>{_PERSON_WORD})[ \t]*\n"
+              rf"(?:[^\n]*\n){{0,3}}?[ \t]*(?i:last name)[ \t]*\n[ \t_|]*(?P<last>{_PERSON_WORD})",
+              0.9, MULTI),
+            R(rf"^[ \t]*(?i:name)[ \t]*:[ \t]*(?P<v>{PERSON})", 0.88, MULTI),
+            R(rf"^[ \t]*(?i:signature)[ \t]*:[ \t]*(?P<v>{PERSON})[ \t]*$", 0.8, MULTI),
         )),
         FieldDef("application_date", "date", (
             R(rf"(?:date of application|submitted(?: on)?|signed on|application date)\s*[:.]*\s*(?P<v>{D})", 0.96),
+            # ED-TPD: "Applicant's or Representative's Signature Date 10/27/2023"
+            R(rf"applicant[’'`]?s?(?: or representative[’'`]?s?)? signature[ \t]+date[ \t]*:?[ \t]*"
+              rf"(?P<v>{D})", 0.93),
+            # SBA 1919: the date is written above "Signature of Authorized Representative ... Date:"
+            R(rf"(?P<v>{D})[ \t]*\n[ \t]*signature of authorized representative of applicant", 0.92),
+            # SS-5: "14 TODAY'S DATE 10/03/2026" (OCR: "TODAY'S 10/03/2026")
+            R(rf"today[’'`]?s(?:[ \t]+date)?[ \t]*:?[ \t]*(?P<v>{D})", 0.93),
+            # SF 2801, SF 3107: "Date (mm/dd/yyyy)" with the date under it
+            R(rf"^[ \t]*date[ \t]*\(mm/dd/yyyy\)[ \t]*\n[ \t_|]*(?P<v>{D})", 0.88,
+              re.IGNORECASE | re.MULTILINE),
             R(rf"^\s*date\s*[:.]\s*(?P<v>{D})", 0.8, re.IGNORECASE | re.MULTILINE),
         )),
         FieldDef("service_requested", "service", (
@@ -176,25 +253,60 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
     ),
     "medical_certificate": (
         FieldDef("patient_name", "name", (
-            R(rf"(?:patient|name)\s*:\s*(?P<v>{NAME})\s*$", 0.95, re.IGNORECASE | re.MULTILINE),
-            R(rf"certify that\s+(?P<v>{NAME})\s+(?:is|has)\b", 0.9),
+            R(rf"(?i:patient[’'`]?s name)[ \t]*:[ \t]*(?P<v>{PERSON})", 0.96, MULTI),
+            R(rf"(?i:\bpatient)[ \t]*:[ \t]*(?P<v>{PERSON})", 0.95, MULTI),
+            R(rf"^[ \t]*(?i:name)[ \t]*:[ \t]*(?P<v>{PERSON})", 0.95, MULTI),
+            # The patient's box with the name on the next line: VA examination questionnaires,
+            # CMS certificates of medical necessity ("PATIENT NAME, ADDRESS, ...")
+            R(rf"{_ITEM}(?i:name of patient(?:/veteran)?|patient name|veteran/beneficiary[’'`]?s name)"
+              rf"{_NEXT_LINE}(?P<v>{PERSON})", 0.93, MULTI),
+            # OF 178: "1. Name (Last, First, Middle Initial)" with "Petersen, Astrid" under it
+            R(rf"{_ITEM}(?i:name)[ \t]*\((?i:last),[ \t]*(?i:first){_NEXT_LINE}(?P<v>{LAST_FIRST})",
+              0.93, MULTI, reorder=True),
+            R(rf"(?i:certify that)\s+(?P<v>{PERSON})\s+(?:is|has)\b", 0.9, MULTI),
+            # FMLA forms: the employee is the patient on WH-380-E, not on WH-380-F or WH-385
+            R(rf"(?i:employee name)[ \t]*:[ \t]*(?P<v>{PERSON})", 0.85, MULTI,
+              review_hint=NAME_ROLE_UNCLEAR),
         )),
         FieldDef("issue_date", "date", (
             R(rf"(?:date of issue|issued(?: on)?)\s*[:.]?\s*(?P<v>{D})", 0.96),
+            # FMLA: "Signature of Health Care Provider Date: 10/29/2025"
+            R(rf"signature of\s+health care provider\s+date[ \t]*:?[ \t]*(?P<v>{D})", 0.95),
+            # VA questionnaires: "18D. Date Signed:" with the date on the next line
+            # (on VA 21-2680 "DATE SIGNED" is also the veteran's, so it must follow "examiner")
+            R(rf"examiner[^\n]*date signed[ \t]*:?[ \t]*(?:\n[^\n]*?)?(?P<v>{D})", 0.93),
+            # OF 178: "10. Signature of Examining Physician 11. Date (Month, Day, Year)"
+            R(rf"signature of (?:the )?examining physician[^\n]{{0,40}}(?:\n[^\n]{{0,40}})?date[^\n]*\n"
+              rf"[ \t_|]*(?P<v>{D})", 0.93),
             R(rf"^\s*date\s*[:.]\s*(?P<v>{D})", 0.85, re.IGNORECASE | re.MULTILINE),
         )),
         FieldDef("incapacity_from", "date", (
             R(rf"period of incapacity\s*:\s*(?P<v>{D})", 0.96),
             R(rf"(?:unfit for work|unable to attend work)?\s*(?:from|between)\s+(?P<v>{D})\s+(?:to|until|and)\s+{D}", 0.93),
+            # FMLA: "incapacitated for more than three consecutive, full calendar days
+            # from: 10/28/2025 (mm/dd/yyyy) to 12/17/2025 (mm/dd/yyyy)"
+            R(rf"incapacitated\b[\s\S]{{0,120}}?from:?\s*(?P<v>{D})[^\n]{{0,30}}?\bto\s+{D}", 0.93),
         )),
         FieldDef("incapacity_to", "date", (
             R(rf"period of incapacity\s*:\s*{D}\s*[-–]\s*(?P<v>{D})", 0.96),
             R(rf"(?:from|between)\s+{D}\s+(?:to|until|and)\s+(?P<v>{D})", 0.93),
+            R(rf"incapacitated\b[\s\S]{{0,120}}?from:?\s*{D}[^\n]{{0,30}}?\bto\s+(?P<v>{D})", 0.93),
         )),
         FieldDef("physician_name", "name", (
-            R(rf"(?:physician|attending physician)\s*:\s*(?:Dr\.?\s+)?(?P<v>{NAME})\s*$", 0.95,
-              re.IGNORECASE | re.MULTILINE),
-            R(rf"signed,?\s+Dr\.?\s+(?P<v>{NAME}?)(?:,|\s*$)", 0.92, re.IGNORECASE | re.MULTILINE),
+            R(rf"(?i:physician)[ \t]*:[ \t]*{DR}?(?P<v>{PERSON})", 0.95, MULTI),
+            R(rf"(?i:health care provider[’'`]?s name)[ \t]*:[ \t]*(?:\((?i:print)\)[ \t]*)?"
+              rf"(?P<v>{PERSON})", 0.95, MULTI),
+            R(rf"(?i:signed),?\s+{DR}(?P<v>{PERSON})", 0.92, MULTI),
+            # The examiner's box with the name on the next line (VA, OF 178)
+            R(rf"{_ITEM}(?i:printed name of examiner|examining physician[’'`]?s name|physician name)"
+              rf"{_NEXT_LINE}{DR}?(?P<v>{PERSON})", 0.93, MULTI),
+            # VA questionnaires: "18B. Examiner's printed name and title (...)" mid-line
+            R(rf"(?i:examiner[’'`]?s printed name)[^\n]*\n[ \t_|]*{DR}?(?P<v>{PERSON})", 0.93,
+              MULTI),
+            # CMS certificates of medical necessity: two lines under "PHYSICIAN NAME, ADDRESS, ..."
+            R(rf"(?i:physician name, address)[^\n]*\n(?:[^\n]*(?i:if applicable)[^\n]*\n)?[ \t_|.]*"
+              rf"{DR}?(?P<v>{PERSON})", 0.9, MULTI),
+            R(rf"^[ \t_|]*{DR}(?P<v>{PERSON})", 0.9, MULTI),
         )),
     ),
     "correspondence": (
@@ -221,7 +333,7 @@ PARSERS: dict[str, Callable[[str], tuple[str | None, float]]] = {
     "date": p.parse_date,
     "money": p.parse_amount,
     "iban": p.normalize_iban,
-    "name": p.clean_name,
+    "name": p.clean_person_name,
     "org": p.clean_name,
     "reference": p.clean_reference,
     "text": p.clean_name,
@@ -266,6 +378,31 @@ def _far_from_subtotal(total: str, text: str) -> bool:
     return ratio < 0.5 or ratio > 2
 
 
+# Evidence of a document's numeric date order: a format printed on the form, OCR misreadings
+# included ("(mmidd/yyyy)", "MM/DDIYYYY", "Date (Month, Day, Year)"), or a date that can only
+# be read one way ("10/29/2025", "29/10/2025").
+_MDY_HINT = re.compile(r"\bmm[\s/|il1y.\-]{0,2}dd[\s/|il1y.\-]{0,2}yy(?:yy)?\b|"
+                       r"\bmonth[ ,/]+day[ ,/]+year\b", re.IGNORECASE)
+_DMY_HINT = re.compile(r"\bdd[\s/|il1.\-]{0,2}mm[\s/|il1.\-]{0,2}yy(?:yy)?\b|"
+                       r"\bday[ ,/]+month[ ,/]+year\b", re.IGNORECASE)
+_NUMERIC_DATE = re.compile(r"(?<!\d)(\d{1,2})[./](\d{1,2})[./]\d{4}(?!\d)")
+
+
+def date_order(pages: list[str]) -> str | None:
+    """The document's numeric date order, "mdy" or "dmy", or None when nothing on it says, or
+    it says both."""
+    text = "\n".join(pages)
+    votes = {"mdy": bool(_MDY_HINT.search(text)), "dmy": bool(_DMY_HINT.search(text))}
+    for m in _NUMERIC_DATE.finditer(text):
+        a, b = int(m[1]), int(m[2])
+        if 12 < a <= 31 and 1 <= b <= 12:  # an OCR misreading ("98/07/1987") is no evidence
+            votes["dmy"] = True
+        elif 12 < b <= 31 and 1 <= a <= 12:
+            votes["mdy"] = True
+    found = [k for k, v in votes.items() if v]
+    return found[0] if len(found) == 1 else None
+
+
 def _ocr_factor(page_confidence: float | None) -> float:
     if page_confidence is None:
         return 1.0  # text layer: exact
@@ -289,11 +426,12 @@ class RuleBasedExtractor:
         """`page_words` (optional) are the OCR's words per page: values read from a word with
         low OCR confidence get the `ocr_low_confidence` review hint."""
         confs = page_confidences or [None] * len(pages)
+        order = date_order(pages)
         results: dict[str, Extraction] = {}
         for fdef in FIELDS.get(doc_type, ()):
             if fdef.kind == "currency":
                 continue
-            results[fdef.name] = self._extract_field(fdef, pages, confs)
+            results[fdef.name] = self._extract_field(fdef, pages, confs, order)
         if doc_type == "invoice":
             total = results.get("total_amount")
             if total and total.value and total.page_number and total.span_start is not None:
@@ -319,32 +457,56 @@ class RuleBasedExtractor:
         return [results[f.name] for f in FIELDS.get(doc_type, ()) if f.name in results]
 
     def _extract_field(
-        self, fdef: FieldDef, pages: list[str], confs: list[float | None]
+        self, fdef: FieldDef, pages: list[str], confs: list[float | None], order: str | None = None
     ) -> Extraction:
         parser = PARSERS[fdef.kind]
-        candidates: list[tuple[float, str, str, int, int, int, str | None]] = []
+        candidates: list[tuple[float, str, str, int, int, int, tuple[str, ...]]] = []
+        strong_found = False
         for rule_rank, rule in enumerate(fdef.rules):
             regex = re.compile(rule.pattern, rule.flags)
             for page_index, text in enumerate(pages):
                 for m in regex.finditer(text):
-                    raw = m.group("v") if "v" in m.groupdict() else m.group(0)
-                    if raw is None:
+                    groups = m.groupdict()
+                    if groups.get("first") and groups.get("last"):
+                        raw = f"{m['first']} {m['last']}"
+                        start, end = m.start("first"), m.end("last")
+                    elif groups.get("v") is not None:
+                        raw = m["v"]
+                        start, end = m.span("v")
+                    else:
                         continue
-                    start, end = m.span("v")
                     if fdef.kind == "money":
                         num = re.search(p.AMOUNT_NUM, raw)
                         if not num:
                             continue
                         start, end = start + num.start(), start + num.end()
                         raw = num.group(0)
-                    value, quality = parser(raw)
+                    hints = (rule.review_hint,) if rule.review_hint else ()
+                    plausible = True
+                    if fdef.kind == "date":
+                        value, quality = p.parse_date(raw, order)
+                        if order is None and p.date_order_ambiguous(raw):
+                            hints = (*hints, DATE_ORDER_UNKNOWN)
+                    elif fdef.kind == "name":
+                        value, quality = p.clean_person_name(raw, rule.reorder)
+                        if value and (" " not in value or re.search(r"\d", value)
+                                      or _CONTINUES.match(text, end)):
+                            hints = (*hints, NAME_IMPLAUSIBLE)
+                            plausible = False
+                            if not re.search(r"\d", value):  # a digit already lowered the quality
+                                quality *= 0.6
+                    else:
+                        value, quality = parser(raw)
                     if value is None:
                         continue
                     score = rule.strength * quality * _ocr_factor(confs[page_index])
                     candidates.append((score - rule_rank * 1e-3, value, raw, page_index + 1, start, end,
-                                       rule.review_hint))
-            if candidates and rule.strength >= 0.9:
-                break  # a strong anchored rule matched; do not mix in weaker evidence
+                                       hints))
+                    strong_found = strong_found or plausible
+            if strong_found and rule.strength >= 0.9:
+                # A strong anchored rule matched; do not mix in weaker evidence. An implausible name
+                # ("Leila" from "Leila 5jöberg") does not count: a weaker rule may still read it whole.
+                break
         if not candidates:
             return Extraction(fdef.name, None, None, 0.0, None, None, None)
         candidates.sort(key=lambda c: c[0], reverse=True)
@@ -352,8 +514,7 @@ class RuleBasedExtractor:
         distinct = {c[1] for c in candidates}
         agreement = 1.0 if len(distinct) == 1 else 0.8  # conflicting evidence lowers confidence
         confidence = round(max(0.0, min(1.0, best[0] * agreement)), 4)
-        hints = (best[6],) if best[6] else ()
-        return Extraction(fdef.name, best[2], best[1], confidence, best[3], best[4], best[5], hints)
+        return Extraction(fdef.name, best[2], best[1], confidence, best[3], best[4], best[5], best[6])
 
     def _parties(
         self, pages: list[str], confs: list[float | None], results: dict[str, Extraction]

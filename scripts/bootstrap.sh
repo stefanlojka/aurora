@@ -6,9 +6,9 @@
 #  4. if no production model exists: train, evaluate and register models
 #     reproducibly from the versioned synthetic dataset.
 #       0.9.0  original training layouts  -> fails its quality gates (kept as evidence)
-#       1.1.1  more diverse layouts       -> passes gates, promoted to production
-#     (1.0.0 and 1.1.0 were the same configuration with extractor rules-1.1.0 and
-#     rules-1.2.0; they can no longer be reproduced from this code. 1.2.1 is also trained
+#       1.1.2  more diverse layouts       -> passes gates, promoted to production
+#     (1.0.0, 1.1.0 and 1.1.1 were the same configuration with extractor rules-1.1.0,
+#     rules-1.2.0 and rules-1.3.0; they can no longer be reproduced from this code. 1.2.1 is also trained
 #     on third-party data, which is never part of the image (`make train-external`). Upgrading a deployment is a manual step: see the runbook.)
 set -eu
 cd /app
@@ -28,8 +28,8 @@ else
     echo "[bootstrap] no production model: training bootstrap models (takes ~1-2 minutes)"
     OUT=/tmp/aurora-models
     python -m ml.training.train_classifier --version 0.9.0 --template-set v1 --out "$OUT"
-    python -m ml.training.train_classifier --version 1.1.1 --template-set v2 --out "$OUT"
+    python -m ml.training.train_classifier --version 1.1.2 --template-set v2 --out "$OUT"
     python -m app.cli register-model "$OUT/document-classifier/0.9.0"
-    python -m app.cli register-model "$OUT/document-classifier/1.1.1" --promote
+    python -m app.cli register-model "$OUT/document-classifier/1.1.2" --promote
 fi
 echo "[bootstrap] done"

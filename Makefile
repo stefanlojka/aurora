@@ -72,7 +72,7 @@ samples: ## Regenerate the deterministic sample documents in samples/
 	$(PY) scripts/generate_samples.py
 
 train: ## Train + evaluate the release model configuration (synthetic data only) into artifacts/models
-	$(PY) -m ml.training.train_classifier --version 1.1.1 --template-set v2 --out artifacts/models
+	$(PY) -m ml.training.train_classifier --version 1.1.2 --template-set v2 --out artifacts/models
 
 train-external: ## Train + evaluate model 1.2.1 on synthetic data plus CUAD's and FATURA's training splits; run fetch-data and external-ocr first
 	$(PY) -m ml.training.train_classifier --version 1.2.1 --template-set v2 --external cuad,fatura --out artifacts/models
@@ -100,14 +100,14 @@ external-forms: ## Fill the pinned US federal forms (downloaded by hand into dat
 			--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py $$set --split test --split train --split validation || exit 1; \
 	done
 
-external-eval: ## Evaluate the 1.1.1 package on the test splits of CUAD, FATURA and the filled forms and rewrite docs/evaluation/external-*; run fetch-data, external-ocr, external-forms and train first
+external-eval: ## Evaluate the 1.1.2 package on the test splits of CUAD, FATURA and the filled forms and rewrite docs/evaluation/external-*; run fetch-data, external-ocr, external-forms and train first
 	$(PY) scripts/evaluate_external.py cuad
 	$(PY) scripts/evaluate_external.py fatura
 	$(PY) scripts/evaluate_external.py us-medical-forms
 	$(PY) scripts/evaluate_external.py us-application-forms
 
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
-	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.1 docs/evaluation/document-classifier-1.1.1.json
+	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.2 docs/evaluation/document-classifier-1.1.2.json
 
 model-release: ## Build the release archive of the third-party-trained package into artifacts/releases (after evaluation-check-external)
 	$(PY) scripts/build_model_release.py artifacts/models/document-classifier/1.2.1

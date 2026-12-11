@@ -48,7 +48,23 @@ IBAN_BODY = r"[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,4})?"
 IBAN_RE = re.compile(rf"\b({IBAN_BODY})\b")
 
 
-def parse_date(raw: str) -> tuple[str | None, float]:
+# The order of a numeric date's first two parts: "dmy" (European, the default) or "mdy" (US).
+DATE_ORDERS = ("dmy", "mdy")
+_NUMERIC_DATE = re.compile(r"(\d{1,2})[./](\d{1,2})[./](\d{4})")
+
+
+def date_order_ambiguous(raw: str) -> bool:
+    """A numeric date that reads as two different dates ("03/04/2025"), whichever order."""
+    m = _NUMERIC_DATE.fullmatch(raw.strip())
+    return bool(m) and int(m[1]) <= 12 and int(m[2]) <= 12 and m[1].lstrip("0") != m[2].lstrip("0")
+
+
+def parse_date(raw: str, order: str | None = None) -> tuple[str | None, float]:
+    """`order`: the document's numeric date order, if known (see the extractor). Without it,
+    a numeric date is read in the only order that is valid ("10/29/2025" month first,
+    "29/10/2025" day first), and day first when both are valid, with lower quality."""
+    if order not in (None, *DATE_ORDERS):
+        raise ValueError(f"unknown date order {order}")
     s = raw.strip().lower().replace(",", ", ").replace("  ", " ")
     s = re.sub(rf"\b({MONTH_ALT})\.", r"\1", s)  # "Sept." -> "sept"
     try:
@@ -60,12 +76,16 @@ def parse_date(raw: str) -> tuple[str | None, float]:
         m = re.fullmatch(rf"({MONTH_ALT})\s+(\d{{1,2}}),\s*(\d{{4}})", s)
         if m:
             return date(int(m[3]), MONTHS[m[1]], int(m[2])).isoformat(), 0.98
-        m = re.fullmatch(r"(\d{1,2})[./](\d{1,2})[./](\d{4})", s)
+        m = _NUMERIC_DATE.fullmatch(s)
         if m:
-            # European order (day first). Ambiguous when both parts are <= 12.
-            day, month = int(m[1]), int(m[2])
-            quality = 0.9 if day <= 12 else 0.97
-            return date(int(m[3]), month, day).isoformat(), quality
+            a, b, year = int(m[1]), int(m[2]), int(m[3])
+            if order is None:
+                order = "mdy" if b > 12 >= a else "dmy"
+                quality = 0.9 if a <= 12 and b <= 12 else 0.97
+            else:
+                quality = 0.97
+            day, month = (a, b) if order == "dmy" else (b, a)
+            return date(year, month, day).isoformat(), quality
     except ValueError:
         return None, 0.0
     return None, 0.0
@@ -136,6 +156,23 @@ def clean_name(raw: str) -> tuple[str | None, float]:
     if re.search(r"\d", s):
         quality = 0.6  # names rarely contain digits; likely an OCR error
     return s, quality
+
+
+def clean_person_name(raw: str, reorder: bool = False) -> tuple[str | None, float]:
+    """A person's name: a "Dr." before it and a credential after it ("Anna Berg, MD") are
+    dropped, and so is what follows a full stop after a word; with `reorder`, "Last, First
+    Middle" becomes "First Middle Last"."""
+    s = re.sub(r"\s+", " ", raw).strip(" _|.,:;")
+    s = re.sub(r"^(?:Dr[.,]?|Doctor) ", "", s)
+    # A full stop after a word ends the name: "Ida Hedlund. Norrby Medical Clinic"
+    s = re.split(r"(?<=[a-zåäöéü]{2})\. ", s)[0]
+    s = re.sub(r",? (?:MD|M\.D\.|DO|D\.O\.|NP|PA-C|DDS|DMD|Ph\.?D\.?|Psy\.?D\.?)$", "", s)
+    if reorder and s.count(",") == 1:
+        last, first = (x.strip() for x in s.split(","))
+        s = f"{first} {last}"
+    if len(s) < 2:
+        return None, 0.0
+    return s, 0.6 if re.search(r"\d", s) else 1.0
 
 
 def clean_reference(raw: str) -> tuple[str | None, float]:
