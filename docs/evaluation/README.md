@@ -284,6 +284,34 @@ Configuration 1, measured on 2026-12-11:
 
 *Outcome.* 1.5.0 was closed on 2026-12-11 after configuration 1, by the product owner's decision. No other configuration was tried, no 1.5.0 was trained, and no test split was read. The configurations that remained were the options already tried after 1.4.0, none of which had brought the left-out-layout gate below 24. Kept in the code: the ten forms, the forms' own validation families and `family_gates`. Every later model trained on the forms is held to the family gate, and the validation families stay out of every test. 1.1.1 remains the production model.
 
+**Pre-registration: 1.2.1 with a novelty guard in an embedding space (1.2.2). Written on 2026-12-11, before any embedding model was downloaded or any document embedded** ([ADR 0012](../adr/0012-embedding-novelty-guard.md), proposed). It is designed after 1.2.1's test results on the forms and after the TF-IDF novelty guard's training-data results above; what it fixes in advance is everything from here on.
+
+*Why.* 1.2.1 auto-accepts contracts and invoices that 1.1.1 sends to review, but also auto-accepts US federal forms as contracts. The TF-IDF guard stopped the medical forms but not the applications (80 of 320 still auto-accepted). This measures the same guard rule with only the feature space changed.
+
+*Fixed now:*
+- **Classifier:** the published 1.2.1 package, unchanged, at its threshold of 0.967. Its dataset is rebuilt by the current code, and the version must equal 1.2.1's (`synthetic-1.1.0-s42-ac3c4a39eb+cuad+fatura-5c7d255252`), or the experiment stops.
+- **Embedding model:** `BAAI/bge-small-en-v1.5` (MIT), revision `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a`, `model.safetensors` SHA-256 `3c9f31665447c8911517620762200d2245a2518d6e7208acc78cd9db317e21ad`. Run on CPU with no network.
+- **A document's embedding:** its text is split into chunks of at most 510 tokens, and the first 8 chunks are kept. Each chunk gives its normalised first-token (CLS) vector, the model's own pooling. The document vector is their mean, normalised.
+- **The guard:** the reference set is 1.2.1's training documents, and the cut-off is the 1st percentile of 1.2.1's validation documents' scores. A document is auto-accepted only if 1.2.1's confidence is at least its threshold and the guard passes it. There are two variants, as for the TF-IDF guard:
+  - **primary:** one cut-off on the highest cosine similarity to any reference document;
+  - **reported:** the same, among reference documents of the predicted type, with a cut-off per type.
+- **Nothing is fitted on the forms.** The cut-off comes from 1.2.1's own data only.
+
+*Stages and success criterion:*
+
+1. **Training data** (the forms' training splits, an unseen source for 1.2.1, as in the TF-IDF guard's table). Passes if a variant auto-accepts no wrong type on both form sets, the primary if both do; that variant is carried forward. The share of 1.2.1's validation documents sent to review is reported. The left-out-layout gate can't get worse, since the guard only sends documents to review, and isn't rerun.
+2. **The forms' validation families** (GSA, USCIS, NRC, FWS; never measured with any model), measured once with the carried variant. Passes if no wrong type is auto-accepted.
+3. **Only if both pass:** a 1.2.2 package (1.2.1, the guard and the pinned embedding model) is built through the release pipeline and measured once on every test split. It counts as better than 1.1.1 only if:
+   - it passes every gate in `quality_gates.json`, including the unseen-source gates;
+   - it auto-accepts no wrong type on any test split;
+   - it auto-accepts more of CUAD's and FATURA's test documents than 1.1.1, which auto-accepts none.
+4. **If a stage fails,** the result is recorded here and the guard isn't tuned further; 1.1.1 stays in production.
+
+*Limits, stated in advance:*
+- **The test forms aren't fresh for 1.2.1.** It was measured on them, and they motivated this guard. The validation families are the clean check.
+- **Packaging needs a privacy decision first** (ADR 0012): the reference embeddings include CUAD contracts.
+- **Synthetic fills aren't real documents.** A pass shows the guard separates these sources, not that it catches every unseen type.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:

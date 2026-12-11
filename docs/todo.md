@@ -38,6 +38,11 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
         - [x] Add a validation split to the form sets and the `family_gates` gate.
         - [x] Run the training-data gates; record every configuration tried. Configuration 1 (the released defaults): synthetic gates and `family_gates` pass, `layout_gates` fails (287 wrong auto-accepted). No test split read. Closed by the product owner's decision: no other configuration tried.
         - [x] ~~Only if they pass: train 1.5.0 once and measure it once.~~ Not reached.
+      - [ ] **1.2.2, pre-registered on 2026-12-11** ([evaluation README](evaluation/README.md#training-on-third-party-data-slice-4), [ADR 0012](adr/0012-embedding-novelty-guard.md)): 1.2.1 with a novelty guard in a text-embedding space. Steps:
+        - [ ] Install the `transformer` extra and the pinned embedding model (approved download).
+        - [ ] Stage 1: the forms' training splits.
+        - [ ] Stage 2: the forms' validation families, once.
+        - [ ] Only if both pass: a privacy decision on the reference embeddings, then package 1.2.2 and measure it once.
       - [ ] Using the third-party data safely needs real reviewed documents (the `--feedback` path) to set a calibration or a novelty cut-off with. Not possible without a real deployment.
       - [ ] Measure 1.1.1 and 1.2.1 on SF-424 and FSA-2001 (`make external-eval` rewrites the reports with all five application test forms), if wanted.
       - [x] Gate every model trained on third-party data on the external sources it wasn't trained on (`unseen_source_gates`: no auto-accepted wrong type). 1.2.1 fails it on both form sets.
