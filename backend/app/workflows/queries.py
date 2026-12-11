@@ -262,10 +262,13 @@ def overview(session: Session, principal: Principal) -> dict:
         .where(ClassificationPrediction.run_id.in_(run_ids))
         .group_by(ClassificationPrediction.model_name, ClassificationPrediction.model_version)
     ).all()
+    # Group by the label, not the expression again: each JSON key is its own bind
+    # parameter, and PostgreSQL can't tell that two of them are the same expression.
+    decision = ProcessingRun.routing["decision"].astext.label("decision")
     routing_rows = session.execute(
-        select(ProcessingRun.routing["decision"].astext, func.count())
+        select(decision, func.count())
         .where(ProcessingRun.id.in_(run_ids), ProcessingRun.routing.is_not(None))
-        .group_by(ProcessingRun.routing["decision"].astext)
+        .group_by(decision)
     ).all()
     stage_stats = session.execute(
         select(

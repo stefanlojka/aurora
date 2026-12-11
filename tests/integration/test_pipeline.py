@@ -326,3 +326,13 @@ def test_lease_renewer_stops_at_max_runtime(client, auth, session, monkeypatch):
     renewer.join(timeout=2)
     assert not renewer.is_alive()
     assert 1 <= len(renewals) <= 6
+
+
+def test_overview_counts_processed_documents(client, auth, dispatcher, production_model):
+    """With data in it: grouping by the routing decision once failed on PostgreSQL."""
+    r = upload(client, auth("reviewer"), "invoice-digital.pdf").json()
+    process(r["run_id"], dispatcher)
+    response = client.get("/api/v1/overview", headers=auth("reviewer"))
+    assert response.status_code == 200
+    routing = response.json()["routing"]
+    assert sum(routing.values()) == 1 and set(routing) <= {"straight_through", "review_required"}
