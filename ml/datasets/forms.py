@@ -33,6 +33,13 @@ in test, which measures whether a model learned the agency instead of the docume
 With so few forms, the classification evidence is per form, not per instance: 100 instances
 of one form are 100 readings of the same layout and wording.
 
+**Validation**, pre-registered for 1.5.0 on 2026-12-10 (docs/evaluation/README.md): whole
+families from agencies in no other split. Medical certificates: GSA's SF 88, USCIS's I-693
+and NRC Form 396; applications: USCIS's I-90, NRC Form 398 and FWS Form 3-200-60. More
+training families came with them: OPM's OF 178 and CMS's certificates of medical necessity
+(CMS-484, CMS-847), which count as medical certificates (the product owner's decision), and
+the Department of Education's disability discharge application (the applicant's pages).
+
 **Gold values** are the values printed, normalised (ISO dates, "First Last"). A field is
 scored only where the form has an unambiguous place for it; otherwise it is excluded with
 the reason, and any value found there counts as found without gold.
@@ -59,7 +66,8 @@ DPI = 200
 FORMS_DIR = "forms"
 FILLED_DIR = "filled"
 OCR_DIR = "ocr"
-INSTANCES = {"train": 40, "test": 100}
+INSTANCES = {"train": 40, "validation": 40, "test": 100}
+SPLITS = ("train", "validation", "test")
 FONT_PT = 10.0
 MIN_FONT_PT = 6.0
 
@@ -853,6 +861,332 @@ def fill_fsa2001(v: Values) -> Filled:
         "service_requested": "a farm loan is not in AURORA's list of services"}
 
 
+# --- more families, pre-registered for 1.5.0 (docs/evaluation/README.md, 2026-12-10) -----
+# Identifiers that could coincide with a real one (Medicare IDs, NPIs, A-Numbers, docket
+# numbers) are left blank, as Social Security numbers are.
+
+CMN = ("a certificate of medical necessity certifies a need for equipment, not a period of "
+       "incapacity")
+FIT_FOR_DUTY = "a medical fitness certification, not a period of incapacity"
+EQUIPMENT = [("E0260", "Hospital bed, semi-electric"), ("E1390", "Oxygen concentrator"),
+             ("E0748", "Osteogenesis stimulator, spinal"), ("E0601", "CPAP device"),
+             ("E0747", "Osteogenesis stimulator, non-spinal")]
+ICD10 = ["M81.0", "S82.201A", "J44.9", "M48.06", "G47.33", "I50.9"]
+NURSE_TITLES = ["Registered nurse", "Physician assistant", "Nurse practitioner"]
+
+
+def _short(d: date) -> tuple[str, str, str]:
+    """Month, day and two-digit year, for boxes printed as __/__/__."""
+    return f"{d.month:02d}", f"{d.day:02d}", f"{d.year % 100:02d}"
+
+
+def _cmn(v: Values, fields: dict[str, str], date_boxes: tuple[str, str, str],
+         initial: Callable[[date], dict[str, str]]) -> Filled:
+    """A certificate of medical necessity (CMS-484, CMS-847): one layout, its own field names.
+    Section B may be answered by someone other than the physician: another name."""
+    first, last = _names(v)
+    patient = f"{first} {last}"
+    doctor, doctor_printed = _physician(v)
+    issue = v.day()
+    town, state, zip_code = _town(v)
+    ptown, pstate, pzip = _town(v)
+    born = v.day(date(1930, 1, 1), date(1975, 12, 31))
+    code, item = v.r.choice(EQUIPMENT)
+    widgets = {
+        fields["patient"]: f"{patient}, {_street(v)}, {town}, {state[:2].upper()} {zip_code}",
+        fields["supplier"]: f"{v.company()} Medical Supply, {_street(v)}, {v.r.choice(TOWNS)}",
+        fields["physician"]: f"{doctor_printed}, {v.r.choice(CLINICS)}, {_street(v)}, {ptown}, "
+                             f"{pstate[:2].upper()} {pzip}",
+        fields["need"]: str(v.r.choice([6, 12, 99])), fields["diagnosis"]: v.r.choice(ICD10),
+        fields["sex"]: v.r.choice(["M", "F"]), fields["height"]: str(v.r.randint(60, 76)),
+        fields["weight"]: str(v.r.randint(110, 260)),
+        fields["items"]: f"{code} {item}",
+        **dict(zip(date_boxes, _boxes(issue), strict=True)),
+        **initial(issue - timedelta(days=v.r.randint(0, 20))),
+        **fields["dob"](born),
+    }
+    if v.r.random() < 0.5:  # Section B answered by a nurse: another name
+        widgets |= {"NAME": v.person(), "TITLE": v.r.choice(NURSE_TITLES),
+                    "EMPLOYER": v.r.choice(CLINICS)}
+    gold = {"patient_name": patient, "physician_name": doctor, "issue_date": issue.isoformat()}
+    # The patient's name shares its box with the address; the date of signature is in boxes.
+    return widgets, gold, {"physician_name": doctor}, {"incapacity_from": CMN,
+                                                       "incapacity_to": CMN}
+
+
+def fill_cms484(v: Values) -> Filled:
+    return _cmn(v, {
+        "patient": "Patient Name, Address, Telephone and HICN",
+        "supplier": "Supplier Name, Address, Telephone and NSC or NPI#",
+        "physician": "PHYSICIAN NAME, ADDRESS Printed or Typed PHYSICIAN’S NSC or UPIN",
+        "need": "EST LENGTH OF NEED # OF MONTHS", "diagnosis": "Diagnosis Code (ICD-9).1",
+        "sex": "Sex", "height": "height in inches", "weight": "weight", "items": "1",
+        "dob": lambda d: dict(zip(("PT DOB", "DOB 2", "DOB 3"), _boxes(d), strict=True)),
+    }, ("dtbx1", "dtbox2", "dtbx3"), lambda d: dict(zip(
+        ("Initial Date.0.0.0.0", "Initial Date.1.0.0.0", "Initial Date.2.0.0.0"), _short(d),
+        strict=True)))
+
+
+def fill_cms847(v: Values) -> Filled:
+    return _cmn(v, {
+        "patient": "patient name, address", "supplier": "supplier name, address",
+        "physician": "physician name", "need": "EST LENGTH OF NEED in months",
+        "diagnosis": "diagnosis code", "sex": "sex ( m or F)", "height": "ht. in inches",
+        "weight": "wt. in pounds", "items": "Supply ItemService Procedure CodesRow1",
+        "dob": lambda d: {"pt. dob": us(d)},
+    }, ("DATE", "undefined_4", "undefined_5"),
+        lambda d: {"initial certification date": "/".join(_short(d))})
+
+
+def fill_of178(v: Values) -> Filled:
+    first, last = _names(v)
+    patient = f"{first} {last}"
+    doctor, doctor_printed = _physician(v)
+    issue = v.day()
+    signed = issue - timedelta(days=v.r.randint(3, 30))  # the employee's part comes first
+    born = v.day(date(1960, 1, 1), date(2004, 12, 31))
+    town, state, zip_code = _town(v)
+    ptown, pstate, pzip = _town(v)
+    widgets = {
+        "Applicant/Employee": patient, "BottomDate": us(signed),
+        "Name": f"{last}, {first}", "Birthdate": us(born),
+        "address": f"{_street(v)}, {town}, {state} {zip_code}", "Phone": _phone(v),
+        "SignDate": us(signed), "Position": v.r.choice(JOB_TITLES),
+        "PositionDescription": "Field work outdoors; lifts up to 50 pounds; drives a vehicle",
+        "Feet": str(v.r.randint(5, 6)), "Inches": str(v.r.randint(0, 11)),
+        "Weight": str(v.r.randint(110, 240)),
+        "BloodPressure": f"{v.r.randint(108, 138)}/{v.r.randint(66, 88)}",
+        "Pulse": str(v.r.randint(56, 92)), "Heart": "Normal size, rate and rhythm",
+        "Conclusions": v.r.choice(["No limiting conditions found",
+                                   "Avoid lifting over 30 pounds for three months"]),
+        "PhysicianName": doctor_printed,
+        "PhysicianAddress": f"{v.r.choice(CLINICS)}, {_street(v)}, {ptown}, {pstate} {pzip}",
+        "PhysicianPhone": _phone(v), "PhysicianDate": us(issue),
+    }
+    if v.r.random() < 0.5:  # the agency's medical officer has reviewed it: another name and date
+        widgets |= {"QualifiedWhy": "Meets the medical standards of the position",
+                    "MedicalOfficerName": f"{v.person()}, MD",
+                    "MedicalOfficerDate": us(issue + timedelta(days=v.r.randint(2, 20)))}
+    gold = {"patient_name": patient, "physician_name": doctor, "issue_date": issue.isoformat()}
+    printed = {"patient_name": patient, "physician_name": doctor, "issue_date": us(issue)}
+    return widgets, gold, printed, {"incapacity_from": FIT_FOR_DUTY,
+                                    "incapacity_to": FIT_FOR_DUTY}
+
+
+SF88 = "form1[0].#subform["
+
+
+def fill_sf88(v: Values) -> Filled:
+    first, last = _names(v)
+    doctor, doctor_printed = _physician(v)
+    exam = v.day()
+    born = v.day(date(1960, 1, 1), date(2004, 12, 31))
+    town, state, zip_code = _town(v)
+    p1, p2 = SF88 + "0].", SF88 + "1]."
+    listed = f"{last} {first}"  # LAST NAME - FIRST NAME - MIDDLE
+    widgets = {
+        p1 + "FULLNAME[0]": listed, p1 + "EXAMDate[0]": us(exam),
+        p1 + "COMPONENT[0]": v.r.choice(JOB_TITLES),
+        p1 + "HOMEADDRESS[0]": f"{_street(v)}, {town}, {state} {zip_code}",
+        p1 + "ECONTACT[0]": f"{_names(v)[0]} {last}, {_street(v)}, {town}",
+        p1 + "DOB[0]": us(born), p1 + "AGE[0]": str((exam - born).days // 365),
+        p1 + "BIRTHPLACE[0]": f"{v.r.choice(TOWNS)}, {v.r.choice(STATES)}",
+        p1 + "AGENCY[0]": v.r.choice(FEDERAL_EMPLOYERS)[:40],
+        p1 + "EXAMINERNAMEADDY[0]": f"{v.r.choice(CLINICS)}, {_street(v)}, {town}",
+        p1 + "RATINGSPACIALTY[0]": v.r.choice(SPECIALTIES),
+        p1 + "PURPOSE[0]": v.r.choice(["Pre-employment", "Periodic", "Fitness for duty"]),
+        p2 + "SECONDNAME[0]": listed, p2 + "HEIGHT[0]": str(v.r.randint(60, 76)),
+        p2 + "WEIGHT[0]": str(v.r.randint(110, 240)),
+        p2 + "SUMMARY[0]": v.r.choice(["No significant defects", "Mild myopia, corrected"]),
+        p2 + "PHYSICIANNAME1[0]": doctor_printed,
+    }
+    if v.r.random() < 0.5:  # a reviewing officer approves it: another name
+        widgets[p2 + "REVIEWOFFICER[0]"] = v.person()
+    gold = {"patient_name": f"{first} {last}", "physician_name": doctor,
+            "issue_date": exam.isoformat()}
+    # The examinee's name is printed last name first; the form's only date of its own is the
+    # date of the examination, at its top.
+    return widgets, gold, {"physician_name": doctor, "issue_date": us(exam)}, {
+        "incapacity_from": FIT_FOR_DUTY, "incapacity_to": FIT_FOR_DUTY}
+
+
+I693 = "form1[0].#subform["
+
+
+def _i693_header(first: str, last: str) -> dict[str, str]:
+    """The examinee's name at the top of pages 1 to 13."""
+    out = {}
+    for page in range(1, 14):
+        if page == 12:
+            prefix, n = "form1[0].P13[0].", 0
+        else:
+            prefix, n = f"{I693}{page - 1}].", page - 1 if page < 12 else 11
+        out |= {f"{prefix}Pt1Line1a_FamilyName[{n}]": last,
+                f"{prefix}Pt1Line1b_GivenName[{n}]": first}
+    return out
+
+
+def fill_i693(v: Values) -> Filled:
+    first, last = _names(v)
+    sfirst, slast = _names(v)
+    issue = v.day()
+    signed = issue - timedelta(days=v.r.randint(5, 30))  # the applicant signs first
+    exams = sorted(signed + timedelta(days=v.r.randint(0, 25)) for _ in range(2))
+    born = v.day(date(1960, 1, 1), date(2006, 12, 31))
+    stown, _, szip = _town(v)
+    p1, p2, p4, p5 = (f"{I693}{i}]." for i in (0, 1, 3, 4))
+    widgets = {
+        **_i693_header(first, last),
+        p1 + "Pt1Line2_StreetNumberName[0]": _street(v), p1 + "Pt1Line3_DateOfBirth[0]": us(born),
+        p2 + "Pt2Line3_DaytimePhone[0]": _phone(v), p2 + "Pt2Line6_DateofSignature[0]": us(signed),
+        p4 + "Pt6Line2_DateoExam[0]": us(signed),
+        p4 + "Pt6Line3_DateofExam1[0]": us(exams[0]), p4 + "Pt6Line3_DateofExam2[0]": us(exams[1]),
+        p4 + "Pt7Line1_FamilyName[0]": slast, p4 + "Pt7Line1_GivenName[0]": sfirst,
+        p4 + "Pt7Line2_MedPracticeName[0]": v.r.choice(CLINICS),
+        p4 + "Pt7Line3_StreetNumberName[0]": _street(v), p4 + "Pt7Line3_CityOrTown[0]": stown,
+        p4 + "Pt7Line3_ZipCode[0]": szip, p4 + "Pt7Line5_DaytimePhone[0]": _phone(v),
+        p5 + "Pt7Line8_DateofSignature[0]": us(issue),
+    }
+    gold = {"patient_name": f"{first} {last}", "physician_name": f"{sfirst} {slast}",
+            "issue_date": issue.isoformat()}
+    # Both names are printed in separate boxes, family name first.
+    return widgets, gold, {"issue_date": us(issue)}, {"incapacity_from": FIT_FOR_DUTY,
+                                                      "incapacity_to": FIT_FOR_DUTY}
+
+
+NRC396 = "form1[0]."
+
+
+def fill_nrc396(v: Values) -> Filled:
+    first, last = _names(v)
+    doctor, doctor_printed = _physician(v)
+    issue = v.day()
+    exam = issue - timedelta(days=v.r.randint(0, 14))
+    born = v.day(date(1960, 1, 1), date(2002, 12, 31))
+    town, state, zip_code = _town(v)
+    p1, p2 = NRC396 + "Mf1[0].", NRC396 + "Mf2[0]."
+    signed = issue + timedelta(days=v.r.randint(1, 10))  # applicant and management sign after
+    widgets = {
+        p1 + "Lst_Nme[0]": last, p1 + "Frst_Nme[0]": first, p2 + "Lst_Nme[0]": last,
+        p2 + "Frst_Nme[0]": first,
+        p1 + "Adr_Apl[0]": f"{_street(v)}, {town}, {state} {zip_code}",
+        p1 + "Facility[0]": f"{v.r.choice(TOWNS)} Generating Station", p1 + "DOB[0]": us(born),
+        p1 + "Dte_MR_BExam[0]": us(exam), p1 + "TPN_Phyis[0]": doctor_printed,
+        p1 + "Phy_Cert_Dte[0]": us(issue),
+        p2 + "Sig1_Dte[0]": us(signed), p2 + "PN_TSMR[0]": f"{v.person()}, Plant Manager",
+        p2 + "Sig2_Dte[0]": us(signed),
+    }
+    gold = {"patient_name": f"{first} {last}", "physician_name": doctor,
+            "issue_date": issue.isoformat()}
+    printed = {"physician_name": doctor, "issue_date": us(issue)}  # the name is in two boxes
+    return widgets, gold, printed, {"incapacity_from": FIT_FOR_DUTY,
+                                    "incapacity_to": FIT_FOR_DUTY}
+
+
+I90 = "form1[0].#subform["
+
+
+def fill_i90(v: Values) -> Filled:
+    first, last = _names(v)
+    signed = v.day()
+    born = v.day(date(1950, 1, 1), date(2005, 12, 31))
+    admitted = v.day(date(1985, 1, 1), date(2020, 12, 31))
+    town, _, zip_code = _town(v)
+    country, city = v.r.choice(BIRTHPLACES)
+    p1, p2, p3, p4 = (f"{I90}{i}]." for i in (0, 1, 2, 3))
+    widgets = {
+        p1 + "P1_Line3a_FamilyName[0]": last, p1 + "P1_Line3b_GivenName[0]": first,
+        p1 + "P1_Line6b_StreetNumberName[0]": _street(v), p1 + "P1_Line6d_CityOrTown[0]": town,
+        p1 + "P1_Line6f_ZipCode[0]": zip_code, p1 + "P1_Line6i_Country[0]": "United States",
+        p2 + "P1_Line9_DateOfBirth[0]": us(born), p2 + "P1_Line10_CityTownOfBirth[0]": city,
+        p2 + "P1_Line11_CountryofBirth[0]": country,
+        p2 + "P1_Line12_MotherGivenName[0]": _names(v)[0],
+        p2 + "P1_Line13_FatherGivenName[0]": _names(v)[0],
+        p2 + "P1_Line15_DateOfAdmission[0]": us(admitted),
+        p3 + "P3_Line3a_Destination[0]": f"{v.r.choice(TOWNS)}, {v.r.choice(STATES)}",
+        p4 + "P5_Line3_DaytimePhoneNumber[0]": _phone(v),
+        p4 + "P5_Line6b_DateofSignature[0]": us(signed),
+    }
+    if v.r.random() < 0.4:  # the name changed since the card was issued: the earlier one too
+        widgets |= {p1 + "P1_Line5a_FamilyName[0]": _names(v)[1],
+                    p1 + "P1_Line5b_GivenName[0]": first}
+    gold = {"applicant_name": f"{first} {last}", "application_date": signed.isoformat()}
+    return widgets, gold, {"application_date": us(signed)}, {  # the name is in two boxes
+        "application_number": NO_NUMBER,
+        "service_requested": "replacing a permanent resident card is not in AURORA's list of "
+                             "services"}
+
+
+NRC398 = "form1[0]."
+
+
+def fill_nrc398(v: Values) -> Filled:
+    first, last = _names(v)
+    signed = v.day()
+    born = v.day(date(1960, 1, 1), date(2002, 12, 31))
+    town, _, zip_code = _town(v)
+    p1, p2, p3 = NRC398 + "MF1[0].", NRC398 + "MF2[0].", NRC398 + "MF3[0]."
+    coordinator, manager = v.person(), v.person()
+    later = us(signed + timedelta(days=v.r.randint(0, 7)))
+    widgets = {
+        **{p + "Lst_Nme[0]": last for p in (p1, p2, p3)},
+        **{p + "Frst_Nme[0]": first for p in (p1, p2, p3)},
+        p1 + "Brth_Dte[0]": us(born), p1 + "Adr_No_Str[0]": _street(v), p1 + "Cty[0]": town,
+        p1 + "Zp_Cde[0]": zip_code,
+        p1 + "Nme_Appl_Facil1_15[0]": f"{v.r.choice(TOWNS)} Generating Station",
+        p3 + "Sig1_Dte[0]": us(signed),
+        p3 + "PNT_TC[0]": f"{coordinator}, Training Coordinator", p3 + "Sig2_Dte[0]": later,
+        p3 + "PNT_SMR[0]": f"{manager}, Site Vice President", p3 + "Sig3_Dte[0]": later,
+    }
+    gold = {"applicant_name": f"{first} {last}", "application_date": signed.isoformat()}
+    return widgets, gold, {"application_date": us(signed)}, {  # the name is in two boxes
+        "application_number": NO_NUMBER,
+        "service_requested": "a reactor operator licence is not in AURORA's list of services"}
+
+
+def fill_fws3_200_60(v: Values) -> Filled:
+    first, last = _names(v)
+    name = f"{first} {last}"
+    signed = v.day()
+    born = v.day(date(1950, 1, 1), date(2002, 12, 31))
+    town, state, zip_code = _town(v)
+    widgets = {
+        "1a Last name": last, "1b First name": first, "2 Date of birth mmddyyyy": us(born),
+        "3 Occupation": v.r.choice(["Zoo curator", "Aviculturist", "Reptile breeder",
+                                    "Nursery owner"]),
+        "4a AffiliationDoing business as see instructions": v.company(),
+        "5a Telephone number": _phone(v),
+        "1a Physical address US Street address Apartment  Suite  or Room  no PO Boxes":
+            _street(v),
+        "1b City": town, "1c State": state[:2].upper(), "1d Zip codePostal code": zip_code,
+        "1e CountyProvince": f"{town} County", "1f Country": "USA",
+        "Date mmddyyyy": us(signed), "Signatory's name": name, "Date of signature": us(signed),
+    }
+    gold = {"applicant_name": name, "application_date": signed.isoformat()}
+    printed = {"applicant_name": name, "application_date": us(signed)}
+    return widgets, gold, printed, {
+        "application_number": NO_NUMBER,
+        "service_requested": "a wildlife permit is not in AURORA's list of services"}
+
+
+def fill_tpd(v: Values) -> Filled:
+    first, last = _names(v)
+    name = f"{first} {last}"
+    signed = v.day()
+    born = v.day(date(1960, 1, 1), date(2004, 12, 31))
+    town, state, zip_code = _town(v)
+    widgets = {"Name": name, "Date of Birth": us(born), "Address": _street(v), "City": town,
+               "State": state[:2].upper(), "Zip Code": zip_code, "Phone - Primary": _phone(v),
+               "Date": us(signed)}
+    if v.r.random() < 0.3:  # a representative applies for the borrower: another name
+        widgets["Representative Name if (applicable)"] = v.person()
+    gold = {"applicant_name": name, "application_date": signed.isoformat()}
+    printed = {"applicant_name": name, "application_date": us(signed)}
+    return widgets, gold, printed, {
+        "application_number": NO_NUMBER,
+        "service_requested": "a student loan discharge is not in AURORA's list of services"}
+
+
 DOL_WHD, DOL_OWCP = "U.S. Department of Labor, Wage and Hour Division", \
     "U.S. Department of Labor, Office of Workers' Compensation Programs"
 SSA = "Social Security Administration"
@@ -876,12 +1210,26 @@ SBA1919_PAGE = "https://www.sba.gov/document/sba-form-1919-borrower-information-
 CMS_PAGE = "https://www.cms.gov/medicare/cms-forms/cms-forms/downloads/cms40b-e.pdf"
 FAA_PAGE = "https://www.faa.gov/airports/resources/forms/media/SF424"
 FSA_PAGE = "https://www.fsa.usda.gov/resources/programs/direct-loan-application-fsa2001-instructions"
+CMS484_PAGE = "https://www.cms.gov/medicare/cms-forms/cms-forms/downloads/cms484.pdf"
+CMS847_PAGE = "https://www.cms.gov/medicare/cms-forms/cms-forms/downloads/cms847.pdf"
+GSA = "U.S. General Services Administration (standard form)"
+SF88_PAGE = "https://www.gsa.gov/system/files/SF_88.pdf"
+USCIS = "U.S. Department of Homeland Security, U.S. Citizenship and Immigration Services"
+NRC = "U.S. Nuclear Regulatory Commission"
+NRC396_PAGE = "https://www.nrc.gov/docs/ML1308/ML13083A123.pdf"
+NRC398_PAGE = "https://www.nrc.gov/docs/ML1308/ML13083A127.pdf"
+FWS = "U.S. Department of the Interior, U.S. Fish and Wildlife Service"
+FWS_PAGE = ("https://www.fws.gov/sites/default/files/documents/"
+            "FWS%20Form%203-200-60%20Interstate%20Commerce.pdf")
+ED = "U.S. Department of Education, Federal Student Aid"
+TPD_PAGE = ("https://studentaid.gov/sites/default/files/"
+            "TotalandPermanentDisabilityDischargeApplication-en-us.pdf")
 
 FORM_SETS: dict[str, FormSet] = {
     "us-medical-forms": FormSet(
         name="us-medical-forms", label="medical_certificate",
-        title="US federal medical certification forms (DOL, VA, DOT), filled with synthetic "
-              "values",
+        title="US federal medical certification forms (DOL, VA, DOT, OPM, CMS, GSA, USCIS, "
+              "NRC), filled with synthetic values",
         homepage=HOMEPAGE,
         fields=("patient_name", "issue_date", "incapacity_from", "incapacity_to",
                 "physician_name"),
@@ -938,12 +1286,39 @@ FORM_SETS: dict[str, FormSet] = {
                  "9b699b7954371f40a72e71c9251c931dfbf1e80ac2973fe2a94692114e3c0813",
                  "Medical Examiner's Certificate (for Commercial Driver Medical Certification)",
                  FMCSA, "Rev 3/27/25", FMCSA_PAGE, (1,), "DOT FMCSA", "test", fill_mcsa5876),
+            # Pre-registered for 1.5.0 (2026-12-10): two training families and three
+            # validation families, from agencies in no other split.
+            Form("OF-178", "of178.pdf",
+                 "5b0ac635620549de6ae1210ff6693d8f7c4ebaf6fa194d38e4e1c7f5de5d9bc7",
+                 "Certificate of Medical Examination", OPM, "April 2012", OPM_PAGE,
+                 (2, 3, 4, 5, 6, 7), "OPM", "train", fill_of178),
+            Form("CMS-484", "cms484.pdf",
+                 "21f10a5cbd692e95191c5660c138ce8f3864612131e1cb6be2631c603a799b8c",
+                 "Certificate of Medical Necessity: Oxygen", CMS, "12/18", CMS484_PAGE, (1,),
+                 "CMS CMN", "train", fill_cms484),
+            Form("CMS-847", "cms847.pdf",
+                 "ca112db3f062b6cd15935f6cb1bd383b80a94b92400013fb70a8920a5cdb828a",
+                 "Certificate of Medical Necessity: Osteogenesis Stimulators", CMS, "06/19",
+                 CMS847_PAGE, (1,), "CMS CMN", "train", fill_cms847),
+            Form("SF-88", "SF_88.pdf",
+                 "f4c81872fb4a66cc8d9950e4061f08dc39be2e7a881d56bb98ae084db1b541a0",
+                 "Report of Medical Examination", GSA, "Rev. 10-94", SF88_PAGE, (1, 2),
+                 "GSA SF 88", "validation", fill_sf88),
+            Form("I-693", "i-693.pdf",
+                 "ac8d8032f4bf1421ed2ce76c9754aa5f68b636cbb9b18b5ab16bf09bca5403d2",
+                 "Report of Immigration Medical Examination and Vaccination Record", USCIS,
+                 "Edition 01/20/25", "https://www.uscis.gov/i-693", tuple(range(1, 14)),
+                 "USCIS", "validation", fill_i693),
+            Form("NRC-396", "ML13083A123.pdf",
+                 "18e30cd92400fe2c5b2e812f9454bd8b629f0ef0ab417048d44fa0aa0940c5e2",
+                 "Certification of Medical Examination by Facility Licensee", NRC, "05-05-2026",
+                 NRC396_PAGE, (1, 2), "NRC", "validation", fill_nrc396),
         ),
     ),
     "us-application-forms": FormSet(
         name="us-application-forms", label="application",
-        title="US federal application forms (SSA, IRS, OPM, SBA, CMS, VA, FAA, USDA), filled "
-              "with synthetic values",
+        title="US federal application forms (SSA, IRS, OPM, SBA, CMS, VA, FAA, USDA, "
+              "Education, USCIS, NRC, FWS), filled with synthetic values",
         homepage=HOMEPAGE,
         fields=("application_number", "applicant_name", "application_date",
                 "service_requested"),
@@ -1005,6 +1380,26 @@ FORM_SETS: dict[str, FormSet] = {
                  "5e6c8b8af351c166e442dad334ad73cc7a940312bb47224df98c828003771848",
                  "Request for Direct Loan Assistance", USDA_FSA, "1/13/2023", FSA_PAGE,
                  tuple(range(3, 13)), "USDA FSA", "test", fill_fsa2001),
+            # Pre-registered for 1.5.0 (2026-12-10): one training family and three
+            # validation families, from agencies in no other split.
+            Form("ED-TPD", "TotalandPermanentDisabilityDischargeApplication-en-us.pdf",
+                 "0afd9375855d89d5dd51d45a72d6cc9bf80caa28b46561f1014d817d4e94cdcd",
+                 "Discharge Application: Total and Permanent Disability (applicant's pages)", ED,
+                 "OMB 1845-0065, expires 02/28/2027", TPD_PAGE, (3, 4, 5), "Education",
+                 "train", fill_tpd),
+            Form("I-90", "i-90.pdf",
+                 "fd436062284fd572224509e0e17a795f915734f7e7c0fca8a161d0a9976f83a0",
+                 "Application to Replace Permanent Resident Card", USCIS, "Edition 01/20/25",
+                 "https://www.uscis.gov/i-90", (1, 2, 3, 4, 5, 6), "USCIS", "validation",
+                 fill_i90),
+            Form("NRC-398", "ML13083A127.pdf",
+                 "122a3b5a26d71b42ddc3c3bc4dfd8eefd54ff2d5128d6bebb46f9fa90d5d04a4",
+                 "Personal Qualification Statement, Licensee", NRC, "09-24-2026", NRC398_PAGE,
+                 (1, 2, 3), "NRC", "validation", fill_nrc398),
+            Form("FWS-3-200-60", "FWS Form 3-200-60 Interstate Commerce.pdf",
+                 "51557c8da19ee9cf4c7c732d39356d233a67eb4673f7faea31a18afe8bf67287",
+                 "Federal Fish and Wildlife Permit Application: Interstate Commerce", FWS,
+                 "Rev. 10/2020", FWS_PAGE, (1, 2, 3, 4), "FWS", "validation", fill_fws3_200_60),
         ),
     ),
 }
@@ -1223,5 +1618,9 @@ def load(form_set: FormSet, data_dir: Path, splits: tuple[str, ...] = ("test",))
 
     manifest = {"source": form_set.name, "split": "by form, whole form families held out",
                 **{s: summary(s) for s in splits}}
-    return ExternalSplit(form_set.name, loaded["train"][0] if "train" in loaded else [],
-                         loaded["test"][0] if "test" in loaded else [], manifest)
+
+    def docs(split: str) -> list[ExternalDocument]:
+        return loaded[split][0] if split in loaded else []
+
+    return ExternalSplit(form_set.name, docs("train"), docs("test"), manifest,
+                         docs("validation"))

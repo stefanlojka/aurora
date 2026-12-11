@@ -116,6 +116,16 @@ def test_built_forms_load_with_their_gold_values_and_form(tmp_path, monkeypatch)
                                               "physician_name": 0}
 
 
+def test_a_validation_split_is_built_and_loaded_on_its_own(tmp_path, monkeypatch):
+    monkeypatch.setitem(forms.INSTANCES, "validation", 2)
+    val_set = replace(SET, forms=(replace(FORM, split="validation"),))
+    forms.build(val_set, "validation", tmp_path, {"TEST-1": BLANK})
+    _ocr_cache(tmp_path, split="validation")
+    split = forms.load(val_set, tmp_path, ("validation",))
+    assert len(split.validation) == 2 and split.train == [] and split.test == []
+    assert split.manifest["validation"]["instances_per_form"] == 2
+
+
 def test_a_cache_read_from_other_files_or_forms_is_refused(tmp_path, monkeypatch):
     monkeypatch.setitem(forms.INSTANCES, "test", 2)
     forms.build(SET, "test", tmp_path, {"TEST-1": BLANK})
@@ -149,6 +159,22 @@ def test_test_forms_and_their_families_are_held_out(form_set):
     assert train and test
     assert not {f.family for f in train} & {f.family for f in test}
     assert len({f.sha256 for f in form_set.forms}) == len(form_set.forms)
+
+
+def test_validation_families_come_from_agencies_in_no_other_split():
+    # Pre-registered for 1.5.0 (docs/evaluation/README.md): validation is whole families, and
+    # no agency of a validation form has a form in training or test, in either set.
+    sets = forms.FORM_SETS.values()
+    val = [f for s in sets for f in s.split_forms("validation")]
+    others = [f for s in sets for f in (*s.split_forms("train"), *s.split_forms("test"))]
+    assert {s.name: len(s.split_forms("validation")) for s in sets} == {
+        "us-medical-forms": 3, "us-application-forms": 3}
+    assert not {f.agency for f in val} & {f.agency for f in others}
+    for form_set in sets:
+        families = {split: {f.family for f in form_set.split_forms(split)}
+                    for split in forms.SPLITS}
+        assert not families["validation"] & (families["train"] | families["test"])
+        assert len(families["validation"]) == 3  # one family per form
 
 
 def test_instances_are_reproducible_and_differ_from_each_other():

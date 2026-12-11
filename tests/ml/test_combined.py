@@ -39,7 +39,7 @@ def test_external_training_data_joins_train_and_validation_never_test(synthetic,
         "cuad": [_doc(i, "cuad", "contract") for i in range(10)],
     }
     monkeypatch.setattr(combined, "_load_training_split",
-                        lambda name, data_dir: (sources[name], {"archive_sha256": name}))
+                        lambda name, data_dir: (sources[name], None, {"archive_sha256": name}))
     ds = combined.combine(synthetic, ("cuad", "fatura"), data_dir=None, seed=3)
     assert ds.test == synthetic.test  # the test split of the gates is synthetic only
     assert len(ds.train) + len(ds.validation) == 50 + 20 + 60
@@ -150,40 +150,77 @@ def test_the_report_lists_the_unseen_sources():
     assert "| fatura | not measured |" in lines
 
 
-def test_the_filled_forms_join_training_divided_by_form(synthetic, monkeypatch):
+def test_a_form_sets_own_validation_families_are_its_validation(synthetic, monkeypatch):
+    train = [_doc(i, "us-medical-forms", "medical_certificate", group=family)
+             for i, family in enumerate(["DOL WHD FMLA", "VA VBA", "OPM", "CMS CMN"] * 3)]
+    own = [_doc(100 + i, "us-medical-forms", "medical_certificate", group=family)
+           for i, family in enumerate(["NRC", "USCIS", "GSA SF 88"] * 2)]
+    monkeypatch.setattr(combined, "_load_training_split",
+                        lambda name, data_dir: (train, own, {"forms_sha256": "x"}))
+    ds = combined.combine(synthetic, ("us-medical-forms",), data_dir=None, seed=3)
+    info = ds.manifest["external"]["us-medical-forms"]
+    assert info["groups"] == "family"
+    assert info["validation"]["groups"] == ["GSA SF 88", "NRC", "USCIS"]
+    external = [d for d in ds.validation if combined.source_of(d) != "synthetic"]
+    assert [d.doc_id for d in external] == [d.doc_id for d in own]  # all of it, nothing else
+    assert len([d for d in ds.train if combined.source_of(d) != "synthetic"]) == len(train)
+    assert all(d.page_words is None for d in external)
+
+
+def test_the_filled_forms_without_validation_forms_are_divided_by_form(synthetic, monkeypatch):
     docs = [_doc(i, "us-medical-forms", "medical_certificate", group=form)
             for i, form in enumerate(["WH-380-E", "WH-385", "DBQ-HAND"] * 4)]
     monkeypatch.setattr(combined, "_load_training_split",
-                        lambda name, data_dir: (docs, {"forms_sha256": "x"}))
+                        lambda name, data_dir: (docs, None, {"forms_sha256": "x"}))
     ds = combined.combine(synthetic, ("us-medical-forms",), data_dir=None, seed=3)
     info = ds.manifest["external"]["us-medical-forms"]
-    assert info["groups"] == "form"
     assert len(info["validation"]["groups"]) == 1  # one whole form of three
     held_out = info["validation"]["groups"][0]
     assert all(d.group != held_out for d in ds.train if combined.source_of(d) != "synthetic")
     assert {d.group for d in ds.validation if combined.source_of(d) != "synthetic"} == {held_out}
 
 
-def test_a_form_set_with_enough_training_families_is_divided_by_family():
+def _form(key, family, split):
+    return forms.Form(key, f"{key}.pdf", key * 8, key, "agency", "2026", "https://example.org",
+                      (1,), family, split, lambda v: ({}, {}, {}, {}))
+
+
+def test_a_form_set_is_divided_by_family_with_enough_families_or_its_own_validation():
     # Dividing by form within a family the model trains on hid 1.3.0's failure.
     assert combined.form_grouping(forms.FORM_SETS["us-application-forms"]) == "family"
-    assert combined.form_grouping(forms.FORM_SETS["us-medical-forms"]) == "form"  # 2 families
+    assert combined.form_grouping(forms.FORM_SETS["us-medical-forms"]) == "family"
+    two = forms.FormSet("t", "invoice", "t", "https://example.org", (),
+                        (_form("A", "a", "train"), _form("B", "b", "train")))
+    assert combined.form_grouping(two) == "form"
+    own = forms.FormSet("t", "invoice", "t", "https://example.org", (),
+                        (*two.forms, _form("C", "c", "validation")))
+    assert combined.form_grouping(own) == "family"
 
 
-def test_divided_by_family_a_family_goes_to_validation_whole(monkeypatch):
+def test_the_forms_validation_families_are_loaded_with_training_grouped_by_family(
+        monkeypatch):
     form_set = forms.FORM_SETS["us-application-forms"]
     train_forms = form_set.split_forms("train")
     docs = [_doc(i, form_set.name, "application", group=f.key)
             for i, f in enumerate(train_forms * 3)]
-    monkeypatch.setattr(forms, "load", lambda fs, data_dir, splits: ExternalSplit(
-        fs.name, docs, [], {"train": {"n": len(docs)}}))
-    loaded, _ = combined._load_training_split(form_set.name, None)
-    family = {f.key: f.family for f in train_forms}
+    val_forms = form_set.split_forms("validation")
+    val_docs = [_doc(100 + i, form_set.name, "application", group=f.key)
+                for i, f in enumerate(val_forms * 2)]
+    asked = []
+
+    def load(fs, data_dir, splits):
+        asked.append(splits)
+        return ExternalSplit(fs.name, docs, [], {"train": {"n": len(docs)},
+                                                 "validation": {"n": len(val_docs)}}, val_docs)
+
+    monkeypatch.setattr(forms, "load", load)
+    loaded, own, info = combined._load_training_split(form_set.name, None)
+    assert asked == [("train", "validation")]  # never the test split
+    family = {f.key: f.family for f in form_set.forms}
     assert [d.group for d in loaded] == [family[d.group] for d in docs]
-    parts = combined.split_by_group(loaded, seed=7)
-    held_out = set(parts.validation_groups)
-    assert len(held_out) == 1 and held_out <= set(family.values())
-    assert not held_out & {d.group for d in parts.train}
+    assert [d.group for d in own] == [family[d.group] for d in val_docs]
+    assert info["validation_split"] == {"n": len(val_docs)}
+    assert not {d.group for d in own} & {d.group for d in loaded}
 
 
 def test_every_form_set_is_a_training_source(tmp_path):

@@ -6,13 +6,13 @@ measures groups the model hasn't seen, as the test splits do:
 
 * FATURA: the OCR'd sample of its 40 training templates, divided by template.
 * CUAD: the contracts not in `test.json`, divided by contract.
-* The filled US federal forms (`ml/datasets/forms.py`): the training forms' instances,
-  divided by form family when a set has at least `MIN_FAMILIES` training families, else by
-  form. Families are what the test holds out, and dividing by form within a family the model
-  trains on missed 1.3.0's failure: its held-out W-7 was an IRS form like SS-4 in training.
-  The applications have five training families, so one goes to validation; the medical
-  certificates have two, and holding one out would leave a single family to train on, so
-  they stay divided by form. The test forms are other families.
+* The filled US federal forms (`ml/datasets/forms.py`): the training forms' instances. A
+  form set with validation forms of its own (both, since 1.5.0's pre-registration) uses those
+  as validation: whole families from agencies in no other split. Otherwise the training forms
+  are divided by form family when a set has at least `MIN_FAMILIES` training families, else
+  by form. Families are what the test holds out, and dividing by form within a family the
+  model trains on missed 1.3.0's failure: its held-out W-7 was an IRS form like SS-4 in
+  training. The test forms are other families.
 
 Third-party test splits are never added here: they are measured afterwards, per source,
 for the source gates (`train_classifier.evaluate_sources`) and by
@@ -68,19 +68,29 @@ def split_by_group(docs: list[ExternalDocument], seed: int,
 
 def form_grouping(form_set: forms.FormSet) -> str:
     families = {f.family for f in form_set.split_forms("train")}
-    return "family" if len(families) >= MIN_FAMILIES else "form"
+    own_validation = bool(form_set.split_forms("validation"))
+    return "family" if own_validation or len(families) >= MIN_FAMILIES else "form"
 
 
-def _load_training_split(name: str, data_dir: Path) -> tuple[list[ExternalDocument], dict]:
+def _load_training_split(name: str, data_dir: Path) -> tuple[
+        list[ExternalDocument], list[ExternalDocument] | None, dict]:
+    """(training documents, the source's own validation documents or None, manifest)."""
     if name in forms.FORM_SETS:
         form_set = forms.FORM_SETS[name]
-        split = forms.load(form_set, data_dir, ("train",))
-        docs = split.train
-        if form_grouping(form_set) == "family":
-            family = {f.key: f.family for f in form_set.forms}
-            docs = [replace(d, group=family[d.group]) for d in docs]
-        return docs, {"forms_sha256": form_set.source.sha256,
-                      "license": form_set.source.license, "train": split.manifest["train"]}
+        own_validation = bool(form_set.split_forms("validation"))
+        split = forms.load(form_set, data_dir,
+                           ("train", "validation") if own_validation else ("train",))
+        family = {f.key: f.family for f in form_set.forms}
+
+        def grouped(docs: list[ExternalDocument]) -> list[ExternalDocument]:
+            if form_grouping(form_set) == "form":
+                return docs
+            return [replace(d, group=family[d.group]) for d in docs]
+
+        info = {"forms_sha256": form_set.source.sha256, "license": form_set.source.license,
+                "train": split.manifest["train"],
+                **({"validation_split": split.manifest["validation"]} if own_validation else {})}
+        return grouped(split.train), grouped(split.validation) if own_validation else None, info
     source = SOURCES[name]
     archive = data_dir / source.name / source.archive
     if not archive.exists():
@@ -92,8 +102,8 @@ def _load_training_split(name: str, data_dir: Path) -> tuple[list[ExternalDocume
         split = fatura.load(archive, ("train",))
     else:
         raise ValueError(f"unknown source {name}")
-    return split.train, {"archive_sha256": source.sha256, "license": source.license,
-                         "train": split.manifest["train"]}
+    return split.train, None, {"archive_sha256": source.sha256, "license": source.license,
+                               "train": split.manifest["train"]}
 
 
 def load_test_split(name: str, data_dir: Path) -> list[ExternalDocument]:
@@ -126,10 +136,14 @@ def combine(synthetic: Dataset, sources: tuple[str, ...], data_dir: Path,
     train, validation = list(synthetic.train), list(synthetic.validation)
     external: dict[str, dict] = {}
     for i, name in enumerate(sources):
-        docs, info = _load_training_split(name, data_dir)
+        docs, own_validation, info = _load_training_split(name, data_dir)
         # Training needs the text only; values derived for evaluation stay out of training.
         docs = [replace(d, page_words=None) for d in docs]
-        parts = split_by_group(docs, seed + 1000 * (i + 1))
+        if own_validation is None:
+            parts = split_by_group(docs, seed + 1000 * (i + 1))
+        else:
+            held_out = [replace(d, page_words=None) for d in own_validation]
+            parts = GroupSplit(docs, held_out, sorted({d.group or d.doc_id for d in held_out}))
         train += parts.train
         validation += parts.validation
         external[name] = {

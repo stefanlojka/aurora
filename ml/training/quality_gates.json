@@ -65,5 +65,13 @@
       "op": "<=",
       "value": 0
     }
+  ],
+  "family_gates_description": "Also required of a model trained on the filled US federal forms, on training data only (ml/training/left_out_families.py): each training form family is left out of training in turn, and the model trained without it must not auto-accept a wrong type on that family's documents. The test splits hold out whole families, and this asks the same of the training families before any test split is read. Added 2026-12-10 in 1.5.0's pre-registration (docs/evaluation/README.md), before any model was trained with it.",
+  "family_gates": [
+    {
+      "name": "left_out_families_auto_accepted_wrong",
+      "op": "<=",
+      "value": 0
+    }
   ]
 }

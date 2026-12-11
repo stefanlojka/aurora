@@ -97,7 +97,7 @@ external-forms: ## Fill the pinned US federal forms (downloaded by hand into dat
 	$(COMPOSE) build worker-ocr
 	for set in us-medical-forms us-application-forms; do \
 		docker run --rm -v "$(CURDIR):/src:ro" -v "$(CURDIR)/data/external:/src/data/external" -w /src \
-			--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py $$set --split test --split train || exit 1; \
+			--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py $$set --split test --split train --split validation || exit 1; \
 	done
 
 external-eval: ## Evaluate the 1.1.1 package on the test splits of CUAD, FATURA and the filled forms and rewrite docs/evaluation/external-*; run fetch-data, external-ocr, external-forms and train first

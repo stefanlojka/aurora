@@ -133,6 +133,28 @@ def _left_out_layouts(meta: dict) -> list[str]:
     ]
 
 
+def _left_out_families(meta: dict) -> list[str]:
+    result = meta.get("left_out_families")
+    if not result:
+        return []
+    rows = [[family, ", ".join(x["forms"]), x["label"], x["n"], x["correct"],
+             ", ".join(f"{k}: {v}" for k, v in x["predicted"].items()), x["median_confidence"],
+             x["threshold"], x["auto_accepted"], x["auto_accepted_wrong"]]
+            for family, x in result["families"].items()]
+    return [
+        "",
+        "### Training form families left out in turn (training data only)",
+        "",
+        "Each training family of the filled US federal forms is left out of training, the "
+        "model is trained without it, and the family's documents are classified at that "
+        "model's threshold, selected on its validation split. A wrong type must not be "
+        "auto-accepted (`family_gates`).",
+        "",
+        _table(["family", "forms", "type", "n", "correct", "predicted", "median confidence",
+                "threshold", "auto-accepted", "auto-accepted and wrong"], rows),
+    ]
+
+
 def render_report(meta: dict, ev: dict, gates: dict) -> str:
     cls = ev["classification"]
     cal = ev["calibration"]
@@ -176,6 +198,7 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         f"**Overall: {'PASSED' if gates['passed'] else 'FAILED'}**",
         *_unseen_source_tests(meta),
         *_left_out_layouts(meta),
+        *_left_out_families(meta),
         "",
         "## Classification (test split)",
         "",

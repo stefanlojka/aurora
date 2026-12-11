@@ -115,6 +115,9 @@ class ExternalSplit:
     train: list[ExternalDocument]
     test: list[ExternalDocument]
     manifest: dict
+    # A source's own validation split, where it has one (the filled forms, from 1.5.0's
+    # pre-registration); otherwise validation is divided off its training split by group.
+    validation: list[ExternalDocument] = field(default_factory=list)
 
 
 def _answers(qas: list[dict]) -> dict[str, list[str]]:

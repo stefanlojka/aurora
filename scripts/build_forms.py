@@ -1,6 +1,6 @@
 """Fill the pinned US federal blank forms with synthetic values (ADR 0011, slice 3).
 
-    python scripts/build_forms.py                 # every form set, both splits
+    python scripts/build_forms.py                 # every form set, every split
     python scripts/build_forms.py us-medical-forms --split test
 
 The blank forms are downloaded by hand into data/external/forms/ (the agencies' sites refuse
@@ -52,8 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("sets", nargs="*", choices=[[], *sorted(forms.FORM_SETS)],
                         help="default: all")
-    parser.add_argument("--split", action="append", choices=("test", "train"),
-                        help="repeatable; default: both")
+    parser.add_argument("--split", action="append", choices=forms.SPLITS,
+                        help="repeatable; default: all")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     args = parser.parse_args(argv)
     for name in args.sets or sorted(forms.FORM_SETS):
@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
         except FormMismatch as exc:
             print(exc, file=sys.stderr)
             return 2
-        for split in args.split or ["train", "test"]:
+        for split in args.split or forms.SPLITS:
             path = forms.build(form_set, split, args.data_dir, verified)
             n = len(form_set.split_forms(split)) * forms.INSTANCES[split]
             print(f"{name} {split}: {n} filled forms -> {path.parent}")

@@ -121,8 +121,8 @@ def run(source: str, archive: Path, split: str, workers: int) -> Path:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("source", choices=sorted([*SOURCES, *forms.FORM_SETS]))
-    parser.add_argument("--split", action="append", choices=("test", "train"),
-                        help="repeatable; default: test")
+    parser.add_argument("--split", action="append", choices=forms.SPLITS,
+                        help="repeatable; default: test (validation: the form sets only)")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     args = parser.parse_args(argv)
@@ -132,6 +132,8 @@ def main(argv: list[str] | None = None) -> int:
         for split in args.split or ["test"]:
             run_forms(args.source, args.data_dir, split, args.workers)
         return 0
+    if "validation" in (args.split or []):
+        parser.error(f"{args.source} has no validation split of its own")
     archive = args.data_dir / args.source / PINNED[args.source].archive
     if not archive.exists():
         print(f"{archive} is missing: run `python scripts/fetch_datasets.py {args.source}`",
