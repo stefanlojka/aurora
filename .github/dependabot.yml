@@ -33,6 +33,13 @@ updates:
       # moving to the next stable line (1.32) is a deliberate change.
       - dependency-name: nginx
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # A new Python needs `make lock` and a model evaluation, like the Python packages.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Node's odd major versions are never long-term support; moving to the next LTS
+      # (26) is a deliberate change.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker-compose
     directory: /

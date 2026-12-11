@@ -20,7 +20,7 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
    - Actions are pinned by commit SHA.
    - Trivy runs from its release image, pinned by digest, and gets each image as a tarball rather than the Docker socket. It fails CI on HIGH and CRITICAL findings that have a fix.
    - Every image upgrades its OS packages when it is built (`apt-get upgrade`, `apk upgrade`), so a security fix doesn't wait for the base image to be rebuilt. The first scan found 9 HIGH findings in each Python image and 78 (3 CRITICAL) in the web image, which was on nginx 1.27, a line no longer rebuilt. On 1.30, 6 remained in nginx itself: `nginxinc/nginx-unprivileged` hadn't been rebuilt since 2026-10-19, so it lacked two nginx security releases the official image had. The web image is now built on the official `nginx:1.30-alpine` (the stable line), with its own `nginx.conf` to run as uid 101 on a read-only filesystem.
-   - Dependabot proposes updates for actions, npm, base images and compose images after a 7-day cooldown. For nginx it proposes patch releases only.
+   - Dependabot proposes updates for actions, npm, base images and compose images after a 7-day cooldown. It proposes only patch releases for nginx, and no new Python minor or Node major (see `.github/dependabot.yml`).
    - Python updates stay manual: a re-lock (`make lock`) and a model evaluation.
 
 ## Alternatives considered

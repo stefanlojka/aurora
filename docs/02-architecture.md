@@ -173,7 +173,7 @@ The diagrams are maintained in [architecture/diagrams.md](architecture/diagrams.
   | OCR | PDFium text layer, then Tesseract 5 | **the PaddleOCR comparison has not been run** ([ADR 0004](adr/0004-ocr-engine.md)) |
   | Database | PostgreSQL 17, including full-text search | |
   | Object storage | MinIO (Chainguard build, digest-pinned) via the S3 API | [ADR 0003](adr/0003-postgresql-and-object-storage.md) |
-  | Queue | Celery on Redis 7 | [ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md) |
+  | Queue | Celery on Redis 8 | [ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md) |
   | ML lifecycle | own registry in PostgreSQL and S3; MLflow optional (`--profile mlops`); no DVC | [ADR 0006](adr/0006-model-registry-and-reproducible-evaluation.md) |
   | Observability | JSON logs, Prometheus, Grafana | |
   | Testing | pytest, Playwright, GitHub Actions | |

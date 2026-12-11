@@ -37,7 +37,7 @@ flowchart TB
         beat[scheduler<br/>Celery beat: reconcile every 60 s]
         init[init, one-shot<br/>migrations, buckets, demo users,<br/>train + register bootstrap model]
         pg[(PostgreSQL 17<br/>state, audit, full-text index)]
-        redis[(Redis 7<br/>broker, AOF on)]
+        redis[(Redis 8<br/>broker, AOF on)]
         minio[(MinIO, S3 API<br/>originals, derived, models)]
         prom[Prometheus + alert rules]
         graf[Grafana dashboard]
