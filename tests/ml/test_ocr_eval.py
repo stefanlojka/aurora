@@ -11,7 +11,9 @@ from ml.datasets.synthetic import generate_corpus
 from ml.evaluation import ocr_eval as E
 from ml.preprocessing import ocr
 
-needs_tesseract = pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract not installed")
+needs_tesseract = pytest.mark.skipif(
+    shutil.which("tesseract") is None or None in ocr.language_data(ocr.DEFAULT_LANGUAGE).values(),
+    reason=f"tesseract with {ocr.DEFAULT_LANGUAGE} language data not installed")
 
 
 @pytest.fixture(scope="module")

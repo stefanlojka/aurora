@@ -4,7 +4,9 @@
     python scripts/evaluate_ocr.py                       # full run, writes docs/evaluation/
     python scripts/evaluate_ocr.py --quick --out-dir /tmp/ocr   # small run for smoke tests
 
-Needs the `tesseract` binary and the `dev` or `train` extra (Pillow, reportlab, scipy).
+Needs the `tesseract` binary with its English and Swedish language data (Debian:
+`tesseract-ocr-eng tesseract-ocr-swe`; Homebrew: `tesseract-lang`, or point TESSDATA_PREFIX
+at a directory holding both) and the `dev` or `train` extra (Pillow, reportlab, scipy).
 """
 
 from __future__ import annotations
@@ -31,6 +33,15 @@ DEFAULT_DOCUMENTS = 60
 DEFAULT_SEED = 2024
 
 
+def languages(comparison: bool) -> str:
+    """Every Tesseract language the run uses, as "eng+swe"."""
+    used = ocr.DEFAULT_LANGUAGE.split("+")
+    for kwargs in E.CONFIGURATIONS.values() if comparison else ():
+        langs = kwargs.get("language", ocr.DEFAULT_LANGUAGE).split("+")
+        used += [lang for lang in langs if lang not in used]
+    return "+".join(used)
+
+
 def build(documents: int, seed: int, workers: int, *, sweeps: bool, comparison: bool) -> dict:
     # One Tesseract thread per process: the harness parallelizes across pages instead.
     os.environ.setdefault("OMP_THREAD_LIMIT", "1")
@@ -50,7 +61,9 @@ def build(documents: int, seed: int, workers: int, *, sweeps: bool, comparison: 
     return {
         "setup": {
             "engine": ocr.tesseract_version(),
-            "language": "eng",
+            "language": ocr.DEFAULT_LANGUAGE,
+            # The SHA-256 of each language file a configuration uses.
+            "language_data": ocr.language_data(languages(comparison)),
             "psm": ocr.DEFAULT_PSM,
             "preprocessing": "grayscale and EXIF orientation (no contrast stretching); images "
                              "under 1600 px also read upscaled by a whole factor, keeping the more "
@@ -88,6 +101,10 @@ def main() -> int:
         return 2
 
     quick = args.quick
+    missing = [lang for lang, digest in ocr.language_data(languages(not quick)).items() if digest is None]
+    if missing:
+        print(f"tesseract has no language data for {', '.join(missing)} (see --help)", file=sys.stderr)
+        return 2
     report = build(12 if quick else args.documents, args.seed, args.workers,
                    sweeps=not quick, comparison=not quick)
     args.out_dir.mkdir(parents=True, exist_ok=True)

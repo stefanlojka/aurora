@@ -83,7 +83,9 @@ class Settings(BaseSettings):
     # Budget for one inference task; enforced like the OCR budget above.
     inference_timeout_seconds: int = 60
     ocr_render_dpi: int = 200
-    ocr_language: str = "eng"
+    # Tesseract language(s), as ml.preprocessing.ocr.DEFAULT_LANGUAGE: Swedish data reads å, ä
+    # and ö, which English data drops (ADR 0004). The OCR image has both.
+    ocr_language: str = "eng+swe"
     stuck_run_minutes: int = 10
 
     # --- Human review routing -----------------------------------------------
@@ -94,6 +96,12 @@ class Settings(BaseSettings):
     # AI governance: approval always requires a human by default. Enabling this
     # lets results with no review reasons be approved by the system actor.
     auto_approve_straight_through: bool = False
+
+    # --- Model registry -----------------------------------------------------
+    # The quality gates a version must pass, now, before it reaches production (promotion
+    # or rollback). Read as data; relative paths are from the working directory (/app in
+    # the images).
+    quality_gates_file: str = "ml/training/quality_gates.json"
 
     # --- Retention -----------------------------------------------------------
     retention_days: int = 365

@@ -87,7 +87,7 @@ testpaths = ["tests"]
 pythonpath = ["backend", "."]
 markers = [
   "integration: needs PostgreSQL, Redis and MinIO (docker compose up postgres redis minio)",
-  "ocr: needs the tesseract binary",
+  "ocr: needs the tesseract binary with English and Swedish language data",
 ]
 filterwarnings = ["ignore::DeprecationWarning:celery.*"]
 

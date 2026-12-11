@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select
@@ -16,12 +17,28 @@ from app.mlops.models import ModelVersion
 pytestmark = pytest.mark.integration
 
 
-def _package(src, tmp_path, version: str, passed: bool):
+GATES = json.loads(Path("ml/training/quality_gates.json").read_text())
+
+
+def _results(names_and_gates, **actuals) -> list[dict]:
+    """Recorded results meeting each gate exactly, except the `actuals` given."""
+    return [{**g, "name": name, "actual": actuals.get(name, g["value"]), "passed": True}
+            for name, g in names_and_gates]
+
+
+def _package(src, tmp_path, version: str, passed: bool, dataset_version: str | None = None,
+             results: list[dict] | None = None):
     dst = tmp_path / version
     shutil.copytree(src, dst)
     meta = json.loads((dst / "metadata.json").read_text())
     meta["version"] = version
-    meta["quality_gates"] = {"passed": passed, "failed": [] if passed else ["test_min_class_recall"]}
+    if dataset_version:
+        meta["dataset_version"] = dataset_version
+    if results is None:
+        results = _results([(g["name"], g) for g in GATES["gates"]],
+                           **({} if passed else {"test_min_class_recall": 0.5}))
+    meta["quality_gates"] = {"passed": passed, "failed": [] if passed else ["test_min_class_recall"],
+                             "results": results}
     (dst / "metadata.json").write_text(json.dumps(meta))
     return dst
 
@@ -47,7 +64,7 @@ def test_promotion_requires_passing_gates(client, auth, versions, session):
     bad = versions["2.0.0-bad"]
     r = client.post(f"/api/v1/models/{bad.id}/promote", headers=auth("admin"))
     assert r.status_code == 409
-    assert r.json()["details"]["failed"] == ["test_min_class_recall"]
+    assert r.json()["details"]["failed"] == ["test_min_class_recall", "package_verdict"]
     refused = session.scalar(select(AuditEvent).where(AuditEvent.action == "model.promotion_refused"))
     assert refused.outcome == "denied"
     assert client.post(f"/api/v1/models/{versions['1.0.0'].id}/promote", headers=auth("reviewer")).status_code == 403
@@ -66,6 +83,46 @@ def test_promote_and_rollback(client, auth, versions, session):
     assert session.get(ModelVersion, versions["1.1.0"].id).stage == "rolled_back"
     # A second rollback must not flip back to the version that was just rolled back.
     assert client.post("/api/v1/models/rollback/document-classifier", headers=auth("admin")).status_code == 409
+
+
+def test_a_package_gated_before_the_newer_gates_is_refused(client, auth, session, storage,
+                                                          model_package, tmp_path):
+    """Like the published 1.2.1: trained on CUAD and FATURA, it recorded the synthetic and
+    source gates and passed them, but has no result for gates added since."""
+    names = [(g["name"], g) for g in GATES["gates"]] + [
+        (f"{s}_{g['name']}", g) for s in ("cuad", "fatura") for g in GATES["source_gates"]]
+    pkg = _package(model_package, tmp_path, "8.0.0", True,
+                   dataset_version="synthetic-1.1.0-s42-ac3c4a39eb+cuad+fatura-5c7d255252",
+                   results=_results(names))
+    mv = registry.register_package(session, storage, SYSTEM, pkg)
+    session.commit()
+
+    shown = client.get(f"/api/v1/models/{mv.id}", headers=auth("reviewer")).json()["quality_gates"]
+    assert shown["recorded_passed"] and not shown["passed"]
+    r = client.post(f"/api/v1/models/{mv.id}/promote", headers=auth("admin"))
+    assert r.status_code == 409
+    assert set(r.json()["details"]["failed"]) == {
+        "us-medical-forms_test_auto_accepted_wrong", "us-application-forms_test_auto_accepted_wrong",
+        "left_out_layouts_auto_accepted_wrong"}
+    assert registry.get_production(session) is None
+
+
+def test_rollback_to_a_version_that_fails_the_current_gates_is_refused(client, auth, versions, session):
+    for v in ("1.0.0", "1.1.0"):
+        assert client.post(f"/api/v1/models/{versions[v].id}/promote", headers=auth("admin")).status_code == 200
+    # As if a gate had been tightened since 1.0.0 was in production.
+    old = session.get(ModelVersion, versions["1.0.0"].id)
+    old.quality_gates = {**old.quality_gates, "results": [
+        {**r, "actual": 0.5} if r["name"] == "test_min_class_recall" else r
+        for r in old.quality_gates["results"]]}
+    session.commit()
+
+    r = client.post("/api/v1/models/rollback/document-classifier", headers=auth("admin"))
+    assert r.status_code == 409 and r.json()["details"]["failed"] == ["test_min_class_recall"]
+    session.expire_all()
+    assert registry.get_production(session).version == "1.1.0"
+    refused = session.scalar(select(AuditEvent).where(AuditEvent.action == "model.rollback_refused"))
+    assert refused.outcome == "denied"
 
 
 def test_model_details_expose_evidence(client, auth, versions):

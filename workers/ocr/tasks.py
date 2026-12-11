@@ -81,7 +81,8 @@ _ENGINE: str | None = None
 def engine_name() -> str:
     global _ENGINE
     if _ENGINE is None:
-        _ENGINE = f"pdfium-text-layer+{ocr.tesseract_version()}"
+        # The language models are part of the engine: the same build reads differently with them.
+        _ENGINE = f"pdfium-text-layer+{ocr.tesseract_version()} ({get_settings().ocr_language})"
     return _ENGINE
 
 

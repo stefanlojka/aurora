@@ -259,12 +259,15 @@ def score_page(doc_id: str, page: int, reference: str, hypothesis: str,
                       edit_distance(ref_words, hyp_words), len(ref_words))
 
 
+NON_ASCII = "contains a non-ASCII letter"
+
+
 def word_class(word: str) -> str:
     """Mutually exclusive classes, in priority order."""
     if any(c.isdigit() for c in word):
         return "contains a digit"
     if any(ord(c) > 127 and c.isalpha() for c in word):
-        return "contains a non-ASCII letter"
+        return NON_ASCII
     if word[:1].isupper():
         return "capitalized"
     return "other"
@@ -341,7 +344,8 @@ CONFIGURATIONS: dict[str, dict] = {
     "before: 1% autocontrast, psm 4": {"preprocess": autocontrast_1pct, "psm": 4},
     "grayscale, psm 4": {"psm": 4},
     "grayscale, psm 6": {"psm": 6},
-    "grayscale, psm 3 (production)": {},
+    "grayscale, psm 3, English only (before 2026-12-11)": {"language": "eng"},
+    "grayscale, psm 3, English + Swedish (production)": {},
     "grayscale + median filter, psm 3 (candidate)": {"preprocess": median_filtered},
 }
 
@@ -358,7 +362,8 @@ COMPARISON_CONDITIONS: tuple[Degradation, ...] = (
 
 def run_comparison(docs: Sequence, font: ImageFont.FreeTypeFont, *, seed: int, workers: int = 1
                    ) -> dict[str, dict[str, dict]]:
-    """CER and WER of every configuration under every comparison condition."""
+    """CER, WER and the recall of words with a non-ASCII letter (å, ä, ö, é, ü), for every
+    configuration under every comparison condition."""
     out: dict[str, dict[str, dict]] = {}
     for name, kwargs in CONFIGURATIONS.items():
 
@@ -367,8 +372,11 @@ def run_comparison(docs: Sequence, font: ImageFont.FreeTypeFont, *, seed: int, w
 
         out[name] = {}
         for deg in COMPARISON_CONDITIONS:
-            s = summarize(run_condition(docs, deg, font, seed=seed, ocr=ocr, workers=workers).results)
-            out[name][deg.name] = {"cer": s["cer"], "wer": s["wer"]}
+            results = run_condition(docs, deg, font, seed=seed, ocr=ocr, workers=workers).results
+            s = summarize(results)
+            non_ascii = word_recall_by_class(results).get(NON_ASCII, {})
+            out[name][deg.name] = {"cer": s["cer"], "wer": s["wer"],
+                                   "non_ascii_word_recall": non_ascii.get("recall")}
     return out
 
 

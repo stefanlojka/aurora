@@ -23,7 +23,7 @@ def test_test_split_is_identical_across_template_sets():
 
 
 def test_adding_a_template_set_leaves_the_earlier_sets_unchanged():
-    # The documented evaluation evidence of 1.1.1 and 1.1.2 was built from this dataset version.
+    # The documented evaluation evidence of 1.1.1, 1.1.2 and 1.1.3 was built from this dataset version.
     assert build(seed=42, template_set="v2").version == "synthetic-1.1.0-s42-ac3c4a39eb"
 
 

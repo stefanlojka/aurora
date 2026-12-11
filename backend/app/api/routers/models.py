@@ -14,13 +14,19 @@ from app.mlops import service as registry
 router = APIRouter(prefix="/models", tags=["ml"])
 
 
+def _out(schema, mv):
+    """`quality_gates` is the current check (`registry.gate_status`), not the package's own
+    verdict, which stays in it as `recorded_passed`."""
+    return schema.model_validate(mv).model_copy(update={"quality_gates": registry.gate_status(mv)})
+
+
 @router.get("", response_model=list[ModelVersionOut])
 def list_models(
     name: str | None = None,
     _: Principal = Depends(requires(Permission.MODELS_READ)),
     session: Session = Depends(get_db),
 ) -> list[ModelVersionOut]:
-    return [ModelVersionOut.model_validate(m) for m in registry.list_versions(session, name)]
+    return [_out(ModelVersionOut, m) for m in registry.list_versions(session, name)]
 
 
 @router.get("/{version_id}", response_model=ModelVersionDetail)
@@ -29,7 +35,7 @@ def get_model(
     _: Principal = Depends(requires(Permission.MODELS_READ)),
     session: Session = Depends(get_db),
 ) -> ModelVersionDetail:
-    return ModelVersionDetail.model_validate(registry.get_version(session, version_id))
+    return _out(ModelVersionDetail, registry.get_version(session, version_id))
 
 
 @router.post("/{version_id}/promote", response_model=ModelVersionOut)
@@ -38,10 +44,10 @@ def promote(
     principal: Principal = Depends(requires(Permission.MODELS_MANAGE)),
     session: Session = Depends(get_db),
 ) -> ModelVersionOut:
-    """Promote a candidate to production. Refused unless its quality gates passed."""
+    """Promote a candidate to production. Refused unless it passes the current quality gates."""
     mv = registry.promote(session, principal.actor, version_id)
     session.commit()
-    return ModelVersionOut.model_validate(mv)
+    return _out(ModelVersionOut, mv)
 
 
 @router.post("/rollback/{name}", response_model=ModelVersionOut)
@@ -53,4 +59,4 @@ def rollback(
     """Re-activate the previously promoted version of a model."""
     mv = registry.rollback(session, principal.actor, name)
     session.commit()
-    return ModelVersionOut.model_validate(mv)
+    return _out(ModelVersionOut, mv)

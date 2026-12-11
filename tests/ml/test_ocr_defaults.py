@@ -66,3 +66,34 @@ def test_an_unreadable_small_image_stays_unreadable(monkeypatch):
     readings = {595: ("", [], None), 1190: ("~ ., ii", [], 0.25)}
     monkeypatch.setattr(ocr, "_tesseract", lambda exe, prepared, **kw: readings[prepared.width])
     assert ocr.ocr_image(Image.new("RGB", (595, 841), "white"))[0] == ""
+
+
+def test_language_data_hashes_each_language_file_tesseract_reads(monkeypatch, tmp_path):
+    import hashlib
+    import subprocess
+
+    (tmp_path / "eng.traineddata").write_bytes(b"english")
+    listing = f'List of available languages in "{tmp_path}/" (2):\neng\nosd\n'
+    monkeypatch.setattr(ocr.shutil, "which", lambda name: "/usr/bin/tesseract")
+    monkeypatch.setattr(ocr.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, listing, ""))
+    assert ocr.language_data("eng+swe") == {"eng": hashlib.sha256(b"english").hexdigest(), "swe": None}
+
+
+def test_the_ocr_worker_reads_english_and_swedish_by_default():
+    """English data drops å, ä and ö from Swedish names (ADR 0004)."""
+    from app.core.config import Settings
+
+    assert ocr.DEFAULT_LANGUAGE == "eng+swe"
+    assert Settings.model_fields["ocr_language"].default == ocr.DEFAULT_LANGUAGE
+
+
+def test_missing_language_data_fails_instead_of_reading_with_less(monkeypatch):
+    """Tesseract only warns and exits 0 when a language file is missing."""
+    import subprocess
+
+    stderr = b"Error opening data file /usr/share/tessdata/swe.traineddata\nFailed loading language 'swe'\n"
+    monkeypatch.setattr(ocr.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a, 0, b"level\tpage_num\n", stderr))
+    with pytest.raises(ocr.OcrError, match="lacks language data") as exc:
+        ocr._tesseract("tesseract", Image.new("L", (10, 10), 255), language="eng+swe", timeout=5, psm=3)
+    assert not exc.value.retryable

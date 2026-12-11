@@ -1,22 +1,22 @@
 # Evaluation evidence
 
-Every number in this directory was **measured** by the training pipeline (`ml/training/train_classifier.py`) and exported unchanged with `scripts/export_evaluation.py`. CI retrains the synthetic-only release configuration (1.1.2) and fails if any documented value differs from the re-measured one (`scripts/check_evaluation.py`; tolerance 0.005; timings excluded). 1.2.1 is also trained on third-party data, which never reaches CI, so it is checked by hand with `make evaluation-check-external` after `make fetch-data external-ocr`. 1.2.1's report was measured with extractor `rules-1.3.0`; since `rules-1.4.0` (2026-12-11) a rebuild runs the new rules, so that check can no longer reproduce its extraction numbers (it hasn't been re-run). The pinned pretrained package is unchanged. The 1.0.0, 1.1.0, 1.1.1 and 1.2.0 reports are kept exactly as released and are not re-checked: 1.0.0, 1.1.0 and 1.1.1 used extractors the current code no longer contains, and 1.2.0 was trained without the vocabulary filter (see [Training on third-party data](#training-on-third-party-data-slice-4)).
+Every number in this directory was **measured** by the training pipeline (`ml/training/train_classifier.py`) and exported unchanged with `scripts/export_evaluation.py`. CI retrains the synthetic-only release configuration (1.1.3) and fails if any documented value differs from the re-measured one (`scripts/check_evaluation.py`; tolerance 0.005; timings excluded). 1.2.1 is also trained on third-party data, which never reaches CI, so it is checked by hand with `make evaluation-check-external` after `make fetch-data external-ocr`. 1.2.1's report was measured with extractor `rules-1.3.0`; since `rules-1.4.0` (2026-12-11) a rebuild runs the new rules, so that check can no longer reproduce its extraction numbers (it hasn't been re-run). The pinned pretrained package is unchanged. The 1.0.0, 1.1.0, 1.1.1, 1.1.2 and 1.2.0 reports are kept exactly as released and are not re-checked: 1.0.0, 1.1.0, 1.1.1 and 1.1.2 used extractors the current code no longer contains, and 1.2.0 was trained without the vocabulary filter (see [Training on third-party data](#training-on-third-party-data-slice-4)).
 
 | File | Content |
 |---|---|
 | `document-classifier-<v>.md` | Human-readable report: classification, calibration, thresholds, routing, slices, confusions, extraction |
 | `document-classifier-<v>.json` | Model package metadata (dataset manifest with split hashes, thresholds, gate results, environment) and the full evaluation. For a model trained on third-party data, also the validation split by source and the classification of each source's test split (the source gates) |
-| `external-cuad.md` / `.json` | The synthetic-only model (1.1.2) and its extractor on CUAD's 102 test contracts (third-party, CC BY 4.0): classification, routing, extraction of the fields that can be scored, and what could not be scored ([ADR 0011](../adr/0011-external-data-sources.md)) |
-| `external-fatura.md` / `.json` | The synthetic-only model (1.1.2) and its extractor on FATURA's 2,000 held-out-layout invoice images (third-party, CC BY 4.0), read by the production OCR: the same sections, plus how often the OCR text contains each printed value, and results per layout |
+| `external-cuad.md` / `.json` | The synthetic-only model (1.1.3) and its extractor on CUAD's 102 test contracts (third-party, CC BY 4.0): classification, routing, extraction of the fields that can be scored, and what could not be scored ([ADR 0011](../adr/0011-external-data-sources.md)) |
+| `external-fatura.md` / `.json` | The synthetic-only model (1.1.3) and its extractor on FATURA's 2,000 held-out-layout invoice images (third-party, CC BY 4.0), read by the production OCR: the same sections, plus how often the OCR text contains each printed value, and results per layout |
 | `ocr-tesseract.md` / `.json` | OCR accuracy (character and word error rate) on rendered, degraded synthetic pages: scan-quality presets, configuration comparison, one-factor sweeps, confidence versus errors, and the effect on field extraction |
 
 Reproduce:
 
 ```bash
 python -m ml.training.train_classifier --version 0.9.0 --template-set v1 --out artifacts/models
-python -m ml.training.train_classifier --version 1.1.2 --template-set v2 --out artifacts/models
-python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.2   # writes here
-make ocr-eval                                                                    # OCR report; needs the tesseract binary, about 12 minutes
+python -m ml.training.train_classifier --version 1.1.3 --template-set v2 --out artifacts/models
+python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.3   # writes here
+make ocr-eval                                                                    # OCR report; needs tesseract with English and Swedish data, about 12 minutes
 make fetch-data external-ocr external-eval                                       # CUAD and FATURA reports; downloads about 710 MB once, OCR takes about 7 minutes
 make train-external                                                              # 1.2.1, after fetch-data and external-ocr
 python scripts/export_evaluation.py artifacts/models/document-classifier/1.2.1
@@ -65,7 +65,20 @@ Two things changed between the columns, both developed on FATURA's 800-image tra
 - **Extractor `rules-1.3.0`**: the date formats, vendor names by legal form or letterhead, total labels, currency codes over symbols, and review hints for a word read with low OCR confidence, a total with both a symbol and a code (`$22.34 EUR`, where `$` was a `5`), and a total far from the subtotal.
 - **OCR of small images** ([ADR 0004](../adr/0004-ocr-engine.md)): FATURA's images are about 72 dpi. An image under 1,600 px is now also read upscaled, and the more confident reading is kept. Most remaining invoice-number errors had been characters the OCR misread; the share of printed invoice numbers found intact in the OCR text rose from 64.5% to 87.4%.
 
-The test split has been measured three times for extraction: with `rules-1.2.0`, with an earlier state of `rules-1.3.0` on the earlier OCR (ADR 0011 records it), and with the result above. `vendor_name` is still found in under half of the documents: on four of the ten test layouts the rules find 0, 0, 16 and 50 of 200 (the report lists each layout). Missing values are flagged. FATURA is generated, not scanned, so this is evidence about unseen layouts, not about real invoices.
+The test split has been measured five times for extraction: with `rules-1.2.0`, with an earlier state of `rules-1.3.0` on the earlier OCR (ADR 0011 records it), with the result above, again with 1.1.2 (`rules-1.4.0`, the same numbers), and with 1.1.3 on English and Swedish OCR (below). `vendor_name` is still found in under half of the documents: on four of the ten test layouts the rules find 0, 0, 16 and 50 of 200 (the report lists each layout). Missing values are flagged. FATURA is generated, not scanned, so this is evidence about unseen layouts, not about real invoices.
+
+**Fifth measurement: model 1.1.3, extractor `rules-1.5.0`, OCR with English and Swedish data (2026-12-11).** The test images were read again with `eng+swe` ([ADR 0004](../adr/0004-ocr-engine.md)) and measured once ([full report](external-fatura.md)). Classification hardly moves: 98.7% invoices (98.75% before; one more called correspondence), none auto-accepted. Extraction, given the type (correct / wrong and unflagged / correct but flagged):
+
+| Field | English OCR, `rules-1.4.0` (1.1.2) | English + Swedish OCR, `rules-1.5.0` (1.1.3) |
+|---|---|---|
+| `invoice_number` (1,600) | 86.4% / 9 / 43 | 86.3% / 17 / 37 |
+| `invoice_date` (2,000) | 90.6% / 0 / 3 | 90.6% / 1 / 3 |
+| `due_date` (1,400) | 99.1% / 9 / 0 | 98.8% / 8 / 0 |
+| `vendor_name` (1,800) | 47.2% / 1 / 0 | 47.3% / 1 / 0 |
+| `total_amount` (1,800) | 99.8% / 0 / 11 | 99.2% / 12 / 20 |
+| `currency` (1,191 scorable) | 100% / 0 / 0 | 100% / 0 / 0 |
+
+This is the price of reading Swedish, and it is larger on the test layouts than on the training sample (`total_amount` 3 wrong and unflagged there, invoice numbers 13 against 6). The 12 wrong totals are on four layouts (template-25 and template-50 five each, template-7 and template-12 one each). A total is now also found on 59 of the 200 template-39 invoices, whose gold data has no total (before: 0); whether they print one wasn't checked, since that would mean reading test documents. The rules weren't changed after this measurement.
 
 ## Third-party data (medical certificates and applications, slice 3)
 
@@ -78,7 +91,9 @@ US federal blank forms filled with synthetic values (`ml/datasets/forms.py`, [AD
 
 The VA's forms are medical certificates in training and applications in test: no model has been trained on them yet, but a model that is will show whether it learned the agency or the type.
 
-**Third measurement (model 1.1.2, extractor `rules-1.4.0`, 2026-12-11).** Measured once on the test forms, now with all nine test families ([medical](external-us-medical-forms.md), [applications](external-us-application-forms.md)); see [rules-1.4.0](#rules-140-us-forms-model-112) for how the rules were made. 1.1.2 has 1.1.1's classifier, so its classification of the seven earlier test forms is the table below; it also recognises all 100 SF-424 and all 100 FSA-2001 and auto-accepts none of the 900 test forms. Extraction, given the correct type:
+**Fourth measurement (model 1.1.3, extractor `rules-1.5.0`, OCR with English and Swedish data, 2026-12-11).** The test forms were read again with `eng+swe` and measured once. Classification is as in the third measurement: none of the 900 forms auto-accepted, 80% of the applications and 7 of 400 medical forms recognised (9 more medical forms called correspondence instead of applications). Extraction: `physician_name` 50 correct (46 before), 2 wrong and unflagged (3), precision 94.3% (86.8%); every other field as below. `patient_name` and `applicant_name` stay at 0 correct and 0 wrong and unflagged on the test layouts. The Swedish model's gain is on the layouts the rules know ([rules-1.5.0](#rules-150-english-and-swedish-ocr-model-113)).
+
+**Third measurement (model 1.1.2, extractor `rules-1.4.0`, 2026-12-11).** Measured once on the test forms, now with all nine test families (reports since replaced by the fourth measurement's: [medical](external-us-medical-forms.md), [applications](external-us-application-forms.md)); see [rules-1.4.0](#rules-140-us-forms-model-112) for how the rules were made. 1.1.2 has 1.1.1's classifier, so its classification of the seven earlier test forms is the table below; it also recognises all 100 SF-424 and all 100 FSA-2001 and auto-accepts none of the 900 test forms. Extraction, given the correct type:
 
 | Field (test forms) | Correct | Wrong, unflagged | `rules-1.3.0` (second measurement) |
 |---|---|---|---|
@@ -141,7 +156,7 @@ Read these with three limits in mind:
 
 **Source gates.** The synthetic gates say little about a model trained on a source's training split, so a model trained on third-party data must also pass, on each source's own test split: class accuracy ≥ 0.95 and no auto-accepted wrong type (`source_gates` in `ml/training/quality_gates.json`; promotion is refused otherwise). The values were chosen after 1.2.0's test results had been seen, as a floor that a future model must not fall below, and are recorded here for that reason. A source that a model was trained on but which wasn't measured fails its gates. Classification only: extraction is the same rules for every model, and its results per source are in the reports above.
 
-**Unseen-source gate (added 2026-12-10, after slice 3).** A model trained on third-party data must also auto-accept no wrong type on the test split of every external source it was *not* trained on (`unseen_source_gates`): today the filled US forms for a model trained on CUAD and FATURA. It need not recognise those types, only send them to review. A source whose data is missing or doesn't match its pins fails the gate. The training run records the results in the package's `metadata.json` (`unseen_source_tests`) and in its report, not in `evaluation.json`, so 1.2.1's published evidence still reproduces. The gate was added because of 1.2.1's measured result on SSA-16 (100 of 100 auto-accepted as contracts), and 1.2.1 fails it: rebuilt with `make train-external`, it can no longer be registered. The pretrained 1.2.1 package was gated before this gate existed and its metadata still says it passed, so the registry accepts it (see the [runbook](../operations/runbook.md)). Synthetic-only models such as 1.1.1 are trained in CI without third-party data and aren't gated this way; their results on every source are in the reports above, and 1.1.1 auto-accepts no wrong type on any of them.
+**Unseen-source gate (added 2026-12-10, after slice 3).** A model trained on third-party data must also auto-accept no wrong type on the test split of every external source it was *not* trained on (`unseen_source_gates`): today the filled US forms for a model trained on CUAD and FATURA. It need not recognise those types, only send them to review. A source whose data is missing or doesn't match its pins fails the gate. The training run records the results in the package's `metadata.json` (`unseen_source_tests`) and in its report, not in `evaluation.json`, so 1.2.1's published evidence still reproduces. The gate was added because of 1.2.1's measured result on SSA-16 (100 of 100 auto-accepted as contracts), and 1.2.1 fails it: rebuilt with `make train-external`, it can no longer be registered. The pretrained 1.2.1 package was gated before this gate existed and its metadata still says it passed. Since 2026-12-11 the registry re-checks the recorded results against the current gates file and counts a missing result as failed, so the pretrained package can still be registered but not promoted ([ADR 0006](../adr/0006-model-registry-and-reproducible-evaluation.md), [runbook](../operations/runbook.md)). Synthetic-only models such as 1.1.1 are trained in CI without third-party data and aren't gated this way; their results on every source are in the reports above, and 1.1.1 auto-accepts no wrong type on any of them.
 
 **1.3.0: trained on the filled forms too. It failed its gates and is not released (2026-12-10).** It has 1.2.1's configuration, plus the forms' training splits divided by form (`make train-forms`, [report](document-classifier-1.3.0.md)): medical certificates 240 training / 40 validation documents (VA 21-2680 held out), applications 80 / 40 (W-7 held out). It was trained once and measured once on every external test split:
 
@@ -365,34 +380,34 @@ Dataset versions are content-addressed (`synthetic-<generator>-s<seed>-<hash>`),
 
 ## Model versions
 
-| | 0.9.0 | 1.0.0 (retired) | 1.1.0 (superseded) | 1.1.1 (superseded) | 1.1.2 (bootstrap production) | 1.2.1 (manual upgrade) | 1.3.0 (not released) | 1.4.0 (not released) |
-|---|---|---|---|---|---|---|---|---|
-| Dataset | `synthetic-1.0.0-s42-427924f561` (template set v1) | `synthetic-1.1.0-s42-ac3c4a39eb` (template set v2) | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same, plus CUAD's and FATURA's training splits | same, plus CUAD's, FATURA's and the filled forms' training splits | same, with five more application forms |
-| Extractor | `rules-1.2.0` (published report) | `rules-1.1.0` | `rules-1.2.0` | `rules-1.3.0` | `rules-1.4.0` | `rules-1.3.0` (published report) | `rules-1.3.0` | `rules-1.3.0` |
-| Quality gates | **failed** (`test_min_class_recall`) | passed | passed | passed | passed | passed, including the source gates | **failed** (`us-application-forms_test_accuracy`) | **failed** (`test_min_class_recall`) |
-| Macro-F1 / accuracy | 0.9511 / 0.9587 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 0.9423 / 0.955 |
-| Min. class recall | 0.7311 (contract) | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 0.7805 (application) |
-| Held-out-layout accuracy | 0.8533 | 1.0 (optimistic, see below) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 0.84 |
-| ECE (calibrated / uncalibrated) | 0.0629 / 0.0908 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0764 / 0.1304 | 0.0599 / 0.1234 | 0.0391 / 0.1211 |
-| Overconfidence error | 0.0112 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0092 |
-| Classification threshold / review rate | – / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.967 / 0.2812 | 0.922 / 0.1725 | 0.847 / 0.1325 |
-| Field threshold | 0.475 | 0.539 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 |
-| Extraction micro-F1 (true type / end-to-end) | 0.9646 / 0.9443 | 0.9486 / 0.9486 | 0.9646 / 0.9646 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9467 |
-| Classifier p50 latency | ~1.3 ms per document (machine dependent) | ~1.4 ms | ~1.2 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms |
+| | 0.9.0 | 1.0.0 (retired) | 1.1.0 (superseded) | 1.1.1 (superseded) | 1.1.2 (superseded) | 1.1.3 (bootstrap production) | 1.2.1 (manual upgrade) | 1.3.0 (not released) | 1.4.0 (not released) |
+|---|---|---|---|---|---|---|---|---|---|
+| Dataset | `synthetic-1.0.0-s42-427924f561` (template set v1) | `synthetic-1.1.0-s42-ac3c4a39eb` (template set v2) | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same, plus CUAD's and FATURA's training splits | same, plus CUAD's, FATURA's and the filled forms' training splits | same, with five more application forms |
+| Extractor | `rules-1.2.0` (published report) | `rules-1.1.0` | `rules-1.2.0` | `rules-1.3.0` | `rules-1.4.0` | `rules-1.5.0` | `rules-1.3.0` (published report) | `rules-1.3.0` | `rules-1.3.0` |
+| Quality gates | **failed** (`test_min_class_recall`) | passed | passed | passed | passed | passed | passed, including the source gates | **failed** (`us-application-forms_test_accuracy`) | **failed** (`test_min_class_recall`) |
+| Macro-F1 / accuracy | 0.9511 / 0.9587 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 0.9423 / 0.955 |
+| Min. class recall | 0.7311 (contract) | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 0.7805 (application) |
+| Held-out-layout accuracy | 0.8533 | 1.0 (optimistic, see below) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 0.84 |
+| ECE (calibrated / uncalibrated) | 0.0629 / 0.0908 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0764 / 0.1304 | 0.0599 / 0.1234 | 0.0391 / 0.1211 |
+| Overconfidence error | 0.0112 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0092 |
+| Classification threshold / review rate | – / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.967 / 0.2812 | 0.922 / 0.1725 | 0.847 / 0.1325 |
+| Field threshold | 0.475 | 0.539 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 |
+| Extraction micro-F1 (true type / end-to-end) | 0.9646 / 0.9443 | 0.9486 / 0.9486 | 0.9646 / 0.9646 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9467 |
+| Classifier p50 latency | ~1.3 ms per document (machine dependent) | ~1.4 ms | ~1.2 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms |
 
 All share the same algorithm: TF-IDF (word 1–2-grams + character 3–5-grams), then logistic regression, then sigmoid calibration on the validation split. All numbers in this table are on the synthetic test split.
 
-- 0.9.0 and 1.0.0 differ only in their training layouts. The bootstrap retrains 0.9.0 with the current extractor, so a fresh deployment's 0.9.0 runs `rules-1.3.0`; its classification, and the gate it fails, don't depend on the extractor. The published report was exported with `rules-1.2.0` and isn't re-checked.
-- 1.0.0, 1.1.0, 1.1.1 and 1.1.2 have the same classifier configuration and data, so every classification number is identical. They differ in the extractor, and therefore possibly in the field threshold, which is re-selected on validation for the extractor it will run with. A new extractor means a new model version even when the threshold doesn't move, because the package records the extractor it was evaluated with.
+- 0.9.0 and 1.0.0 differ only in their training layouts. The bootstrap retrains 0.9.0 with the current extractor, so a fresh deployment's 0.9.0 runs `rules-1.5.0`; its classification, and the gate it fails, don't depend on the extractor. The published report was exported with `rules-1.2.0` and isn't re-checked.
+- 1.0.0, 1.1.0, 1.1.1, 1.1.2 and 1.1.3 have the same classifier configuration and data, so every classification number is identical. 1.1.3's synthetic test numbers are also identical to 1.1.2's in extraction: `rules-1.5.0` changes nothing on the synthetic splits. They differ in the extractor, and therefore possibly in the field threshold, which is re-selected on validation for the extractor it will run with. A new extractor means a new model version even when the threshold doesn't move, because the package records the extractor it was evaluated with.
 - 1.2.1 differs from 1.1.1 in its training data and in keeping name-like third-party terms out of its vocabulary. 1.2.0, the same without that filter, is withdrawn (see [Training on third-party data](#training-on-third-party-data-slice-4)); [its report](document-classifier-1.2.0.md) is kept.
 - 1.3.0 adds the filled forms' training splits and fails a source gate: it calls every held-out application a medical certificate ([1.3.0](#training-on-third-party-data-slice-4)). Its report is kept; it isn't released, and it can't be rebuilt from the current code (the application training split has grown).
 - 1.4.0 adds five application training forms and holds out an application family in validation. It passes every external gate and fails `test_min_class_recall` on synthetic applications in held-out layouts ([1.4.0](#training-on-third-party-data-slice-4)). Its report is kept; it isn't released.
-- 1.0.0, 1.1.0 and 1.1.1 can't be reproduced from the current code. Their reports are kept as released, as the record of what ran in production.
-- The extractor runs from the code, not from the package: a deployment on 1.2.1 runs `rules-1.4.0` since 1.1.2, while 1.2.1's report shows `rules-1.3.0`.
+- 1.0.0, 1.1.0, 1.1.1 and 1.1.2 can't be reproduced from the current code. Their reports are kept as released, as the record of what ran in production.
+- The extractor runs from the code, not from the package: a deployment on 1.2.1 runs `rules-1.5.0` since 1.1.3, while 1.2.1's report shows `rules-1.3.0`.
 
 ## How 1.0.0 came about: read this before quoting its numbers
 
-Everything in this section applies to 1.1.0, 1.1.1 and 1.1.2 as well, which have the same classifier.
+Everything in this section applies to 1.1.0, 1.1.1, 1.1.2 and 1.1.3 as well, which have the same classifier.
 
 1. **0.9.0 failed a gate.** Its training data had one contract layout, so it recalled only 73% of contracts. Most misses were the held-out memorandum-of-understanding layout. The gate `min_class_recall ≥ 0.8` blocked promotion, and the model registry refuses to promote it. 0.9.0 is kept in the registry as evidence that the gates work.
 2. **Fix: more diverse training layouts** (template set v2 adds a framework-agreement contract layout and an e-service application layout). The test split is identical for v1 and v2; test-only layouts are never used for training.
@@ -407,7 +422,7 @@ Everything in this section applies to 1.1.0, 1.1.1 and 1.1.2 as well, which have
 
 The extractor is rule-based (`ml/extraction`). Each field has anchored patterns with a strength, plus parsers that normalize dates, amounts, IBANs and names. Every value keeps its page, character span and word bounding boxes. Field confidence is pattern strength × parse quality × OCR confidence × agreement between candidates.
 
-| Field F1 (1.1.2, test) | All docs (end-to-end) | Held-out layouts | OCR-noise slice |
+| Field F1 (1.1.3, test; the same as 1.1.2) | All docs (end-to-end) | Held-out layouts | OCR-noise slice |
 |---|---|---|---|
 | micro | 0.9651 | 0.9568 | 0.8559 |
 | total_amount | 0.977 | 0.9624 | 0.9091 |
@@ -433,6 +448,7 @@ The extractor is rule-based (`ml/extraction`). Each field has anchored patterns 
 | `rules-1.2.0` (released as model 1.1.0): parties matched "between X and Y" anywhere, so real contracts returned boilerplate fragments ("the parties with respect to …") with high confidence. Parties now come from the preamble only, from `Party A:` labels or after an agreement word ("This Agreement is made by and between …"). A name ends where its description starts (", a Delaware corporation", "(the …)", " of <address>"), and a value that doesn't look like a name is dropped, which routing flags as missing | party_a F1 0.8089 → 0.9664, party_b 0.9492 → 0.958, micro-F1 0.9486 → 0.9646; on CUAD test, wrong unflagged party values 45 → 8 and 59 → 5 |
 | `rules-1.3.0` (released as models 1.1.1 and 1.2.1): invoices from FATURA's training sample. Abbreviated months and dates after a mid-line `Date:` label, `Invoice ID`, due-amount labels, vendor names by legal form, letterhead or title line, currency codes over symbols, and review hints for low OCR word confidence and implausible totals | vendor_name F1 0.9163 → 0.9221, invoice_date 0.9854 → 0.9875, micro-F1 0.9646 → 0.9651; on FATURA test, together with the OCR change, wrong unflagged values 228 → 9 (invoice numbers), 175 → 0 (totals), 36 → 0 (currency) |
 | `rules-1.4.0` (released as model 1.1.2): US forms' names and dates, from the filled forms' training splits ([below](#rules-140-us-forms-model-112)) | physician_name 0.9551 → 0.9667, applicant_name 0.9908 → 0.9846, micro-F1 unchanged (0.9651); on the US test forms, names and dates wrong and unflagged 274 (700 forms) → 3 (900 forms) |
+| `rules-1.5.0` (released as model 1.1.3): text read with English and Swedish data. A total is never a `SUB TOTAL`; one stray mark before an FMLA period's dates ([below](#rules-150-english-and-swedish-ocr-model-113)) | synthetic splits unchanged; on FATURA's training sample read with `eng+swe`, wrong unflagged totals 65 → 3 |
 
 The `rules-1.2.0` rules were developed on CUAD's training split and the synthetic validation split. CUAD's test split was measured once, afterwards. The wrapped-name defect was a *silent* error found by processing the sample documents end to end: a truncated name was accepted with confidence 0.88. Two changes followed:
 
@@ -460,6 +476,29 @@ Results, as measured ("correct" and "wrong" count unflagged values only):
 - **The rules don't transfer to new layouts.** On the validation families and the test forms most fields are missing, which routing sends to review. The gain on unseen forms is in safety, not accuracy.
 - **Disclosure: the synthetic test split was measured twice.** The first measurement, with an earlier state of `rules-1.4.0`, showed `applicant_name` recall 0.9878 → 0.9756 and `physician_name` precision 0.977 → 0.966 against 1.1.1. The test documents weren't inspected. The cause was looked for on 4,000 fresh noisy documents from the synthetic *training* layouts (seed 1000, in no split), which showed two defects: an OCR-misread letter cut a name short and that fragment hid a complete name further down, and "Dr," (OCR's comma for the full stop) was taken as a name. Both were fixed, as was a full stop ending a name, so these changes were designed after a test result. The second measurement is the one in the table: `physician_name` improved (F1 0.9551 → 0.9667), `applicant_name` still loses 2 of 164 documents (2 of 52 in held-out layouts, the same 2 in the noise slice). Those 2 aren't reproduced on training layouts and weren't chased further, since only the held-out layouts could show their cause.
 - The validation families were scored once, with both extractors, after development had ended.
+
+### rules-1.5.0: English and Swedish OCR (model 1.1.3)
+
+Since 2026-12-11 the OCR reads with English and Swedish data (`eng+swe`, [ADR 0004](../adr/0004-ocr-engine.md)), so that `å`, `ä` and `ö` in names survive. The change was measured on the training splits first: the forms' names improved, but FATURA's training invoices got worse, mostly through the rules. `rules-1.5.0` fixes what the rules could, on the training splits read with `eng+swe` only:
+
+- **Totals:** the invoices print `SUB_TOTAL`, which the combined model often reads as `SUB TOTAL`; the total rules then took the subtotal. A total is now never preceded by "sub " or "sub-".
+- **FMLA incapacity period:** `to .06/17/2026`, a stray mark before the date, made the WH-380-F period rule miss both dates. One stray mark is now allowed before each date.
+
+Results on the training splits, as measured ("correct" and "wrong" count unflagged values only):
+
+| | English OCR, `rules-1.4.0` | English + Swedish OCR, `rules-1.4.0` | English + Swedish OCR, `rules-1.5.0` |
+|---|---|---|---|
+| Forms, names: correct / wrong (plus wrong only in a diacritic) | 747 / 28 (93) | 910 / 5 (72) | 910 / 5 (72) |
+| Forms, dates: correct / wrong | 483 / 5 | 495 / 5 | 496 / 5 |
+| Forms, incapacity dates missing | 15 | 22 | 14 |
+| FATURA, `total_amount` wrong (620 values) | 0 | 65 | 3 |
+| FATURA, `invoice_number` wrong (720 values) | 6 | 13 | 13 |
+| FATURA, a total on an invoice without one | 41 | 68 | 42 |
+
+- The synthetic training and validation splits, and 4,000 fresh noisy documents from the training layouts (seed 1000), give the same values with both rule sets. Model 1.1.3's synthetic test numbers are identical to 1.1.2's; the split was measured once more, as part of training 1.1.3.
+- 1.1.2's classifier reads the `eng+swe` text as before on the training splits: none auto-accepted, accuracy 36.5% on the medical forms, 77.8% (76.7%) on the applications and 99.9% on FATURA.
+- **What remains:** most diacritic errors are a capital `Ö` read as `O` ("Öberg" as "Oberg"). The invoice-number misreads (`/` as `I`, `d` as `4`, `5` as `S`) are the Swedish model's and no rule was written for them: one would have to guess FATURA's numbering.
+- **Test splits, measured once each with 1.1.3:** FATURA loses some invoice numbers and totals ([fifth measurement](#third-party-data-invoices)). On the US test forms `physician_name` improves and nothing gets worse ([fourth measurement](#third-party-data-medical-certificates-and-applications-slice-3)). CUAD is text, not OCR, and is unchanged.
 
 ## Routing thresholds (selected on validation, reported on test)
 

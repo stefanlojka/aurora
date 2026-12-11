@@ -13,9 +13,11 @@ from sqlalchemy.orm import Session
 
 from app.audit import service as audit
 from app.audit.service import Actor
+from app.core.config import get_settings
 from app.core.db import utcnow
 from app.core.errors import Conflict, InvalidState, NotFound
 from app.core.storage import ObjectStorage
+from app.mlops import gates
 from app.mlops.models import ModelVersion
 
 log = logging.getLogger(__name__)
@@ -98,25 +100,45 @@ def register_package(
     return mv
 
 
+def gate_status(mv: ModelVersion) -> dict:
+    """The version's gates as they stand now: its recorded measurements against the current
+    gates file (`gates.recheck`). If the file can't be read, nothing passes."""
+    path = Path(get_settings().quality_gates_file)
+    try:
+        spec, digest = gates.load_spec(path)
+    except (OSError, ValueError) as exc:
+        log.error("quality gates file %s unreadable: %s", path, exc)
+        return {"passed": False, "failed": ["gates_file_unreadable"], "results": [],
+                "recorded_passed": bool((mv.quality_gates or {}).get("passed"))}
+    return gates.recheck(mv.quality_gates or {}, mv.dataset_version, spec, digest)
+
+
+def _require_gates(session: Session, actor: Actor, mv: ModelVersion, action: str) -> dict:
+    """Refuse (and audit) a version that fails the current gates."""
+    status = gate_status(mv)
+    if not status["passed"]:
+        audit.record(
+            session,
+            actor,
+            f"model.{action}_refused",
+            "model_version",
+            mv.id,
+            outcome="denied",
+            details={"failed_gates": status["failed"],
+                     "gates_file_sha256": status.get("gates_file_sha256")},
+        )
+        session.commit()
+        raise InvalidState(
+            "Model version does not pass the current quality gates", failed=status["failed"]
+        )
+    return status
+
+
 def promote(session: Session, actor: Actor, version_id: uuid.UUID) -> ModelVersion:
     mv = get_version(session, version_id)
     if mv.stage == "production":
         return mv
-    gates = mv.quality_gates or {}
-    if not gates.get("passed"):
-        audit.record(
-            session,
-            actor,
-            "model.promotion_refused",
-            "model_version",
-            mv.id,
-            outcome="denied",
-            details={"failed_gates": gates.get("failed", [])},
-        )
-        session.commit()
-        raise InvalidState(
-            "Model version did not pass its quality gates", failed=gates.get("failed", [])
-        )
+    status = _require_gates(session, actor, mv, "promotion")
     current = get_production(session, mv.name)
     if current:
         current.stage = "archived"
@@ -134,6 +156,7 @@ def promote(session: Session, actor: Actor, version_id: uuid.UUID) -> ModelVersi
             "name": mv.name,
             "version": mv.version,
             "previous_version": current.version if current else None,
+            "gates_file_sha256": status["gates_file_sha256"],
         },
     )
     return mv
@@ -154,6 +177,8 @@ def rollback(session: Session, actor: Actor, name: str) -> ModelVersion:
     )
     if not previous:
         raise InvalidState("There is no previous production version to roll back to")
+    # A version that was in production once may fail gates added since.
+    status = _require_gates(session, actor, previous, "rollback")
     if current:
         # Not "archived": a rolled-back version must not be picked by the next rollback.
         current.stage = "rolled_back"
@@ -169,6 +194,7 @@ def rollback(session: Session, actor: Actor, name: str) -> ModelVersion:
             "name": name,
             "to_version": previous.version,
             "from_version": current.version if current else None,
+            "gates_file_sha256": status["gates_file_sha256"],
         },
     )
     return previous

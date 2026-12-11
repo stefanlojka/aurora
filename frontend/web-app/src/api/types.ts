@@ -193,7 +193,7 @@ export interface QueueItem {
 
 export interface ReviewQueue { items: QueueItem[]; total: number }
 
-export interface Gate { name: string; op: string; value: number; actual: number | null; passed: boolean }
+export interface Gate { name: string; op: string; value: number; actual: number | null; passed: boolean; reason?: string }
 
 export interface ModelVersion {
     id: string;
@@ -205,7 +205,8 @@ export interface ModelVersion {
     dataset_version: string;
     metrics: Record<string, number>;
     thresholds: { classification?: number; field?: number };
-    quality_gates: { passed?: boolean; failed?: string[]; results?: Gate[] };
+    // The current check: the recorded results against today's quality gates (recorded_passed: the package's own verdict).
+    quality_gates: { passed?: boolean; failed?: string[]; results?: Gate[]; recorded_passed?: boolean; gates_file_sha256?: string };
     training_run_id: string | null;
     created_at: string;
     promoted_at: string | null;

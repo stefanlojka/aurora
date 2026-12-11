@@ -2,7 +2,7 @@
   "label": "application",
   "model": {
     "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb",
-    "extractor_version": "rules-1.4.0",
+    "extractor_version": "rules-1.5.0",
     "name": "document-classifier",
     "thresholds": {
       "classification": 0.971,
@@ -16,7 +16,7 @@
     "training_sources": [
       "synthetic"
     ],
-    "version": "1.1.2"
+    "version": "1.1.3"
   },
   "results": {
     "by_group": {
@@ -102,9 +102,9 @@
       "auto_accepted_correct": 0,
       "auto_accepted_wrong": 0,
       "confidence_quantiles": {
-        "10": 0.4376,
-        "50": 0.597,
-        "90": 0.862
+        "10": 0.4363,
+        "50": 0.5961,
+        "90": 0.8627
       },
       "n": 500,
       "predicted": {
@@ -123,8 +123,8 @@
           "predicted_on_docs_without_gold": 0,
           "printed_value_in_text": {
             "docs": 200,
-            "found": 167,
-            "rate": 0.835
+            "found": 191,
+            "rate": 0.955
           },
           "recall_ci95": [
             0.0,
@@ -240,11 +240,11 @@
         "n": 500,
         "ocr": {
           "engine": "tesseract 5.5.0",
-          "language": "eng",
+          "language": "eng+swe",
           "psm": 3,
           "reader": "ml.preprocessing.ocr.extract_pdf"
         },
-        "sha256": "6a84628604774874c095162318d74b39926813cced37a5afb74f7ed84a33156b"
+        "sha256": "81768917814dad2806f092adc8057f6b2720969943eb79c192af34bd38b145e8"
       }
     },
     "n": 500,

@@ -76,7 +76,7 @@ LOADERS = {
         for name, fs in forms.FORM_SETS.items()
     },
 }
-DEFAULT_MODEL = ROOT / "artifacts" / "models" / "document-classifier" / "1.1.2"
+DEFAULT_MODEL = ROOT / "artifacts" / "models" / "document-classifier" / "1.1.3"
 
 
 def synthetic_reference(model_dir: Path, label: str) -> dict:

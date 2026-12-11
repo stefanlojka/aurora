@@ -261,7 +261,7 @@ flowchart TB
 | Image | Base | Runs as | Notes |
 |---|---|---|---|
 | `aurora/api` | python:3.12-slim | uid 10001 | `.[api]` only; no ML libraries |
-| `aurora/worker-ocr` | python:3.12-slim + tesseract-ocr-eng | uid 10001 | `.[ocr]` |
+| `aurora/worker-ocr` | python:3.12-slim + tesseract-ocr-eng, tesseract-ocr-swe | uid 10001 | `.[ocr]` |
 | `aurora/worker-inference` (target `worker`) | python:3.12-slim | uid 10001 | `.[inference]`; also used by the scheduler |
 | `aurora/ops` (target `ops`) | worker + `.[ops]` | uid 10001 | one-shot `init`; contains training code and the bootstrap script |
 | `aurora/web` | nginx-unprivileged | nginx (non-root) | static build; CSP and security headers; proxies only `/api/` |

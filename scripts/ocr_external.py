@@ -34,18 +34,22 @@ from scripts.fetch_datasets import sha256_of  # noqa: E402
 SOURCES = {"fatura": fatura}
 READER = "ml.preprocessing.ocr.extract_image"
 PDF_READER = "ml.preprocessing.ocr.extract_pdf"
+# Tesseract's language(s), as the OCR worker's AURORA_OCR_LANGUAGE; set in each pool process.
+LANGUAGE = ocr.DEFAULT_LANGUAGE
 
 
-def _init() -> None:
+def _init(language: str) -> None:
+    global LANGUAGE
     # One Tesseract thread per process: the pool parallelizes across images instead.
     os.environ["OMP_THREAD_LIMIT"] = "1"
+    LANGUAGE = language
 
 
 def read(item: tuple[str, bytes]) -> dict:
     name, blob = item
     record = {"image": name, "sha256": hashlib.sha256(blob).hexdigest()}
     try:
-        (page,) = ocr.extract_image(blob, render_previews=False)
+        (page,) = ocr.extract_image(blob, language=LANGUAGE, render_previews=False)
         # Each word's span in the text and its confidence, as the OCR artifact stores them.
         words = [[t.start, t.end, t.confidence] for t in page.tokens]
         return record | {"text": page.text, "confidence": page.confidence, "words": words}
@@ -59,7 +63,7 @@ def read_pdf(item: tuple[str, bytes]) -> dict:
     name, blob = item
     record = {"doc": name, "sha256": hashlib.sha256(blob).hexdigest()}
     try:
-        pages = ocr.extract_pdf(blob, render_previews=False)
+        pages = ocr.extract_pdf(blob, language=LANGUAGE, render_previews=False)
         return record | {"pages": [{"text": p.text, "confidence": p.confidence, "method": p.method,
                                     "words": [[t.start, t.end, t.confidence] for t in p.tokens]}
                                    for p in pages]}
@@ -68,18 +72,20 @@ def read_pdf(item: tuple[str, bytes]) -> dict:
                          "error": str(exc)}
 
 
-def run_forms(name: str, data_dir: Path, split: str, workers: int) -> Path:
+def run_forms(name: str, data_dir: Path, split: str, workers: int,
+              language: str = ocr.DEFAULT_LANGUAGE) -> Path:
     form_set = forms.FORM_SETS[name]
     items = forms.documents(form_set, split, data_dir)
     gold = forms.gold_path(data_dir, name, split)
     header = {
         "kind": "header", "source": name, "split": split, "documents": len(items),
-        "gold_sha256": sha256_of(gold), "engine": ocr.tesseract_version(), "language": "eng",
+        "gold_sha256": sha256_of(gold), "engine": ocr.tesseract_version(), "language": language,
+        "language_data": ocr.language_data(language),
         "psm": ocr.DEFAULT_PSM, "reader": PDF_READER,
     }
     out = forms.ocr_path(data_dir, name, split)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with ProcessPoolExecutor(workers, initializer=_init) as pool:
+    with ProcessPoolExecutor(workers, initializer=_init, initargs=(language,)) as pool:
         records = list(pool.map(read_pdf, items, chunksize=2))
     with tempfile.NamedTemporaryFile("w", dir=out.parent, delete=False, suffix=".part") as tmp:
         tmp.write(json.dumps(header, sort_keys=True) + "\n")
@@ -93,7 +99,8 @@ def run_forms(name: str, data_dir: Path, split: str, workers: int) -> Path:
     return out
 
 
-def run(source: str, archive: Path, split: str, workers: int) -> Path:
+def run(source: str, archive: Path, split: str, workers: int,
+        language: str = ocr.DEFAULT_LANGUAGE) -> Path:
     module = SOURCES[source]
     with zipfile.ZipFile(archive) as z:
         names = module.split_images(z, split)
@@ -101,11 +108,12 @@ def run(source: str, archive: Path, split: str, workers: int) -> Path:
     header = {
         "kind": "header", "source": source, "split": split, "images": len(items),
         "archive_sha256": sha256_of(archive), "engine": ocr.tesseract_version(),
-        "language": "eng", "psm": ocr.DEFAULT_PSM, "reader": READER,
+        "language": language, "language_data": ocr.language_data(language),
+        "psm": ocr.DEFAULT_PSM, "reader": READER,
     }
     out = module.ocr_path(archive, split)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with ProcessPoolExecutor(workers, initializer=_init) as pool:
+    with ProcessPoolExecutor(workers, initializer=_init, initargs=(language,)) as pool:
         records = list(pool.map(read, items, chunksize=8))
     with tempfile.NamedTemporaryFile("w", dir=out.parent, delete=False, suffix=".part") as tmp:
         tmp.write(json.dumps(header, sort_keys=True) + "\n")
@@ -125,12 +133,14 @@ def main(argv: list[str] | None = None) -> int:
                         help="repeatable; default: test (validation: the form sets only)")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    parser.add_argument("--language", default=ocr.DEFAULT_LANGUAGE,
+                        help="Tesseract language(s), as the OCR worker's AURORA_OCR_LANGUAGE")
     args = parser.parse_args(argv)
     from ml.datasets.sources import SOURCES as PINNED
 
     if args.source in forms.FORM_SETS:
         for split in args.split or ["test"]:
-            run_forms(args.source, args.data_dir, split, args.workers)
+            run_forms(args.source, args.data_dir, split, args.workers, args.language)
         return 0
     if "validation" in (args.split or []):
         parser.error(f"{args.source} has no validation split of its own")
@@ -140,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 2
     for split in args.split or ["test"]:
-        run(args.source, archive, split, args.workers)
+        run(args.source, archive, split, args.workers, args.language)
     return 0
 
 

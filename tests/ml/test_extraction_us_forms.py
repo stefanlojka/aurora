@@ -78,6 +78,14 @@ def test_fmla_incapacity_dates_around_format_hints():
     assert _get("medical_certificate", text, "incapacity_to").value == "2025-12-17"
 
 
+def test_fmla_incapacity_dates_after_a_stray_mark():
+    """Tesseract with Swedish data reads WH-380-F's "to 06/17/2026" as "to .06/17/2026"."""
+    text = ("is expected to be) incapacitated for more than three\nconsecutive, full calendar days "
+            "from: 05/16/2026 __ (mm/dd/yyyy) to .06/17/2026 (mmiddlyyyy).\n")
+    assert _get("medical_certificate", text, "incapacity_from").value == "2026-05-16"
+    assert _get("medical_certificate", text, "incapacity_to").value == "2026-06-17"
+
+
 # --- names -------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("raw,reorder,expected", [

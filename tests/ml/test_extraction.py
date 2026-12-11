@@ -243,6 +243,9 @@ def test_invoice_dates_with_abbreviated_months_and_an_invoice_id():
     ("TOTAL : 677.45 USD\nBALANCE DUE : 677.33 USD\n", "677.33"),  # the amount due wins
     ("Montgomery, Harrison and Vaughan AMOUNT_DUE : 595.57 USD\n", "595.57"),
     ("Total in words: eight hundred\nTOTAL: 19.12 EUR\n", "19.12"),
+    # "SUB_TOTAL" as Tesseract with Swedish data reads it
+    ("SUB TOTAL : 856.82 EUR\nTAX:VAT (5.95%): 50.95 EUR\nTOTAL : 879.92 EUR\n", "879.92"),
+    ("Sub-total: 856.82 EUR\nTotal 879.92 EUR\n", "879.92"),
 ])
 def test_invoice_totals_from_labels_not_from_sentences(text, total):
     assert _invoice(text)["total_amount"].value == total

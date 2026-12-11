@@ -96,8 +96,10 @@ def register_model(args: argparse.Namespace) -> int:
     with session_scope() as session:
         mv = registry.register_package(session, get_storage(), SYSTEM, Path(args.package))
         session.flush()
-        print(f"registered {mv.name}:{mv.version} ({mv.id}), gates passed: "
-              f"{mv.quality_gates.get('passed')}")
+        status = registry.gate_status(mv)
+        failed = "" if status["passed"] else f" (failed: {', '.join(status['failed'])})"
+        print(f"registered {mv.name}:{mv.version} ({mv.id}), passes the current quality gates: "
+              f"{status['passed']}{failed}")
         if args.promote:
             registry.promote(session, SYSTEM, mv.id)
             print(f"promoted {mv.name}:{mv.version} to production")

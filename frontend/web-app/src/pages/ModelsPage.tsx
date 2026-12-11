@@ -35,12 +35,13 @@ function ReportDialog({ id, onClose }: { id: string; onClose: () => void }) {
                     <>
                         <Typography variant="body2" sx={{ mb: 1 }}>artifact sha256 <code>{m.artifact_sha256}</code> · dataset {m.dataset_version}</Typography>
                         <Typography variant="subtitle1">Quality gates</Typography>
+                        <Typography variant="body2" color="text.secondary">Checked against the current quality gates; the package's own verdict was {m.quality_gates.recorded_passed ? "passed" : "failed"}.</Typography>
                         <Table size="small" sx={{ mb: 2 }}>
                             <TableHead><TableRow><TableCell>Gate</TableCell><TableCell>Required</TableCell><TableCell>Measured</TableCell><TableCell>Result</TableCell></TableRow></TableHead>
                             <TableBody>
                                 {(m.quality_gates.results ?? []).map((g) => (
                                     <TableRow key={g.name}>
-                                        <TableCell>{g.name}</TableCell><TableCell>{g.op} {g.value}</TableCell><TableCell>{g.actual ?? "–"}</TableCell>
+                                        <TableCell>{g.name}</TableCell><TableCell>{g.op} {g.value}</TableCell><TableCell>{g.reason ?? g.actual ?? "–"}</TableCell>
                                         <TableCell><Chip size="small" label={g.passed ? "passed" : "failed"} color={g.passed ? "success" : "error"} /></TableCell>
                                     </TableRow>
                                 ))}

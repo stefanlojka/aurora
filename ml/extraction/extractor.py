@@ -30,7 +30,9 @@ from ml.extraction.parties import find_labelled, find_parties
 # labels; numeric dates read in the document's own order (month first where the form says
 # "mm/dd/yyyy" or a date can only be read that way), and review hints for a date whose order is
 # unknown, a name from another role's label, and a name that looks incomplete or misread.
-EXTRACTOR_VERSION = "rules-1.4.0"
+# 1.5.0: text read by Tesseract with English and Swedish data (ADR 0004), from the training
+# splits only: a total is never a "SUB TOTAL", and a stray mark before an FMLA period's dates.
+EXTRACTOR_VERSION = "rules-1.5.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -62,6 +64,10 @@ _NEXT_LINE = r"[^\n]*\n[ \t_|]*"
 # A numbered label at the start of a line: "1 Name", "18B. ", "6. "
 _ITEM = r"^[ \t]*(?:\(?\d{1,2}[A-Za-z]?[.)]?[ \t]+)?"
 MULTI = re.MULTILINE
+# Not right after "sub " or "sub-": "SUB TOTAL" is a subtotal ("SUB_TOTAL" never matches \btotal).
+_NOT_SUB = r"(?<!sub )(?<!sub-)"
+# One stray mark OCR may put before a date ("to .06/17/2026").
+_STRAY = r"[.,:;'`‘’]?"
 ORG = r"[A-ZÅÄÖÉÜ][\w'’\-.&,()]*(?: [\w'’\-.&,()]+){0,8}"
 REF = r"[A-Z0-9][A-Z0-9\-/]{3,29}"
 # Legal forms that end a company name: Nordic, German, UK and US.
@@ -174,12 +180,12 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
         FieldDef("total_amount", "money", (
             R(rf"(?:total amount due|amount to pay|total to pay|balance payable|(?:balance|amount)[ _]due|"
               rf"due[ _]amount|total due|grand total)\s*[:.]?\s*(?P<v>{p.MONEY_PATTERN})", 0.95),
-            # "TOTAL : 870.74 USD": the word on its own as a label ("SUB_TOTAL" and "Total in
-            # words:" don't match).
-            R(rf"\btotal\s*:\s*(?P<v>{p.MONEY_PATTERN})", 0.92),
-            # Anything else near "total", but not a number of days or a percentage ("Total
-            # payment due in 14 days").
-            R(rf"\btotal\b[^\n\d]{{0,20}}(?P<v>{p.MONEY_PATTERN})(?!\s*(?:days?\b|%))", 0.7),
+            # "TOTAL : 870.74 USD": the word on its own as a label ("SUB_TOTAL", "SUB TOTAL" as
+            # OCR with Swedish data reads it, and "Total in words:" don't match).
+            R(rf"{_NOT_SUB}\btotal\s*:\s*(?P<v>{p.MONEY_PATTERN})", 0.92),
+            # Anything else near "total", but not a subtotal, a number of days or a percentage
+            # ("Total payment due in 14 days").
+            R(rf"{_NOT_SUB}\btotal\b[^\n\d]{{0,20}}(?P<v>{p.MONEY_PATTERN})(?!\s*(?:days?\b|%))", 0.7),
         )),
         FieldDef("currency", "currency", ()),  # derived from total_amount
         FieldDef("iban", "iban", (
@@ -285,12 +291,15 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             R(rf"(?:unfit for work|unable to attend work)?\s*(?:from|between)\s+(?P<v>{D})\s+(?:to|until|and)\s+{D}", 0.93),
             # FMLA: "incapacitated for more than three consecutive, full calendar days
             # from: 10/28/2025 (mm/dd/yyyy) to 12/17/2025 (mm/dd/yyyy)"
-            R(rf"incapacitated\b[\s\S]{{0,120}}?from:?\s*(?P<v>{D})[^\n]{{0,30}}?\bto\s+{D}", 0.93),
+            # (OCR sometimes puts a stray mark before a date: "to .06/17/2026")
+            R(rf"incapacitated\b[\s\S]{{0,120}}?from:?\s*{_STRAY}(?P<v>{D})[^\n]{{0,30}}?\bto\s+{_STRAY}{D}",
+              0.93),
         )),
         FieldDef("incapacity_to", "date", (
             R(rf"period of incapacity\s*:\s*{D}\s*[-–]\s*(?P<v>{D})", 0.96),
             R(rf"(?:from|between)\s+{D}\s+(?:to|until|and)\s+(?P<v>{D})", 0.93),
-            R(rf"incapacitated\b[\s\S]{{0,120}}?from:?\s*{D}[^\n]{{0,30}}?\bto\s+(?P<v>{D})", 0.93),
+            R(rf"incapacitated\b[\s\S]{{0,120}}?from:?\s*{_STRAY}{D}[^\n]{{0,30}}?\bto\s+{_STRAY}(?P<v>{D})",
+              0.93),
         )),
         FieldDef("physician_name", "name", (
             R(rf"(?i:physician)[ \t]*:[ \t]*{DR}?(?P<v>{PERSON})", 0.95, MULTI),

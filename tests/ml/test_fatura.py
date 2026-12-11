@@ -166,8 +166,8 @@ def test_the_ocr_script_writes_a_cache_the_loader_accepts(tmp_path, monkeypatch)
     archive = _archive(tmp_path)
     read = []
 
-    def fake_extract(data, *, render_previews=True):
-        read.append(data)
+    def fake_extract(data, *, language="", render_previews=True):
+        read.append((data, language))
         assert render_previews is False
         tokens = [ocr.Token("text", 0, 4, (0, 0, 0.1, 0.1), 0.42)]
         return [ocr.Page(1, f"text of {data.decode()}", "ocr", 10, 10, tokens, 0.8)]
@@ -177,11 +177,14 @@ def test_the_ocr_script_writes_a_cache_the_loader_accepts(tmp_path, monkeypatch)
     monkeypatch.setattr(ocr.subprocess, "run", None)  # nothing may call Tesseract here
     monkeypatch.setattr(ocr_external.ocr, "extract_image", fake_extract)
     monkeypatch.setattr(ocr_external.ocr, "tesseract_version", lambda: "tesseract test")
-    out = ocr_external.run("fatura", archive, "test", workers=2)
+    monkeypatch.setattr(ocr_external.ocr, "language_data", lambda language: {"eng": "e", "swe": "s"})
+    monkeypatch.setattr(ocr_external, "LANGUAGE", "eng")  # the pool's initializer sets it; restored after
+    out = ocr_external.run("fatura", archive, "test", workers=2, language="eng+swe")
     header, records = fatura.read_ocr(out)
     assert sorted(records) == ["Template2_Instance0.jpg", "Template2_Instance1.jpg"]
     assert header["engine"] == "tesseract test" and header["images"] == 2
-    assert len(read) == 2
+    assert header["language"] == "eng+swe" and [lang for _, lang in read] == ["eng+swe"] * 2
+    assert header["language_data"] == {"eng": "e", "swe": "s"}
     doc = fatura.load(archive).test[0]
     assert doc.text == "text of image 2/0"
     assert doc.page_words == [[(0, 4, 0.42)]]  # each word's span and confidence, for the hints

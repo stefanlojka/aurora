@@ -13,6 +13,7 @@ of the page image.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import math
 import shutil
@@ -20,6 +21,7 @@ import subprocess
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from PIL import Image, ImageOps
 
@@ -74,6 +76,12 @@ class Page:
         }
 
 
+# Tesseract's languages: English and Swedish. Swedish data reads å, ä and ö, which English
+# data drops; it reads some English invoice characters worse (ADR 0004). The OCR worker's
+# AURORA_OCR_LANGUAGE defaults to the same value.
+DEFAULT_LANGUAGE = "eng+swe"
+
+
 def tesseract_version() -> str:
     exe = shutil.which("tesseract")
     if not exe:
@@ -81,6 +89,26 @@ def tesseract_version() -> str:
     out = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=10, check=False)  # noqa: S603
     first = (out.stdout or out.stderr).splitlines()[0] if (out.stdout or out.stderr) else ""
     return first.strip() or "tesseract"
+
+
+def language_data(language: str) -> dict[str, str | None]:
+    """The SHA-256 of each language model `language` names ("eng+swe"), from the directory
+    Tesseract reads them from (TESSDATA_PREFIX or its default); None for one it doesn't have.
+    Two runs with the same engine version but other language files read differently."""
+    exe = shutil.which("tesseract")
+    langs = language.split("+")
+    if not exe:
+        return dict.fromkeys(langs)
+    out = subprocess.run([exe, "--list-langs"], capture_output=True, text=True, timeout=10, check=False)  # noqa: S603
+    first = (out.stdout or out.stderr).splitlines()[:1]
+    # 'List of available languages in "/usr/share/tesseract-ocr/5/tessdata/" (3):'
+    start, end = (first[0].find('"'), first[0].rfind('"')) if first else (-1, -1)
+    directory = Path(first[0][start + 1:end]) if 0 <= start < end else None
+    digests: dict[str, str | None] = {}
+    for lang in langs:
+        path = directory / f"{lang}.traineddata" if directory else None
+        digests[lang] = hashlib.sha256(path.read_bytes()).hexdigest() if path and path.is_file() else None
+    return digests
 
 
 # Images whose longer side is under this many pixels are read twice: as they are and scaled
@@ -118,7 +146,7 @@ def _upscaled(image: Image.Image, factor: int) -> Image.Image:
 
 
 def ocr_image(
-    image: Image.Image, *, language: str = "eng", timeout: int = 120,
+    image: Image.Image, *, language: str = DEFAULT_LANGUAGE, timeout: int = 120,
     preprocess: Callable[[Image.Image], Image.Image] | None = None, psm: int = DEFAULT_PSM,
 ) -> tuple[str, list[Token], float | None]:
     """Run Tesseract (TSV output) and rebuild text with word offsets and boxes.
@@ -162,6 +190,14 @@ def _tesseract(exe: str, prepared: Image.Image, *, language: str, timeout: int, 
         raise OcrError(
             f"tesseract failed with exit code {proc.returncode}: "
             f"{proc.stderr.decode(errors='replace')[:200]}",
+            retryable=False,
+        )
+    if b"Failed loading language" in proc.stderr:
+        # Tesseract then reads with the languages it has and exits 0: a page read without
+        # Swedish data would be recorded as read with it. Fail like an unreadable page instead.
+        raise OcrError(
+            f"tesseract lacks language data for {language!r}: "
+            f"{proc.stderr.decode(errors='replace').strip()[:200]}",
             retryable=False,
         )
     width, height = prepared.size
@@ -273,8 +309,8 @@ def _pdf_text_layer(page, width_pt: float, height_pt: float) -> tuple[str, list[
 PDFIUM_LOCK = threading.RLock()
 
 
-def extract_pdf(data: bytes, *, dpi: int = 200, language: str = "eng", timeout: int = 120,
-                render_previews: bool = True) -> list[Page]:
+def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE,
+                timeout: int = 120, render_previews: bool = True) -> list[Page]:
     import pypdfium2 as pdfium
 
     with PDFIUM_LOCK:
@@ -313,7 +349,7 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = "eng", timeout: 
     return pages
 
 
-def extract_image(data: bytes, *, language: str = "eng", timeout: int = 120,
+def extract_image(data: bytes, *, language: str = DEFAULT_LANGUAGE, timeout: int = 120,
                   render_previews: bool = True) -> list[Page]:
     try:
         img = Image.open(io.BytesIO(data))

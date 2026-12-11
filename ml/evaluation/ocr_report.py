@@ -94,6 +94,13 @@ def render(report: dict) -> str:
                           for c in conditions] for name in cmp_]))
     add("\n`two columns` puts the text in two balanced columns read left to right. "
         "Single-column pages alone would favor modes that assume one column.\n")
+    if all("non_ascii_word_recall" in cell for row in cmp_.values() for cell in row.values()):
+        add("Recall of words with a non-ASCII letter (å, ä, ö, é, ü; the Swedish names and "
+            "places), found unchanged on the same page:\n")
+        add(_table(["Configuration", *conditions],
+                   [[name] + [_pct(cmp_[name][c]["non_ascii_word_recall"]) for c in conditions]
+                    for name in cmp_]))
+        add("")
 
     add("## One factor at a time\n")
     add("Everything else is clean, the production configuration is used, and the layout is a "
