@@ -312,6 +312,21 @@ Configuration 1, measured on 2026-12-11:
 - **Packaging needs a privacy decision first** (ADR 0012): the reference embeddings include CUAD contracts.
 - **Synthetic fills aren't real documents.** A pass shows the guard separates these sources, not that it catches every unseen type.
 
+*Result, stage 1 (measured on 2026-12-11; training data only, no validation family or test split read). **Fails**; 1.2.2 is closed.* Reproduce with `python -m ml.training.novelty_guard --stage training` (needs the `transformer` extra and the pinned model files).
+
+The rebuilt dataset equals 1.2.1's, with 2,766 reference documents and 842 validation documents. The cut-offs are 0.778 (one cut-off) and 0.77–0.91 (per type). Wrong types auto-accepted on the forms' training splits; 1.2.1 calls every one of them a contract:
+
+| | Without guard | TF-IDF guard, one cut-off / per type (from the table above) | Embedding guard, one cut-off (primary) | Embedding guard, per type |
+|---|---|---|---|---|
+| Medical forms, the 7 families the TF-IDF guard was measured on (280) | 240 | 0 / 27 | 160 | 40 |
+| Applications, the same 8 families (320) | 120 | 80 / 80 | 120 | 82 |
+| All current training families (400 medical, 360 applications) | 400 | not measured | 320 | 122 |
+| 1.2.1's auto-accepted validation documents sent to review by the guard | – | about 1% | 9 of 841 (all FATURA) | 11 of 841 |
+
+- **The "without" column reproduces the TF-IDF guard's** (240 and 120): same classifier, same forms.
+- **The embedding space doesn't separate these sources.** The unseen forms score 0.74–0.85 against the training documents, the same range as 1.2.1's own validation documents (cut-off 0.778). The primary variant is worse than the TF-IDF guard on both sets. Per type, it still auto-accepts all of WH-385 and SBA-1919, nearly all of CMS-40B, and 3 SBA-5C.
+- **Outcome, as pre-registered:** no variant passes, so stage 2 isn't run. The validation families stay unmeasured by any model, and the guard isn't tuned further. No 1.2.2 is packaged; 1.1.1 stays in production. The experiment's code stays (`ml/classification/embedding_guard.py`, `ml/training/novelty_guard.py`) so the numbers reproduce. No released model uses it.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:

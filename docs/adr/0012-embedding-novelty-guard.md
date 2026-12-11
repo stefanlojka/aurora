@@ -1,6 +1,6 @@
 # ADR 0012: A novelty guard in a text-embedding space, in front of the classifier
 
-- **Status:** proposed (2026-12-11). An experiment, pre-registered in the [evaluation README](../evaluation/README.md#training-on-third-party-data-slice-4). Accepted only if it passes there; nothing is packaged or deployed before that.
+- **Status:** rejected (2026-12-11). Proposed and pre-registered the same day in the [evaluation README](../evaluation/README.md#training-on-third-party-data-slice-4), it failed its first stage, on training data only. With the guard, 1.2.1 still auto-accepts 320 of the 400 wrong types on the forms' training splits it would accept without it (122 per type). That is worse than the TF-IDF guard: the unseen forms are as close to the training data in this embedding space (cosine 0.74–0.85) as 1.2.1's own validation documents (cut-off 0.778). Nothing was packaged or deployed. The code stays so the result reproduces.
 
 ## Context
 
@@ -8,7 +8,7 @@ The released classifier is TF-IDF features with logistic regression ([ADR 0005](
 
 A guard in the classifier's own TF-IDF space was tried on 1.2.1's training configuration, with training data only. A document went to review when its highest cosine similarity to any training document was below the 1st percentile of the validation documents' similarity. The guard sent all of the unseen medical forms to review but still auto-accepted 80 of 320 applications as contracts. In those features a US application looks as familiar as a contract from a layout the model hasn't seen.
 
-## Decision (proposed)
+## Decision (proposed, then rejected on its measurement)
 
 Measure the same guard rule in a different feature space: a small, self-hosted text-embedding model, which places documents by what they say rather than by their words and character n-grams.
 
