@@ -66,7 +66,8 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - [x] Swedish letters were lost with English language data (0 of 52 words read correctly). Production reads `eng+swe` since 2026-12-11 ([ADR 0004](adr/0004-ocr-engine.md)). Most diacritic errors that remain are a capital `Ö` read as `O`.
   - OCR collapses abruptly at high noise (sigma 40, or sigma 18 on dim ink). A median filter fixes that but hurts low-resolution scans (1.21% to 11.00%). Try applying it only when noise is detected.
   - Page confidence cannot see text that was never recognized: a page with a whole sentence missing scored 0.917. Consider a completeness check.
-  - The sample scans draw empty boxes for Swedish letters (the generator's built-in font has no such glyphs): `application-poor-scan.png` shows `Wikstr▯m`. Use the font the harness uses (Bitstream Vera, shipped in reportlab), regenerate the samples and check the tests and e2e flows that read them.
+  - ~~The sample scans drew empty boxes for Swedish letters~~ (done 2026-12-11: they use Bitstream Vera, the generator refuses a letter it can't draw, and the image PDF's dates are fixed so regenerated files diff cleanly; [ADR 0004](adr/0004-ocr-engine.md)).
+  - One OCR slip loses both sick-leave dates: the old certificate scan read `August 15; 2024`, and the date rule takes `from … to …` as a pair. Found on a demo sample, not a test split. A fix needs an extractor release.
 - [x] **Inference timeouts are enforced.** The inference worker moved to the prefork pool like OCR; both share `workers/start-prefork.sh` ([ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md), [ADR 0009](adr/0009-self-hosted-inference.md)). Verified by hand (soft limit and hard kill); not automated in CI.
 
 ## Security
