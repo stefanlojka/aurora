@@ -16,10 +16,14 @@ TRIVY=ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b51
 cd "$(dirname "$0")/.."
 work=$(mktemp -d "$PWD/.trivy-scan.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+# Trivy runs as root without capabilities, so it can read only what others may read:
+# mktemp makes the directory 0700 and docker save writes the tarball 0600.
+chmod 755 "$work"
 status=0
 for image in "$@"; do
     tar="$work/image.tar"
     docker save "$image" -o "$tar"
+    chmod 644 "$tar"
     echo "== $image"
     docker run --rm --cap-drop ALL --security-opt no-new-privileges:true \
         -v "$work:/scan:ro" -v "$PWD/.trivyignore:/trivyignore:ro" -v aurora-trivy-cache:/root/.cache \
