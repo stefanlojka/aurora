@@ -169,7 +169,7 @@ The diagrams are maintained in [architecture/diagrams.md](architecture/diagrams.
   |---|---|---|
   | Frontend | React 19, TypeScript, Vite, MUI, TanStack Query | served by nginx (unprivileged) |
   | Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic | |
-  | ML | scikit-learn; rule-based extraction | **PyTorch and Hugging Face are not used**: no transformer experiment has been run ([ADR 0005](adr/0005-classification-and-extraction-baselines.md)) |
+  | ML | scikit-learn; rule-based extraction | **PyTorch and Hugging Face are not used in the running system**: two transformers were compared offline and not adopted ([ADR 0005](adr/0005-classification-and-extraction-baselines.md)) |
   | OCR | PDFium text layer, then Tesseract 5 | **the PaddleOCR comparison has not been run** ([ADR 0004](adr/0004-ocr-engine.md)) |
   | Database | PostgreSQL 17, including full-text search | |
   | Object storage | MinIO (Chainguard build, digest-pinned) via the S3 API | [ADR 0003](adr/0003-postgresql-and-object-storage.md) |

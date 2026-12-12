@@ -118,7 +118,7 @@ The evidence is in [evaluation/README.md](evaluation/README.md); the decisions a
 - **Classification (§2).**
   - The TF-IDF + logistic regression baseline is implemented with sigmoid calibration. Reports include precision, recall, macro-F1, confusion matrices, calibration (ECE and overconfidence), latency, and held-out-layout results.
   - Version 1.1.3 (the bootstrap's production model; same classifier as 1.0.0, 1.1.0, 1.1.1 and 1.1.2, newer extractor) reaches macro-F1 1.0 on the synthetic test split. Its held-out-layout score of 1.0 is optimistically biased, as disclosed in the evaluation README.
-  - **The transformer comparison (step 3) has not been done.**
+  - **Transformer comparison (step 3), 2026-12-12:** two fine-tuned models match the baseline on the synthetic test split but auto-accept wrong types on unseen layouts and sources, where the baseline accepts none. They failed the pre-registered criterion and aren't used. Their calibration collapsed, which limits the conclusion ([result](evaluation/README.md#transformer-comparison-pre-registered)).
 - **Extraction (§3).** Rule-based with typed parsers, deterministic validation, and page, span and bounding-box provenance. Results are reported per field. Micro-F1 is 0.9651 on test and 0.9578 on held-out layouts, and some fields reach F1 0.0 on unseen layouts. Layout-aware models were not explored.
 - **Semantic search (§4).** Not implemented. Search is authorization-filtered PostgreSQL full-text search over OCR text, without embeddings or RAG.
 - **Lifecycle (§5).**

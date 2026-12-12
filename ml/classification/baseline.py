@@ -53,19 +53,24 @@ class TemperatureScaled:
     @classmethod
     def fit(cls, model, texts, labels) -> TemperatureScaled:
         """The temperature minimizing the log loss on (texts, labels)."""
-        from scipy.optimize import minimize_scalar
-
-        scores = model.decision_function(texts)
         index = {c: i for i, c in enumerate(model.classes_)}
-        y = np.array([index[label] for label in labels])
+        return cls(model, fit_temperature(model.decision_function(texts),
+                                          np.array([index[label] for label in labels])))
 
-        def nll(log_t):
-            s = scores / np.exp(log_t)
-            s = s - s.max(axis=1, keepdims=True)
-            return float(-(s[np.arange(len(y)), y] - np.log(np.exp(s).sum(axis=1))).mean())
 
-        best = minimize_scalar(nll, bounds=(-5, 5), method="bounded")
-        return cls(model, float(np.exp(best.x)))
+def fit_temperature(scores: np.ndarray, y: np.ndarray) -> float:
+    """The temperature T minimizing the log loss of softmax(scores / T) on the class indices
+    `y`. Shared by the TF-IDF model's `--calibration temperature` and the transformer
+    comparison (docs/evaluation/README.md)."""
+    from scipy.optimize import minimize_scalar
+
+    def nll(log_t):
+        s = scores / np.exp(log_t)
+        s = s - s.max(axis=1, keepdims=True)
+        return float(-(s[np.arange(len(y)), y] - np.log(np.exp(s).sum(axis=1))).mean())
+
+    best = minimize_scalar(nll, bounds=(-5, 5), method="bounded")
+    return float(np.exp(best.x))
 WORD_NGRAMS = (1, 2)
 WORD_MIN_DF = 2
 WORD_MAX_FEATURES = 40_000

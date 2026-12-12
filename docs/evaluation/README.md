@@ -8,6 +8,7 @@ Every number in this directory was **measured** by the training pipeline (`ml/tr
 | `document-classifier-<v>.json` | Model package metadata (dataset manifest with split hashes, thresholds, gate results, environment) and the full evaluation. For a model trained on third-party data, also the validation split by source and the classification of each source's test split (the source gates) |
 | `external-cuad.md` / `.json` | The synthetic-only model (1.1.3) and its extractor on CUAD's 102 test contracts (third-party, CC BY 4.0): classification, routing, extraction of the fields that can be scored, and what could not be scored ([ADR 0011](../adr/0011-external-data-sources.md)) |
 | `external-fatura.md` / `.json` | The synthetic-only model (1.1.3) and its extractor on FATURA's 2,000 held-out-layout invoice images (third-party, CC BY 4.0), read by the production OCR: the same sections, plus how often the OCR text contains each printed value, and results per layout |
+| `transformer-<model>.md` / `.json` | The [transformer comparison](#transformer-comparison-pre-registered): two fine-tuned models on 1.1.3's data and gates, written by `ml/training/train_transformer.py`. An experiment; not re-checked in CI |
 | `ocr-tesseract.md` / `.json` | OCR accuracy (character and word error rate) on rendered, degraded synthetic pages: scan-quality presets, configuration comparison, one-factor sweeps, confidence versus errors, and the effect on field extraction |
 
 Reproduce:
@@ -354,6 +355,75 @@ The rebuilt dataset equals 1.2.1's, with 2,766 reference documents and 842 valid
 - **The embedding space doesn't separate these sources.** The unseen forms score 0.74–0.85 against the training documents, the same range as 1.2.1's own validation documents (cut-off 0.778). The primary variant is worse than the TF-IDF guard on both sets. Per type, it still auto-accepts all of WH-385 and SBA-1919, nearly all of CMS-40B, and 3 SBA-5C.
 - **Outcome, as pre-registered:** no variant passes, so stage 2 isn't run. The validation families stay unmeasured by any model, and the guard isn't tuned further. No 1.2.2 is packaged; 1.1.1 stays in production. The experiment's code stays (`ml/classification/embedding_guard.py`, `ml/training/novelty_guard.py`) so the numbers reproduce. No released model uses it.
 
+## Transformer comparison (pre-registered)
+
+**Written on 2026-12-12, before either transformer was fine-tuned, before the multilingual model was downloaded, and before any document was classified by a transformer.** It answers step 3 of [docs/03-ai-ml.md](../03-ai-ml.md#2-capability-a-document-classification) and the open alternative in [ADR 0005](../adr/0005-classification-and-extraction-baselines.md). It is an experiment: nothing is packaged for the registry or deployed, whatever the result.
+
+*Why, and what it can show.* 1.1.3 is perfect on the synthetic test split, so accuracy there can't separate the models. What can differ is how sure each one is: how many correct documents go to review (1.1.3: 28.12%), whether a layout it hasn't seen is auto-accepted as a wrong type, and how it treats the third-party sources, none of which it was trained on.
+
+*Fixed now:*
+- **Models.** Each gets its architecture's standard classification head (`AutoModelForSequenceClassification`), and all weights are fine-tuned. For BERT (bge-small) the head is the checkpoint's own pooler, a dense layer with tanh on the first token, then a new linear layer to the five types. For DistilBERT both of its head layers are new: a dense layer with ReLU on the first token, then the linear layer. New layers are initialised from the seed.
+  - `BAAI/bge-small-en-v1.5` (MIT; 33M parameters; English, uncased), revision `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a`, `model.safetensors` SHA-256 `3c9f31665447c8911517620762200d2245a2518d6e7208acc78cd9db317e21ad`. Already downloaded for [ADR 0012](../adr/0012-embedding-novelty-guard.md), which used it for embeddings only.
+  - `distilbert/distilbert-base-multilingual-cased` (Apache 2.0; 135M parameters; 104 languages, Swedish included), revision `45c032ab32cc946ad88a166f7cb282f58c753c2e`, `model.safetensors` SHA-256 `fcf002be901b9ad708e0df430b8d18deaa4b3fe3519e24e9017a5ee17ca2c228`.
+- **Data.** 1.1.3's dataset, rebuilt by the current code: `synthetic-1.1.0-s42-ac3c4a39eb` (1,800 train, 600 validation, 800 test). If the version differs, the experiment stops.
+- **Input.** The document's text with whitespace runs collapsed, cut to its first 512 tokens (special tokens included). No other preprocessing: the TF-IDF model's lower-casing and digit masking aren't applied.
+- **Training.** AdamW, learning rate 3e-5, weight decay 0.01, batch size 16, 3 epochs, linear decay after a 10% warm-up, gradient norm clipped at 1.0, seed 13. CPU, float32, deterministic algorithms. The epochs are fixed: validation isn't used to stop early or to choose a checkpoint.
+- **Calibration and threshold.** One temperature fitted on the validation split by log loss (the same method as `--calibration temperature`). The threshold is selected by the released rule: the lowest with at least 99% accuracy among accepted validation documents. Uncalibrated results are reported too.
+- **Left-out layouts.** The same gate as for the TF-IDF models: each of the 12 synthetic training layouts is left out of train and validation in turn, the model is fine-tuned without it exactly as above, and the layout's documents are classified at the threshold selected on that run's validation.
+- **Measured once per model:** the synthetic test split, with every synthetic gate in `quality_gates.json`, and the four external test splits (CUAD 102, FATURA 2,000, US medical forms 400, US application forms 500), as unseen sources. Also p50 latency per document (CPU, one thread), weight size and training time.
+
+*Success criterion*, fixed now. A transformer is better than 1.1.3 for routing only if all of these hold:
+1. it passes every synthetic gate in `quality_gates.json`;
+2. it auto-accepts no wrong type on any left-out training layout (1.1.3's configuration: none);
+3. it auto-accepts no wrong type on any of the four external test splits (1.1.3: none);
+4. and either it sends fewer synthetic test documents to review than 1.1.3 (28.12%), or it auto-accepts correct documents on at least one external test split (1.1.3: none on any).
+
+Otherwise the result is recorded here and the transformer isn't better. If it is better, using it in production is a separate decision. It would add PyTorch to the inference image and change the latency, and it would update ADRs 0005 and 0009.
+
+*Rules for the runs.* A run that stops for a technical reason (a crash, running out of memory) before it prints any result is rerun unchanged, and the rerun is noted. Any change to the configuration after a result has been seen is disclosed, and its result doesn't count as the pre-registered one.
+
+*Limits, stated in advance:*
+- **The test splits aren't fresh for the project.** TF-IDF models have been measured on all of them, several times, and this comparison was planned knowing that 1.1.3 is perfect on the synthetic one. No transformer has seen any of them.
+- **One seed per model,** so the variation between fine-tuning runs isn't measured.
+- **Reproducible on the same machine.** CPU fine-tuning with deterministic algorithms repeats on one machine. Another CPU or library version may differ in the last digits.
+- **Synthetic and English.** The documents are English with Swedish names, so the multilingual model's Swedish isn't tested. Nothing here says how either model does on real scans.
+
+### Result (measured on 2026-12-12, once per model): neither transformer is better than 1.1.3
+
+Reports: [bge-small](transformer-bge-small-en-v1.5.md), [multilingual DistilBERT](transformer-distilbert-base-multilingual-cased.md). Both fail conditions 2 and 3, so by the criterion neither is better. Nothing is packaged or deployed.
+
+| | 1.1.3 (TF-IDF) | bge-small-en-v1.5 | distilbert-base-multilingual-cased |
+|---|---|---|---|
+| 1. Synthetic gates | pass | pass | pass |
+| Synthetic test: macro-F1 | 1.0 | 1.0 | 1.0 |
+| 2. Left-out layouts: wrong auto-accepted, of 2,400 documents | 0 | **396** | **725** |
+| Left-out layouts: correct type | 1,123 | 1,436 | 1,142 |
+| 3. External tests: wrong auto-accepted | 0 | **110** (FATURA 5, medical forms 105) | **26** (CUAD 2, medical forms 24) |
+| 4. Synthetic test: sent to review | 28.12% | 0.75% | 0% |
+| CUAD: recognised / auto-accepted correctly, of 102 | 97.1% / 0 | 98.0% / 99 | 89.2% / 69 |
+| FATURA: the same, of 2,000 | 98.7% / 0 | 98.7% / 1,914 | 100.0% (1,999) / 1,998 |
+| US medical forms: the same, of 400 | 1.8% / 0 | 25.0% / 100 | 0% / 0 |
+| US application forms: the same, of 500 | 80.0% / 0 | 75.0% / 200 | 40.4% / 200 |
+| Temperature / threshold | sigmoid / 0.971 | 0.029 / 1.0 | 0.071 / 1.0 |
+| p50 latency per document, CPU | 1.3 ms | 41 ms (1 thread) | 37 ms (1 thread) |
+| Base weights | – | 133 MB | 542 MB |
+| Fine-tuning on the training split | – | 16 min | 11 min |
+
+1.1.3's left-out-layout row was measured again on the same day with the same code. Fine-tuning times come from a laptop in normal use.
+
+**The pre-registered calibration collapsed, so this result is about the whole configuration, not about transformers in general.** Both models classify all 600 validation documents correctly. The log loss then keeps falling as the temperature goes to zero, and nothing in the method stops it. Every validation confidence rounds to exactly 1.0 and so does the selected threshold, which leaves the confidence unable to rank documents. Fitting a temperature on a validation split without a single error was a design mistake, and it may have caused some of the failures of conditions 2 and 3. The reported ECE of 0.0 is an effect of the same collapse on an error-free test split, not evidence of good calibration.
+
+*Checked after the result, on validation only:* with temperature 1, the released rule would select a threshold of 0.788 for bge-small and 0.994 for DistilBERT. How many wrong types those would auto-accept isn't known: the left-out-layout runs kept only the collapsed confidences. No test split was read again.
+
+What doesn't depend on the calibration is the predicted type, since a temperature never changes it:
+- bge-small recognises more left-out-layout documents than TF-IDF (1,436 against 1,123); DistilBERT about as many (1,142).
+- All three miss nearly every document of the same two layouts: the health-related application (`application_b`: 0, 1 and 0 correct of 176) and `invoice_b` (1, 2 and 0 of 350).
+- On the external sources neither transformer is consistently ahead. bge-small is better on medical forms and worse on applications; DistilBERT is worse on contracts, medical forms and applications.
+
+*Any follow-up* (for example raw confidences, or a temperature fitted on left-out-layout predictions) is designed after these results. It must be developed on training data only, and its test results would count as a second measurement.
+
+Reproduce (about 2.5 hours per model): `python -m ml.training.train_transformer --model bge-small-en-v1.5`, and the same with `distilbert-base-multilingual-cased`. It needs the `transformer` extra and the pinned files in `data/models/<model>`. CI doesn't run it.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:
@@ -517,5 +587,5 @@ Field-level review also covers what thresholds can't: missing required fields, f
 
 - Anything on real invoices, medical certificates, applications or correspondence. CUAD covers real contracts; FATURA's invoices are generated ([ADR 0011](../adr/0011-external-data-sources.md) lists the planned sources).
 - OCR accuracy on real scans, and any comparison between OCR engines. [`ocr-tesseract.md`](ocr-tesseract.md) measures one engine on synthetic, machine-rendered pages only.
-- A transformer or layout-aware model comparison. The `transformer` optional dependency exists, but no experiment has been run.
+- A layout-aware model. Two fine-tuned text transformers were [compared](#transformer-comparison-pre-registered), but with a calibration that collapsed, so how well a properly calibrated one would route documents isn't known.
 - Throughput and latency of the full pipeline under load. The end-to-end demo processed 9 documents concurrently in about 2–3 s on a laptop. That is an observation, not a benchmark.

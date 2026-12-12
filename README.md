@@ -132,6 +132,6 @@ The measured results are summarized here; details are in [evaluation](docs/evalu
 
 - **Synthetic data only.** Results will be lower on real documents. On held-out *layouts*, some fields are not found at all (rules don't know the wording). Those fields are flagged as missing and go to review; they are not silently wrong.
 - **The classifier is underconfident**, so 28% of correctly classified test documents still go to review. That is safe but costs reviewer time; recalibration is the next step.
-- **No layout-aware extraction model and no transformer comparison** have been run yet. The `transformer` extra exists, but no result is claimed.
+- **No layout-aware extraction model** has been tried. Two fine-tuned transformer classifiers were compared with the TF-IDF model and not adopted; their calibration collapsed, so a better-calibrated one remains untested ([result](docs/evaluation/README.md#transformer-comparison-pre-registered)).
 - **Local authentication only** (no SSO or OIDC). No login rate limiting. The API runs as a single process so that Prometheus counters are not split across processes.
 - **Single-node Docker Compose.** No Kubernetes manifests, because there is no concrete need yet ([ADR 0001](docs/adr/0001-modular-monolith-and-workers.md)).

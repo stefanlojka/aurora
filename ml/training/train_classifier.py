@@ -116,13 +116,15 @@ def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, 
 
 
 def train_and_evaluate(dataset: Dataset, seed: int = 13, out_of_layout=None,
-                       calibrate_on: str = "validation", method: str = "sigmoid") -> dict:
+                       calibrate_on: str = "validation", method: str = "sigmoid",
+                       fitter=None) -> dict:
     """`out_of_layout`: (confidence, correct) on synthetic training layouts, each predicted by
     a model trained without it (`left_out_layouts.out_of_layout_evidence`). Given, the
     classification threshold is selected on validation plus those predictions (an option
-    added after 1.4.0, used by no released model)."""
+    added after 1.4.0, used by no released model). `fitter`: another classifier with `fit`'s
+    signature and result (the transformer comparison); the evaluation is the same."""
     tr, va, te = dataset.train, dataset.validation, dataset.test
-    clf, raw, exclude = fit(tr, va, seed, calibrate_on, method)
+    clf, raw, exclude = (fitter or fit)(tr, va, seed, calibrate_on, method)
     labels = clf.labels
 
     # --- validation: threshold selection -------------------------------------
