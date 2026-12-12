@@ -72,6 +72,7 @@ React SPA (nginx) --/api--> FastAPI monolith --(dispatch after commit)--> Redis 
 - [Threat model](docs/security/threat-model.md)
 - [Operations runbook](docs/operations/runbook.md): configuration, health, metrics and alerts, failure handling, backup and restore, retention, known limitations.
 - [Evaluation evidence](docs/evaluation/README.md)
+- [Case study](docs/case-study.md) (draft)
 
 The specification lives in [`docs/01`–`08`](CLAUDE.md#read-the-project-documentation). Each spec document ends with an *Implementation notes* section that links to what was built.
 

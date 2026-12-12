@@ -139,7 +139,7 @@ Details in the [threat model](security/threat-model.md).
 
 - [ ] Semantic search and RAG (a stretch goal in the spec; [ADR 0010](adr/README.md#index) is therefore not written).
 - [ ] OIDC integration, layout-aware extraction models, DVC.
-- [ ] Week 8 items from the [roadmap](07-roadmap.md): a recorded demo video and an architectural case study.
+- [ ] Week 8 items from the [roadmap](07-roadmap.md): the [case study](case-study.md) is drafted (2026-12-12); the demo video's script has to be finished and rehearsed, and the video recorded.
 
 ## Housekeeping
 
