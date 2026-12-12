@@ -101,6 +101,7 @@ class ExternalDocument:
     # OCR worker's output makes it do in production.
     page_confidences: list[float | None] | None = None
     page_words: list[list[tuple[int, int, float | None]]] | None = None  # OCR word spans
+    page_boxes: list[list[tuple[int, int, tuple]]] | None = None  # each word's place on the page
     printed: dict[str, str] = field(default_factory=dict)  # field -> the value as printed
     group: str | None = None  # layout or template, for results per group
 

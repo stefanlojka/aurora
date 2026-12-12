@@ -181,7 +181,10 @@ def to_document(name: str, row: dict, record: dict) -> ExternalDocument:
         doc_id(name), "vrdu", kind,
         [p["text"] for p in pages], fields, [], excluded,
         page_confidences=[p["confidence"] for p in pages],
-        page_words=[[tuple(w) for w in p["words"]] for p in pages], printed=printed, group=kind)
+        page_words=[[tuple(w) for w in p["words"]] for p in pages],
+        page_boxes=[[(w[0], w[1], tuple(b)) for w, b in zip(p["words"], p["boxes"], strict=True)]
+                    for p in pages],
+        printed=printed, group=kind)
 
 
 def _digest(docs: list[ExternalDocument]) -> str:
@@ -201,6 +204,8 @@ def _load_split(z: zipfile.ZipFile, archive: Path, split: str, names: list[str],
     by_name = {r["doc"]: r for r in records}
     if header.get("archive_sha256") is None or sorted(by_name) != names:
         raise ValueError(f"{path} doesn't cover VRDU's {split} documents: read them again")
+    if any("boxes" not in p for r in records for p in r["pages"]):
+        raise ValueError(f"{path} has no word boxes: read the PDFs again (make external-vrdu-ocr)")
     docs = []
     for name in names:
         if hashlib.sha256(z.read(IMAGES + name)).hexdigest() != by_name[name]["sha256"]:

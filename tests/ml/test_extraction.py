@@ -352,6 +352,11 @@ def _contract(text, conf=None):
     ("Contract / Revision\n05/28/20", None),
     ("Contract #\nSchedule Dates 02/26/20", None),       # the value is somewhere else
     ("Alt Order #\n26802111", None),
+    # A house number: a word follows it. "I" is the OCR's "/".
+    ("Contract / Revision\n2960 North Example Street", None),
+    ("Contract / Revision\n2960 N. Example Street", None),
+    ("Contract / Revision\n2960 Östra gatan", None),
+    ("Contract / Revision\n2005111 I", "2005111"),
 ])
 def test_contract_number_of_an_order_contract(text, number):
     assert _contract(text)["contract_number"].value == number
@@ -406,3 +411,85 @@ def test_two_digit_years_are_read_only_where_a_contract_rule_asks():
     invoice = {e.name: e.value for e in RuleBasedExtractor().extract(
         "invoice", ["Invoice date: 05/28/20\nContract / Revision 2005111"], [None])}
     assert invoice["invoice_date"] is None
+
+
+# --- rules-1.6.0: values beside their label, by the words' places on the page ----------------
+
+
+def _placed(*lines):
+    """(text, boxes) of a page from words with their place, in the order of the PDF's text:
+    (word, x0, y0). A word is 0.01 wide per character and 0.012 high."""
+    text, boxes = "", []
+    for word, x, y in lines:
+        text += word + "\n"
+        start = len(text) - len(word) - 1
+        boxes.append((start, start + len(word), (x, y, x + 0.01 * len(word), y + 0.012)))
+    return text, boxes
+
+
+def _contract_number(*pages, conf=None):
+    texts, boxes = zip(*pages, strict=True)
+    found = RuleBasedExtractor().extract("contract", list(texts), [conf] * len(texts),
+                                         page_boxes=list(boxes))
+    return next(e for e in found if e.name == "contract_number")
+
+
+# The labels come first in the text and the values later, as in the PDFs this is for.
+HASH = [("Contract", 0.28, 0.034), ("#", 0.365, 0.034), ("Estimate", 0.28, 0.06), ("#", 0.365, 0.06)]
+
+
+def test_a_number_right_of_its_label_is_found_where_the_text_separates_them():
+    text, boxes = _placed(*HASH, ("7777", 0.39, 0.06), ("26800111", 0.39, 0.035))
+    assert _contract(text)["contract_number"].value is None      # the text alone isn't enough
+    found = _contract_number((text, boxes))
+    assert found.value == "26800111" and found.page_number == 1
+    assert text[found.span_start:found.span_end] == "26800111"   # highlighted where it stands
+
+
+@pytest.mark.parametrize("words", [
+    [*HASH],                                                     # no value
+    [*HASH, ("26800111", 0.39, 0.08)],                           # on another line
+    [*HASH, ("26800111", 0.60, 0.034)],                          # in another column
+    [*HASH, ("26800111", 0.15, 0.034)],                          # left of the label
+    [*HASH, ("Draft", 0.39, 0.034), ("26800111", 0.46, 0.034)],  # something else comes first
+    [*HASH, ("05/28/20", 0.39, 0.034)],
+    [("Contract", 0.28, 0.034), ("2026", 0.38, 0.034)],          # a year in a heading
+    [("Contract", 0.28, 0.034), ("26800111", 0.60, 0.034)],      # no "#" or ":", and far away
+    [("Contracts", 0.28, 0.034), ("26800111", 0.39, 0.034)],
+])
+def test_a_number_that_is_not_beside_a_contract_label_is_not_taken(words):
+    assert _contract_number(_placed(*words)).value is None
+
+
+def test_the_word_contract_alone_is_weaker_evidence():
+    plain = _contract_number(_placed(("Contract", 0.28, 0.034), ("26800111", 0.38, 0.034)))
+    far = _contract_number(_placed(("Contract:", 0.28, 0.034), ("26800111", 0.60, 0.034)))
+    hashed = _contract_number(_placed(*HASH, ("26800111", 0.39, 0.034)))
+    assert plain.value == far.value == hashed.value == "26800111"
+    assert plain.confidence == far.confidence < hashed.confidence
+    both = _placed(*HASH, ("26800111", 0.39, 0.034),
+                   ("Contract", 0.28, 0.5), ("99999111", 0.38, 0.5))
+    assert _contract_number(both).value == "26800111"
+
+
+def test_different_numbers_beside_the_same_label_give_none():
+    first, same = _placed(*HASH, ("26800111", 0.39, 0.034)), _placed(*HASH, ("26800111", 0.39, 0.035))
+    other = _placed(*HASH, ("26800222", 0.39, 0.034))
+    assert _contract_number(first, same).value == "26800111"
+    assert _contract_number(first, other).value is None
+    # Nor does weaker evidence decide between them
+    plain = _placed(("Contract", 0.28, 0.034), ("26800111", 0.38, 0.034))
+    assert _contract_number(first, other, plain).value is None
+
+
+def test_the_place_is_only_used_where_the_text_gives_no_number():
+    text, boxes = _placed(*HASH, ("26800111", 0.39, 0.034))
+    text += "Contract number: AB-2026-17"
+    assert _contract_number((text, boxes)).value == "AB-2026-17"
+
+
+def test_a_page_without_boxes_is_read_as_text_and_ocr_confidence_still_counts():
+    page = _placed(*HASH, ("26800111", 0.39, 0.034))
+    assert _contract_number((page[0], None)).value is None
+    assert _contract_number(("no words", None), page).page_number == 2
+    assert _contract_number(page, conf=0.6).confidence < _contract_number(page).confidence

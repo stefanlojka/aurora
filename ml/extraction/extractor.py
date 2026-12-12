@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from ml.extraction import parsers as p
 from ml.extraction.parties import find_labelled, find_parties
+from ml.extraction.positions import Boxes, contract_numbers
 
 # 1.1.0: IBANs split across lines and amounts inside ungrouped numbers (see docs/evaluation).
 # 1.2.0: contract parties come from the preamble only (ml/extraction/parties.py, ADR 0011).
@@ -34,7 +35,8 @@ from ml.extraction.parties import find_labelled, find_parties
 # splits only: a total is never a "SUB TOTAL", and a stray mark before an FMLA period's dates.
 # 1.6.0: order contracts of US broadcasters, from VRDU's development documents only (ADR 0011):
 # the number after "Contract / Revision" or "Contract #", the period after "Contract Dates" with
-# two-digit years, and the gross amount after "Totals" or "Grand Total".
+# two-digit years, and the gross amount after "Totals" or "Grand Total". Where the text's order
+# separates "Contract #" from its number, the word boxes find it (ml/extraction/positions.py).
 EXTRACTOR_VERSION = "rules-1.6.0"
 
 D = p.DATE_PATTERN
@@ -201,8 +203,10 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
     "contract": (
         FieldDef("contract_number", "reference", (
             R(rf"(?:contract|agreement)\s*(?:number|no\.?|reference)\s*[:.]?\s*:?\s*(?P<v>{REF})", 0.97),
-            # "Contract / Revision" with "2005382 /" after it
-            R(r"\bcontract[ \t]*/[ \t]*revision\s+(?P<v>\d{4,12})\b(?![/-]\d)", 0.95),
+            # "Contract / Revision" with "2005382 /" after it, not a house number, which a word
+            # follows ("2960 North Street"). OCR may read the "/" as "I" or "l".
+            R(r"\bcontract[ \t]*/[ \t]*revision\s+(?P<v>\d{4,12})\b(?![/-]\d)"
+              r"(?![ \t]+(?![il]\b)[^\W\d_])", 0.95),
             # Two column headings, then their values: "Contract / Revision Alt Order #",
             # "150594 / 06308637"
             R(r"\bcontract[ \t]*/[ \t]*revision[ \t]+alt\.?[ \t]*order[^\n]*\n[ \t]*(?P<v>\d{4,12})\b"
@@ -465,9 +469,11 @@ class RuleBasedExtractor:
         pages: list[str],
         page_confidences: list[float | None] | None = None,
         page_words: list[Words | None] | None = None,
+        page_boxes: list[Boxes | None] | None = None,
     ) -> list[Extraction]:
         """`page_words` (optional) are the OCR's words per page: values read from a word with
-        low OCR confidence get the `ocr_low_confidence` review hint."""
+        low OCR confidence get the `ocr_low_confidence` review hint. `page_boxes` (optional) are
+        the words' places on the page, for values the text's order separates from their label."""
         confs = page_confidences or [None] * len(pages)
         order = date_order(pages)
         results: dict[str, Extraction] = {}
@@ -487,6 +493,8 @@ class RuleBasedExtractor:
             results["currency"] = self._currency(pages, confs, total)
         if doc_type == "contract":
             self._parties(pages, confs, results)
+            if page_boxes and not results["contract_number"].value:
+                self._placed_contract_number(pages, confs, page_boxes, results)
             if not results["start_date"].value and not results["end_date"].value:
                 self._period(pages, confs, results)
         if page_words:
@@ -584,6 +592,27 @@ class RuleBasedExtractor:
         fill(find_labelled)
         if not all(results[f].value for f in ("party_a", "party_b")):
             fill(find_parties)
+
+    def _placed_contract_number(
+        self, pages: list[str], confs: list[float | None], page_boxes: list[Boxes | None],
+        results: dict[str, Extraction]
+    ) -> None:
+        """contract_number from its place beside the label. The stronger label decides where it
+        has a number, and different numbers beside the same label give none."""
+        found = [(i, contract_numbers(text, boxes))
+                 for i, (text, boxes) in enumerate(zip(pages, page_boxes, strict=True)) if boxes]
+        for kind in (0, 1):
+            placed = [(i, value) for i, values in found for value in values[kind]]
+            if not placed:
+                continue
+            if len({v.raw for _, v in placed}) == 1:
+                page_index, v = placed[0]
+                value, quality = p.clean_reference(v.raw)
+                if value is not None:
+                    confidence = round(v.strength * quality * _ocr_factor(confs[page_index]), 4)
+                    results["contract_number"] = Extraction(
+                        "contract_number", v.raw, value, confidence, page_index + 1, v.start, v.end)
+            return
 
     def _period(
         self, pages: list[str], confs: list[float | None], results: dict[str, Extraction]

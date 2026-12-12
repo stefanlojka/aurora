@@ -60,10 +60,10 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
     - [x] Slice 5: VRDU's real contracts and invoices, evaluation only, [pre-registered and measured once](evaluation/README.md#real-broadcast-documents-vrdu-pre-registered). No wrong type auto-accepted by 1.1.3 or 1.2.1. The rules find none of the 160 labelled contract values.
       - [ ] Contract rules for these layouts (`rules-1.6.0`), [planned with pass criteria](evaluation/README.md#contract-rules-for-vrdus-layouts-rules-160-planned).
         - [x] Step 1, wording and two-digit years: passes its check on 38 contracts (number correct in 21, value in 34 of 37, dates in 20 of 22; one wrong and unflagged).
-        - [ ] Step 2, the position of words, for contracts that print "Contract #" away from its value, [planned with pass criteria](evaluation/README.md#step-2-the-position-of-words-planned). A layout-aware model only if this falls short too.
+        - [x] Step 2, the position of words, for contracts that print "Contract #" away from its value, [planned with pass criteria](evaluation/README.md#step-2-the-position-of-words-planned): passes its check (number correct in 34 of 38, nothing wrong).
           - [x] **Bug, any document type:** word boxes were wrong on PDF pages with a rotation setting or a crop box, so the review screen highlighted the wrong place. Fixed ([ADR 0004](adr/0004-ocr-engine.md)); documents processed earlier need reprocessing.
-          - [ ] Don't take a house number after "Contract / Revision" for the contract number.
-        - [ ] Release as model 1.1.4, then measure VRDU's and CUAD's test splits once more.
+          - [x] Don't take a house number after "Contract / Revision" for the contract number.
+        - [ ] Release as model 1.1.4, then measure VRDU's and CUAD's test splits once more. VRDU's has to be read again first, for the word boxes. The result also decides whether a layout-aware model is worth an experiment.
       - [ ] Pages scanned upside down are read as noise (at least 2 of 78 VRDU development contracts), also where the PDF brings its own bad text layer. Detect and turn them; the OCR image already has Tesseract's orientation data ([ADR 0004](adr/0004-ocr-engine.md)).
       - [x] 1.2.0's vocabulary held real people's names from CUAD (5 full names found); withdrawn. 1.2.1 keeps name-like third-party terms out of the vocabulary, and the same check finds none ([ADR 0011](adr/0011-external-data-sources.md)).
       - [x] **Pretrained 1.2.1 published** as the GitHub release `model-document-classifier-1.2.1` (commit 27ff305), archive SHA-256 as pinned in `ml/releases.py`. `make fetch-model` downloads and verifies it.

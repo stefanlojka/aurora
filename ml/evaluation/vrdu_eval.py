@@ -7,6 +7,7 @@ criteria `verdict` applies, is in docs/evaluation/README.md, "Real broadcast doc
 
 from __future__ import annotations
 
+import inspect
 import math
 from collections import Counter
 from collections.abc import Sequence
@@ -71,8 +72,11 @@ def _field(name: str, docs, found, threshold: float) -> dict:
 
 
 def _found(docs, extractor) -> list[dict]:
-    return [{e.name: e for e in extractor.extract(d.label, d.pages, d.page_confidences,
-                                                  d.page_words)} for d in docs]
+    # Extractors before rules-1.6.0 don't take the words' places.
+    placed = "page_boxes" in inspect.signature(extractor.extract).parameters
+    return [{e.name: e for e in extractor.extract(
+                d.label, d.pages, d.page_confidences, d.page_words,
+                **({"page_boxes": d.page_boxes} if placed else {}))} for d in docs]
 
 
 def _order_number_as_invoice_number(docs, extractor, threshold: float) -> dict:

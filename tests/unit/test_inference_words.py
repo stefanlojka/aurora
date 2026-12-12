@@ -55,3 +55,26 @@ def test_without_the_ocr_artifact_values_are_extracted_without_the_check():
     fields = _infer(FakeStorage(None))
     assert fields["invoice_number"].value == "INV-1042"
     assert fields["invoice_number"].review_hints == []
+
+
+def test_word_boxes_find_a_contract_number_the_text_separates_from_its_label():
+    class Contract:
+        def predict(self, text):
+            return "contract", 0.99, {"contract": 0.99}, 1.0
+
+    text = "Contract\n#\nEstimate\n26800111\n"
+    boxes = {"Contract": [0.28, 0.034, 0.35, 0.046], "#": [0.36, 0.034, 0.37, 0.046],
+             "Estimate": [0.28, 0.06, 0.35, 0.072], "26800111": [0.39, 0.034, 0.47, 0.046]}
+    tokens = [{"t": w, "s": text.index(w), "e": text.index(w) + len(w), "b": b, "c": None}
+              for w, b in boxes.items()]
+    model = LoadedModel("id", "m", "1", "d", 0.9, 0.5, Contract())
+    for artifact, number in (({"pages": [{"page_number": 1, "tokens": tokens}]}, "26800111"),
+                             (None, None)):
+        out = infer(model, [(1, text, None)], FakeStorage(artifact), "doc", "run")
+        field = next(f for f in out.fields if f.name == "contract_number")
+        assert field.value == number
+    # and the box of the value is the one the review screen highlights
+    out = infer(model, [(1, text, None)],
+                FakeStorage({"pages": [{"page_number": 1, "tokens": tokens}]}), "doc", "run")
+    field = next(f for f in out.fields if f.name == "contract_number")
+    assert [field.bboxes[0].x0, field.bboxes[0].y1] == [0.39, 0.046]

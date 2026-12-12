@@ -94,7 +94,8 @@ def _cache(archive, names, text="Contract Number: 900", **header):
     path.parent.mkdir(exist_ok=True)
     head = {"archive_sha256": "x", "engine": "tesseract 0", "language": "eng", "psm": 3,
             "reader": "r"} | header
-    page = {"text": text, "confidence": None, "method": "text_layer", "words": [[0, 8, None]]}
+    page = {"text": text, "confidence": None, "method": "text_layer", "words": [[0, 8, None]],
+            "boxes": [[0.1, 0.2, 0.3, 0.4]]}
     records = [{"doc": n, "sha256": hashlib.sha256(n.encode()).hexdigest(), "pages": [page]}
                for n in names]
     path.write_text("\n".join(json.dumps(r) for r in [head, *records]) + "\n")
@@ -131,6 +132,7 @@ def test_load_joins_labels_with_the_text_aurora_read(tmp_path):
     contract, invoice = split.test
     assert contract.label == "contract" and contract.text == "Contract Number: 900"
     assert contract.fields == {"contract_number": "900", "contract_value": "5.00"}
+    assert contract.page_boxes == [[(0, 8, (0.1, 0.2, 0.3, 0.4))]]
     assert invoice.label == "invoice" and not invoice.fields
     assert invoice.printed == {"order_number": "901"}
     assert split.manifest["dropped_from_test"] == 1
@@ -160,6 +162,10 @@ def test_a_cache_that_is_missing_incomplete_or_of_other_files_is_refused(tmp_pat
     path = vrdu.ocr_path(archive, "test")
     path.write_text(path.read_text().replace(hashlib.sha256(b"d.pdf").hexdigest(), "0" * 64))
     with pytest.raises(ValueError, match="different file"):
+        vrdu.load(archive)
+    _cache(archive, ["d.pdf", "e.pdf"])
+    path.write_text(path.read_text().replace('"boxes"', '"other"'))
+    with pytest.raises(ValueError, match="no word boxes"):   # the place rules would be skipped
         vrdu.load(archive)
 
 
@@ -201,6 +207,17 @@ def _doc(i, kind, text, fields=None, printed=None):
 
 
 THRESHOLDS = {"classification": 0.9, "field": 0.5}
+
+
+def test_word_boxes_reach_the_extractors_that_take_them():
+    class Placing(Extractor):
+        def extract(self, doc_type, pages, confidences, words, page_boxes=None):
+            return [Extraction("contract_number", "1", page_boxes[0], 1.0, 1, 0, 1)]
+
+    doc = _doc(1, "contract", "0.9 contract_number=900@0.9")
+    doc.page_boxes = ["boxes"]
+    assert vrdu_eval._found([doc], Placing())[0]["contract_number"].value == "boxes"
+    assert vrdu_eval._found([doc], Extractor())[0]["contract_number"].value == "900"
 
 
 def test_evaluate_counts_per_kind_and_separates_flagged_from_unflagged():

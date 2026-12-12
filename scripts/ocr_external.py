@@ -8,8 +8,8 @@
 Tesseract build, language data and code path (`ml.preprocessing.ocr.extract_image`) as
 production. It writes data/external/<source>/ocr/<split>.jsonl: a header line, then one
 line per image with the image's SHA-256, the text, the mean word confidence and each word's
-span and confidence. The evaluation refuses a cache that doesn't cover the split or was read
-from other images.
+span and confidence (for PDFs, its box too). The evaluation refuses a cache that doesn't cover
+the split or was read from other images.
 """
 
 from __future__ import annotations
@@ -66,10 +66,11 @@ def read_pdf(item: tuple[str, bytes]) -> dict:
     try:
         pages = ocr.extract_pdf(blob, language=LANGUAGE, render_previews=False)
         return record | {"pages": [{"text": p.text, "confidence": p.confidence, "method": p.method,
-                                    "words": [[t.start, t.end, t.confidence] for t in p.tokens]}
+                                    "words": [[t.start, t.end, t.confidence] for t in p.tokens],
+                                    "boxes": [[round(c, 4) for c in t.bbox] for t in p.tokens]}
                                    for p in pages]}
     except ocr.OcrError as exc:
-        return record | {"pages": [{"text": "", "confidence": None, "words": []}],
+        return record | {"pages": [{"text": "", "confidence": None, "words": [], "boxes": []}],
                          "error": str(exc)}
 
 

@@ -632,6 +632,22 @@ If it fails, the position rules are dropped and the result is recorded here. The
 - **Layout-aware model.** An experiment is proposed only if `contract_number` is correct in fewer than half of VRDU's 48 test contracts although it is in the text in at least 90% of them. Otherwise the idea is closed for this data.
 - The rules aren't changed after the test measurement. The 182 documents in reserve stay unread.
 
+*Step 2: result (2026-12-12). It passes.* The rules were fixed on the 78 contracts, then scored once on the 38, with the development PDFs read again to get the boxes (the text of all 300 is identical to the first reading). `contract_number`, by what the contract prints:
+
+| correct | development: step 1 | step 2 | check: step 1 | step 2 |
+|---|---|---|---|---|
+| `Contract / Revision` | 50 of 52 | 50 of 52 | 18 of 20 | 18 of 20 |
+| `Contract #` | 1 of 19 | 19 of 19 | 3 of 12 | 12 of 12 |
+| only `Contract` or `Contract:` | 0 of 7 | 4 of 7 | 0 of 6 | 4 of 6 |
+| all | 51 of 78 | **73 of 78** | 21 of 38 | **34 of 38** (76–96%) |
+
+1. The number is correct in 34 of the 38 (at least 27 needed). The other fields are as in step 1: value 34 of 37, start and end date 20 of 22 each.
+2. No value is wrong, flagged or not, in either group. Everything the rules don't get right is missing. The house number is now one of the missing numbers, but it was found on these 38, so that confirms nothing.
+3. On CUAD's 408 training contracts, every value, confidence and flag is the same as with `rules-1.5.0`.
+4. On synthetic data, all gates pass, and the results and thresholds are the same as 1.1.3's. The 9 readable sample files give the same values with and without boxes.
+
+The check contracts come from the same year and mostly the same software as the development ones, so this says little about other layouts. The test split will. Neither test split was measured with these rules, and 1.1.4 isn't released yet.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:

@@ -135,7 +135,7 @@ def infer(
         tokens_by_page = {p["page_number"]: p["tokens"] for p in artifact["pages"]}
     except (StorageError, ValueError, KeyError):
         log.warning("OCR artifact unavailable; fields will have no boxes and no word-confidence "
-                    "check", extra={"run_id": run_id})
+                    "or position check", extra={"run_id": run_id})
         tokens_by_page = {}
 
     page_numbers = [n for n, _, _ in pages]
@@ -143,9 +143,13 @@ def infer(
     # have none: their words are exact).
     page_words = [[(t["s"], t["e"], t.get("c")) for t in tokens_by_page.get(n, [])]
                   for n in page_numbers]
+    # Word boxes let it find a value beside its label where the text separates the two.
+    page_boxes = [[(t["s"], t["e"], tuple(t["b"])) for t in tokens_by_page.get(n, [])]
+                  for n in page_numbers]
     extractor = RuleBasedExtractor()
     started = time.perf_counter()
-    extractions = extractor.extract(label, texts, [conf for _, _, conf in pages], page_words)
+    extractions = extractor.extract(label, texts, [conf for _, _, conf in pages], page_words,
+                                    page_boxes)
     metrics.INFERENCE_LATENCY.labels(component="extractor").observe(time.perf_counter() - started)
 
     fields = []
