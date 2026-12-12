@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-    Alert, Box, Button, Link, MenuItem, Paper, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TextField, Typography,
+    Alert, Box, Button, Link, MenuItem, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, Typography,
 } from "@mui/material";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -137,7 +137,7 @@ export function DocumentsPage() {
             </Box>
             <ErrorAlert error={docs.error ?? hits.error} />
             {search ? (
-                <Paper>
+                <TableContainer component={Paper}>
                     <Table size="small">
                         <TableHead><TableRow><TableCell>Document</TableCell><TableCell>Page</TableCell><TableCell>Match</TableCell></TableRow></TableHead>
                         <TableBody>
@@ -152,9 +152,9 @@ export function DocumentsPage() {
                         </TableBody>
                     </Table>
                     <Pager total={hitsTotal} paging={hitPaging} testId="search-pagination" />
-                </Paper>
+                </TableContainer>
             ) : (
-                <Paper>
+                <TableContainer component={Paper}>
                     <Table size="small" data-testid="documents-table">
                         <TableHead>
                             <TableRow>
@@ -167,7 +167,11 @@ export function DocumentsPage() {
                                 <TableRow key={d.id} hover>
                                     <TableCell><Link component={RouterLink} to={`/documents/${d.id}`}>{d.filename}</Link></TableCell>
                                     <TableCell><StatusChip status={d.status} /></TableCell>
-                                    <TableCell>{d.document_type ?? "–"}</TableCell>
+                                    <TableCell>
+                                        {d.document_type ?? (d.predicted_type
+                                            ? <>{d.predicted_type} <Typography component="span" variant="caption" color="text.secondary">(predicted)</Typography></>
+                                            : "–")}
+                                    </TableCell>
                                     <TableCell>{d.access_group}</TableCell>
                                     <TableCell align="right">{d.page_count ?? "–"}</TableCell>
                                     <TableCell align="right">{formatBytes(d.size_bytes)}</TableCell>
@@ -178,7 +182,7 @@ export function DocumentsPage() {
                         </TableBody>
                     </Table>
                     <Pager total={docsTotal} paging={docPaging} testId="documents-pagination" />
-                </Paper>
+                </TableContainer>
             )}
         </>
     );

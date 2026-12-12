@@ -11,6 +11,7 @@ from app.api.deps import current_principal, dispatcher_dep, settings_dep, storag
 from app.api.schemas import (
     DocumentDetail,
     DocumentList,
+    DocumentListItem,
     DocumentOut,
     FieldOut,
     HistoryOut,
@@ -90,7 +91,14 @@ def list_documents(
         session, principal, status=status, document_type=document_type, q=q, limit=limit,
         offset=offset,
     )
-    return DocumentList(items=[DocumentOut.model_validate(d) for d in items], total=total)
+    predicted = queries.predicted_types(session, items)
+    return DocumentList(
+        items=[
+            DocumentListItem.model_validate(d).model_copy(update={"predicted_type": predicted.get(d.id)})
+            for d in items
+        ],
+        total=total,
+    )
 
 
 @router.get("/search", response_model=SearchResults)

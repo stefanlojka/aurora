@@ -31,14 +31,14 @@ export function OverviewPage() {
             <ErrorAlert error={overview.error} />
             {o && (
                 <>
-                    <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 2, mb: 3 }}>
+                    <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 2, mb: 3 }}>
                         <Stat label="Uploaded (24h)" value={o.uploaded_last_24h} />
                         <Stat label="Awaiting review" value={inReview} />
                         <Stat label="Routed to review" value={reviewShare === null ? "–" : `${(reviewShare * 100).toFixed(0)}%`} hint={`${totalRouted} processed runs`} />
                         <Stat label="Oldest in processing" value={o.oldest_pending_age_s === null ? "–" : `${Math.round(o.oldest_pending_age_s)} s`} />
                         <Stat label="Production model" value={production?.version ?? "–"} hint={production?.dataset_version} />
                     </Box>
-                    <Box sx={{ display: "grid", gridTemplateColumns: { md: "1fr 1fr" }, gap: 2 }}>
+                    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "repeat(2, minmax(0, 1fr))" }, gap: 2 }}>
                         <Paper sx={{ p: 2 }}>
                             <Typography variant="subtitle1" gutterBottom>Documents by status</Typography>
                             <Table size="small">

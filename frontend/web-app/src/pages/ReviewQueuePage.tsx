@@ -1,4 +1,4 @@
-import { Chip, Link, Paper, Table, TableBody, TableCell, TableHead, TablePagination, TableRow } from "@mui/material";
+import { Chip, Link, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow } from "@mui/material";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router";
@@ -25,8 +25,8 @@ export function ReviewQueuePage() {
         <>
             <PageTitle title="Review queue" subtitle={queue.data ? `${total} awaiting a human decision. Flagged documents are listed first, then the oldest.` : undefined} />
             <ErrorAlert error={queue.error} />
-            <Paper>
-                <Table size="small" data-testid="review-queue">
+            <TableContainer component={Paper}>
+                <Table size="small" data-testid="review-queue" sx={{ "& td, & th": { px: { xs: 1, lg: 2 } } }}>
                     <TableHead>
                         <TableRow>
                             <TableCell>Document</TableCell><TableCell>Predicted type</TableCell><TableCell>Confidence</TableCell>
@@ -61,7 +61,7 @@ export function ReviewQueuePage() {
                     onPageChange={(_, next) => setPage(next)}
                     onRowsPerPageChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}
                 />
-            </Paper>
+            </TableContainer>
         </>
     );
 }

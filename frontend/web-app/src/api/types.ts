@@ -34,7 +34,8 @@ export interface DocumentOut {
     updated_at: string;
 }
 
-export interface DocumentList { items: DocumentOut[]; total: number }
+// predicted_type: the model's answer for the current run; document_type is set once a person has decided.
+export interface DocumentList { items: (DocumentOut & { predicted_type: string | null })[]; total: number }
 
 export interface Stage {
     stage: string;

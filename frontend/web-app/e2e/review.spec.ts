@@ -137,3 +137,80 @@ test("signing out ends the session on the server, not only in the tab", async ({
     // The copied token no longer works either.
     expect((await me()).status()).toBe(401);
 });
+
+test("a reprocessed document shows its earlier approval, and rejecting withdraws it", async ({ page, request }) => {
+    test.setTimeout(150_000); // the document is processed twice
+    const token = (await (await request.post("/api/v1/auth/token", {
+        data: { email: "reviewer@aurora.example", password },
+    })).json()).access_token as string;
+    const headers = { Authorization: `Bearer ${token}` };
+    const tag = `${Date.now()}`;
+    const upload = await request.post("/api/v1/documents", {
+        headers,
+        multipart: {
+            access_group: "finance",
+            file: { name: `e2e-${tag}-rejected.pdf`, mimeType: "application/pdf", buffer: uniqueSample("invoice-invalid-iban.pdf", tag) },
+        },
+    });
+    expect(upload.status()).toBe(202);
+    const url = `/api/v1/documents/${(await upload.json()).document.id}`;
+    const status = async () => (await (await request.get(url, { headers })).json()).document.status as string;
+    await expect.poll(status, { timeout: 60_000 }).toBe("IN_REVIEW");
+    const fields = (await (await request.get(`${url}/results`, { headers })).json()).fields as { id: string; name: string; review_reasons: unknown[] }[];
+    for (const f of fields.filter((x) => x.review_reasons.length || x.name === "iban")) {
+        const data = f.name === "iban" ? { action: "correct", value: "SE45 5000 0000 0583 9825 7466" } : { action: "confirm" };
+        expect((await request.post(`${url}/review/fields/${f.id}`, { headers, data })).status()).toBe(200);
+    }
+    expect((await request.post(`${url}/review/approve`, { headers, data: {} })).status()).toBe(200);
+
+    await signIn(page, "reviewer@aurora.example");
+    await page.goto(url.replace("/api/v1", ""));
+    const current = page.getByText(/^Approved by reviewer@aurora\.example/);
+    const earlier = page.getByText(/An earlier run was approved by reviewer@aurora\.example/);
+    await expect(current).toBeVisible();
+    await page.getByRole("button", { name: "Reprocess" }).click();
+    await expect(page.getByRole("link", { name: "Open review" })).toBeVisible({ timeout: 60_000 });
+    await expect(earlier).toBeVisible({ timeout: 60_000 });
+    await expect(current).toBeHidden();
+
+    await page.goto(`${url.replace("/api/v1/documents", "/review")}`);
+    await page.getByRole("button", { name: "Reject document" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(/Rejecting withdraws it/)).toBeVisible();
+    await dialog.getByLabel("Reason").fill("Not a genuine invoice");
+    await dialog.getByRole("button", { name: "Reject" }).click();
+    await expect.poll(status).toBe("REJECTED");
+    expect((await (await request.get(`${url}/results`, { headers })).json()).approved).toBeNull();
+});
+
+test("pages fit the window on a laptop and a tablet", async ({ page }) => {
+    await signIn(page, "admin@aurora.example");
+    for (const width of [1280, 1024]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const path of ["/", "/documents", "/review", "/models", "/admin"]) {
+            await page.goto(path);
+            await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+            await page.waitForLoadState("networkidle");
+            const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+            expect(extra, `${path} is too wide at ${width} px`).toBe(0);
+        }
+    }
+    // A wide table would scroll inside its frame: on a laptop the models' buttons are in view without that.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/models");
+    const report = await page.getByRole("button", { name: "Report" }).first().boundingBox();
+    expect(report!.x + report!.width).toBeLessThanOrEqual(1280);
+});
+
+test("pages that don't exist or aren't allowed say so", async ({ page }) => {
+    await signIn(page, "finance.reviewer@aurora.example");
+    await expect(page).toHaveTitle("Overview · AURORA");
+    await page.goto("/admin");
+    await expect(page.getByRole("heading", { level: 1, name: "No access" })).toBeVisible();
+    await page.goto("/no-such-page");
+    await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+    await expect(page).toHaveURL(/no-such-page$/);
+    await page.goto("/documents/not-an-id");
+    await expect(page.getByRole("heading", { level: 1, name: "Document not found" })).toBeVisible();
+    await expect(page).toHaveTitle("Document not found · AURORA");
+});

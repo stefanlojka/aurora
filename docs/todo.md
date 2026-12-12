@@ -90,7 +90,7 @@ Details in the [threat model](security/threat-model.md).
 - [x] **A hard-killed OCR task takes Tesseract with it** (2026-12-11): `setpriv --pdeathsig KILL`, tested on Linux.
 - [x] **Dependency vulnerability scanning** (2026-12-11): `pip-audit` on `constraints.txt` and `npm audit` on `package-lock.json`, on every push and every Monday (`.github/workflows/audit.yml`). Both clean when added.
 - [x] **Container images are scanned** (2026-12-11): Trivy, pinned by digest, on every push; fails on fixable HIGH/CRITICAL.
-- [ ] The image scan isn't scheduled (only on push), and the `tracking` and `transformer` extras aren't locked, so they aren't audited.
+- [ ] The `tracking` and `transformer` extras aren't locked, so they aren't audited.
 - [x] **Actions pinned by commit SHA; Dependabot** for actions, npm, base and compose images, with a 7-day cooldown (2026-12-11). Python updates stay manual (`make lock` and a model evaluation).
 
 ## Operations
@@ -108,11 +108,14 @@ Details in the [threat model](security/threat-model.md).
 - [ ] **Celery on Redis is the most debatable choice.** The database already holds the leases, fencing and reconciler, so Celery is mostly a wake-up signal plus beat scheduling. Postgres (`SKIP LOCKED`) could do the job with one service less. Revisit [ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md).
 - [ ] The API is entirely synchronous, and the database pool (10) was never tuned against the request thread pool.
 - [ ] Reprocessing keeps every old run's pages and images forever, and retention only works by document age, so storage grows.
+- [ ] Integration clients aren't told when an approved result is withdrawn ([ADR 0007](adr/0007-human-review-and-confidence-routing.md)).
 - [ ] Full-text search uses the `simple` configuration (no stemming).
 
 ## Frontend
 
-- [ ] No unit tests (only 2 Playwright tests).
+- [ ] No unit tests (only 7 Playwright tests).
+- [ ] Phones: the menu takes 220 px of the screen, so the pages are only usable from tablet width (1024 px) up.
+- [ ] The Models table scrolls sideways inside its frame on a tablet.
 - [ ] No ESLint: its TypeScript support doesn't work with TypeScript 7.
 - [ ] A single 837 kB bundle, with no code splitting.
 - [ ] Dependencies are on very new major versions (TypeScript 7, MUI 9, Vite 8, React Router 8).

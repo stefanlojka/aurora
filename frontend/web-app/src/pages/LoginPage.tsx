@@ -2,9 +2,11 @@ import { useState, type FormEvent } from "react";
 import { Alert, Box, Button, Paper, TextField, Typography } from "@mui/material";
 import { useAuth } from "../auth/AuthContext";
 import { errorMessage } from "../api/client";
+import { useTabTitle } from "../components/common";
 
 export function LoginPage() {
     const { login } = useAuth();
+    useTabTitle("Sign in");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState<string | null>(null);
@@ -27,7 +29,7 @@ export function LoginPage() {
         <Box sx={{ display: "grid", placeItems: "center", minHeight: "100vh", bgcolor: "background.default" }}>
             <Paper component="form" onSubmit={submit} sx={{ p: 4, width: 380, display: "flex", flexDirection: "column", gap: 2 }}>
                 <Box>
-                    <Typography variant="h5" sx={{ letterSpacing: 3 }}>AURORA</Typography>
+                    <Typography variant="h5" component="h1" sx={{ letterSpacing: 3 }}>AURORA</Typography>
                     <Typography variant="body2" color="text.secondary">Document processing and decision support</Typography>
                 </Box>
                 <TextField label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />

@@ -25,6 +25,11 @@ export const tokenStore = {
     clear: () => sessionStorage.removeItem(TOKEN_KEY),
 };
 
+/** True when the API can't find something, or the address holds no valid id. */
+export function isNotFound(err: unknown): boolean {
+    return err instanceof ApiError && (err.status === 404 || err.code === "request_validation_failed");
+}
+
 let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(fn: () => void) {
     onUnauthorized = fn;
@@ -60,10 +65,27 @@ export const api = {
     blob: async (path: string) => (await request<Blob>(path)).blob(),
 };
 
+/** The parts of an error's details that help the user: which fields, gates or values it is about. */
+function errorDetails(details: Record<string, unknown>): string {
+    const parts: string[] = [];
+    for (const key of ["fields", "failed", "groups"]) {
+        if (Array.isArray(details[key])) parts.push(...details[key].map(String));
+    }
+    if (Array.isArray(details.allowed)) parts.push(`allowed are ${details.allowed.join(", ")}`);
+    if (Array.isArray(details.errors)) {
+        for (const e of details.errors as { field?: string; message?: string; loc?: unknown[]; msg?: string }[]) {
+            const field = e.field ?? e.loc?.at(-1);
+            parts.push([field, e.message ?? e.msg].filter(Boolean).join(": "));
+        }
+    }
+    return parts.join("; ");
+}
+
 export function errorMessage(err: unknown): string {
     if (err instanceof ApiError) {
-        const extra = err.details && Object.keys(err.details).length ? ` (${JSON.stringify(err.details)})` : "";
-        return `${err.message}${extra}`;
+        if (err.status === 403 && err.details.permission) return "Your role doesn't allow this.";
+        const extra = errorDetails(err.details);
+        return extra ? `${err.message} (${extra})` : err.message;
     }
     return err instanceof Error ? err.message : String(err);
 }

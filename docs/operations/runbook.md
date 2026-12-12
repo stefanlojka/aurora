@@ -136,7 +136,7 @@ Alerts are evaluated by Prometheus and visible on its *Alerts* page. No Alertman
 | Permanent error (no text found, corrupt artifact, model integrity failure) or attempts exhausted | Run and document go to `FAILED` (dead letter) with the error recorded. |
 | Duplicate delivery | `begin_stage` sees the stage already succeeded or is leased, and skips it. |
 
-**Reprocessing.** Under *Admin → Failed runs*, select a run and choose **Reprocess**, or call `POST /api/v1/documents/{id}/reprocess`. Each reprocess creates a new run; earlier runs and their audit trail are kept.
+**Reprocessing.** Under *Admin → Failed runs*, select a run and choose **Reprocess**, or call `POST /api/v1/documents/{id}/reprocess`. Each reprocess creates a new run; earlier runs and their audit trail are kept. If the document was approved, its result stays published to integration clients until a new approval replaces it or a rejection withdraws it (`results.withdraw` in the audit log). To unpublish a wrong result: reprocess the document, then reject it.
 
 **Manual reconciliation.** `docker compose exec worker-maintenance python -m app.cli reconcile`.
 

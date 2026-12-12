@@ -8,10 +8,11 @@ import EditIcon from "@mui/icons-material/Edit";
 import CloseIcon from "@mui/icons-material/Close";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
-import { api } from "../api/client";
+import { api, isNotFound } from "../api/client";
 import type { Field, FieldSpec, Page, Results } from "../api/types";
 import { Confidence, ErrorAlert, PageTitle, ReasonChips } from "../components/common";
 import { PageViewer, type Highlight } from "../components/PageViewer";
+import { DocumentNotFoundPage } from "./MessagePages";
 
 const COLORS = { flagged: "#d97706", ok: "#2563eb", done: "#16a34a" };
 
@@ -26,6 +27,7 @@ function FieldRow({ field, active, onFocus, onAction, busy }: {
     return (
         <Paper
             onMouseEnter={onFocus}
+            onFocus={onFocus}
             data-testid={`field-${field.name}`}
             sx={{ p: 1.5, mb: 1, borderLeft: 4, borderLeftColor: done ? COLORS.done : flagged ? COLORS.flagged : "divider", bgcolor: active ? "action.hover" : undefined }}
         >
@@ -112,6 +114,7 @@ export function ReviewWorkspacePage() {
             color: f.status !== "pending" ? COLORS.done : f.review_reasons.length ? COLORS.flagged : COLORS.ok,
         })), [r, page, activeField]);
 
+    if (isNotFound(results.error)) return <DocumentNotFoundPage />;
     if (results.error) return <ErrorAlert error={results.error} />;
     if (!r) return null;
     const docType = r.document.document_type ?? r.prediction?.label ?? "";
@@ -123,7 +126,7 @@ export function ReviewWorkspacePage() {
     return (
         <>
             <PageTitle
-                title={`Review: ${r.document.filename}`}
+                title={`Review: ${r.document.filename}`} tabTitle="Review"
                 subtitle={<>Model {r.prediction?.model_version} · run #{r.run?.run_number} · <RouterLink to={`/documents/${id}`}>document details</RouterLink></>}
             />
             {!inReview && <Alert severity="info" sx={{ mb: 2 }}>This document is {r.document.status.toLowerCase()}; it is not awaiting review.</Alert>}
@@ -192,6 +195,11 @@ export function ReviewWorkspacePage() {
             <Dialog open={rejectOpen} onClose={() => setRejectOpen(false)}>
                 <DialogTitle>Reject document</DialogTitle>
                 <DialogContent>
+                    {r.approved && (
+                        <Alert severity="warning" sx={{ mb: 1 }}>
+                            An approved result of this document is available to other systems. Rejecting withdraws it, but systems that already fetched it keep their copy.
+                        </Alert>
+                    )}
                     <TextField fullWidth autoFocus label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} sx={{ mt: 1 }} />
                 </DialogContent>
                 <DialogActions>

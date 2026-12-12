@@ -1,5 +1,5 @@
 import { Box, CircularProgress } from "@mui/material";
-import { Navigate, Route, Routes } from "react-router";
+import { Route, Routes } from "react-router";
 import { useAuth } from "./auth/AuthContext";
 import { Layout } from "./components/Layout";
 import { LoginPage } from "./pages/LoginPage";
@@ -10,6 +10,7 @@ import { ReviewQueuePage } from "./pages/ReviewQueuePage";
 import { ReviewWorkspacePage } from "./pages/ReviewWorkspacePage";
 import { ModelsPage } from "./pages/ModelsPage";
 import { AdminPage } from "./pages/AdminPage";
+import { NotFoundPage, Require } from "./pages/MessagePages";
 
 export function App() {
     const { me, loading } = useAuth();
@@ -23,11 +24,11 @@ export function App() {
                 <Route index element={<OverviewPage />} />
                 <Route path="documents" element={<DocumentsPage />} />
                 <Route path="documents/:id" element={<DocumentDetailPage />} />
-                <Route path="review" element={<ReviewQueuePage />} />
-                <Route path="review/:id" element={<ReviewWorkspacePage />} />
-                <Route path="models" element={<ModelsPage />} />
-                <Route path="admin" element={<AdminPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="review" element={<Require permission="documents:review"><ReviewQueuePage /></Require>} />
+                <Route path="review/:id" element={<Require permission="documents:review"><ReviewWorkspacePage /></Require>} />
+                <Route path="models" element={<Require permission="models:read"><ModelsPage /></Require>} />
+                <Route path="admin" element={<Require permission="audit:read"><AdminPage /></Require>} />
+                <Route path="*" element={<NotFoundPage />} />
             </Route>
         </Routes>
     );

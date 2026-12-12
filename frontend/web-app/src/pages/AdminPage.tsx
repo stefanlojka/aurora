@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import {
-    Alert, Box, Button, Chip, Link, MenuItem, Paper, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs,
-    TextField, Typography,
+    Alert, Box, Button, Chip, Link, MenuItem, Paper, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
+    Tabs, TextField, Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink } from "react-router";
@@ -47,7 +47,7 @@ function Users() {
                 {form.role !== "integration" && <TextField size="small" type="password" label="Initial password (≥ 12)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />}
                 <Button type="submit" variant="contained" disabled={create.isPending}>Create user</Button>
             </Paper>
-            <Paper>
+            <TableContainer component={Paper}>
                 <Table size="small">
                     <TableHead><TableRow><TableCell>Email</TableCell><TableCell>Role</TableCell><TableCell>Groups</TableCell><TableCell>Active</TableCell><TableCell>Created</TableCell><TableCell /></TableRow></TableHead>
                     <TableBody>
@@ -57,7 +57,7 @@ function Users() {
                                 <TableCell><Chip size="small" label={u.role} /></TableCell>
                                 <TableCell>{u.access_groups.join(", ") || "–"}</TableCell>
                                 <TableCell>
-                                    <Switch size="small" checked={u.is_active} onChange={() => toggle.mutate(u)} />
+                                    <Switch size="small" checked={u.is_active} onChange={() => toggle.mutate(u)} slotProps={{ input: { "aria-label": `${u.email} is active` } }} />
                                     {u.locked_until && <Chip size="small" color="warning" label={`Locked until ${formatDate(u.locked_until)}`} />}
                                 </TableCell>
                                 <TableCell>{formatDate(u.created_at)}</TableCell>
@@ -71,7 +71,7 @@ function Users() {
                         ))}
                     </TableBody>
                 </Table>
-            </Paper>
+            </TableContainer>
         </>
     );
 }
@@ -91,7 +91,7 @@ function Audit() {
             </Box>
             <ErrorAlert error={events.error} />
             <Typography variant="caption" color="text.secondary">The audit log is append-only: the database rejects updates and deletes.</Typography>
-            <Paper>
+            <TableContainer component={Paper}>
                 <Table size="small">
                     <TableHead><TableRow><TableCell>When</TableCell><TableCell>Actor</TableCell><TableCell>Action</TableCell><TableCell>Resource</TableCell><TableCell>Outcome</TableCell><TableCell>Details</TableCell><TableCell>Request</TableCell></TableRow></TableHead>
                     <TableBody>
@@ -108,7 +108,7 @@ function Audit() {
                         ))}
                     </TableBody>
                 </Table>
-            </Paper>
+            </TableContainer>
         </>
     );
 }
@@ -121,7 +121,7 @@ function FailedRuns() {
             <Typography variant="body2" color="text.secondary" gutterBottom>
                 Runs that exhausted their retries or failed permanently (the dead-letter view). Reprocess from the document page after fixing the cause.
             </Typography>
-            <Paper>
+            <TableContainer component={Paper}>
                 <Table size="small">
                     <TableHead><TableRow><TableCell>Document</TableCell><TableCell>Run</TableCell><TableCell>Stages</TableCell><TableCell>Error</TableCell><TableCell>Failed</TableCell></TableRow></TableHead>
                     <TableBody>
@@ -137,7 +137,7 @@ function FailedRuns() {
                         {runs.data?.length === 0 && <TableRow><TableCell colSpan={5}>No failed runs.</TableCell></TableRow>}
                     </TableBody>
                 </Table>
-            </Paper>
+            </TableContainer>
         </>
     );
 }

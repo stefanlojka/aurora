@@ -45,6 +45,15 @@ def document_detail(session: Session, principal: Principal, document_id: uuid.UU
     return {"document": document, "run": run, "stages": stages, "prediction": pred}
 
 
+def predicted_types(session: Session, documents: list[Document]) -> dict[uuid.UUID, str]:
+    """Predicted type by document id, for documents the caller has already been allowed to see."""
+    run_ids = [d.current_run_id for d in documents if d.current_run_id]
+    predictions = session.scalars(
+        select(ClassificationPrediction).where(ClassificationPrediction.run_id.in_(run_ids))
+    )
+    return {p.document_id: p.label for p in predictions}
+
+
 def results(session: Session, principal: Principal, document_id: uuid.UUID) -> dict:
     document = access.get_document_for(session, principal, document_id, Permission.DOCUMENT_READ)
     if not document.current_run_id:

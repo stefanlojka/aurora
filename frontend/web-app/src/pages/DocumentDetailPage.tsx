@@ -1,15 +1,16 @@
 import { useState } from "react";
 import {
     Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Link, Paper, Tab, Table, TableBody,
-    TableCell, TableHead, TableRow, Tabs, TextField, Typography,
+    TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
-import { api } from "../api/client";
+import { api, isNotFound } from "../api/client";
 import type { DocumentDetail, History, Page, Results } from "../api/types";
 import { Confidence, ErrorAlert, PROCESSING, PageTitle, ReasonChips, StatusChip, formatDate } from "../components/common";
 import { PageViewer } from "../components/PageViewer";
 import { useAuth } from "../auth/AuthContext";
+import { DocumentNotFoundPage } from "./MessagePages";
 
 async function download(id: string, filename: string) {
     const blob = await api.blob(`/documents/${id}/content`);
@@ -36,9 +37,10 @@ export function DocumentDetailPage() {
         refetchInterval: (q) => (q.state.data && PROCESSING.includes(q.state.data.document.status) ? 1_500 : false),
     });
     const status = detail.data?.document.status;
-    const results = useQuery({ queryKey: ["results", id, status], queryFn: () => api.get<Results>(`/documents/${id}/results`), enabled: Boolean(status) });
-    const pages = useQuery({ queryKey: ["pages", id, status], queryFn: () => api.get<Page[]>(`/documents/${id}/pages`), enabled: Boolean(status) });
-    const history = useQuery({ queryKey: ["history", id, status], queryFn: () => api.get<History>(`/documents/${id}/history`), enabled: tab === 2 });
+    const runId = detail.data?.document.current_run_id;
+    const results = useQuery({ queryKey: ["results", id, runId, status], queryFn: () => api.get<Results>(`/documents/${id}/results`), enabled: Boolean(status) });
+    const pages = useQuery({ queryKey: ["pages", id, runId, status], queryFn: () => api.get<Page[]>(`/documents/${id}/pages`), enabled: Boolean(status) });
+    const history = useQuery({ queryKey: ["history", id, runId, status], queryFn: () => api.get<History>(`/documents/${id}/history`), enabled: tab === 2 });
 
     const reprocess = useMutation({
         mutationFn: () => api.post(`/documents/${id}/reprocess`),
@@ -49,16 +51,19 @@ export function DocumentDetailPage() {
         onSuccess: () => navigate("/documents"),
     });
 
+    if (isNotFound(detail.error)) return <DocumentNotFoundPage />;
     if (detail.error) return <ErrorAlert error={detail.error} />;
     const d = detail.data;
     if (!d) return null;
     const doc = d.document;
     const routing = d.run?.routing;
+    const approved = results.data?.approved;
+    const approvedThisRun = approved?.provenance["run_id"] === results.data?.run?.id;
 
     return (
         <>
             <PageTitle
-                title={doc.filename}
+                title={doc.filename} tabTitle="Document"
                 subtitle={<>{doc.access_group} · {doc.content_type} · sha256 {doc.sha256.slice(0, 12)}… · uploaded {formatDate(doc.created_at)}</>}
                 actions={<>
                     {doc.status === "IN_REVIEW" && can("documents:review") && (
@@ -98,7 +103,7 @@ export function DocumentDetailPage() {
             </Tabs>
 
             {tab === 0 && results.data && (
-                <Paper>
+                <TableContainer component={Paper}>
                     <Table size="small">
                         <TableHead><TableRow><TableCell>Field</TableCell><TableCell>Value</TableCell><TableCell>Confidence</TableCell><TableCell>Page</TableCell><TableCell>Status</TableCell><TableCell>Review reasons</TableCell></TableRow></TableHead>
                         <TableBody>
@@ -115,12 +120,16 @@ export function DocumentDetailPage() {
                             {results.data.fields.length === 0 && <TableRow><TableCell colSpan={6}>No extracted fields yet.</TableCell></TableRow>}
                         </TableBody>
                     </Table>
-                    {results.data.approved && (
+                    {approved && (approvedThisRun ? (
                         <Alert severity="success" sx={{ m: 2 }}>
-                            Approved by {results.data.approved.approved_by} ({results.data.approved.approval_mode}) on {formatDate(results.data.approved.created_at)} · schema {results.data.approved.schema_version}
+                            Approved by {approved.approved_by} ({approved.approval_mode}) on {formatDate(approved.created_at)} · schema {approved.schema_version}
                         </Alert>
-                    )}
-                </Paper>
+                    ) : (
+                        <Alert severity="warning" sx={{ m: 2 }}>
+                            The values above aren't approved. An earlier run was approved by {approved.approved_by} on {formatDate(approved.created_at)}, and other systems receive that result until this document is approved again or rejected.
+                        </Alert>
+                    ))}
+                </TableContainer>
             )}
 
             {tab === 1 && (
@@ -139,7 +148,7 @@ export function DocumentDetailPage() {
 
             {tab === 2 && history.data && (
                 <Box sx={{ display: "grid", gap: 2 }}>
-                    <Paper>
+                    <TableContainer component={Paper}>
                         <Typography variant="subtitle1" sx={{ p: 2, pb: 0 }}>Processing runs</Typography>
                         <Table size="small">
                             <TableHead><TableRow><TableCell>#</TableCell><TableCell>Trigger</TableCell><TableCell>Status</TableCell><TableCell>Stages</TableCell><TableCell>Started</TableCell><TableCell>Finished</TableCell></TableRow></TableHead>
@@ -153,9 +162,9 @@ export function DocumentDetailPage() {
                                 ))}
                             </TableBody>
                         </Table>
-                    </Paper>
+                    </TableContainer>
                     {history.data.decisions.length > 0 && (
-                        <Paper>
+                        <TableContainer component={Paper}>
                             <Typography variant="subtitle1" sx={{ p: 2, pb: 0 }}>Review decisions</Typography>
                             <Table size="small">
                                 <TableHead><TableRow><TableCell>When</TableCell><TableCell>Reviewer</TableCell><TableCell>Action</TableCell><TableCell>Target</TableCell><TableCell>Before → after</TableCell><TableCell>Comment</TableCell></TableRow></TableHead>
@@ -163,14 +172,14 @@ export function DocumentDetailPage() {
                                     {history.data.decisions.map((r) => (
                                         <TableRow key={r.id}>
                                             <TableCell>{formatDate(r.created_at)}</TableCell><TableCell>{r.reviewer_label}</TableCell><TableCell>{r.action}</TableCell><TableCell>{r.target}</TableCell>
-                                            <TableCell sx={{ fontFamily: "monospace", fontSize: 12 }}>{JSON.stringify(r.before)} → {JSON.stringify(r.after)}</TableCell><TableCell>{r.comment}</TableCell>
+                                            <TableCell sx={{ fontFamily: "monospace", fontSize: 12, overflowWrap: "anywhere" }}>{JSON.stringify(r.before)} → {JSON.stringify(r.after)}</TableCell><TableCell>{r.comment}</TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>
                             </Table>
-                        </Paper>
+                        </TableContainer>
                     )}
-                    <Paper>
+                    <TableContainer component={Paper}>
                         <Typography variant="subtitle1" sx={{ p: 2, pb: 0 }}>Audit trail</Typography>
                         <Table size="small" data-testid="audit-trail">
                             <TableHead><TableRow><TableCell>When</TableCell><TableCell>Actor</TableCell><TableCell>Action</TableCell><TableCell>Outcome</TableCell><TableCell>Details</TableCell></TableRow></TableHead>
@@ -183,7 +192,7 @@ export function DocumentDetailPage() {
                                 ))}
                             </TableBody>
                         </Table>
-                    </Paper>
+                    </TableContainer>
                 </Box>
             )}
 

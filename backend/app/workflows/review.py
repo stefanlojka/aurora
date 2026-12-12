@@ -10,6 +10,9 @@ Approval rules (AI governance):
 * fields flagged for review must be explicitly resolved first;
 * every required field needs a final value;
 * deterministic validation is re-run on the final values and errors block approval.
+
+An approved result stays published while its document is reprocessed and reviewed
+again. A new approval replaces it; a rejection withdraws it.
 """
 
 from __future__ import annotations
@@ -263,6 +266,18 @@ def approve(
     return result
 
 
+def _retire_approved_results(session: Session, document: Document) -> list[uuid.UUID]:
+    """Stop publishing the document's approved result, if it has one. Returns what was retired."""
+    return list(
+        session.scalars(
+            update(ApprovedResult)
+            .where(ApprovedResult.document_id == document.id, ApprovedResult.superseded_at.is_(None))
+            .values(superseded_at=utcnow())
+            .returning(ApprovedResult.id)
+        )
+    )
+
+
 def approve_internal(
     session: Session,
     document: Document,
@@ -316,11 +331,7 @@ def approve_internal(
     pred = session.scalar(
         select(ClassificationPrediction).where(ClassificationPrediction.run_id == run.id)
     )
-    session.execute(
-        update(ApprovedResult)
-        .where(ApprovedResult.document_id == document.id, ApprovedResult.superseded_at.is_(None))
-        .values(superseded_at=utcnow())
-    )
+    _retire_approved_results(session, document)
     amount_field = "total_amount" if doc_type == "invoice" else "contract_value"
     amount = final.get(amount_field)
     result = ApprovedResult(
@@ -380,5 +391,10 @@ def reject(
         session, principal.actor, document, run, "reject", "document", None,
         {"status": "REJECTED"}, reason[:2000],
     )
+    for result_id in _retire_approved_results(session, document):
+        audit.record(
+            session, principal.actor, "results.withdraw", "document", document.id,
+            details={"approved_result_id": str(result_id), "run_id": str(run.id)},
+        )
     session.commit()
     return document

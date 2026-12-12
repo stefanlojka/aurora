@@ -106,7 +106,7 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 | Unit | `tests/unit` | state transitions, the role-permission matrix, routing, file validation, configuration and secret checks, log masking |
 | ML (software tests) | `tests/ml` | dataset determinism and leakage checks, metrics, parsers and extractor regressions, PDFium concurrency |
 | Integration | `tests/integration` | API and database, object storage, dispatch after commit, OCR to inference through the real stage functions, audit persistence, review and integration API, model registry |
-| End to end | `frontend/web-app/e2e` | upload, processing, review, IBAN correction, approval, audit history; cross-group visibility |
+| End to end | `frontend/web-app/e2e` | upload, processing, review, IBAN correction, approval, audit history; cross-group visibility; reprocessing and rejecting an approved document; page widths on a laptop and a tablet; pages that are missing or not allowed |
 | ML evaluation | `ml/evaluation`, `docs/evaluation` | kept separate from tests; reproducibility checked in CI. The OCR harness (`ml/evaluation/ocr_eval.py`, `make ocr-eval`) has its own regression tests in `tests/ml/test_ocr_eval.py`, which run in CI. The external-data evaluation (`ml/evaluation/external_eval.py`, `make external-eval`) is tested with synthetic fixtures in `tests/ml/test_external_data.py` and `tests/ml/test_fatura.py`: gold derivation, checksum-pinned download, split handling, the OCR cache and the metrics |
 
 **Reliability tests (§4)**, all in `tests/integration/test_pipeline.py` unless noted:

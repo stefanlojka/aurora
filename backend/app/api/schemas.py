@@ -93,8 +93,13 @@ class DocumentOut(ORM):
     updated_at: datetime
 
 
+class DocumentListItem(DocumentOut):
+    # The model's answer for the current run. `document_type` is set once a person has decided.
+    predicted_type: str | None = None
+
+
 class DocumentList(BaseModel):
-    items: list[DocumentOut]
+    items: list[DocumentListItem]
     total: int
 
 

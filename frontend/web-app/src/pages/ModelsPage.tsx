@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
     Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Table, TableBody, TableCell,
-    TableHead, TableRow, Typography,
+    TableContainer, TableHead, TableRow, Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Markdown from "react-markdown";
@@ -56,6 +56,11 @@ function ReportDialog({ id, onClose }: { id: string; onClose: () => void }) {
     );
 }
 
+/** A gate's name, which may wrap after each underscore. */
+function breakable(name: string) {
+    return name.split(/(?<=_)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
+}
+
 export function ModelsPage() {
     const { can } = useAuth();
     const queryClient = useQueryClient();
@@ -77,8 +82,8 @@ export function ModelsPage() {
                 Metrics are measured on a synthetic, held-out test split (including document layouts not seen in training). They are evidence for this demo, not a claim about real-world documents.
             </Alert>
             <ErrorAlert error={models.error ?? promote.error ?? rollback.error} />
-            <Paper>
-                <Table size="small" data-testid="models-table">
+            <TableContainer component={Paper}>
+                <Table size="small" data-testid="models-table" sx={{ "& td, & th": { px: 1 } }}>
                     <TableHead>
                         <TableRow>
                             <TableCell>Version</TableCell><TableCell>Stage</TableCell><TableCell>Gates</TableCell>
@@ -89,16 +94,19 @@ export function ModelsPage() {
                     <TableBody>
                         {(models.data ?? []).map((m) => (
                             <TableRow key={m.id} hover>
-                                <TableCell><b>{m.version}</b><Typography variant="caption" sx={{ display: "block" }} color="text.secondary">{m.dataset_version}</Typography></TableCell>
+                                <TableCell sx={{ minWidth: 115 }}><b>{m.version}</b><Typography variant="caption" sx={{ display: "block", overflowWrap: "anywhere" }} color="text.secondary">{m.dataset_version}</Typography></TableCell>
                                 <TableCell><Chip size="small" label={m.stage.replace("_", " ")} color={STAGE_COLOR[m.stage] ?? "default"} /></TableCell>
-                                <TableCell>
-                                    <Chip size="small" variant="outlined" color={m.quality_gates.passed ? "success" : "error"} label={m.quality_gates.passed ? "passed" : `failed: ${(m.quality_gates.failed ?? []).join(", ")}`} />
+                                <TableCell sx={{ minWidth: 150 }}>
+                                    <Chip size="small" variant="outlined" color={m.quality_gates.passed ? "success" : "error"} label={m.quality_gates.passed ? "passed" : "failed"} />
+                                    {!m.quality_gates.passed && (m.quality_gates.failed ?? []).map((g) => (
+                                        <Typography key={g} variant="caption" color="error" sx={{ display: "block", lineHeight: 1.4, mt: 0.5 }}>{breakable(g)}</Typography>
+                                    ))}
                                 </TableCell>
                                 {HEADLINE.map(([key]) => <TableCell key={key} align="right">{m.metrics[key] !== undefined ? m.metrics[key].toFixed(3) : "–"}</TableCell>)}
                                 <TableCell>type ≥ {m.thresholds.classification ?? "–"}<br />field ≥ {m.thresholds.field ?? "–"}</TableCell>
                                 <TableCell>{formatDate(m.created_at)}{m.promoted_at && <Typography variant="caption" sx={{ display: "block" }}>promoted {formatDate(m.promoted_at)} by {m.promoted_by}</Typography>}</TableCell>
                                 <TableCell>
-                                    <Box sx={{ display: "flex", gap: 1 }}>
+                                    <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                                         <Button size="small" onClick={() => setOpenId(m.id)}>Report</Button>
                                         {manage && m.stage !== "production" && (
                                             <Button size="small" variant="outlined" disabled={!m.quality_gates.passed || promote.isPending} onClick={() => promote.mutate(m.id)}>Promote</Button>
@@ -109,7 +117,7 @@ export function ModelsPage() {
                         ))}
                     </TableBody>
                 </Table>
-            </Paper>
+            </TableContainer>
             {openId && <ReportDialog id={openId} onClose={() => setOpenId(null)} />}
         </>
     );

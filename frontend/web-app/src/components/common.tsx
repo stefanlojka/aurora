@@ -1,5 +1,5 @@
 import { Alert, Box, Chip, LinearProgress, Tooltip, Typography, type ChipProps } from "@mui/material";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { errorMessage } from "../api/client";
 import type { DocumentStatus, Reason } from "../api/types";
 
@@ -38,7 +38,7 @@ export function Confidence({ value, threshold }: { value: number | null; thresho
                 <Typography variant="body2" color={below ? "warning.main" : "text.primary"} sx={{ fontWeight: below ? 600 : 400 }}>
                     {(value * 100).toFixed(1)}%
                 </Typography>
-                <LinearProgress variant="determinate" value={value * 100} color={below ? "warning" : "primary"} sx={{ height: 4, borderRadius: 2 }} />
+                <LinearProgress aria-hidden variant="determinate" value={value * 100} color={below ? "warning" : "primary"} sx={{ height: 4, borderRadius: 2 }} />
             </Box>
         </Tooltip>
     );
@@ -61,7 +61,13 @@ export function ErrorAlert({ error }: { error: unknown }) {
     return <Alert severity="error" sx={{ my: 1 }}>{errorMessage(error)}</Alert>;
 }
 
-export function PageTitle({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+/** The browser tab's title. It ends up in the browser history, so it names the page, never a document. */
+export function useTabTitle(title: string) {
+    useEffect(() => { document.title = `${title} · AURORA`; }, [title]);
+}
+
+export function PageTitle({ title, tabTitle, subtitle, actions }: { title: string; tabTitle?: string; subtitle?: ReactNode; actions?: ReactNode }) {
+    useTabTitle(tabTitle ?? title);
     return (
         <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", mb: 2, gap: 2, flexWrap: "wrap" }}>
             <Box>

@@ -179,6 +179,41 @@ def test_reject_requires_reason(client, auth, invoice_in_review):
     assert r.status_code == 200 and r.json()["status"] == "REJECTED"
 
 
+def test_rejection_withdraws_an_earlier_approval(client, auth, invoice_in_review, dispatcher, session):
+    doc_id = invoice_in_review
+    _resolve_flags(client, auth, doc_id, corrections={"iban": "SE45 5000 0000 0583 9825 7466"})
+    assert client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("finance"),
+                       json={}).status_code == 200
+    run_id = client.post(f"/api/v1/documents/{doc_id}/reprocess", headers=auth("finance")).json()["id"]
+    process(run_id, dispatcher)
+
+    def published():
+        single = client.get(f"/api/v1/integration/v1/documents/{doc_id}/result", headers=auth("integration"))
+        listing = client.get("/api/v1/integration/v1/results", headers=auth("integration")).json()
+        return single.status_code, [item["document_id"] for item in listing["items"]]
+
+    # Back in review, the earlier approval is still published, and recognisable as an earlier run's.
+    assert published() == (200, [doc_id])
+    results = _results(client, auth, doc_id)
+    assert results["document"]["status"] == "IN_REVIEW"
+    assert results["approved"]["provenance"]["run_id"] != results["run"]["id"] == run_id
+
+    r = client.post(f"/api/v1/documents/{doc_id}/review/reject", headers=auth("finance"),
+                    json={"reason": "Not a genuine invoice"})
+    assert r.status_code == 200
+    assert published() == (404, [])
+    assert _results(client, auth, doc_id)["approved"] is None
+    withdrawn = session.scalars(select(AuditEvent).where(AuditEvent.action == "results.withdraw")).all()
+    assert [e.resource_id for e in withdrawn] == [doc_id]
+    assert withdrawn[0].details["approved_result_id"] == str(session.scalar(select(ApprovedResult.id)))
+
+
+def test_document_list_shows_the_predicted_type(client, auth, invoice_in_review):
+    item = client.get("/api/v1/documents", headers=auth("finance")).json()["items"][0]
+    assert item["id"] == invoice_in_review
+    assert item["document_type"] is None and item["predicted_type"] == "invoice"
+
+
 def test_reclassification_realigns_fields(client, auth, invoice_in_review):
     r = client.post(f"/api/v1/documents/{invoice_in_review}/review/classification", headers=auth("finance"),
                     json={"document_type": "correspondence", "comment": "Reminder letter"})

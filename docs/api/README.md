@@ -55,7 +55,7 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 | Endpoint | Purpose |
 |---|---|
 | `POST /documents` (multipart: `file`, `access_group`) | Upload. Returns **202** with the document and `run_id`. Processing is asynchronous. |
-| `GET /documents?q=&limit=&offset=` | `{items, total}`: visible documents, newest first (`limit` up to 200, default 50) |
+| `GET /documents?q=&limit=&offset=` | `{items, total}`: visible documents, newest first (`limit` up to 200, default 50). `document_type` is set once a person has decided; `predicted_type` is the model's answer for the current run. |
 | `GET /documents/search?q=&limit=&offset=` | `{items, total}`: full-text search over extracted text (PostgreSQL `websearch_to_tsquery`), with highlighted snippets; `limit` up to 100, default 20 |
 | `GET /documents/{id}` | Metadata and status |
 | `GET /documents/{id}/results` | Current run: classification, fields with confidence, page, span and boxes, validation, routing reasons |
@@ -66,7 +66,7 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 | `GET /review/queue?limit=&offset=` | `{items, total}`: documents in `IN_REVIEW` with reasons, flagged first, then oldest first (`limit` up to 200, default 50) |
 | `POST /documents/{id}/review/fields/{field_id}` | `{"action": "confirm" \| "correct" \| "reject", "value"?, "comment"?}` |
 | `POST /documents/{id}/review/classification` | Change the document type. Fields are aligned with the new type's schema (fields it lacks are dropped, its fields are added empty for the reviewer to fill); extraction is not re-run. |
-| `POST /documents/{id}/review/approve`, `…/reject` | Final decision. Approve publishes the result to the integration API. |
+| `POST /documents/{id}/review/approve`, `…/reject` | Final decision. Approve publishes the result to the integration API, replacing an earlier one. Reject withdraws an earlier result. |
 | `GET /models`, `POST /models/{id}/promote`, `POST /models/rollback/{name}` | Registry: metrics, gates, evaluation report |
 | `GET /admin/audit-events`, `/admin/failed-runs`, `/admin/users`, `/admin/config` | Administration (`/admin/users` shows `locked_until` for a locked account) |
 | `POST /admin/users/{id}/unlock`, `…/revoke-sessions` | Lift a sign-in lock early; end all of a user's sessions. Both audited. |
@@ -77,6 +77,8 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 Only **approved** results are exposed, and only for the client's access groups. Each read is audited (`results.export`).
 
 `GET /api/v1/integration/v1/results?since=<approved_at>&limit=100` returns results ordered by approval time. Poll with the returned `next_since` to fetch only new approvals. `GET /api/v1/integration/v1/documents/{id}/result` returns a single result.
+
+A published result can disappear: reprocessing a document keeps its approved result, but rejecting or deleting the document removes it. The single-result endpoint then returns 404 and the list no longer includes it. The `since` listing doesn't announce removals, so a client that keeps copies should ask for a document again before acting on an old one.
 
 ```json
 {
