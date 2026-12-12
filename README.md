@@ -47,7 +47,7 @@ All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-11 lacks `REDIS
 3. Confirm or correct the flagged fields, then **Approve**. The **History & audit** tab shows every step: OCR, prediction with model version, validation, routing, and your decisions.
 4. As admin, open **Models**.
    - Version 0.9.0 *failed* its quality gates and can't be promoted.
-   - Version 1.1.4 is in production (1.1.1's classifier with extractor `rules-1.6.0`; OCR reads English and Swedish). Version 1.2.1, also trained on third-party data, is installed by hand: `make fetch-model` downloads the pinned pretrained package, then register it (see the runbook). It auto-accepts US government forms as contracts, where the production model sends them to review ([evaluation](docs/evaluation/README.md#third-party-data-medical-certificates-and-applications-slice-3)).
+   - Version 1.1.5 is in production (1.1.1's classifier with extractor `rules-1.7.0`; OCR reads English and Swedish). Version 1.2.1, also trained on third-party data, is installed by hand: `make fetch-model` downloads the pinned pretrained package, then register it (see the runbook). It auto-accepts US government forms as contracts, where the production model sends them to review ([evaluation](docs/evaluation/README.md#third-party-data-medical-certificates-and-applications-slice-3)).
    - Each version links to its evaluation report.
 5. Create an API key for `erp-integration` under **Admin → Users**, then call:
    ```bash

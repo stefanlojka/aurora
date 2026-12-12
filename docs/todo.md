@@ -17,7 +17,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.
   - On unseen layouts, `contract_value`, `due_date` and `reference_number` score F1 0.0.
-  - Version 1.1.4 (like 1.0.0 and 1.1.0 to 1.1.3) is underconfident: 28% of documents go to review although all were correct.
+  - Version 1.1.5 (like 1.0.0 and 1.1.0 to 1.1.4) is underconfident: 28% of documents go to review although all were correct.
   - Fix in progress ([ADR 0011](adr/0011-external-data-sources.md)), in slices:
     - [x] Slice 1: pinned third-party data pipeline and CUAD contracts ([report](evaluation/external-cuad.md)). 1.0.0 recognises 97.1% of the 102 test contracts but auto-accepts none; party extraction is mostly wrong (party_a 38, party_b 6 of 102 correct) and 45 / 59 of the wrong values carry no review flag.
     - [x] Slice 2: FATURA invoices (CC BY 4.0): FATURA's own held-out split, 2,000 images of 10 unseen layouts, read by the production OCR ([report](evaluation/external-fatura.md)). 1.1.0 recognises 98.0% but auto-accepts none. Dates and vendor names are never found (flagged), and 228 wrong invoice numbers and 175 wrong totals would be shown unflagged.
@@ -26,7 +26,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
     - [ ] Invoice follow-ups:
       - 9 wrong invoice numbers and 9 wrong due dates are still unflagged on FATURA test; 43 correct invoice numbers go to review.
       - Vendor names are found in 47% of FATURA test; four test layouts give 0–50 of 200. Only the training sample may be used to find new rules.
-      - [ ] **Wrong vendor names without a flag:** [fixed in `rules-1.7.0`](evaluation/README.md#vendor-names-a-fix-then-a-model-that-chooses-planned) (57 of 62 real invoices before, 0 after). Still to do: make model 1.1.5 the default and update the running system, which has the fault until then.
+      - [x] **Wrong vendor names without a flag:** [fixed in `rules-1.7.0`](evaluation/README.md#vendor-names-a-fix-then-a-model-that-chooses-planned) (57 of 62 real invoices before, 0 after). Model 1.1.5 is the default and runs in the project's deployment (2026-12-13). Documents processed before keep their old vendor until reprocessed.
       - [ ] [Step 2](evaluation/README.md#vendor-names-a-fix-then-a-model-that-chooses-planned): a small model that chooses the vendor among candidates, with pass criteria. Needs the vendor labelled by hand on 78 VRDU invoices (product owner).
       - [x] Template 49 (176 of 200 recognised by 1.1.1) is recognised in all 200 by 1.2.1.
     - [x] Slice 3: US federal blank forms filled with synthetic values, public domain, pinned by SHA-256, downloaded by hand where the agency refuses scripts. Medical certificates: DOL WH-380-E, WH-380-F, WH-385, CA-17, CA-20, VA 21-2680 and three Disability Benefits Questionnaires, DOT MCSA-5875, MCSA-5876. Applications: SSA SS-5, SSA-16, IRS SS-4, W-7, VA 10-10EZ, 21-526EZ ([medical](evaluation/external-us-medical-forms.md), [applications](evaluation/external-us-application-forms.md)). Held out by family; the VA's forms are certificates in training and applications in test. DS-82 (State) isn't used: its PDF has no form fields.
@@ -66,7 +66,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
           - [x] **Bug, any document type:** word boxes were wrong on PDF pages with a rotation setting or a crop box, so the review screen highlighted the wrong place. Fixed ([ADR 0004](adr/0004-ocr-engine.md)); documents processed earlier need reprocessing.
           - [x] Don't take a house number after "Contract / Revision" for the contract number.
         - [x] Model 1.1.4 built and [measured once on VRDU's and CUAD's test splits](evaluation/README.md#model-114-the-test-splits): 145 of 160 VRDU contract values correct (before: none), 2 wrong and unflagged; CUAD unchanged. No layout-aware experiment.
-        - [x] The product owner accepted 1.1.4 with its 2 wrong and unflagged values (2026-12-12). It is the default version.
+        - [x] The product owner accepted 1.1.4 with its 2 wrong and unflagged values (2026-12-12). It was the default until 1.1.5.
       - [ ] Pages scanned upside down are read as noise (at least 2 of 78 VRDU development contracts), also where the PDF brings its own bad text layer. Detect and turn them; the OCR image already has Tesseract's orientation data ([ADR 0004](adr/0004-ocr-engine.md)).
       - [x] 1.2.0's vocabulary held real people's names from CUAD (5 full names found); withdrawn. 1.2.1 keeps name-like third-party terms out of the vocabulary, and the same check finds none ([ADR 0011](adr/0011-external-data-sources.md)).
       - [x] **Pretrained 1.2.1 published** as the GitHub release `model-document-classifier-1.2.1` (commit 27ff305), archive SHA-256 as pinned in `ml/releases.py`. `make fetch-model` downloads and verifies it.

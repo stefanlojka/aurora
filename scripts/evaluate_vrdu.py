@@ -36,7 +36,8 @@ USES = {"external-vrdu": (1, ("1.1.3", "1.2.1")), "external-vrdu-1.1.4": (2, ("1
 MODEL_ROOT = ROOT / "artifacts" / "models" / "document-classifier"
 REPORTS = ROOT / "docs" / "evaluation"
 # The last commit with each earlier extractor that a measured model was released with.
-EXTRACTOR_COMMITS = {"rules-1.3.0": "d4da988", "rules-1.5.0": "ae1d173"}
+EXTRACTOR_COMMITS = {"rules-1.3.0": "d4da988", "rules-1.5.0": "ae1d173",
+                     "rules-1.6.0": "1d22c20"}
 DESCRIPTIONS = {"test": "the test documents of VRDU's unseen-layout split",
                 "train": "VRDU's training documents, on which rules are developed",
                 "validation": "VRDU's validation documents, the check for rules"}
@@ -50,12 +51,16 @@ def released_extractor(version: str):
     package = "aurora_" + version.replace("-", "_").replace(".", "_")
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / package).mkdir()
-        for module in ("__init__", "extractor", "parsers", "parties"):
-            source = subprocess.run(  # noqa: S603 - a fixed commit and paths of this repository
-                ["git", "show", f"{commit}:ml/extraction/{module}.py"],  # noqa: S607
-                cwd=ROOT, check=True, capture_output=True, text=True).stdout
-            (Path(tmp) / package / f"{module}.py").write_text(
-                source.replace("ml.extraction", package))
+        def git(*args: str) -> str:
+            return subprocess.run(  # noqa: S603 - a fixed commit and paths of this repository
+                ["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout  # noqa: S607
+
+        # All its modules: rules-1.6.0 added positions.py.
+        for path in git("ls-tree", "--name-only", commit, "ml/extraction/").split():
+            if path.endswith(".py"):
+                source = git("show", f"{commit}:{path}")
+                (Path(tmp) / package / Path(path).name).write_text(
+                    source.replace("ml.extraction", package))
         sys.path.insert(0, tmp)
         try:
             extractor = importlib.import_module(f"{package}.extractor")
