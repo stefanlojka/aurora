@@ -538,6 +538,42 @@ Measured once, on 2026-12-12 ([full report](external-vrdu.md)). The test split h
 
 The invoice check found nothing wrong: the rules never took the order's number for the invoice's. An order is always called an invoice (24 of 24, both models), and none was auto-accepted.
 
+### Contract rules for VRDU's layouts (`rules-1.6.0`, planned)
+
+**Written on 2026-12-12, before any rule was changed.** It follows from [the VRDU result](#vrdu-result): the rules found none of the labelled contract values.
+
+*What development showed.* A throwaway prototype of six patterns was run on the 78 contracts from VRDU's training part, on text only. Correct values, by what the contract prints:
+
+| | contracts | number | value | start date | end date |
+|---|---|---|---|---|---|
+| `Contract / Revision` | 52 | 47 of 52 | 47 of 52 | 46 of 49 | 47 of 49 |
+| `Contract #` | 19 | 1 of 19 | 4 of 19 | not labelled | not labelled |
+| neither in the text | 7 | 0 of 7 | 1 of 7 | 0 of 1 | 0 of 1 |
+
+- For two thirds of the contracts, wording was the problem. The date rules also don't read two-digit years (`05/28/20`), so wording alone wouldn't have found a date.
+- For `Contract #`, **layout is the problem**: the PDF's text lists the labels first and the values later, so the number doesn't follow its label. All 19 numbers are in the text.
+- At least two of the 78 are scanned upside down, and their text is noise. This is a reading problem that could affect any document type, so it is a separate item in the [todo](../todo.md).
+- The prototype matches nothing in CUAD's 408 training contracts. It read one start date as 2042, from an OCR error in the year.
+
+*Step 1, wording, text only:*
+- `contract_number` after `Contract / Revision` and `Contract #`; `start_date` and `end_date` from the range after `Contract Dates`, `Schedule Dates` or `Flight`; `contract_value` from `Totals` and `Grand Total` (the gross amount, as VRDU labels it).
+- Two-digit years are read as 20yy, in these new rules only. A range that ends before it starts is discarded.
+- No change to the other document types, the classifier or the required fields.
+
+*Step 2, position, only if step 1 passes and `Contract #` is still missed:* look for the value beside or below its label, using the word boxes the OCR worker already stores. This is still a rule, not a model. It gets its own short plan. A layout-aware model is proposed only if that fails too.
+
+*Data.* Rules are developed on those 78 contracts, CUAD's training split and the synthetic training split. The 38 contracts from VRDU's validation part are the check, scored once when the rules are fixed. They aren't fully unseen: the plan and the result above used counts and short contexts from all 116.
+
+*Step 1 passes if all of these hold:*
+1. On the 38 check contracts, each of the four fields is correct in at least half of the documents that label it.
+2. On the same 38, at most one value in total is wrong and unflagged.
+3. On CUAD's training split, no field has fewer correct values or more wrong and unflagged ones than with `rules-1.5.0`.
+4. On synthetic data, every quality gate passes, and no field's F1 drops.
+
+If it fails, the rules aren't released, and the result is recorded here.
+
+*Release and test split.* If it passes, it becomes `rules-1.6.0` and model 1.1.4, with 1.1.3's classifier. VRDU's and CUAD's test splits are then measured once more, after step 2 is decided, so they aren't used twice for one change. For VRDU that is the **second use**, and it is reported as that: these rules exist because of the first. Its layouts are unseen, so the result may be well below the check's. The 182 documents in reserve stay unread.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:
