@@ -115,7 +115,7 @@ external-eval: ## Evaluate the 1.1.3 package on the test splits of CUAD, FATURA 
 	$(PY) scripts/evaluate_external.py us-medical-forms
 	$(PY) scripts/evaluate_external.py us-application-forms
 
-external-vrdu-eval: ## Measure 1.1.3 and 1.2.1 on VRDU's test split and rewrite docs/evaluation/external-vrdu.*; run fetch-data, external-vrdu-ocr, train and fetch-model first
+external-vrdu-eval: ## Measure 1.1.4 on VRDU's test split and rewrite docs/evaluation/external-vrdu-1.1.4.*; run fetch-data and external-vrdu-ocr and build 1.1.4 first
 	$(PY) scripts/evaluate_vrdu.py
 
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code

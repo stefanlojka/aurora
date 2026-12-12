@@ -8,6 +8,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import re
 import zipfile
 
 import numpy as np
@@ -259,6 +260,31 @@ def test_the_layout_criterion_is_the_pre_registered_one(rates, worth):
               for f, (c, t) in zip(vrdu.FIELDS, rates, strict=True)}
     out = vrdu_eval.verdict({"classification": {}, "contract_fields": fields})
     assert out["layout_experiment_worth_proposing"] is worth and not out["safety_finding"]
+
+
+@pytest.mark.parametrize(("wrong", "number", "decision", "worth"), [
+    (1, (0.5, 0.95), False, False),    # one is tolerated, and exactly half isn't fewer
+    (2, (0.49, 0.9), True, True),
+    (0, (0.1, 0.89), False, False),    # the text is the problem
+])
+def test_the_criteria_of_the_second_use_are_the_planned_ones(wrong, number, decision, worth):
+    fields = {f: {"labelled": 40, "correct_rate": 0.1, "in_text_rate": 1.0, "wrong_unflagged": 0}
+              for f in vrdu.FIELDS}
+    fields["contract_number"].update(correct_rate=number[0], in_text_rate=number[1])
+    fields["contract_value"]["wrong_unflagged"] = wrong
+    out = vrdu_eval.second_verdict({"contract_fields": fields})
+    assert (out["needs_a_decision"], out["layout_experiment_worth_proposing"]) == (decision, worth)
+    assert (out["values_wrong_unflagged"], out["labelled_values"]) == (wrong, 160)
+
+
+def test_the_first_report_stays_as_it_was_measured():
+    saved = evaluate_vrdu.REPORTS / "external-vrdu.json"
+    report = json.loads(saved.read_text())
+    # The saved JSON has sorted keys, so kinds and fields come in another order.
+    rows = [sorted(sorted(re.findall(r"[^\s,;()|]+", line)) for line in text.splitlines())
+            for text in (vrdu_eval.render(report), saved.with_suffix(".md").read_text())]
+    assert rows[0] == rows[1]
+    assert [m["model"]["version"] for m in report["models"]] == list(evaluate_vrdu.USES["external-vrdu"][1])
 
 
 @pytest.mark.parametrize("split", ["train", "validation"])

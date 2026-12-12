@@ -22,6 +22,10 @@ TYPED = ("contract", "invoice")  # the kinds that are AURORA types
 # the contract fields are correct in fewer than MAX_CORRECT of the documents that label them,
 # although the labelled value is in the text AURORA read in at least MIN_IN_TEXT of them.
 MIN_FIELDS, MAX_CORRECT, MIN_IN_TEXT = 2, 0.5, 0.9
+# Fixed before the second use of the test split ("Step 2: the position of words"): with this many
+# labelled contract values wrong and unflagged, the model isn't activated without the product
+# owner's decision. The layout criterion is then about contract_number alone.
+MAX_WRONG_UNFLAGGED = 2
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> list[float] | None:
@@ -118,6 +122,18 @@ def verdict(results: dict) -> dict:
             "layout_experiment_worth_proposing": len(blocked) >= MIN_FIELDS}
 
 
+def second_verdict(results: dict) -> dict:
+    """The conclusions of the second use, for rules written because of the first."""
+    fields = results["contract_fields"]
+    wrong = sum(f["wrong_unflagged"] for f in fields.values())
+    number = fields["contract_number"]
+    return {"labelled_values": sum(f["labelled"] for f in fields.values()),
+            "values_wrong_unflagged": wrong, "needs_a_decision": wrong >= MAX_WRONG_UNFLAGGED,
+            "layout_experiment_worth_proposing": bool(
+                number["labelled"] and number["correct_rate"] < MAX_CORRECT
+                and number["in_text_rate"] >= MIN_IN_TEXT)}
+
+
 # --- report -----------------------------------------------------------------------------
 
 
@@ -138,8 +154,35 @@ def _counts(c: dict) -> str:
     return ", ".join(f"{k}: {v}" for k, v in c.items()) or "–"
 
 
+def _first_conclusions(v: dict) -> list[str]:
+    return [
+        "", "### Pre-registered conclusions", "",
+        f"- Invoices and contracts auto-accepted with a wrong type: "
+        f"**{v['wrong_types_auto_accepted']}**"
+        + (" (a safety finding)." if v["safety_finding"] else "."),
+        f"- Contract fields correct in fewer than half of the documents although the value is "
+        f"in the text in at least {MIN_IN_TEXT:.0%}: "
+        + (", ".join(f"`{f}`" for f in v["fields_in_text_but_mostly_not_found"]) or "none")
+        + f". At least {MIN_FIELDS} are needed for a layout-aware experiment to be worth "
+        f"proposing: **{'yes' if v['layout_experiment_worth_proposing'] else 'no'}**.",
+    ]
+
+
+def _second_conclusions(v: dict) -> list[str]:
+    return [
+        "", "### Conclusions fixed beforehand", "",
+        f"- Labelled contract values wrong and unflagged: **{v['values_wrong_unflagged']}** of "
+        f"{v['labelled_values']}. From {MAX_WRONG_UNFLAGGED} on, the model isn't activated "
+        f"without the product owner's decision: **{'needed' if v['needs_a_decision'] else 'not needed'}**.",
+        f"- `contract_number` correct in fewer than half of the contracts although it is in the "
+        f"text in at least {MIN_IN_TEXT:.0%}, so that a layout-aware experiment is worth proposing: "
+        f"**{'yes' if v['layout_experiment_worth_proposing'] else 'no'}**.",
+    ]
+
+
 def render(report: dict) -> str:
     src, split = report["source"], report["split"]
+    second = report.get("use") == 2
     summary = split["manifest"][split["name"]]
     ocr = summary["ocr"]
     dropped = split["manifest"]["dropped_from_test"]
@@ -161,6 +204,12 @@ def render(report: dict) -> str:
         f"- **Citation:** {src['citation']}",
         "- None of these documents were used to train or tune a model or a rule.",
     ]
+    if second:
+        lines.append(
+            "- **This is the second use of these documents.** The contract rules measured here were "
+            "written because of the [first result](external-vrdu.md), on VRDU's development "
+            "documents only, with [a plan and criteria](README.md#step-2-the-position-of-words-planned) "
+            "fixed before this run.")
     for m in report["models"]:
         model, res, v = m["model"], m["results"], m["verdict"]
         lines += [
@@ -198,15 +247,7 @@ def render(report: dict) -> str:
             f"{i['is_the_order_number']} it was the order's number, which is certainly wrong "
             f"({i['is_the_order_number_unflagged']} unflagged). Whether the others are right "
             "can't be told from the labels.",
-            "", "### Pre-registered conclusions", "",
-            f"- Invoices and contracts auto-accepted with a wrong type: "
-            f"**{v['wrong_types_auto_accepted']}**"
-            + (" (a safety finding)." if v["safety_finding"] else "."),
-            f"- Contract fields correct in fewer than half of the documents although the value is "
-            f"in the text in at least {MIN_IN_TEXT:.0%}: "
-            + (", ".join(f"`{f}`" for f in v["fields_in_text_but_mostly_not_found"]) or "none")
-            + f". At least {MIN_FIELDS} are needed for a layout-aware experiment to be worth "
-            f"proposing: **{'yes' if v['layout_experiment_worth_proposing'] else 'no'}**.",
+            *(_second_conclusions(v) if second else _first_conclusions(v)),
         ]
     lines += [
         "", "## What could not be scored", "",
