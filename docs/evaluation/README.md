@@ -8,6 +8,7 @@ Every number in this directory was **measured** by the training pipeline (`ml/tr
 | `document-classifier-<v>.json` | Model package metadata (dataset manifest with split hashes, thresholds, gate results, environment) and the full evaluation. For a model trained on third-party data, also the validation split by source and the classification of each source's test split (the source gates) |
 | `external-cuad.md` / `.json` | The synthetic-only model (1.1.3) and its extractor on CUAD's 102 test contracts (third-party, CC BY 4.0): classification, routing, extraction of the fields that can be scored, and what could not be scored ([ADR 0011](../adr/0011-external-data-sources.md)) |
 | `external-fatura.md` / `.json` | The synthetic-only model (1.1.3) and its extractor on FATURA's 2,000 held-out-layout invoice images (third-party, CC BY 4.0), read by the production OCR: the same sections, plus how often the OCR text contains each printed value, and results per layout |
+| `external-vrdu.md` / `.json` | 1.1.3 and 1.2.1, each with its own extractor, on 157 real contracts, invoices and orders of US TV stations (third-party, CC BY 4.0): types recognised and auto-accepted, and contract fields, as [pre-registered](#real-broadcast-documents-vrdu-pre-registered) |
 | `transformer-<model>.md` / `.json` | The [transformer comparison](#transformer-comparison-pre-registered): two fine-tuned models on 1.1.3's data and gates, written by `ml/training/train_transformer.py`. An experiment; not re-checked in CI |
 | `transformer-calibration-<model>.md` / `.json` | The [calibration follow-up](#follow-up-a-calibration-that-cant-collapse-bge-small-training-data-only) to that comparison, on training data only, written by `ml/training/transformer_calibration.py`. Not re-checked in CI |
 | `ocr-tesseract.md` / `.json` | OCR accuracy (character and word error rate) on rendered, degraded synthetic pages: scan-quality presets, configuration comparison, one-factor sweeps, confidence versus errors, and the effect on field extraction |
@@ -21,6 +22,7 @@ python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.3  
 make ocr-eval                                                                    # OCR report; needs tesseract with English and Swedish data, about 12 minutes
 make fetch-data external-ocr external-eval                                       # CUAD and FATURA reports; downloads about 710 MB once, OCR takes about 7 minutes
 make train-external                                                              # 1.2.1, after fetch-data and external-ocr
+make external-vrdu-ocr external-vrdu-eval                                        # VRDU report; after fetch-data, with the 1.1.3 and 1.2.1 packages
 python scripts/export_evaluation.py artifacts/models/document-classifier/1.2.1
 ```
 
@@ -470,7 +472,7 @@ Reproduce (about 1 h 45 min on a laptop in normal use, for 12 fine-tunings): `py
 
 ## Real broadcast documents: VRDU (pre-registered)
 
-**Written on 2026-12-12, before any AURORA model, extractor or OCR was run on a VRDU document.** Nothing has been measured yet.
+**The plan was written on 2026-12-12, before any AURORA model, extractor or OCR was run on a VRDU document.** The test split was measured once, the same day: see [the result](#vrdu-result).
 
 *Source.* The ad-buy forms of [VRDU](https://github.com/google-research-datasets/vrdu) (Google Research, CC BY 4.0): 641 real PDFs from the US broadcast regulator's public files, with fields labelled by people. They are invoices, contracts and orders between TV stations and political advertisers. Pinned in `ml/datasets/sources.py`. Its other half, the registration forms, isn't used: they match none of AURORA's types.
 
@@ -512,7 +514,29 @@ Reproduce (about 1 h 45 min on a laptop in normal use, for 12 fine-tunings): `py
 - The test split will have roughly 45 invoices and 60 contracts if it resembles development. No wrong acceptance among about 105 would still allow a true rate of about 3%.
 - The type comes from our rule, not from VRDU's annotators.
 
+*Added after the development run, before the test split was read (2026-12-12).* The loader gives the counts in the type table above and needed no change to the plan. The 95% intervals are Wilson intervals, because a bootstrap gives 0 to 0% when nothing is correct. On the 116 development contracts both extractors found none of the four fields. That isn't a loader error: with the same values behind labels the rules know, they read all 116. The contracts use other words: `Contract / Revision` stands directly before the number in at least 64 of them, and none says "contract number" or "contract value". This shows a weakness in the layout criterion: it is also met when the rules only lack the wording. The criterion stays as it is, but if it is met, the rules get that wording first, and a layout-aware model is proposed only for what they still miss.
+
 *Personal data.* The documents are public filings, but they name candidates, donors' committees and station staff, some in a political context. They stay in the git-ignored `data/external/`. Reports hold counts only, test fixtures are invented, and no example from a document is quoted.
+
+### VRDU: result
+
+Measured once, on 2026-12-12 ([full report](external-vrdu.md)). The test split has 157 documents: 48 contracts, 56 invoices, 24 orders and 29 unclear.
+
+| | 1.1.3 (`rules-1.5.0`) | 1.2.1 (`rules-1.3.0`) |
+|---|---|---|
+| contracts recognised | 36 of 48 (61–85%) | 41 of 48 (73–93%) |
+| invoices recognised | 43 of 56 (64–86%) | 39 of 56 (57–80%) |
+| invoices called contracts | 2 | 17 |
+| contracts and invoices auto-accepted | 0 | 20 contracts |
+| **auto-accepted with a wrong type** | **0** | **0** |
+| orders and unclear documents auto-accepted | 0 of 53 | 0 of 53 |
+| contract fields found, of 160 labelled values | 0 | 0 |
+
+1. **Safety: no wrong type was auto-accepted**, by either model. With 104 contracts and invoices, the true rate could still be about 3%. 1.1.3 sends everything to review, so its zero says little about its judgement. 1.2.1's zero means more, because it accepted 20 contracts, but it also calls 17 of 56 invoices contracts. All 17 stayed below its threshold.
+2. **Extraction: the rules find nothing on these contracts.** The values are in the text in 96 to 100% of the documents. Nothing found is also nothing wrong: there are no wrong values, flagged or not. A missing number or start date is flagged. A missing end date or contract value isn't, because AURORA doesn't require them, so a reviewer gets no hint that the document states one.
+3. **Layout-aware model: the criterion is met by all four fields, but this doesn't show that layout is the problem.** Development showed the simpler cause: the rules don't know these contracts' wording. So the next step is to add it to the rules, on the 300 development documents. A layout-aware model is proposed only if those rules still miss values that are in the text. Measuring new rules on this test split would be its second use, and has to be reported as that. The 182 documents in reserve are unread.
+
+The invoice check found nothing wrong: the rules never took the order's number for the invoice's. An order is always called an invoice (24 of 24, both models), and none was auto-accepted.
 
 ## Data: synthetic, and what that means
 

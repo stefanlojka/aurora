@@ -1,4 +1,4 @@
-"""Read a third-party image dataset with AURORA's production OCR and cache the text.
+"""Read a third-party dataset's images or PDFs with AURORA's production OCR and cache the text.
 
     make external-ocr                                    # in the worker-ocr image
     python scripts/ocr_external.py fatura --split test   # with the local Tesseract
@@ -27,11 +27,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.datasets import fatura, forms  # noqa: E402
+from ml.datasets import fatura, forms, vrdu  # noqa: E402
 from ml.preprocessing import ocr  # noqa: E402
 from scripts.fetch_datasets import sha256_of  # noqa: E402
 
-SOURCES = {"fatura": fatura}
+SOURCES = {"fatura": fatura, "vrdu": vrdu}
+PDF_SOURCES = {"vrdu"}
 READER = "ml.preprocessing.ocr.extract_image"
 PDF_READER = "ml.preprocessing.ocr.extract_pdf"
 # Tesseract's language(s), as the OCR worker's AURORA_OCR_LANGUAGE; set in each pool process.
@@ -59,7 +60,7 @@ def read(item: tuple[str, bytes]) -> dict:
 
 
 def read_pdf(item: tuple[str, bytes]) -> dict:
-    """A filled form, scanned: every page goes through the production PDF path."""
+    """A PDF (a filled form, or a VRDU document): every page goes through the production PDF path."""
     name, blob = item
     record = {"doc": name, "sha256": hashlib.sha256(blob).hexdigest()}
     try:
@@ -102,26 +103,28 @@ def run_forms(name: str, data_dir: Path, split: str, workers: int,
 def run(source: str, archive: Path, split: str, workers: int,
         language: str = ocr.DEFAULT_LANGUAGE) -> Path:
     module = SOURCES[source]
+    reader, reader_name, unit = ((read_pdf, PDF_READER, "documents") if source in PDF_SOURCES
+                                 else (read, READER, "images"))
     with zipfile.ZipFile(archive) as z:
         names = module.split_images(z, split)
         items = [(n, z.read(module.IMAGES + n)) for n in names]
     header = {
-        "kind": "header", "source": source, "split": split, "images": len(items),
+        "kind": "header", "source": source, "split": split, unit: len(items),
         "archive_sha256": sha256_of(archive), "engine": ocr.tesseract_version(),
         "language": language, "language_data": ocr.language_data(language),
-        "psm": ocr.DEFAULT_PSM, "reader": READER,
+        "psm": ocr.DEFAULT_PSM, "reader": reader_name,
     }
     out = module.ocr_path(archive, split)
     out.parent.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(workers, initializer=_init, initargs=(language,)) as pool:
-        records = list(pool.map(read, items, chunksize=8))
+        records = list(pool.map(reader, items, chunksize=8))
     with tempfile.NamedTemporaryFile("w", dir=out.parent, delete=False, suffix=".part") as tmp:
         tmp.write(json.dumps(header, sort_keys=True) + "\n")
         for r in records:
             tmp.write(json.dumps(r, sort_keys=True) + "\n")
     Path(tmp.name).replace(out)
     failed = sum("error" in r for r in records)
-    print(f"{source} {split}: {len(records)} images read by {header['engine']}, "
+    print(f"{source} {split}: {len(records)} {unit} read by {header['engine']}, "
           f"{failed} failed -> {out}")
     return out
 

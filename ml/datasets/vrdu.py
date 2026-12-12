@@ -1,0 +1,228 @@
+"""VRDU's ad-buy forms as an external evaluation set (ADR 0011, slice 5).
+
+641 real documents between US TV stations and political advertisers: contracts, invoices and
+orders, with fields labelled by people. The split, the type rule and the field mapping were
+fixed before any model, extractor or OCR was run on them (docs/evaluation/README.md, "Real
+broadcast documents: VRDU"). The data is read straight from the verified archive.
+
+**Split.** VRDU's own unseen-layout split: its training and validation documents ("train"
+here) are for development, its test documents are the test split. Test documents that share a
+contract number with a development document are dropped. Documents the split doesn't cover are
+a reserve that nothing here reads.
+
+**Text.** The PDFs are read by AURORA's production PDF path (`scripts/ocr_external.py`). The
+OCR text that comes with VRDU is used for the type rule only.
+
+**Type.** VRDU doesn't label it: `document_kind` derives it from a heading.
+
+**Gold values** (contracts only) are VRDU's labels, parsed by code that shares nothing with
+the extractor. A label that isn't a complete date, amount or number is excluded and counted.
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import re
+import zipfile
+from collections import Counter
+from datetime import date
+from pathlib import Path
+
+from ml.datasets.cuad import ExternalDocument, ExternalSplit
+
+ROOT = "vrdu-04a4df7ac5cc694e51c48115c03fe428f0e240cc/ad-buy-form/"
+IMAGES = ROOT + "main/pdfs/"
+DATASET = ROOT + "main/dataset.jsonl.gz"
+SPLIT_FILE = (ROOT + "few_shot-splits/"
+              "DeepForm-unk_template-train_200-test_159-valid_100-SD_0.json")
+OCR_DIR = "ocr"
+KINDS = ("contract", "invoice", "order", "unclear")
+# AURORA field -> VRDU label
+FIELDS = {"contract_number": "contract_num", "start_date": "flight_from",
+          "end_date": "flight_to", "contract_value": "gross_amount"}
+HEADING_CHARS = 2500
+
+_INVOICE_NUMBER = re.compile(r"\binvoice\s*(?:#|no\b|num)", re.IGNORECASE)
+_DATE = re.compile(r"(\d{1,2})([/-])(\d{1,2})\2(\d{4}|\d{2})")
+_MONTH_DATE = re.compile(r"([A-Z]{3})(\d{1,2})/(\d{2})", re.IGNORECASE)
+_MONTHS = {m: i + 1 for i, m in enumerate(
+    ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"))}
+_AMOUNT = re.compile(r"(?:USD\s*)?\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{2})?")
+_NUMBER = re.compile(r"[A-Z0-9][A-Z0-9-]*", re.IGNORECASE)
+
+
+# --- type and gold values ---------------------------------------------------------------
+
+
+def document_kind(text: str) -> str:
+    """contract, invoice, order or unclear, from the headings at the top of VRDU's text."""
+    top = text[:HEADING_CHARS]
+    headings = {re.sub(r"^\W+|\W+$", "", line).upper() for line in top.splitlines()}
+    if "INVOICE" in headings:
+        return "invoice" if _INVOICE_NUMBER.search(top) else "unclear"
+    if "CONTRACT" in headings:
+        return "contract"
+    return "order" if "ORDER" in headings else "unclear"
+
+
+def gold_date(text: str) -> str | None:
+    """Month first, as every document here is American; None unless it is a complete date."""
+    s = text.strip()
+    if m := _DATE.fullmatch(s):
+        month, day, year = int(m[1]), int(m[3]), int(m[4])
+    elif (m := _MONTH_DATE.fullmatch(s)) and m[1].lower() in _MONTHS:
+        month, day, year = _MONTHS[m[1].lower()], int(m[2]), int(m[3])
+    else:
+        return None
+    try:
+        return date(year + 2000 if year < 100 else year, month, day).isoformat()
+    except ValueError:
+        return None
+
+
+def gold_amount(text: str) -> str | None:
+    m = _AMOUNT.fullmatch(text.strip())
+    return m[1].replace(",", "") + (m[2] or ".00") if m else None
+
+
+def gold_number(text: str) -> str | None:
+    s = text.strip()
+    return s.upper() if _NUMBER.fullmatch(s) and any(c.isdigit() for c in s) else None
+
+
+_PARSERS = {"contract_number": gold_number, "start_date": gold_date, "end_date": gold_date,
+            "contract_value": gold_amount}
+
+
+def labels(annotations: list) -> dict[str, list[str]]:
+    """VRDU label -> the text of each of its mentions (line items are nested and left out)."""
+    out: dict[str, list[str]] = {}
+    for name, mentions in annotations:
+        if isinstance(name, str):
+            out.setdefault(name, []).extend(m[0].strip() for m in mentions)
+    return out
+
+
+def gold(found: dict[str, list[str]]) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
+    """(values, values as printed, reasons a field isn't scored)"""
+    fields, printed, excluded = {}, {}, {}
+    for name, label in FIELDS.items():
+        mentions = found.get(label, [])
+        parsed = [(v, m) for m in mentions if (v := _PARSERS[name](m)) is not None]
+        values = {v for v, _ in parsed}
+        if not mentions:
+            excluded[name] = "no_annotation"
+        elif not values:
+            excluded[name] = "incomplete_or_unparsed"
+        elif len(values) > 1:
+            excluded[name] = "conflicting_values"
+        else:
+            fields[name], printed[name] = parsed[0]
+    return fields, printed, excluded
+
+
+# --- split ------------------------------------------------------------------------------
+
+
+def _number_keys(row: dict) -> set[str]:
+    """The digits of each labelled contract number, so "12345 /" and "12345" are the same."""
+    return {d for m in labels(row["annotations"]).get("contract_num", [])
+            if (d := re.sub(r"\D", "", m))}
+
+
+def _rows(z: zipfile.ZipFile) -> dict[str, dict]:
+    return {r["filename"]: r
+            for r in map(json.loads, gzip.decompress(z.read(DATASET)).splitlines())}
+
+
+def _split_names(z: zipfile.ZipFile, rows: dict[str, dict]) -> dict[str, list[str]]:
+    official = json.loads(z.read(SPLIT_FILE))
+    dev, test = set(official["train"]) | set(official["valid"]), set(official["test"])
+    if dev & test:
+        raise ValueError("VRDU's test split overlaps its development documents")
+    if missing := (dev | test) - set(rows):
+        raise ValueError(f"{len(missing)} of VRDU's documents have no annotations")
+    seen = set().union(*(_number_keys(rows[n]) for n in dev))
+    dropped = {n for n in test if _number_keys(rows[n]) & seen}
+    return {"train": sorted(dev), "test": sorted(test - dropped), "dropped": sorted(dropped)}
+
+
+def split_images(z: zipfile.ZipFile, split: str) -> list[str]:
+    """File names of a split's PDFs (the name `scripts/ocr_external.py` expects)."""
+    return _split_names(z, _rows(z))[split]
+
+
+# --- loading ----------------------------------------------------------------------------
+
+
+def ocr_path(archive: Path, split: str) -> Path:
+    return archive.parent / OCR_DIR / f"{split}.jsonl"
+
+
+def to_document(name: str, row: dict, record: dict) -> ExternalDocument:
+    kind = document_kind(row["ocr"]["text"])
+    found = labels(row["annotations"])
+    fields, printed, excluded = gold(found) if kind == "contract" else ({}, {}, {})
+    if kind == "invoice":
+        # The order's number, never the invoice's: an invoice_number equal to it is wrong.
+        numbers = {v for m in found.get("contract_num", []) if (v := gold_number(m))}
+        if len(numbers) == 1:
+            printed["order_number"] = numbers.pop()
+    pages = record["pages"]
+    return ExternalDocument(
+        "vrdu-" + hashlib.sha256(name.encode()).hexdigest()[:12], "vrdu", kind,
+        [p["text"] for p in pages], fields, [], excluded,
+        page_confidences=[p["confidence"] for p in pages],
+        page_words=[[tuple(w) for w in p["words"]] for p in pages], printed=printed, group=kind)
+
+
+def _digest(docs: list[ExternalDocument]) -> str:
+    h = hashlib.sha256()
+    for d in docs:
+        h.update(json.dumps([d.doc_id, d.label, d.fields, d.excluded], sort_keys=True).encode())
+        h.update(hashlib.sha256(d.text.encode()).digest())
+    return h.hexdigest()
+
+
+def _load_split(z: zipfile.ZipFile, archive: Path, split: str, names: list[str],
+                rows: dict[str, dict]) -> tuple[list[ExternalDocument], dict]:
+    path = ocr_path(archive, split)
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing: read the PDFs first (make external-vrdu-ocr)")
+    header, *records = map(json.loads, path.read_text().splitlines())
+    by_name = {r["doc"]: r for r in records}
+    if header.get("archive_sha256") is None or sorted(by_name) != names:
+        raise ValueError(f"{path} doesn't cover VRDU's {split} documents: read them again")
+    docs = []
+    for name in names:
+        if hashlib.sha256(z.read(IMAGES + name)).hexdigest() != by_name[name]["sha256"]:
+            raise ValueError(f"{path}: {name} was read from a different file")
+        docs.append(to_document(name, rows[name], by_name[name]))
+    methods = Counter(p.get("method", "failed") for r in records for p in r["pages"])
+    return docs, {k: header[k] for k in ("engine", "language", "psm", "reader")} | {
+        "pages": dict(sorted(methods.items())), "failed": sum("error" in r for r in records)}
+
+
+def load(archive: Path, splits: tuple[str, ...] = ("test",)) -> ExternalSplit:
+    """Read labels from the archive and text from the OCR cache of each split."""
+    with zipfile.ZipFile(archive) as z:
+        rows = _rows(z)
+        names = _split_names(z, rows)
+        loaded = {s: _load_split(z, archive, s, names[s], rows) for s in splits}
+
+    def summary(split: str) -> dict:
+        docs, header = loaded[split]
+        excluded: Counter = Counter()
+        for d in docs:
+            excluded.update(f"{k}:{v}" for k, v in d.excluded.items())
+        kinds = Counter(d.label for d in docs)
+        return {"n": len(docs), "kinds": {k: kinds[k] for k in KINDS}, "sha256": _digest(docs),
+                "gold": {f: sum(f in d.fields for d in docs) for f in FIELDS},
+                "excluded": dict(sorted(excluded.items())), "ocr": header}
+
+    manifest = {"source": "vrdu", "split": SPLIT_FILE.rsplit("/", 1)[1],
+                "dropped_from_test": len(names["dropped"]), **{s: summary(s) for s in splits}}
+    return ExternalSplit("vrdu", loaded["train"][0] if "train" in loaded else [],
+                         loaded["test"][0] if "test" in loaded else [], manifest)

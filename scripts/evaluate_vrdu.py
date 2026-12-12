@@ -1,0 +1,108 @@
+"""Measure packaged models on VRDU's ad-buy forms, as pre-registered (ADR 0011, slice 5).
+
+    make fetch-data external-vrdu-ocr
+    python scripts/evaluate_vrdu.py --split train --out-dir <dir>   # development documents
+    python scripts/evaluate_vrdu.py                                 # the test split
+
+Both models are measured in one run, each with the extractor it was released with. An
+extractor the code no longer contains is read from this repository's git history.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import subprocess
+import sys
+import tempfile
+from dataclasses import asdict
+from pathlib import Path
+
+import joblib
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from ml.datasets import vrdu  # noqa: E402
+from ml.datasets.sources import SOURCES  # noqa: E402
+from ml.evaluation import vrdu_eval  # noqa: E402
+from ml.extraction.extractor import EXTRACTOR_VERSION, RuleBasedExtractor  # noqa: E402
+
+MODELS = ("1.1.3", "1.2.1")
+MODEL_ROOT = ROOT / "artifacts" / "models" / "document-classifier"
+REPORTS = ROOT / "docs" / "evaluation"
+# The last commit with each earlier extractor that a measured model was released with.
+EXTRACTOR_COMMITS = {"rules-1.3.0": "d4da988"}
+DESCRIPTIONS = {"test": "the test documents of VRDU's unseen-layout split",
+                "train": "the development documents (VRDU's training and validation documents)"}
+
+
+def released_extractor(version: str):
+    """The rule-based extractor with this version: the current one, or one from git."""
+    if version == EXTRACTOR_VERSION:
+        return RuleBasedExtractor()
+    commit = EXTRACTOR_COMMITS[version]
+    package = "aurora_" + version.replace("-", "_").replace(".", "_")
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / package).mkdir()
+        for module in ("__init__", "extractor", "parsers", "parties"):
+            source = subprocess.run(  # noqa: S603 - a fixed commit and paths of this repository
+                ["git", "show", f"{commit}:ml/extraction/{module}.py"],  # noqa: S607
+                cwd=ROOT, check=True, capture_output=True, text=True).stdout
+            (Path(tmp) / package / f"{module}.py").write_text(
+                source.replace("ml.extraction", package))
+        sys.path.insert(0, tmp)
+        try:
+            extractor = importlib.import_module(f"{package}.extractor")
+        finally:
+            sys.path.remove(tmp)
+    if version != extractor.EXTRACTOR_VERSION:
+        raise ValueError(f"commit {commit} has {extractor.EXTRACTOR_VERSION}, not {version}")
+    return extractor.RuleBasedExtractor()
+
+
+def measure(version: str, docs) -> dict:
+    path = MODEL_ROOT / version
+    meta = json.loads((path / "metadata.json").read_text())
+    extractor = released_extractor(meta["extractor_version"])
+    thresholds = {k: meta["thresholds"][k] for k in ("classification", "field")}
+    results = vrdu_eval.evaluate(docs, joblib.load(path / "model.joblib"), extractor, thresholds)
+    return {"model": {"version": version, "extractor_version": meta["extractor_version"],
+                      "training_sources": meta.get("training_sources", ["synthetic"]),
+                      "thresholds": thresholds},
+            "results": results, "verdict": vrdu_eval.verdict(results)}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--split", choices=("test", "train"), default="test")
+    parser.add_argument("--out-dir", type=Path, default=REPORTS)
+    parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
+    args = parser.parse_args(argv)
+    if args.split == "train" and args.out_dir.resolve() == REPORTS:
+        print("development results don't go to docs/evaluation: pass --out-dir", file=sys.stderr)
+        return 2
+    archive = args.data_dir / "vrdu" / SOURCES["vrdu"].archive
+    missing = [str(p) for p in (archive, *(MODEL_ROOT / v / "model.joblib" for v in MODELS))
+               if not p.exists()]
+    if missing:
+        print(f"missing: {', '.join(missing)} (make fetch-data, train, fetch-model)",
+              file=sys.stderr)
+        return 2
+    split = vrdu.load(archive, (args.split,))
+    docs = split.test if args.split == "test" else split.train
+    report = {"source": asdict(SOURCES["vrdu"]),
+              "split": {"name": args.split, "description": DESCRIPTIONS[args.split],
+                        "manifest": split.manifest},
+              "models": [measure(v, docs) for v in MODELS]}
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    out = args.out_dir / "external-vrdu"
+    out.with_suffix(".json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    out.with_suffix(".md").write_text(vrdu_eval.render(report))
+    print(f"wrote {out}.json and {out}.md")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

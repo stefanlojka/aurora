@@ -96,6 +96,11 @@ external-ocr: ## Read FATURA's test images and training sample with the producti
 	docker run --rm -v "$(CURDIR):/src:ro" -v "$(CURDIR)/data/external:/src/data/external" -w /src \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py fatura --split test --split train
 
+external-vrdu-ocr: ## Read VRDU's development and test documents with the production OCR (worker-ocr image); run fetch-data first
+	$(COMPOSE) build worker-ocr
+	docker run --rm -v "$(CURDIR):/src:ro" -v "$(CURDIR)/data/external:/src/data/external" -w /src \
+		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py vrdu --split test --split train
+
 external-forms: ## Fill the pinned US federal forms (downloaded by hand into data/external/forms) and read them with the production OCR (worker-ocr image)
 	$(PY) scripts/build_forms.py
 	$(COMPOSE) build worker-ocr
@@ -110,6 +115,9 @@ external-eval: ## Evaluate the 1.1.3 package on the test splits of CUAD, FATURA 
 	$(PY) scripts/evaluate_external.py us-medical-forms
 	$(PY) scripts/evaluate_external.py us-application-forms
 
+external-vrdu-eval: ## Measure 1.1.3 and 1.2.1 on VRDU's test split and rewrite docs/evaluation/external-vrdu.*; run fetch-data, external-vrdu-ocr, train and fetch-model first
+	$(PY) scripts/evaluate_vrdu.py
+
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.3 docs/evaluation/document-classifier-1.1.3.json
 
@@ -122,4 +130,4 @@ fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/mode
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env dev-cert up down reset ps logs demo backup install lock infra lint test e2e web-build samples train train-external train-forms evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-forms external-eval
+.PHONY: help env dev-cert up down reset ps logs demo backup install lock infra lint test e2e web-build samples train train-external train-forms evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval
