@@ -9,6 +9,7 @@ Every number in this directory was **measured** by the training pipeline (`ml/tr
 | `external-cuad.md` / `.json` | The synthetic-only model (1.1.3) and its extractor on CUAD's 102 test contracts (third-party, CC BY 4.0): classification, routing, extraction of the fields that can be scored, and what could not be scored ([ADR 0011](../adr/0011-external-data-sources.md)) |
 | `external-fatura.md` / `.json` | The synthetic-only model (1.1.3) and its extractor on FATURA's 2,000 held-out-layout invoice images (third-party, CC BY 4.0), read by the production OCR: the same sections, plus how often the OCR text contains each printed value, and results per layout |
 | `transformer-<model>.md` / `.json` | The [transformer comparison](#transformer-comparison-pre-registered): two fine-tuned models on 1.1.3's data and gates, written by `ml/training/train_transformer.py`. An experiment; not re-checked in CI |
+| `transformer-calibration-<model>.md` / `.json` | The [calibration follow-up](#follow-up-a-calibration-that-cant-collapse-bge-small-training-data-only) to that comparison, on training data only, written by `ml/training/transformer_calibration.py`. Not re-checked in CI |
 | `ocr-tesseract.md` / `.json` | OCR accuracy (character and word error rate) on rendered, degraded synthetic pages: scan-quality presets, configuration comparison, one-factor sweeps, confidence versus errors, and the effect on field extraction |
 
 Reproduce:
@@ -413,7 +414,7 @@ Reports: [bge-small](transformer-bge-small-en-v1.5.md), [multilingual DistilBERT
 
 **The pre-registered calibration collapsed, so this result is about the whole configuration, not about transformers in general.** Both models classify all 600 validation documents correctly. The log loss then keeps falling as the temperature goes to zero, and nothing in the method stops it. Every validation confidence rounds to exactly 1.0 and so does the selected threshold, which leaves the confidence unable to rank documents. Fitting a temperature on a validation split without a single error was a design mistake, and it may have caused some of the failures of conditions 2 and 3. The reported ECE of 0.0 is an effect of the same collapse on an error-free test split, not evidence of good calibration.
 
-*Checked after the result, on validation only:* with temperature 1, the released rule would select a threshold of 0.788 for bge-small and 0.994 for DistilBERT. How many wrong types those would auto-accept isn't known: the left-out-layout runs kept only the collapsed confidences. No test split was read again.
+*Checked after the result, on validation only:* with temperature 1, the released rule would select a threshold of 0.788 for bge-small and 0.994 for DistilBERT. How many wrong types those would auto-accept isn't known: the left-out-layout runs kept only the collapsed confidences. No test split was read again. (The [follow-up](#follow-up-a-calibration-that-cant-collapse-bge-small-training-data-only) has since measured it for bge-small on left-out layouts.)
 
 What doesn't depend on the calibration is the predicted type, since a temperature never changes it:
 - bge-small recognises more left-out-layout documents than TF-IDF (1,436 against 1,123); DistilBERT about as many (1,142).
@@ -423,6 +424,49 @@ What doesn't depend on the calibration is the predicted type, since a temperatur
 *Any follow-up* (for example raw confidences, or a temperature fitted on left-out-layout predictions) is designed after these results. It must be developed on training data only, and its test results would count as a second measurement.
 
 Reproduce (about 2.5 hours per model): `python -m ml.training.train_transformer --model bge-small-en-v1.5`, and the same with `distilbert-base-multilingual-cased`. It needs the `transformer` extra and the pinned files in `data/models/<model>`. CI doesn't run it.
+
+### Follow-up: a calibration that can't collapse (bge-small, training data only)
+
+**Written on 2026-12-12, after the result above and before any follow-up run.** It is designed knowing that result, including bge-small's per-layout errors and its raw validation confidences (temperature 1: lowest 0.788, median 0.862). Raw confidences on left-out layouts have not been seen.
+
+*Question.* Can bge-small's confidence separate its right answers from its wrong ones on a layout it hasn't seen, once the calibration has errors to learn from?
+
+*Fixed now:*
+- **Runs.** The same 12 left-out-layout fine-tunings, with the same checkpoint, data, settings and seed. The raw scores (logits) of each run's validation and left-out documents are saved, and every variant is computed from them. The predicted types should equal the published ones; any difference is reported.
+- **Variants.** For each left-out layout, the *evidence* is its run's validation documents plus the other 11 layouts' left-out predictions, never the layout's own:
+  - **primary, `evidence`:** one temperature fitted on the evidence, and the released threshold rule (lowest with at least 99% accuracy among accepted) applied to the same evidence;
+  - **reported, `evidence-strict`:** the same temperature, with a threshold that accepts no error in the evidence (100%);
+  - **reported, `raw`:** temperature 1, with the released rule on validation only.
+- If no threshold meets a rule's target, nothing is auto-accepted. (The released code falls back to 0.95, which has no meaning for another confidence scale.)
+- **Compared with** 1.1.3's configuration, rerun through the same 12 layouts with its released calibration and threshold rule.
+- **Diagnostic, not a variant:** the most correct left-out documents that any single raw-confidence threshold could accept without a wrong one, chosen with hindsight over all layouts. If that is near zero, choosing a better threshold can't help.
+
+*Success criterion.* The primary variant succeeds only if:
+1. it auto-accepts no wrong type on any left-out layout;
+2. and it sends a smaller share of the runs' validation documents to review than 1.1.3's configuration does, so that accepting nothing doesn't count as a success.
+
+The reported variants can't make the follow-up a success; one that meets both conditions is only a lead.
+
+*What follows.* No test split is read, whatever the result. A success would allow a proposal for a second test measurement, as a separate decision. A failure closes the transformer comparison for this data.
+
+*Limits, stated in advance:* 12 synthetic layouts are few, and one layout's documents are near-copies, so the evidence is closer to 12 observations than to 2,400. The models that supply a layout's evidence were themselves trained on that layout, as in the existing `left-out-layouts` policy.
+
+*Result (measured on 2026-12-12; training data only, no test split read).* **Fails both conditions; the transformer comparison is closed for this data.** Report: [transformer-calibration-bge-small-en-v1.5.md](transformer-calibration-bge-small-en-v1.5.md). The predicted types equal the published ones on every layout.
+
+| | Auto-accepted, correct (of 2,400) | Auto-accepted, wrong | Validation sent to review |
+|---|---|---|---|
+| 1.1.3's configuration | 10 | 0 | 0.06% |
+| **`evidence` (primary)** | 0 | **22** | **28.6%** |
+| `evidence-strict` | 0 | 0 | 38.4% |
+| `raw` | 407 | 84 | 0.3% |
+
+- **The collapse is fixed, the problem isn't.** The temperatures now lie between 0.71 and 0.82, yet the primary variant accepts 22 left-out documents and all 22 are wrong (19 of them `application_b`).
+- **No threshold would help.** Even with hindsight, no single threshold on the raw confidence accepts a correct left-out document without a wrong one: the most confident prediction of all 2,400 is an error. For 1.1.3's configuration, such a threshold would accept 344.
+- `evidence-strict` accepts nothing wrong only because it accepts nothing at all. It isn't a lead.
+
+*What this doesn't show:* DistilBERT wasn't rerun, and 12 synthetic layouts are few. A different loss, more varied training data or a separate novelty signal weren't tried.
+
+Reproduce (about 1 h 45 min on a laptop in normal use, for 12 fine-tunings): `python -m ml.training.transformer_calibration --report-dir docs/evaluation`, with the same requirements as the comparison.
 
 ## Data: synthetic, and what that means
 
@@ -587,5 +631,5 @@ Field-level review also covers what thresholds can't: missing required fields, f
 
 - Anything on real invoices, medical certificates, applications or correspondence. CUAD covers real contracts; FATURA's invoices are generated ([ADR 0011](../adr/0011-external-data-sources.md) lists the planned sources).
 - OCR accuracy on real scans, and any comparison between OCR engines. [`ocr-tesseract.md`](ocr-tesseract.md) measures one engine on synthetic, machine-rendered pages only.
-- A layout-aware model. Two fine-tuned text transformers were [compared](#transformer-comparison-pre-registered), but with a calibration that collapsed, so how well a properly calibrated one would route documents isn't known.
+- A layout-aware model. Two fine-tuned text transformers were [compared](#transformer-comparison-pre-registered), and neither routes documents safely on unseen layouts. For bge-small that holds with a working calibration too; DistilBERT was only measured with one that collapsed.
 - Throughput and latency of the full pipeline under load. The end-to-end demo processed 9 documents concurrently in about 2–3 s on a laptop. That is an observation, not a benchmark.

@@ -55,6 +55,17 @@ def training_layouts(dataset: Dataset) -> list[tuple[str, str]]:
                    if source_of(d) == SYNTHETIC and d.template != "feedback"})
 
 
+def splits(dataset: Dataset):
+    """(label, layout, train, validation, left-out documents) for each training layout."""
+    for label, layout in training_layouts(dataset):
+        def kept(d, layout=layout):
+            return source_of(d) != SYNTHETIC or d.template != layout
+
+        yield (label, layout, [d for d in dataset.train if kept(d)],
+               [d for d in dataset.validation if kept(d)],
+               [d for d in dataset.train + dataset.validation if not kept(d)])
+
+
 THRESHOLD_POLICIES = ("validation", "left-out-layouts")
 
 
@@ -64,14 +75,8 @@ def run(dataset: Dataset, seed: int = 13, calibrate_on: str = "validation",
     documents, and on its own validation split (for threshold selection). `fitter`: another
     classifier with `fit`'s signature (the transformer comparison)."""
     runs = []
-    for label, layout in training_layouts(dataset):
-        def kept(d, layout=layout):
-            return source_of(d) != SYNTHETIC or d.template != layout
-
-        left_out = [d for d in dataset.train + dataset.validation if not kept(d)]
-        validation = [d for d in dataset.validation if kept(d)]
-        clf, _, _ = (fitter or fit)([d for d in dataset.train if kept(d)], validation, seed,
-                                    calibrate_on, method)
+    for label, layout, train, validation, left_out in splits(dataset):
+        clf, _, _ = (fitter or fit)(train, validation, seed, calibrate_on, method)
         _, val_conf, val_correct = select_classification_threshold(clf, validation)
         proba = clf.predict_proba([d.text for d in left_out])
         pred = [clf.labels[i] for i in proba.argmax(1)]

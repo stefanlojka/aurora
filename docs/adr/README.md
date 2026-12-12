@@ -35,7 +35,7 @@ them for decisions with meaningful long-term consequences.
 | [0002](0002-asynchronous-processing-and-job-lifecycle.md) | Asynchronous processing with database-owned job state, leases, fencing and a reconciler | accepted |
 | [0003](0003-postgresql-and-object-storage.md) | PostgreSQL (including full-text search) plus S3-compatible object storage | accepted |
 | [0004](0004-ocr-engine.md) | Text layer first, Tesseract for scans | accepted; PaddleOCR comparison not yet measured |
-| [0005](0005-classification-and-extraction-baselines.md) | Calibrated TF-IDF + logistic regression, rule-based extraction, no LLM | accepted; transformer comparison not yet run |
+| [0005](0005-classification-and-extraction-baselines.md) | Calibrated TF-IDF + logistic regression, rule-based extraction, no LLM | accepted; two transformers compared, not adopted (2026-12-12) |
 | [0006](0006-model-registry-and-reproducible-evaluation.md) | Database-backed registry, code-generated datasets, CI-checked evaluation | accepted |
 | [0007](0007-human-review-and-confidence-routing.md) | Review routing by validated thresholds, validation rules and extractor hints | accepted |
 | [0008](0008-authentication-and-document-authorization.md) | Local authentication, role permissions and document access groups | accepted |
