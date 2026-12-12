@@ -468,6 +468,52 @@ The reported variants can't make the follow-up a success; one that meets both co
 
 Reproduce (about 1 h 45 min on a laptop in normal use, for 12 fine-tunings): `python -m ml.training.transformer_calibration --report-dir docs/evaluation`, with the same requirements as the comparison.
 
+## Real broadcast documents: VRDU (pre-registered)
+
+**Written on 2026-12-12, before any AURORA model, extractor or OCR was run on a VRDU document.** Nothing has been measured yet.
+
+*Source.* The ad-buy forms of [VRDU](https://github.com/google-research-datasets/vrdu) (Google Research, CC BY 4.0): 641 real PDFs from the US broadcast regulator's public files, with fields labelled by people. They are invoices, contracts and orders between TV stations and political advertisers. Pinned in `ml/datasets/sources.py`. Its other half, the registration forms, isn't used: they match none of AURORA's types.
+
+*Why.* It is the first source with real, filled-in invoices, and the first where invoices and contracts come from the same senders, in similar layouts. A model that recognises the source instead of the type, as 1.2.1 did with the US forms, should show it here. It also labels contract numbers, end dates and values, which CUAD can't score.
+
+*Questions.*
+1. Does a model auto-accept a wrong type on these documents?
+2. How much do the extraction rules find on real contracts with a table-like layout, and how much of it is wrong without a flag?
+3. Is a layout-aware extraction model worth trying?
+
+*What was looked at first.* The 300 development documents: their text, labels and a few rendered pages. They decided the type rule and the field mapping below. Over all 641 documents, only counts were taken by script: pages, byte-identical files and shared contract numbers.
+
+*Fixed now:*
+- **Split.** VRDU's own unseen-layout split, `unk_template-train_200-test_159-valid_100-SD_0`: its 200 training and 100 validation documents are for development, its 159 test documents are the test split, with layouts the 200 training documents don't have. Test documents that share a contract number with a development document are dropped (2 of the test split's 153 distinct numbers do). The split doesn't cover the other 182 documents. They are kept in reserve and not opened.
+- **Text.** The production reading path (`ml.preprocessing.ocr`, in the OCR worker's image), not the OCR text that comes with VRDU.
+- **Type.** VRDU doesn't label it, so it is derived from a heading: a line of its own within the first 2,500 characters of VRDU's text. In development (300):
+
+  | Rule, in this order | Type | Documents |
+  |---|---|---|
+  | heading `INVOICE` and an invoice-number label | invoice | 84 |
+  | heading `CONTRACT`, no heading `INVOICE` | contract | 116 |
+  | heading `ORDER`, neither of the others | none of AURORA's types | 45 |
+  | anything else | unclear, not scored | 55 |
+
+- **Fields, contracts only, given the right type:** `contract_number` = `contract_num`, `start_date` = `flight_from`, `end_date` = `flight_to`, `contract_value` = `gross_amount`. Dates are month first. Labels that aren't a complete date or amount aren't scored and are counted. Parties aren't scored: a station contracts with an advertiser or with its agency, and the labels don't say which.
+- **Invoices: one check only.** VRDU's number is the *order's*, so an extracted `invoice_number` equal to it is certainly wrong, and is counted. `total_amount` isn't scored, because nearly every invoice states a net amount or an agency commission besides the labelled gross amount. Invoice numbers, dates and due dates have no labels.
+- **Models.** 1.1.3 (production) and 1.2.1 (trained on CUAD and FATURA), with the extractor each was released with. No training, no threshold change and no rule change before the test measurement. The development run may only correct the loader.
+- **The test split is measured once**, with both models in the same run.
+
+*Reported:* for each type, the share recognised and auto-accepted, and the wrong types auto-accepted; what orders and unclear documents are predicted and accepted as; per field: correct, wrong and flagged, **wrong and unflagged**, missing, and how often the labelled value is in the text AURORA read; 95% intervals.
+
+*What follows, fixed now:*
+- **Safety.** One invoice or contract auto-accepted with a wrong type is a finding about that model. It is recorded in ADR 0011 and, for 1.1.3, brought to the product owner, because 1.1.3 is in production. An auto-accepted order is reported separately: no type fits it, and AURORA has no "none of these" answer.
+- **Layout-aware model.** An experiment is worth proposing only if, on the test split, at least two of the four contract fields are correct in fewer than half of the documents that label them, although the labelled value is in the text AURORA read in at least 90%. Otherwise the cause is reading or already covered by rules, and the idea is closed for this data. A proposed model would have to beat rules improved on the same development documents, not today's rules.
+
+*Limits, stated in advance.*
+- One industry, US English, and mostly one year: 271 of the 300 development documents are from 2020. At least 141 of them name the same billing software, so there are far fewer independent layouts than documents.
+- The split separates layouts by VRDU's own grouping, which the repository doesn't list.
+- The test split will have roughly 45 invoices and 60 contracts if it resembles development. No wrong acceptance among about 105 would still allow a true rate of about 3%.
+- The type comes from our rule, not from VRDU's annotators.
+
+*Personal data.* The documents are public filings, but they name candidates, donors' committees and station staff, some in a political context. They stay in the git-ignored `data/external/`. Reports hold counts only, test fixtures are invented, and no example from a document is quoted.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:

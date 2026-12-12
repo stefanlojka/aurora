@@ -59,4 +59,22 @@ SOURCES: dict[str, Source] = {
                  "Dataset for Document Analysis and Understanding. arXiv:2311.11856.",
         document_types=("invoice",),
     ),
+    "vrdu": Source(
+        name="vrdu",
+        title="VRDU: Visually Rich Document Understanding (ad-buy forms)",
+        # The repository's last commit (2023-02-08; archived since). GitHub builds this archive
+        # on request, so its checksum could change: then the download is refused, not used.
+        url="https://github.com/google-research-datasets/vrdu/archive/"
+            "04a4df7ac5cc694e51c48115c03fe428f0e240cc.zip",
+        sha256="6e0e21582113fb74765c4cd339e29d5dd5a36162c2e559e39e1e748918e91b8a",
+        archive="vrdu-04a4df7.zip",
+        license="CC BY 4.0",
+        license_url="https://creativecommons.org/licenses/by/4.0/",
+        license_evidence="https://research.google/blog/advances-in-document-understanding/ "
+                         "(links to CC BY 4.0; the GitHub repository itself has no license file)",
+        homepage="https://github.com/google-research-datasets/vrdu",
+        citation="Wang, Zhou, Wei, Lee and Tata (2023). VRDU: A Benchmark for Visually-rich "
+                 "Document Understanding. KDD 2023. arXiv:2211.15421.",
+        document_types=("contract", "invoice"),
+    ),
 }

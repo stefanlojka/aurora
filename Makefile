@@ -89,6 +89,7 @@ ocr-eval: ## Measure OCR accuracy (CER/WER) and rewrite docs/evaluation/ocr-tess
 fetch-data: ## Download and verify the pinned third-party datasets into data/external (git-ignored)
 	$(PY) scripts/fetch_datasets.py cuad
 	$(PY) scripts/fetch_datasets.py fatura
+	$(PY) scripts/fetch_datasets.py vrdu
 
 external-ocr: ## Read FATURA's test images and training sample with the production OCR (worker-ocr image); run fetch-data first
 	$(COMPOSE) build worker-ocr
