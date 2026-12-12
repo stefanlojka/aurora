@@ -256,12 +256,38 @@ def _render_png(image: Image.Image, max_side: int = 1600) -> bytes:
     return buf.getvalue()
 
 
-def _pdf_text_layer(page, width_pt: float, height_pt: float) -> tuple[str, list[Token]]:
+def _to_shown_page(page) -> Callable[[float, float], tuple[float, float]]:
+    """A function from a point in the PDF's coordinates to its place on the page as rendered,
+    relative to the page (0..1, from the top left).
+
+    PDFium's character boxes ignore the page's /Rotate setting and the corner of its crop box;
+    its renderer applies both. The mapping is linear, so three points that PDFium places itself
+    give it for the whole page.
+    """
+    import ctypes
+
+    import pypdfium2.raw as pdfium_c
+
+    size, far = 10_000_000, 1000.0  # device units across the page (whole numbers), and points
+
+    def place(x: float, y: float) -> tuple[float, float]:
+        dx, dy = ctypes.c_int(), ctypes.c_int()
+        if not pdfium_c.FPDF_PageToDevice(page, 0, 0, size, size, 0, x, y, dx, dy):
+            raise OcrError("cannot map page coordinates", retryable=False)
+        return dx.value / size, dy.value / size
+
+    (ox, oy), (ax, ay), (bx, by) = place(0, 0), place(far, 0), place(0, far)
+    return lambda x, y: (ox + (ax - ox) * x / far + (bx - ox) * y / far,
+                         oy + (ay - oy) * x / far + (by - oy) * y / far)
+
+
+def _pdf_text_layer(page) -> tuple[str, list[Token]]:
     """Extract text with per-word boxes from a pdfium page.
 
     Characters are read one at a time so that every character in the produced
     text maps to exactly one pdfium character index (and its glyph box).
     """
+    shown = _to_shown_page(page)
     textpage = page.get_textpage()
     try:
         count = textpage.count_chars()
@@ -295,7 +321,8 @@ def _pdf_text_layer(page, width_pt: float, height_pt: float) -> tuple[str, list[
                 continue
             try:
                 left, bottom, right, top = textpage.get_charbox(index)
-                cb = (left / width_pt, 1 - top / height_pt, right / width_pt, 1 - bottom / height_pt)
+                (xa, ya), (xb, yb) = shown(left, bottom), shown(right, top)
+                cb = (min(xa, xb), min(ya, yb), max(xa, xb), max(ya, yb))
             except Exception:
                 cb = None
             if not word:
@@ -337,8 +364,7 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
             with PDFIUM_LOCK:
                 page = pdf[index]
                 try:
-                    width_pt, height_pt = page.get_size()
-                    text, tokens = _pdf_text_layer(page, width_pt, height_pt)
+                    text, tokens = _pdf_text_layer(page)
                     bitmap = page.render(scale=dpi / 72)
                     # Copy into a PIL-owned buffer so nothing references pdfium memory
                     # once the lock is released.

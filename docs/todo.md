@@ -61,7 +61,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
       - [ ] Contract rules for these layouts (`rules-1.6.0`), [planned with pass criteria](evaluation/README.md#contract-rules-for-vrdus-layouts-rules-160-planned).
         - [x] Step 1, wording and two-digit years: passes its check on 38 contracts (number correct in 21, value in 34 of 37, dates in 20 of 22; one wrong and unflagged).
         - [ ] Step 2, the position of words, for contracts that print "Contract #" away from its value, [planned with pass criteria](evaluation/README.md#step-2-the-position-of-words-planned). A layout-aware model only if this falls short too.
-          - [ ] **Bug, any document type:** word boxes are wrong on PDF pages with a rotation setting, so the review screen highlights the wrong place. Fixed first, as its own commit.
+          - [x] **Bug, any document type:** word boxes were wrong on PDF pages with a rotation setting or a crop box, so the review screen highlighted the wrong place. Fixed ([ADR 0004](adr/0004-ocr-engine.md)); documents processed earlier need reprocessing.
           - [ ] Don't take a house number after "Contract / Revision" for the contract number.
         - [ ] Release as model 1.1.4, then measure VRDU's and CUAD's test splits once more.
       - [ ] Pages scanned upside down are read as noise (at least 2 of 78 VRDU development contracts), also where the PDF brings its own bad text layer. Detect and turn them; the OCR image already has Tesseract's orientation data ([ADR 0004](adr/0004-ocr-engine.md)).
