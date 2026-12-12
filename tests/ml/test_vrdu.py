@@ -138,6 +138,17 @@ def test_load_joins_labels_with_the_text_aurora_read(tmp_path):
                                                "unclear": 0}
 
 
+def test_development_documents_are_split_into_writing_and_checking_rules(tmp_path):
+    archive = _archive(tmp_path, ROWS, **SPLIT)
+    _cache(archive, ["a.pdf", "b.pdf"])
+    vrdu.ocr_path(archive, "test").rename(vrdu.ocr_path(archive, "train"))
+    split = vrdu.load(archive, ("train",))
+    assert [d.doc_id for d in split.train] == [vrdu.doc_id("a.pdf")]
+    assert [d.doc_id for d in split.validation] == [vrdu.doc_id("b.pdf")]
+    assert split.manifest["train"]["n"] == split.manifest["validation"]["n"] == 1
+    assert not split.test
+
+
 def test_a_cache_that_is_missing_incomplete_or_of_other_files_is_refused(tmp_path):
     archive = _archive(tmp_path, ROWS, **SPLIT)
     with pytest.raises(FileNotFoundError, match="external-vrdu-ocr"):
@@ -233,6 +244,12 @@ def test_the_layout_criterion_is_the_pre_registered_one(rates, worth):
     assert out["layout_experiment_worth_proposing"] is worth and not out["safety_finding"]
 
 
-def test_development_results_never_reach_the_documentation(capsys):
-    assert evaluate_vrdu.main(["--split", "train"]) == 2
+@pytest.mark.parametrize("split", ["train", "validation"])
+def test_development_results_never_reach_the_documentation(split, capsys):
+    assert evaluate_vrdu.main(["--split", split]) == 2
     assert "don't go to docs/evaluation" in capsys.readouterr().err
+
+
+def test_the_test_split_is_never_measured_with_unreleased_rules(capsys):
+    assert evaluate_vrdu.main(["--rules", "rules-9.9.9"]) == 2
+    assert "released rules only" in capsys.readouterr().err

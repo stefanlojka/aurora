@@ -574,6 +574,23 @@ If it fails, the rules aren't released, and the result is recorded here.
 
 *Release and test split.* If it passes, it becomes `rules-1.6.0` and model 1.1.4, with 1.1.3's classifier. VRDU's and CUAD's test splits are then measured once more, after step 2 is decided, so they aren't used twice for one change. For VRDU that is the **second use**, and it is reported as that: these rules exist because of the first. Its layouts are unseen, so the result may be well below the check's. The 182 documents in reserve stay unread.
 
+*Step 1: result (2026-12-12). It passes.* The rules were fixed on the 78 contracts and then scored once on the 38 (`scripts/evaluate_vrdu.py --split validation --rules rules-1.6.0`). `rules-1.5.0` finds none of these values.
+
+| correct | development (78) | check (38) |
+|---|---|---|
+| `contract_number` | 51 of 78 | 21 of 38 (55%) |
+| `start_date` | 46 of 50 | 20 of 22 |
+| `end_date` | 46 of 50 | 20 of 22 |
+| `contract_value` | 71 of 78 | 34 of 37 |
+| wrong and unflagged, all fields | 0 | 1 |
+
+1. Each field is correct in at least half of the check documents. The number only just is, at 55%.
+2. One value is wrong and unflagged, which is the most the plan allows: a house number on the line after `Contract / Revision` was taken for the contract number. It was looked at after the check, and the rules weren't changed for it. A fix can't be confirmed on these 38 contracts any more, only on the test split.
+3. On CUAD's 408 training contracts, every value, confidence and flag is the same as with `rules-1.5.0`.
+4. On synthetic data, all gates pass, and the results and thresholds are the same as 1.1.3's.
+
+All other values the rules don't get right are missing, not wrong. Of the 43 missing numbers, 27 are on contracts that print `Contract #`, where the text separates the label from the number. That is the case for step 2. `rules-1.6.0` isn't released as a model yet, and neither test split was measured with it.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:

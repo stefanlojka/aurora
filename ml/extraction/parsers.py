@@ -53,6 +53,14 @@ DATE_ORDERS = ("dmy", "mdy")
 _NUMERIC_DATE = re.compile(r"(\d{1,2})[./](\d{1,2})[./](\d{4})")
 
 
+def expand_short_year(raw: str) -> str | None:
+    """"05/28/20" as "05/28/2020", for parse_date. Two digits always mean 20yy.
+    Used only where a rule expects a date (contract periods): elsewhere two digits at the end
+    are too often something else."""
+    m = re.fullmatch(r"(\d{1,2})([/-])(\d{1,2})\2(\d{4}|\d{2})", raw.strip())
+    return f"{m[1]}/{m[3]}/{m[4] if len(m[4]) == 4 else '20' + m[4]}" if m else None
+
+
 def date_order_ambiguous(raw: str) -> bool:
     """A numeric date that reads as two different dates ("03/04/2025"), whichever order."""
     m = _NUMERIC_DATE.fullmatch(raw.strip())

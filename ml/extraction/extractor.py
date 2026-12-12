@@ -32,7 +32,10 @@ from ml.extraction.parties import find_labelled, find_parties
 # unknown, a name from another role's label, and a name that looks incomplete or misread.
 # 1.5.0: text read by Tesseract with English and Swedish data (ADR 0004), from the training
 # splits only: a total is never a "SUB TOTAL", and a stray mark before an FMLA period's dates.
-EXTRACTOR_VERSION = "rules-1.5.0"
+# 1.6.0: order contracts of US broadcasters, from VRDU's development documents only (ADR 0011):
+# the number after "Contract / Revision" or "Contract #", the period after "Contract Dates" with
+# two-digit years, and the gross amount after "Totals" or "Grand Total".
+EXTRACTOR_VERSION = "rules-1.6.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -70,6 +73,8 @@ _NOT_SUB = r"(?<!sub )(?<!sub-)"
 _STRAY = r"[.,:;'`‘’]?"
 ORG = r"[A-ZÅÄÖÉÜ][\w'’\-.&,()]*(?: [\w'’\-.&,()]+){0,8}"
 REF = r"[A-Z0-9][A-Z0-9\-/]{3,29}"
+# An American amount with cents: "1,540.00"
+_CENTS = r"(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?![\d,.]\d)"
 # Legal forms that end a company name: Nordic, German, UK and US.
 COMPANY_FORMS = (r"AB|AS|Oy|GmbH|Ltd|Limited|PLC|plc|LLC|L\.L\.C|Inc|Corp|Corporation|"
                  r"Group|(?:and|&) Sons|& Co")
@@ -196,6 +201,13 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
     "contract": (
         FieldDef("contract_number", "reference", (
             R(rf"(?:contract|agreement)\s*(?:number|no\.?|reference)\s*[:.]?\s*:?\s*(?P<v>{REF})", 0.97),
+            # "Contract / Revision" with "2005382 /" after it
+            R(r"\bcontract[ \t]*/[ \t]*revision\s+(?P<v>\d{4,12})\b(?![/-]\d)", 0.95),
+            # Two column headings, then their values: "Contract / Revision Alt Order #",
+            # "150594 / 06308637"
+            R(r"\bcontract[ \t]*/[ \t]*revision[ \t]+alt\.?[ \t]*order[^\n]*\n[ \t]*(?P<v>\d{4,12})\b"
+              r"[^\n\w]*/", 0.92),
+            R(r"\bcontract[ \t]*#[ \t]*:?\s*(?P<v>\d{4,12})\b(?![/-]\d)", 0.93),
             R(rf"^\s*ref\.?\s*(?P<v>{REF})\s*$", 0.85, re.IGNORECASE | re.MULTILINE),
         )),
         # Parties have no regex rules: "Party A: ..." labels and prose preambles ("by and
@@ -210,6 +222,11 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
         )),
         FieldDef("contract_value", "money", (
             R(rf"(?:total contract value|contract value|total consideration)\s*(?:is|of)?\s*[:.]?\s*(?P<v>{p.MONEY_PATTERN})", 0.95),
+            # "Grand Total: 24 $1,540.00", "$1,540.00 Grand Total", and "Totals 68 $70,275.00":
+            # a number of spots (after a rating, on some), then the gross amount
+            R(rf"\b(?:grand|gross) total[ \t]*:?[ \t]*(?:\d{{1,5}}[ \t]+)?\$?[ \t]?(?P<v>{_CENTS})", 0.93),
+            R(rf"\$[ \t]?(?P<v>{_CENTS})[ \t]+grand total\b", 0.91),
+            R(rf"^[ \t]*totals[ \t]+(?:\d{{1,5}}\.\d{{1,2}}[ \t]+)?\d{{1,5}}[ \t]+\$?[ \t]?(?P<v>{_CENTS})", 0.92, MULTI | re.IGNORECASE),
         )),
     ),
     "application": (
@@ -412,6 +429,23 @@ def date_order(pages: list[str]) -> str | None:
     return found[0] if len(found) == 1 else None
 
 
+# A contract's period as a range: "Contract Dates 05/28/20 - 06/01/20". The PDF's text may put
+# other columns' headings between this label and the range.
+_SHORT_DATE = r"\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})"
+_RANGE = rf"(?<![\d/])(?P<a>{_SHORT_DATE})[ \t]*-[ \t]*(?P<b>{_SHORT_DATE})(?![\d/])"
+_PERIODS = (
+    (re.compile(rf"\b(?:contract|schedule|flight) dates[ \t]*:?\s*{_RANGE}", re.IGNORECASE), 0.95),
+    (re.compile(rf"\bflight[ \t]*:\s*{_RANGE}", re.IGNORECASE), 0.95),
+    (re.compile(rf"\bcontract dates\b[^\n]*\n(?:[^\n]*\n){{0,4}}?[^\n]*?{_RANGE}", re.IGNORECASE), 0.9),
+)
+
+
+def _short_date_order(pages: list[str]) -> str | None:
+    """date_order, with two-digit years as evidence too: "05/28/20" has its month first."""
+    short = re.compile(rf"(?<![\d/-]){_SHORT_DATE}(?![\d/-])")
+    return date_order([short.sub(lambda m: p.expand_short_year(m[0]) or m[0], t) for t in pages])
+
+
 def _ocr_factor(page_confidence: float | None) -> float:
     if page_confidence is None:
         return 1.0  # text layer: exact
@@ -453,6 +487,8 @@ class RuleBasedExtractor:
             results["currency"] = self._currency(pages, confs, total)
         if doc_type == "contract":
             self._parties(pages, confs, results)
+            if not results["start_date"].value and not results["end_date"].value:
+                self._period(pages, confs, results)
         if page_words:
             kinds = {f.name: f.kind for f in FIELDS.get(doc_type, ())}
             for e in results.values():
@@ -548,6 +584,29 @@ class RuleBasedExtractor:
         fill(find_labelled)
         if not all(results[f].value for f in ("party_a", "party_b")):
             fill(find_parties)
+
+    def _period(
+        self, pages: list[str], confs: list[float | None], results: dict[str, Extraction]
+    ) -> None:
+        """start_date and end_date from one labelled range; a range that ends before it starts
+        was misread and is left out."""
+        order = _short_date_order(pages)
+        for regex, strength in _PERIODS:
+            for page_index, text in enumerate(pages):
+                for m in regex.finditer(text):
+                    raw = [p.expand_short_year(m[g]) for g in ("a", "b")]
+                    read = [p.parse_date(r, order) if r else (None, 0.0) for r in raw]
+                    (start, _), (end, _) = read
+                    if start is None or end is None or start > end:
+                        continue
+                    unclear = order is None and any(p.date_order_ambiguous(r) for r in raw)
+                    hints = (DATE_ORDER_UNKNOWN,) if unclear else ()
+                    for name, g, (value, quality) in zip(("start_date", "end_date"), "ab", read,
+                                                         strict=True):
+                        confidence = round(strength * quality * _ocr_factor(confs[page_index]), 4)
+                        results[name] = Extraction(name, m[g], value, confidence, page_index + 1,
+                                                   m.start(g), m.end(g), hints)
+                    return
 
     def _currency(
         self, pages: list[str], confs: list[float | None], total: Extraction | None

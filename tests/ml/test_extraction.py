@@ -4,7 +4,7 @@ import pytest
 
 from ml.datasets.synthetic import LABELS, Values, generate_corpus
 from ml.extraction import parsers
-from ml.extraction.extractor import RuleBasedExtractor
+from ml.extraction.extractor import DATE_ORDER_UNKNOWN, RuleBasedExtractor
 
 
 @pytest.mark.parametrize(("raw", "iso"), [
@@ -335,3 +335,74 @@ def test_a_symbol_alone_still_gives_the_currency():
 def test_a_total_far_from_the_subtotal_is_flagged(text, flagged):
     hints = _invoice(text)["total_amount"].review_hints
     assert ("total_far_from_subtotal" in hints) is flagged
+
+
+# --- rules-1.6.0: order contracts of US broadcasters (invented texts, VRDU's shapes) ---------
+
+
+def _contract(text, conf=None):
+    return {e.name: e for e in RuleBasedExtractor().extract("contract", [text], [conf])}
+
+
+@pytest.mark.parametrize(("text", "number"), [
+    ("Contract / Revision\n2005111 /\nEstimate #", "2005111"),
+    ("Contract/Revision 2005111 / 2", "2005111"),
+    ("Contract / Revision Alt Order #\n150111 / 06308111", "150111"),
+    ("Contract # 26800111 CPE: AB/CD", "26800111"),
+    ("Contract / Revision\n05/28/20", None),
+    ("Contract #\nSchedule Dates 02/26/20", None),       # the value is somewhere else
+    ("Alt Order #\n26802111", None),
+])
+def test_contract_number_of_an_order_contract(text, number):
+    assert _contract(text)["contract_number"].value == number
+
+
+@pytest.mark.parametrize(("text", "period"), [
+    ("Contract Dates 05/28/20 - 06/01/20", ("2020-05-28", "2020-06-01")),
+    ("Schedule Dates 02/26/20-03/03/20", ("2020-02-26", "2020-03-03")),
+    ("Flight: 6/30/2020 - 7/6/2020", ("2020-06-30", "2020-07-06")),
+    # Another column's heading between the label and the range
+    ("Contract Dates\nOriginal Date / Revision\n05/28/20 - 06/01/20", ("2020-05-28", "2020-06-01")),
+    ("Contract Dates\n10/30/42 - 11/05/12", (None, None)),   # the OCR misread a year
+    ("Contract Dates\n13/45/20 - 14/50/20", (None, None)),
+    ("The flight of 05/28/20 - 06/01/20", (None, None)),
+    ("Start Date End Date\n05/28/20 06/01/20", (None, None)),  # a line item, not the period
+])
+def test_contract_period_from_one_range(text, period):
+    found = _contract(text)
+    assert (found["start_date"].value, found["end_date"].value) == period
+
+
+def test_contract_period_keeps_its_place_and_flags_an_unknown_date_order():
+    text = "Contract Dates 05/06/20 - 07/08/20"
+    start, end = _contract(text)["start_date"], _contract(text)["end_date"]
+    assert text[start.span_start:start.span_end] == "05/06/20"
+    assert text[end.span_start:end.span_end] == "07/08/20"
+    assert start.review_hints == end.review_hints == (DATE_ORDER_UNKNOWN,)
+    # Another date on the page settles it, also with a two-digit year
+    clear = _contract(text + "\nPrint Date 05/28/20")["start_date"]
+    assert clear.value == "2020-05-06" and not clear.review_hints
+
+
+def test_a_labelled_start_date_wins_over_a_range():
+    found = _contract("Start date: 2026-01-15\nContract Dates 05/28/20 - 06/01/20")
+    assert found["start_date"].value == "2026-01-15" and found["end_date"].value is None
+
+
+@pytest.mark.parametrize(("text", "value"), [
+    ("Totals 68 $70,275.00", "70275.00"),
+    ("Totals 23.30 38 $23,580.00", "23580.00"),       # rating, spots, gross amount
+    ("Grand Total: 24 $1,540.00", "1540.00"),
+    ("$12,350.00 Grand Total: 30", "12350.00"),
+    ("Gross Total $1,080.00 Total Spots", "1080.00"),
+    ("Net Total $1,309.00", None),
+    ("Totals 68", None),
+])
+def test_contract_value_is_the_gross_total(text, value):
+    assert _contract(text)["contract_value"].value == value
+
+
+def test_two_digit_years_are_read_only_where_a_contract_rule_asks():
+    invoice = {e.name: e.value for e in RuleBasedExtractor().extract(
+        "invoice", ["Invoice date: 05/28/20\nContract / Revision 2005111"], [None])}
+    assert invoice["invoice_date"] is None

@@ -5,8 +5,9 @@ orders, with fields labelled by people. The split, the type rule and the field m
 fixed before any model, extractor or OCR was run on them (docs/evaluation/README.md, "Real
 broadcast documents: VRDU"). The data is read straight from the verified archive.
 
-**Split.** VRDU's own unseen-layout split: its training and validation documents ("train"
-here) are for development, its test documents are the test split. Test documents that share a
+**Split.** VRDU's own unseen-layout split: its training and validation documents are for
+development (read together, as "train"; rules are written on the training documents and checked
+on the validation ones), its test documents are the test split. Test documents that share a
 contract number with a development document are dropped. Documents the split doesn't cover are
 a reserve that nothing here reads.
 
@@ -146,7 +147,8 @@ def _split_names(z: zipfile.ZipFile, rows: dict[str, dict]) -> dict[str, list[st
         raise ValueError(f"{len(missing)} of VRDU's documents have no annotations")
     seen = set().union(*(_number_keys(rows[n]) for n in dev))
     dropped = {n for n in test if _number_keys(rows[n]) & seen}
-    return {"train": sorted(dev), "test": sorted(test - dropped), "dropped": sorted(dropped)}
+    return {"train": sorted(dev), "validation": sorted(official["valid"]),
+            "test": sorted(test - dropped), "dropped": sorted(dropped)}
 
 
 def split_images(z: zipfile.ZipFile, split: str) -> list[str]:
@@ -161,6 +163,10 @@ def ocr_path(archive: Path, split: str) -> Path:
     return archive.parent / OCR_DIR / f"{split}.jsonl"
 
 
+def doc_id(name: str) -> str:
+    return "vrdu-" + hashlib.sha256(name.encode()).hexdigest()[:12]
+
+
 def to_document(name: str, row: dict, record: dict) -> ExternalDocument:
     kind = document_kind(row["ocr"]["text"])
     found = labels(row["annotations"])
@@ -172,7 +178,7 @@ def to_document(name: str, row: dict, record: dict) -> ExternalDocument:
             printed["order_number"] = numbers.pop()
     pages = record["pages"]
     return ExternalDocument(
-        "vrdu-" + hashlib.sha256(name.encode()).hexdigest()[:12], "vrdu", kind,
+        doc_id(name), "vrdu", kind,
         [p["text"] for p in pages], fields, [], excluded,
         page_confidences=[p["confidence"] for p in pages],
         page_words=[[tuple(w) for w in p["words"]] for p in pages], printed=printed, group=kind)
@@ -211,6 +217,11 @@ def load(archive: Path, splits: tuple[str, ...] = ("test",)) -> ExternalSplit:
         rows = _rows(z)
         names = _split_names(z, rows)
         loaded = {s: _load_split(z, archive, s, names[s], rows) for s in splits}
+    if "train" in loaded:
+        docs, header = loaded["train"]
+        held = {doc_id(n) for n in names["validation"]}
+        loaded["train"] = [d for d in docs if d.doc_id not in held], header
+        loaded["validation"] = [d for d in docs if d.doc_id in held], header
 
     def summary(split: str) -> dict:
         docs, header = loaded[split]
@@ -223,6 +234,7 @@ def load(archive: Path, splits: tuple[str, ...] = ("test",)) -> ExternalSplit:
                 "excluded": dict(sorted(excluded.items())), "ocr": header}
 
     manifest = {"source": "vrdu", "split": SPLIT_FILE.rsplit("/", 1)[1],
-                "dropped_from_test": len(names["dropped"]), **{s: summary(s) for s in splits}}
+                "dropped_from_test": len(names["dropped"]), **{s: summary(s) for s in loaded}}
     return ExternalSplit("vrdu", loaded["train"][0] if "train" in loaded else [],
-                         loaded["test"][0] if "test" in loaded else [], manifest)
+                         loaded["test"][0] if "test" in loaded else [], manifest,
+                         loaded["validation"][0] if "validation" in loaded else [])

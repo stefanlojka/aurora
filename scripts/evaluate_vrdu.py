@@ -33,9 +33,10 @@ MODELS = ("1.1.3", "1.2.1")
 MODEL_ROOT = ROOT / "artifacts" / "models" / "document-classifier"
 REPORTS = ROOT / "docs" / "evaluation"
 # The last commit with each earlier extractor that a measured model was released with.
-EXTRACTOR_COMMITS = {"rules-1.3.0": "d4da988"}
+EXTRACTOR_COMMITS = {"rules-1.3.0": "d4da988", "rules-1.5.0": "ae1d173"}
 DESCRIPTIONS = {"test": "the test documents of VRDU's unseen-layout split",
-                "train": "the development documents (VRDU's training and validation documents)"}
+                "train": "VRDU's training documents, on which rules are developed",
+                "validation": "VRDU's validation documents, the check for rules"}
 
 
 def released_extractor(version: str):
@@ -62,13 +63,14 @@ def released_extractor(version: str):
     return extractor.RuleBasedExtractor()
 
 
-def measure(version: str, docs) -> dict:
+def measure(version: str, docs, rules: str | None = None) -> dict:
     path = MODEL_ROOT / version
     meta = json.loads((path / "metadata.json").read_text())
-    extractor = released_extractor(meta["extractor_version"])
+    rules = rules or meta["extractor_version"]
+    extractor = released_extractor(rules)
     thresholds = {k: meta["thresholds"][k] for k in ("classification", "field")}
     results = vrdu_eval.evaluate(docs, joblib.load(path / "model.joblib"), extractor, thresholds)
-    return {"model": {"version": version, "extractor_version": meta["extractor_version"],
+    return {"model": {"version": version, "extractor_version": rules,
                       "training_sources": meta.get("training_sources", ["synthetic"]),
                       "thresholds": thresholds},
             "results": results, "verdict": vrdu_eval.verdict(results)}
@@ -76,11 +78,16 @@ def measure(version: str, docs) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--split", choices=("test", "train"), default="test")
+    parser.add_argument("--split", choices=("test", "train", "validation"), default="test")
+    parser.add_argument("--rules", help="development only: use this extractor version instead "
+                                        f"of each model's own, for example {EXTRACTOR_VERSION}")
     parser.add_argument("--out-dir", type=Path, default=REPORTS)
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     args = parser.parse_args(argv)
-    if args.split == "train" and args.out_dir.resolve() == REPORTS:
+    if args.split == "test" and args.rules:
+        print("the test split is measured with released rules only", file=sys.stderr)
+        return 2
+    if args.split != "test" and args.out_dir.resolve() == REPORTS:
         print("development results don't go to docs/evaluation: pass --out-dir", file=sys.stderr)
         return 2
     archive = args.data_dir / "vrdu" / SOURCES["vrdu"].archive
@@ -90,12 +97,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"missing: {', '.join(missing)} (make fetch-data, train, fetch-model)",
               file=sys.stderr)
         return 2
-    split = vrdu.load(archive, (args.split,))
-    docs = split.test if args.split == "test" else split.train
+    split = vrdu.load(archive, ("test",) if args.split == "test" else ("train",))
+    docs = getattr(split, args.split)
     report = {"source": asdict(SOURCES["vrdu"]),
               "split": {"name": args.split, "description": DESCRIPTIONS[args.split],
                         "manifest": split.manifest},
-              "models": [measure(v, docs) for v in MODELS]}
+              "models": [measure(v, docs, args.rules) for v in MODELS]}
     args.out_dir.mkdir(parents=True, exist_ok=True)
     out = args.out_dir / "external-vrdu"
     out.with_suffix(".json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
