@@ -591,6 +591,47 @@ If it fails, the rules aren't released, and the result is recorded here.
 
 All other values the rules don't get right are missing, not wrong. Of the 43 missing numbers, 27 are on contracts that print `Contract #`, where the text separates the label from the number. That is the case for step 2. `rules-1.6.0` isn't released as a model yet, and neither test split was measured with it.
 
+### Step 2: the position of words (planned)
+
+**Written on 2026-12-12, before any of it was built.** It covers the contract numbers step 1 misses, and the house number it got wrong.
+
+*What development showed.* The 78 development contracts were read again with word boxes, by the production OCR image, and a throwaway prototype was run on them. The 38 check contracts and the test split weren't used.
+
+| contract prints | contracts | step 1 | with the prototype |
+|---|---|---|---|
+| `Contract / Revision` | 52 | 50 | 50 |
+| `Contract #` | 19 | 1 | 19 |
+| only `Contract` or `Contract:` | 7 | 0 | 4 |
+| all | 78 | 51 | **73** |
+
+- **The number stands directly to the right of `Contract #`**, on the same line, at most 3% of the page width away. Only the order of the PDF's text separates the two. The prototype reads no number wrong.
+- **An existing bug blocks this on some pages.** For a PDF page with a rotation setting, `_pdf_text_layer` stores boxes in the unrotated page's coordinates. All 19 such text-layer pages in these contracts have wrong boxes, and without a fix the prototype finds 11 of the 19 numbers. The bug isn't about contracts: on such a page the review screen highlights the wrong place, for any document type. Text and values aren't affected.
+- **The house number needs no boxes.** It is followed by a word on the same line, and a number after `Contract / Revision` never is in the development contracts (99 matches).
+- Of the 5 numbers still missing, 3 aren't in the text AURORA read.
+
+*The limit, stated in advance.* 18 of the 19 `Contract #` contracts have the same page layout, so they are closer to one example than to 19. The test split's layouts are unseen. If none of them separates label and number this way, step 2 gains nothing there.
+
+*What is built, in this order:*
+1. **The rotation fix**, in `ml/preprocessing/ocr.py`, as its own commit. A test draws a page at 0, 90, 180 and 270 degrees, and with a crop box that doesn't start at the page's corner, and compares each word's box with where the word is in the rendered page. Documents processed earlier keep their wrong boxes until they are processed again.
+2. **The house number**: a number after `Contract / Revision` isn't taken when a word follows it on the line. The `I` or `l` that OCR reads for a `/` doesn't count as a word.
+3. **Boxes for the extractor.** The inference worker already loads them with the word confidences, and passes them on as one more optional argument. Without boxes the extractor works as in step 1. `scripts/ocr_external.py` stores them too.
+4. **Two position rules**, `contract_number` only, and only when no text rule found a number: the 4 to 12 digits directly to the right of `Contract #`, and, weaker, the 5 to 12 digits directly to the right of `Contract` or `Contract:`, so that a year in a heading isn't taken. Different numbers found by one rule give no value, and the field goes to review as missing.
+
+There is no new dependency, service or model, and the classifier and required fields stay the same. It stays `rules-1.6.0`, which was never released.
+
+*Check.* Once, on the same 38 contracts, when the rules are fixed. This is their **second use**, and the house number was found on them, so they can't confirm that fix. Step 2 passes if all of these hold:
+1. `contract_number` is correct in at least 27 of the 38 (step 1: 21; 9 of the misses print `Contract #`), and no other field has fewer correct values than in step 1.
+2. No value is wrong and unflagged.
+3. On CUAD's training split, values and flags are the same as with `rules-1.5.0`. CUAD is read as text here, without boxes, so this covers item 2 and not the position rules.
+4. On synthetic data, every quality gate passes and no field's F1 drops, and the sample PDFs and scans give the same values with and without boxes.
+
+If it fails, the position rules are dropped and the result is recorded here. The rotation fix and the house number fix stay, and step 1 goes to release without step 2.
+
+*Release and test splits.* The result becomes model 1.1.4, with 1.1.3's classifier. VRDU's and CUAD's test splits are then each measured once more. VRDU's has to be read again to get the boxes, and its text must be identical to the first reading. What follows is fixed now:
+- **Safety.** If 2 or more of VRDU's 160 labelled contract values are wrong and unflagged, or CUAD has more wrong and unflagged values than with 1.1.3, 1.1.4 isn't activated without the product owner's decision.
+- **Layout-aware model.** An experiment is proposed only if `contract_number` is correct in fewer than half of VRDU's 48 test contracts although it is in the text in at least 90% of them. Otherwise the idea is closed for this data.
+- The rules aren't changed after the test measurement. The 182 documents in reserve stay unread.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:
