@@ -17,7 +17,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.
   - On unseen layouts, `contract_value`, `due_date` and `reference_number` score F1 0.0.
-  - Version 1.1.3 (like 1.0.0, 1.1.0, 1.1.1 and 1.1.2) is underconfident: 28% of documents go to review although all were correct.
+  - Version 1.1.4 (like 1.0.0 and 1.1.0 to 1.1.3) is underconfident: 28% of documents go to review although all were correct.
   - Fix in progress ([ADR 0011](adr/0011-external-data-sources.md)), in slices:
     - [x] Slice 1: pinned third-party data pipeline and CUAD contracts ([report](evaluation/external-cuad.md)). 1.0.0 recognises 97.1% of the 102 test contracts but auto-accepts none; party extraction is mostly wrong (party_a 38, party_b 6 of 102 correct) and 45 / 59 of the wrong values carry no review flag.
     - [x] Slice 2: FATURA invoices (CC BY 4.0): FATURA's own held-out split, 2,000 images of 10 unseen layouts, read by the production OCR ([report](evaluation/external-fatura.md)). 1.1.0 recognises 98.0% but auto-accepts none. Dates and vendor names are never found (flagged), and 228 wrong invoice numbers and 175 wrong totals would be shown unflagged.
@@ -64,7 +64,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
           - [x] **Bug, any document type:** word boxes were wrong on PDF pages with a rotation setting or a crop box, so the review screen highlighted the wrong place. Fixed ([ADR 0004](adr/0004-ocr-engine.md)); documents processed earlier need reprocessing.
           - [x] Don't take a house number after "Contract / Revision" for the contract number.
         - [x] Model 1.1.4 built and [measured once on VRDU's and CUAD's test splits](evaluation/README.md#model-114-the-test-splits): 145 of 160 VRDU contract values correct (before: none), 2 wrong and unflagged; CUAD unchanged. No layout-aware experiment.
-        - [ ] **Product owner's decision: activate 1.1.4?** 2 wrong and unflagged values is the number the plan set for asking. If yes: make 1.1.4 the default (bootstrap, CI, `Makefile`, README, runbook) and register it in the running system. If no: take `rules-1.6.0` out of the code, because a rebuilt inference worker runs it with any model.
+        - [x] The product owner accepted 1.1.4 with its 2 wrong and unflagged values (2026-12-12). It is the default version.
       - [ ] Pages scanned upside down are read as noise (at least 2 of 78 VRDU development contracts), also where the PDF brings its own bad text layer. Detect and turn them; the OCR image already has Tesseract's orientation data ([ADR 0004](adr/0004-ocr-engine.md)).
       - [x] 1.2.0's vocabulary held real people's names from CUAD (5 full names found); withdrawn. 1.2.1 keeps name-like third-party terms out of the vocabulary, and the same check finds none ([ADR 0011](adr/0011-external-data-sources.md)).
       - [x] **Pretrained 1.2.1 published** as the GitHub release `model-document-classifier-1.2.1` (commit 27ff305), archive SHA-256 as pinned in `ml/releases.py`. `make fetch-model` downloads and verifies it.

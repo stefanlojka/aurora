@@ -5,7 +5,8 @@
     python scripts/evaluate_external.py fatura      # after `make external-ocr`
     python scripts/evaluate_external.py us-medical-forms # after `make external-forms`
 
-Writes docs/evaluation/external-<source>.json and .md from the test split. For rule
+Writes docs/evaluation/external-<source>-<version>.json and .md from the test split (the files
+without a version are 1.1.3's, the last model before versions were added to the name). For rule
 development, `--split train --out-dir <dir>` evaluates the training split instead; its
 results never go to docs/evaluation.
 """
@@ -76,7 +77,7 @@ LOADERS = {
         for name, fs in forms.FORM_SETS.items()
     },
 }
-DEFAULT_MODEL = ROOT / "artifacts" / "models" / "document-classifier" / "1.1.3"
+DEFAULT_MODEL = ROOT / "artifacts" / "models" / "document-classifier" / "1.1.4"
 
 
 def synthetic_reference(model_dir: Path, label: str) -> dict:
@@ -140,9 +141,10 @@ def main(argv: list[str] | None = None) -> int:
         "results": results,
     }
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    out = args.out_dir / f"external-{source.name}"
-    out.with_suffix(".json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
-    out.with_suffix(".md").write_text(external_report.render(report))
+    # Not with_suffix: the version's last number would be taken for one.
+    out = args.out_dir / f"external-{source.name}-{meta['version']}"
+    Path(f"{out}.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    Path(f"{out}.md").write_text(external_report.render(report))
     print(f"wrote {out}.json and {out}.md")
     return 0
 

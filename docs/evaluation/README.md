@@ -1,6 +1,6 @@
 # Evaluation evidence
 
-Every number in this directory was **measured** by the training pipeline (`ml/training/train_classifier.py`) and exported unchanged with `scripts/export_evaluation.py`. CI retrains the synthetic-only release configuration (1.1.3) and fails if any documented value differs from the re-measured one (`scripts/check_evaluation.py`; tolerance 0.005; timings excluded). 1.2.1 is also trained on third-party data, which never reaches CI, so it is checked by hand with `make evaluation-check-external` after `make fetch-data external-ocr`. 1.2.1's report was measured with extractor `rules-1.3.0`; since `rules-1.4.0` (2026-12-11) a rebuild runs the new rules, so that check can no longer reproduce its extraction numbers (it hasn't been re-run). The pinned pretrained package is unchanged. The 1.0.0, 1.1.0, 1.1.1, 1.1.2 and 1.2.0 reports are kept exactly as released and are not re-checked: 1.0.0, 1.1.0, 1.1.1 and 1.1.2 used extractors the current code no longer contains, and 1.2.0 was trained without the vocabulary filter (see [Training on third-party data](#training-on-third-party-data-slice-4)).
+Every number in this directory was **measured** by the training pipeline (`ml/training/train_classifier.py`) and exported unchanged with `scripts/export_evaluation.py`. CI retrains the synthetic-only release configuration (1.1.4) and fails if any documented value differs from the re-measured one (`scripts/check_evaluation.py`; tolerance 0.005; timings excluded). 1.2.1 is also trained on third-party data, which never reaches CI, so it is checked by hand with `make evaluation-check-external` after `make fetch-data external-ocr`. 1.2.1's report was measured with extractor `rules-1.3.0`; since `rules-1.4.0` (2026-12-11) a rebuild runs the new rules, so that check can no longer reproduce its extraction numbers (it hasn't been re-run). The pinned pretrained package is unchanged. The 1.0.0, 1.1.0 to 1.1.3 and 1.2.0 reports are kept exactly as released and are not re-checked: 1.0.0 and 1.1.0 to 1.1.3 used extractors the current code no longer contains, and 1.2.0 was trained without the vocabulary filter (see [Training on third-party data](#training-on-third-party-data-slice-4)).
 
 | File | Content |
 |---|---|
@@ -19,8 +19,8 @@ Reproduce:
 
 ```bash
 python -m ml.training.train_classifier --version 0.9.0 --template-set v1 --out artifacts/models
-python -m ml.training.train_classifier --version 1.1.3 --template-set v2 --out artifacts/models
-python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.3   # writes here
+python -m ml.training.train_classifier --version 1.1.4 --template-set v2 --out artifacts/models
+python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.4   # writes here
 make ocr-eval                                                                    # OCR report; needs tesseract with English and Swedish data, about 12 minutes
 make fetch-data external-ocr external-eval                                       # CUAD and FATURA reports; downloads about 710 MB once, OCR takes about 7 minutes
 make train-external                                                              # 1.2.1, after fetch-data and external-ocr
@@ -667,7 +667,7 @@ Measured on 2026-12-12, once per test split, with the rules unchanged since thei
 **CUAD** ([full report](external-cuad-1.1.4.md)). Every number is the same as [with 1.1.3](external-cuad.md), including the 13 party names that are wrong and unflagged.
 
 What follows, as fixed beforehand:
-1. **Safety: the product owner decides.** 2 of VRDU's 160 values are wrong and unflagged, which is exactly the number from which 1.1.4 isn't activated without that decision. With 1.1.3 the same contracts had no values at all: a missing number was flagged, a missing end date wasn't. 1.1.4 auto-accepts none of these documents, so a reviewer sees both values, but without a warning.
+1. **Safety: the product owner decides.** 2 of VRDU's 160 values are wrong and unflagged, which is exactly the number from which 1.1.4 isn't activated without that decision. With 1.1.3 the same contracts had no values at all: a missing number was flagged, a missing end date wasn't. 1.1.4 auto-accepts none of these documents, so a reviewer sees both values, but without a warning. **Decision (2026-12-12): accepted.** 1.1.4 is the default version.
 2. **Layout-aware model: no experiment.** `contract_number` is correct in 83% of the contracts, so the idea is closed for this data.
 3. The two wrong values and the 13 missing ones weren't looked at, and the rules don't change because of them. The 182 documents in reserve are unread.
 
@@ -699,7 +699,7 @@ Dataset versions are content-addressed (`synthetic-<generator>-s<seed>-<hash>`),
 
 ## Model versions
 
-| | 0.9.0 | 1.0.0 (retired) | 1.1.0 (superseded) | 1.1.1 (superseded) | 1.1.2 (superseded) | 1.1.3 (bootstrap production) | 1.1.4 (measured, not activated) | 1.2.1 (manual upgrade) | 1.3.0 (not released) | 1.4.0 (not released) |
+| | 0.9.0 | 1.0.0 (retired) | 1.1.0 (superseded) | 1.1.1 (superseded) | 1.1.2 (superseded) | 1.1.3 (superseded) | 1.1.4 (bootstrap production) | 1.2.1 (manual upgrade) | 1.3.0 (not released) | 1.4.0 (not released) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Dataset | `synthetic-1.0.0-s42-427924f561` (template set v1) | `synthetic-1.1.0-s42-ac3c4a39eb` (template set v2) | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same, plus CUAD's and FATURA's training splits | same, plus CUAD's, FATURA's and the filled forms' training splits | same, with five more application forms |
 | Extractor | `rules-1.2.0` (published report) | `rules-1.1.0` | `rules-1.2.0` | `rules-1.3.0` | `rules-1.4.0` | `rules-1.5.0` | `rules-1.6.0` | `rules-1.3.0` (published report) | `rules-1.3.0` | `rules-1.3.0` |
@@ -716,13 +716,13 @@ Dataset versions are content-addressed (`synthetic-<generator>-s<seed>-<hash>`),
 
 All share the same algorithm: TF-IDF (word 1–2-grams + character 3–5-grams), then logistic regression, then sigmoid calibration on the validation split. All numbers in this table are on the synthetic test split.
 
-- 0.9.0 and 1.0.0 differ only in their training layouts. The bootstrap retrains 0.9.0 with the current extractor, so a fresh deployment's 0.9.0 runs `rules-1.5.0`; its classification, and the gate it fails, don't depend on the extractor. The published report was exported with `rules-1.2.0` and isn't re-checked.
+- 0.9.0 and 1.0.0 differ only in their training layouts. The bootstrap retrains 0.9.0 with the current extractor, so a fresh deployment's 0.9.0 runs `rules-1.6.0`; its classification, and the gate it fails, don't depend on the extractor. The published report was exported with `rules-1.2.0` and isn't re-checked.
 - 1.0.0, 1.1.0, 1.1.1, 1.1.2, 1.1.3 and 1.1.4 have the same classifier configuration and data, so every classification number is identical. The synthetic test numbers of 1.1.3 and 1.1.4 are also identical to 1.1.2's in extraction: `rules-1.5.0` and `rules-1.6.0` change nothing on the synthetic splits. They differ in the extractor, and therefore possibly in the field threshold, which is re-selected on validation for the extractor it will run with. A new extractor means a new model version even when the threshold doesn't move, because the package records the extractor it was evaluated with.
 - 1.2.1 differs from 1.1.1 in its training data and in keeping name-like third-party terms out of its vocabulary. 1.2.0, the same without that filter, is withdrawn (see [Training on third-party data](#training-on-third-party-data-slice-4)); [its report](document-classifier-1.2.0.md) is kept.
 - 1.3.0 adds the filled forms' training splits and fails a source gate: it calls every held-out application a medical certificate ([1.3.0](#training-on-third-party-data-slice-4)). Its report is kept; it isn't released, and it can't be rebuilt from the current code (the application training split has grown).
 - 1.4.0 adds five application training forms and holds out an application family in validation. It passes every external gate and fails `test_min_class_recall` on synthetic applications in held-out layouts ([1.4.0](#training-on-third-party-data-slice-4)). Its report is kept; it isn't released.
-- 1.0.0, 1.1.0, 1.1.1 and 1.1.2 can't be reproduced from the current code. Their reports are kept as released, as the record of what ran in production.
-- The extractor runs from the code, not from the package: a deployment on 1.2.1 runs `rules-1.5.0` since 1.1.3, while 1.2.1's report shows `rules-1.3.0`. For the same reason, an inference worker built from the current code runs `rules-1.6.0` with any model, 1.1.3 included.
+- 1.0.0 and 1.1.0 to 1.1.3 can't be reproduced from the current code. Their reports are kept as released, as the record of what ran in production.
+- The extractor runs from the code, not from the package: an inference worker built from the current code runs `rules-1.6.0` with any model, while 1.1.3's report shows `rules-1.5.0` and 1.2.1's `rules-1.3.0`.
 
 ## How 1.0.0 came about: read this before quoting its numbers
 
