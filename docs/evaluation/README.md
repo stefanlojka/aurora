@@ -673,6 +673,97 @@ What follows, as fixed beforehand:
 
 The rules hold on layouts they weren't written for, about as well as on the check contracts. These are still one industry and one country, and this was the second look at these documents. FATURA and the filled forms weren't measured again: only contract rules changed.
 
+### Vendor names: a fix, then a model that chooses (planned)
+
+**Written on 2026-12-13, before any of it was built.** The idea was a small model that chooses a field's value among candidates, instead of rules that each know one layout. Development showed which field it could work for, and a fault in the current rules that has to be fixed first.
+
+*What development showed.* Only training and validation splits were used. A throwaway prototype listed every possible name in a document and scored each with a logistic regression, on the words around it, its place in the text and its form. It was always scored on layouts left out of its training.
+
+| Field | left-out documents | best candidate is right | found with at most 2% wrong |
+|---|---|---|---|
+| `vendor_name` (FATURA) | 500 | **474** | **474** |
+| `patient_name` (US forms) | 400 | 315 | 249 |
+| `physician_name` (US forms) | 400 | 278 | 109 |
+| `applicant_name` (US forms) | 360 | 239 | 96 |
+| one party (CUAD) | 407 | 333 | 138 |
+| a second party (CUAD) | 407 | 305 | 54 |
+
+- **Only `vendor_name` is worth a model.** The limit of 2% was set on the same documents, so the last column is optimistic. On the forms' validation families the prototype finds none of 360 names with at most 5% wrong. In 254 of them the whole name isn't in the text as one piece, so no choice among candidates could find it. For the parties, the prototype's best guess is right more often than the rules (333 and 305 against 323 and 230), but with far more wrong names, and no threshold separates them. On the invoices, dates, amounts and numbers have little left to gain. The forms' dates weren't tried.
+- **500 invoices are 25 examples.** FATURA's training sample has 25 vendor names, one per layout. With a threshold set inside the training layouts, the prototype gets 408 right and 6 wrong. Without the words of the name itself as features, it gets 212 right and 15 wrong.
+- **The rules' own result on these layouts says nothing.** They find 456 of the 500, because they were written for them. On the test split's unseen layouts they find 47%.
+- **On real invoices the current rules are wrong nearly every time, without a flag.** VRDU's plan left `vendor_name` out, because VRDU doesn't label it. On the 62 invoices of its training part, `rules-1.6.0` returns a vendor on 60, all unflagged. 38 of them aren't names but label words: `Billing` from "Billing Address:", `Alt Order` from "Alt Order #", and two more. Of the other 22, read by hand, 3 are the station's company, 6 are the right company with "REMIT TO" in front, and 13 are the customer or its agency. The unlabelled vendor rules came with `rules-1.3.0`, so every model since 1.1.1 is probably affected; only 1.1.4's rules were run. None of the 62 reaches the type threshold, so every one goes to a reviewer, but nothing points at the vendor.
+
+*Definition.* The vendor is the company that issued the invoice, as printed in the letterhead or after "Remit to". If both are printed and differ, either counts. The customer and its agency are wrong.
+
+*Labels.* FATURA has them. For VRDU's invoices they are made by hand, kept in the git-ignored `data/` and never quoted: the 62 development invoices during development; the 22 invoices of the validation part and the 56 of the test part by the product owner, from the page image, without seeing any extracted value.
+
+#### Step 1: stop the wrong names (rules only)
+
+It only removes or flags values. It adds none.
+- Label words are never a vendor, and neither is a name that the document gives to the customer.
+- A label in front of a name ("Remit to") isn't part of it. A value that changes this way gets a flag.
+- **If that isn't enough** for the second criterion below, every vendor read without a label (`Vendor:`, `Supplier:`, `Seller:`) is flagged.
+
+*Step 1 passes if all of these hold:*
+1. At most 2 of the 62 development invoices have a wrong vendor without a flag.
+2. Scored once on the 22 check invoices: at most 1.
+3. On FATURA's training sample, at least 433 of the 456 correct vendors stay correct, flagged or not.
+4. On synthetic data every quality gate passes, and no other field changes on any training split.
+
+It becomes `rules-1.7.0` and model 1.1.5, with the same classifier, and doesn't wait for step 2. Because it can only remove or flag values, it needs no test split.
+
+#### Step 1: result (measured on 2026-12-13): all four criteria pass, with the fallback
+
+| Criterion | Limit | Result |
+|---|---|---|
+| 1. Wrong vendors without a flag, 62 development invoices | at most 2 | **0** (`rules-1.6.0`: 57) |
+| 2. The same on the 22 check invoices, run once | at most 1 | **0** |
+| 3. FATURA's correct vendors that stay correct | at least 433 of 456 | **456** |
+| 4. Quality gates pass; other fields that change on a training split | pass; none | **pass; none** |
+
+- **The fallback was needed.** Without it, 12 wrong names stay unflagged: customers and agencies, which the text's order puts far from their labels. So every vendor read without a label is now flagged (`vendor_unlabelled`).
+- **On the 62:** the 39 removed values were all wrong. 21 remain, all flagged: 9 right, 12 wrong. `rules-1.6.0` gave 3 right, and 6 more with "REMIT TO" in front.
+- **No weaker candidate replaces a removed value.** In a first version one did, such as "This" from "This invoice", and that would have added values.
+- **The check needed no labels.** 7 of the 22 invoices get a vendor and all 7 are flagged, so none can be wrong without a flag. Only these counts were printed. How many of the 7 are right isn't known.
+- **The labels of the 62** were made during development from the text AURORA read, not from the page images.
+
+*What it costs.* The plan didn't state this. On the 166 synthetic validation invoices:
+
+| | `rules-1.6.0` | `rules-1.7.0` |
+|---|---|---|
+| no flag at all | 122 | 64 |
+| of these, a wrong value in some field | 14 | 7 |
+| flagged only for the vendor | 2 | 60 |
+
+All 58 invoices that gained a flag have the layout that prints its vendor as a letterhead. By default a person approves every document, so the cost is one more confirmation per invoice. With `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on, these invoices would no longer be approved automatically. Model 1.1.5 (the same classifier) passes its gates with the same results as 1.1.4: the published evaluation doesn't count flags.
+
+#### Step 2: the model
+
+- **Candidates:** every run of capitalised words on a page, and its beginnings and ends, since OCR joins neighbouring columns.
+- **Features:** the words around it from a fixed list of label words, its place on the page from the word boxes, its form (legal form, number of words, capitals), OCR confidence, how often it occurs and how many rivals it has. **Never the words of the name itself:** they identify the 25 vendors, and 1.2.0 was withdrawn for storing names.
+- **Model:** logistic regression, one configuration. Only the regularisation is chosen, inside the training layouts.
+- **Training data:** FATURA's training sample, the 62 VRDU invoices and the synthetic training split, weighted so that each layout or station counts the same. FATURA's sample is read again for the word boxes, and its text must stay identical.
+- **Use:** a labelled vendor still comes from the rules. Otherwise the model decides, and replaces the unlabelled rules. At or above its threshold the value has no flag, below it the value is shown with a flag, and a very weak one isn't shown. Both limits are set inside the training layouts.
+- **Delivery:** the weights are a reviewed JSON file in the repository, loaded without pickle, with the data sources' attribution. A script rebuilds it by hand, because CI has no third-party data. CI checks its hash and its results on synthetic documents. No new service or dependency.
+
+*Step 2 passes if all of these hold,* with every document scored by a model that hasn't seen its layout or station:
+1. FATURA: at least 90% of the documents are correct without a flag in at least 15 of the 25 layouts, and at most 5 of the 500 documents are wrong without a flag.
+2. VRDU, the 62: at least 31 are correct, flagged or not, and at most 2 are wrong without a flag.
+3. VRDU, the 22, scored once: more are correct than with step 1, and at most 1 is wrong without a flag.
+4. Synthetic: every quality gate passes, `vendor_name`'s F1 doesn't drop below 0.922, and no other field changes.
+
+The prototype without the names' own words would fail the first of these. Word boxes and the real invoices have to make up for that, and they may not. If step 2 fails, the model isn't released, step 1 stays, and the idea is closed for this data. There is no second configuration.
+
+*Test splits, only if step 2 passes, once each:* FATURA's 1,800 invoices with a vendor (the sixth measurement of extraction there) and VRDU's 56 invoices (the third use of that split, the first for vendors). Fixed now:
+- **Worth releasing** only if FATURA's vendor is correct in at least 60% (the rules: 47%), flagged or not.
+- **Safety.** If more than 18 of FATURA's 1,800 or 2 or more of VRDU's 56 are wrong without a flag, it isn't activated without the product owner's decision.
+- Nothing is changed after the measurement. VRDU's 182 documents in reserve stay unread.
+
+*Limits, stated in advance.*
+- FATURA's test split has only 9 layouts with a vendor, so 60% means about 5 or 6 of them.
+- VRDU's invoices are from one industry and one country. The 62 come from 54 stations, but mostly from the same software.
+- No real Swedish invoice is in any of this, so it supports no claim about them.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:

@@ -269,7 +269,49 @@ def test_a_number_of_days_is_never_a_total():
     ("Patel-Reid INVOICE ID INV15982624\n", "Patel-Reid"),
 ])
 def test_vendor_names_by_legal_form_or_letterhead(text, vendor):
-    assert _invoice(text)["vendor_name"].value == vendor
+    got = _invoice(text)["vendor_name"]
+    assert got.value == vendor
+    assert "vendor_unlabelled" in got.review_hints  # it could be the customer
+
+
+def test_a_labelled_vendor_is_not_flagged():
+    got = _invoice("Supplier: Nordvik Media Group\nBill to: Jensen Group\n")["vendor_name"]
+    assert (got.value, got.review_hints) == ("Nordvik Media Group", ())
+
+
+@pytest.mark.parametrize("text", [
+    "Billing Address:\nKXYZ\nInvoice #\n",                    # "Billing" before "Address:"
+    "Remit Address: KXYZ\n",
+    "INVOICE\nAlt Order #\nSpecial Handling\n",               # a label under the title
+    "INVOICE\nBroadcast\nCash\nBilling Calendar\n",          # a billing type under the title
+])
+def test_a_label_is_never_the_vendor(text):
+    assert _invoice(text)["vendor_name"].value is None
+
+
+def test_a_label_word_inside_a_name_is_kept():
+    assert _invoice("Office Products Ltd\n12 Main Street\n")["vendor_name"].value == "Office Products Ltd"
+
+
+@pytest.mark.parametrize("text", [
+    "Billing Address:\nFjordby Media LLC\n12 Main Street\n",
+    "Fjordby Media, LLC\nOrder # 1042\nBill to: Fjordby Media LLC\n",  # named again as the customer
+])
+def test_the_customer_is_not_the_vendor(text):
+    assert _invoice(text)["vendor_name"].value is None
+
+
+@pytest.mark.parametrize("line", ["REMIT TO Nordvik Media Group Inc", "REMIT TONordvik Media Group Inc"])
+def test_remit_to_is_not_part_of_the_name(line):
+    text = f"Invoice Date: 03-Nov-2021\n{line}\nPO Box 12\n"
+    got = _invoice(text)["vendor_name"]
+    assert got.value == got.raw_value == "Nordvik Media Group Inc"
+    assert text[got.span_start:got.span_end] == got.raw_value
+
+
+def test_no_weaker_candidate_replaces_a_rejected_vendor():
+    # "This" from "This invoice" must not appear because "Alt Order" was rejected.
+    assert _invoice("INVOICE\nAlt Order #\nThis invoice is payable now\n")["vendor_name"].value is None
 
 
 @pytest.mark.parametrize("text", [

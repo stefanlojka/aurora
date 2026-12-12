@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ml.extraction import parsers as p
 from ml.extraction.parties import find_labelled, find_parties
@@ -37,7 +37,11 @@ from ml.extraction.positions import Boxes, contract_numbers
 # the number after "Contract / Revision" or "Contract #", the period after "Contract Dates" with
 # two-digit years, and the gross amount after "Totals" or "Grand Total". Where the text's order
 # separates "Contract #" from its number, the word boxes find it (ml/extraction/positions.py).
-EXTRACTOR_VERSION = "rules-1.6.0"
+# 1.7.0: an invoice's vendor is never a label's words, nor the name the invoice gives to its
+# customer; "REMIT TO" before a name isn't part of it; and a vendor read without a label always
+# gets a review hint. From FATURA's training sample and VRDU's development invoices. It only
+# removes or flags what 1.6.0 returned.
+EXTRACTOR_VERSION = "rules-1.7.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -87,6 +91,20 @@ _NAME_WORD = rf"(?:[A-Z][a-z][A-Za-z'’.\-]*|(?:{COMPANY_FORMS})\b)"
 _NAME_REST = rf"(?:,? (?:(?:and|&) )?{_NAME_WORD})"
 _NOT_A_PARTY = r"(?!(?i:buyer|bill|ship|send|sold|customer|invoice|date|due|total)\b)"
 _TITLE = r"(?i:(?:tax |commercial |proforma )?invoice)"
+# Words of an invoice's own labels ("Billing Address:", "Alt Order #"). A name may contain one
+# ("Broadcast Partners Ltd"), but is never made of them alone.
+_LABEL_WORD = re.compile(
+    r"(?:account|accounts|address|alt|amount|attention|bill|billing|broadcast|cash|company|contact|"
+    r"customer|date|delivery|description|due|invoice|mailing|no|number|office|order|page|payable|"
+    r"payment|period|phone|postal|product|receipt|reference|remit|remittance|sales|send|ship|"
+    r"shipping|statement|street|tax|terms|to|total|type)", re.IGNORECASE)
+# The company to pay, printed on one line: "REMIT TO Nordvik Media Group". The OCR may drop the
+# space after it.
+_REMIT_TO = re.compile(r"(?:remit(?:tance)?|payable)[ \t]+to[ \t]*", re.IGNORECASE)
+# The name an invoice gives to its customer: after the label, or alone on the line below it.
+_CUSTOMER = re.compile(
+    r"^[ \t]*(?i:bill(?:ed)?[ -]to|sold[ -]to|ship(?:ped)?[ -]to|billing address|buyer|customer|client|"
+    r"advertiser|agency)\b(?:[ \t]*:)?[ \t]*(?:\n[ \t]*)?(?P<v>[^\n]+)", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -130,6 +148,9 @@ def R(pattern: str, strength: float, flags: int = re.IGNORECASE, review_hint: st
 # Review hints this extractor sets (messages in backend/app/workflows/routing.py).
 # "Employee name:" on an FMLA certification is the patient only when the employee is.
 NAME_ROLE_UNCLEAR = "name_role_unclear"
+# No "Vendor:", "Supplier:" or "Seller:" label: a company name, or a line where a letterhead is
+# often printed. On VRDU's real invoices these were mostly the customer or its agency.
+VENDOR_UNLABELLED = "vendor_unlabelled"
 # One word ("Jonas": the surname is in another box) or a digit inside ("Wikstr6m": misread).
 NAME_IMPLAUSIBLE = "name_implausible"
 # "03/04/2025" with nothing on the document saying whether the day or the month is first.
@@ -168,21 +189,22 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             # A line that is a company name: it ends in a legal form and has no label (no colon,
             # so "Bill to: Jensen Group" is not the vendor).
             R(rf"^(?![^\n]*:){_NOT_A_PARTY}(?P<v>[^\n]{{3,80}}?\b(?:{COMPANY_FORMS}))\.?(?: - billing statement)?\s*$",
-              0.82, re.MULTILINE),
+              0.82, re.MULTILINE, VENDOR_UNLABELLED),
             # Letterhead: the line right above the sender's "Address:" line. Weaker, since the
             # line above an address is not always a name. Only name characters; not a heading
             # in capitals, not a line that names the document ("Jensen Group INVOICE", where the
             # OCR joined the title to the name) or another party ("Buyer John Black").
             R(r"^(?![^\n]*:)(?![A-Z\s]+$)(?![^\n]*(?i:invoice))(?!(?i:buyer|bill|ship|send|sold|customer)\b)"
-              r"(?P<v>[A-Z][A-Za-z'’&.,\- ]{3,60}?)\s*\n\W{0,2}(?i:address)\s*:", 0.75, re.MULTILINE),
+              r"(?P<v>[A-Z][A-Za-z'’&.,\- ]{3,60}?)\s*\n\W{0,2}(?i:address)\s*:", 0.75, re.MULTILINE,
+              VENDOR_UNLABELLED),
             # Letterhead under the title: the name alone on the line after "INVOICE" (OCR may
             # add a few stray marks after it).
             R(rf"^[ \t]*{_TITLE}[ \t]*\n{_NOT_A_PARTY}(?P<v>[A-Z][a-z][A-Za-z'’.\-]*{_NAME_REST}*)"
-              r"(?:[ \t]+\S{1,2})*[ \t]*$", 0.78, re.MULTILINE),
+              r"(?:[ \t]+\S{1,2})*[ \t]*$", 0.78, re.MULTILINE, VENDOR_UNLABELLED),
             # The OCR joined the letterhead to the column beside it: a name at the start of a
             # line, followed by the title, an "Address:" or the buyer's block.
             R(rf"^{_NOT_A_PARTY}(?P<v>[A-Z][a-z][A-Za-z'’.\-]*{_NAME_REST}*?)[ \t]+"
-              rf"(?={_TITLE}\b|(?i:address)\s*:|(?i:buyer)\s*:?)", 0.76, re.MULTILINE),
+              rf"(?={_TITLE}\b|(?i:address)\s*:|(?i:buyer)\s*:?)", 0.76, re.MULTILINE, VENDOR_UNLABELLED),
         )),
         FieldDef("total_amount", "money", (
             R(rf"(?:total amount due|amount to pay|total to pay|balance payable|(?:balance|amount)[ _]due|"
@@ -399,6 +421,27 @@ def _lowest_word_confidence(words: Words, start: int, end: int) -> float | None:
     return min(confs) if confs else None
 
 
+def _name_key(name: str) -> str:
+    return " ".join(re.findall(r"\w+", name.casefold()))
+
+
+def _checked_vendor(e: Extraction, pages: list[str]) -> Extraction:
+    """The vendor without "REMIT TO" in front, or no vendor when the value is only a label's
+    words or the customer's name. No other candidate takes its place: what is left would be
+    weaker evidence than what was just found wrong."""
+    if not e.value:
+        return e
+    prefix = _REMIT_TO.match(e.raw_value)
+    if prefix:
+        raw = e.raw_value[prefix.end():]
+        e = replace(e, raw_value=raw, value=p.clean_name(raw)[0], span_start=e.span_start + prefix.end())
+    customers = {_name_key(m["v"]) for text in pages for m in _CUSTOMER.finditer(text)}
+    if (not e.value or all(_LABEL_WORD.fullmatch(w) for w in re.findall(r"\w+", e.value))
+            or _name_key(e.value) in customers):
+        return Extraction(e.name, None, None, 0.0, None, None, None)
+    return e
+
+
 def _far_from_subtotal(total: str, text: str) -> bool:
     m = _SUBTOTAL_RE.search(text)
     subtotal = p.parse_amount(m.group("v"))[0] if m else None
@@ -482,6 +525,7 @@ class RuleBasedExtractor:
                 continue
             results[fdef.name] = self._extract_field(fdef, pages, confs, order)
         if doc_type == "invoice":
+            results["vendor_name"] = _checked_vendor(results["vendor_name"], pages)
             total = results.get("total_amount")
             if total and total.value and total.page_number and total.span_start is not None:
                 text = pages[total.page_number - 1]

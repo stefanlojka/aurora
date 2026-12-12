@@ -66,6 +66,10 @@ test("reviewer corrects a flagged IBAN and approves; the decision is audited", a
     await iban.getByRole("button", { name: "Save" }).click();
     await expect(iban.getByText("SE4550000000058398257466")).toBeVisible();
 
+    // The vendor has no "Vendor:" label on this invoice, so the reviewer confirms it.
+    await expect(approve).toBeDisabled();
+    await page.getByTestId("field-vendor_name").getByRole("button", { name: "confirm vendor_name" }).click();
+
     await expect(approve).toBeEnabled();
     await approve.click();
 

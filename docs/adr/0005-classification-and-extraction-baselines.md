@@ -20,6 +20,7 @@ The task is to classify five document types and extract 3–7 typed fields per t
 - A rule-based extractor (`ml/extraction`): per-field anchored regular expressions with a strength, plus typed parsers that normalize dates, amounts, IBANs (with checksum) and names.
 - Confidence = rule strength × parse quality × OCR confidence × candidate agreement.
 - Rules can attach explicit review hints when a match may be incomplete or misread: `possibly_truncated`, `ocr_low_confidence` (from the OCR's per-word confidence, which the extractor receives with the text), `currency_marks_doubled` and `total_far_from_subtotal` ([ADR 0011](0011-external-data-sources.md)).
+- Since `rules-1.7.0` an invoice's vendor read without a label (`Vendor:`, `Supplier:`, `Seller:`) always gets the hint `vendor_unlabelled`. On real invoices such names were mostly label words, the customer or its agency ([evidence](../evaluation/README.md#vendor-names-a-fix-then-a-model-that-chooses-planned)).
 - Character spans are mapped to OCR word boxes for highlighting. Since `rules-1.6.0` the extractor can also use the boxes: where the text gives no `contract_number`, it takes the number directly right of `Contract #` (or, weaker, `Contract`) on the page. A PDF's text can list labels and values apart. This is still a rule, not a layout-aware model ([evidence](../evaluation/README.md#step-2-the-position-of-words-planned)).
 
 **Deterministic validation rules** (app side) check date order, IBAN checksums and positive amounts, independently of the models.

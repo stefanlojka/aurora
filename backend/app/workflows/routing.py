@@ -50,6 +50,10 @@ REVIEW_HINT_MESSAGES = {
         "The name is one word, contains a digit or runs onto the next line; it may be incomplete or "
         "misread"
     ),
+    "vendor_unlabelled": (
+        "No label such as \"Vendor:\" names this company; check that it issued the invoice and isn't "
+        "the customer"
+    ),
     "date_order_unknown": (
         "The date could be day-first or month-first and the document does not show which; check it"
     ),
