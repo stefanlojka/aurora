@@ -79,6 +79,12 @@ Turning `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on or off needs a `make up`, not 
 
 **Infrastructure image upgrades (2026-12-11): Redis 7.4 → 8.6, Grafana 11.4 → 13.3.2, Prometheus 3.1 → 3.16.** Redis and Grafana convert their volumes on first start, so going back means removing `redis-data` or `grafana-data`. Little lives there: Redis holds queued tasks and sign-in throttling, and Grafana's dashboard and data source are provisioned from the repository. Let queued work finish first (the *Overview* shows nothing in progress), then `make up`.
 
+**A leftover queue from before 2026-12-13.** Celery's scheduler used to send a daily cleanup job that no worker reads. It no longer does, but the old messages stay in the queue `celery` until you remove it:
+
+```bash
+docker compose exec redis redis-cli del celery
+```
+
 **Object-storage users.** Only MinIO, `init` and the one-shot `storage-users` job hold the root key. The API, the OCR worker, the inference worker and the maintenance worker each have a MinIO user limited by `infrastructure/minio/policies/`. The maintenance worker's may list and delete, but not read or write: it deletes a document's files by prefix. A new feature that touches a bucket in a new way fails with `AccessDenied` until its policy allows it. `scripts/check-storage-users.sh` tries what each user may and may not do against the running stack; CI runs it. The policies name the default buckets, so renaming a bucket means editing them too.
 
 **Hardened containers.** Our containers (api, workers, scheduler, init, web) run read-only with no Linux capabilities and `no-new-privileges`; only `/tmp` (256 MB, in memory) is writable. Something that must write elsewhere fails with "Read-only file system": give it a path under `/tmp`, or another `tmpfs` entry in `docker-compose.yml`.

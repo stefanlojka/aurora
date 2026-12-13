@@ -11,6 +11,10 @@
 # Metrics: counters are incremented in the child processes, so prometheus_client runs in
 # multiprocess mode. The directory is wiped at start so stale files from a previous run
 # of this container do not leak into the new run.
+#
+# --without-*: no status messages between the workers. AURORA doesn't use them, and its own
+# heartbeat is a metric (workers/common.py). With the remote control off as well
+# (app/core/queue.py), a worker takes only jobs from Redis, and no commands.
 set -eu
 
 case "${1:-}" in
@@ -36,4 +40,5 @@ rm -rf "$PROMETHEUS_MULTIPROC_DIR"
 mkdir -p "$PROMETHEUS_MULTIPROC_DIR"
 
 exec celery -A "$app" worker -Q "$queues" -n "$node@%h" \
-    --pool prefork --concurrency "$concurrency" --loglevel INFO "$@"
+    --pool prefork --concurrency "$concurrency" \
+    --without-gossip --without-mingle --without-heartbeat --loglevel INFO "$@"

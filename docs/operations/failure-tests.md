@@ -119,6 +119,8 @@ Each step is its own commit.
 - **A slow machine broke the database test, not AURORA.** With the OCR worker limited to half a CPU, scenario 6 failed once: the OCR of 12 pages outlasted the outage, so the worker never needed the database while it was down. The three outage tests now use 6 pages. They then passed 3 times in a row at half speed and once at normal speed.
 - The OCR worker's crash in Celery when the queue comes back was seen again, once. Docker restarted the worker and nothing was lost. The test doesn't require the crash, so it will keep passing if Celery fixes it.
 
+**Added later:** `test_remote_commands.py` (2026-12-13) checks that a worker can't stop the others through Redis ([plan](../security/redis-accounts.md)). It isn't one of the eight scenarios, but it needs the same stack.
+
 ## Done when
 
 - All scenarios pass 5 times in a row locally, and then in CI.

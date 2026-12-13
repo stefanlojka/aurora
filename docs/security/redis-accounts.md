@@ -1,6 +1,6 @@
 # Plan: a Redis account per service
 
-**Status: proposed (2026-12-13); nothing is built yet.** A prototype was tried on the disposable stack ([below](#the-prototype)).
+**Status: accepted (2026-12-13). Step 1 is done: the workers ignore remote commands. The accounts (step 2) aren't built yet,** so all services still share one password. A prototype was tried on the disposable stack ([below](#the-prototype)).
 
 ## Goal
 
@@ -56,7 +56,7 @@ It also went wrong twice, and both belong in the real version:
 
 ## Found on the way
 
-**One useless message a day.** Celery's scheduler adds its own cleanup job every night, in a queue named `celery` that no worker reads. A running deployment held four of them. They are tiny, but they never go away. Step 1 switches the job off and removes the leftover queue.
+**One useless message a day.** Celery's scheduler adds its own cleanup job every night, in a queue named `celery` that no worker reads. A running deployment held four of them. They are tiny, but they never go away. Step 1 switches the job off. The [runbook](../operations/runbook.md#start-stop-upgrade) has the command that removes the old messages.
 
 ## Risks
 
@@ -72,8 +72,15 @@ It also went wrong twice, and both belong in the real version:
 
 Each step is its own commit.
 
-1. **Switch off the remote control, the status messages and the cleanup job;** remove the leftover `celery` queue. With a test that the workers ignore remote commands and that only AURORA's two scheduled jobs exist.
+1. **Switch off the remote control, the status messages and the cleanup job** (done 2026-12-13, [result](#result-of-step-1)). With a test that the workers ignore remote commands and that only AURORA's two scheduled jobs exist.
 2. **A user per service:** a start script for Redis that writes the users from `.env`, the new passwords in `docker-compose.yml` and `.env.example`, and the test that lists who holds which credential. A script tries what each user may and may not do, like `scripts/check-storage-users.sh`, and CI runs it. Then an upgrade on the disposable stack, the browser and failure tests with an empty `ACL LOG`, and updates to ADR 0002 and 0013, the [threat model](threat-model.md) (T6), the [runbook](../operations/runbook.md) and the [to-do list](../todo.md).
+
+### Result of step 1
+
+- Only settings and start options changed (`app/core/queue.py`, `workers/start-prefork.sh`). There are no new passwords.
+- `tests/failures/test_remote_commands.py` sends the commands from the OCR worker of the disposable stack. No worker answers or restarts, and a new document is processed. With the old code the test fails, because the workers shut down.
+- All 9 failure tests passed, in 10 min 37 s.
+- The first two rows of the table above are closed. The others stay open until step 2.
 
 ## Done when
 

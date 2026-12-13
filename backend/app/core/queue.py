@@ -53,6 +53,13 @@ def get_celery() -> Celery:
         worker_prefetch_multiplier=1,
         broker_connection_retry_on_startup=True,
         broker_transport_options={"visibility_timeout": 3600},
+        # Celery's remote control obeys anyone who can sign in to Redis: it can stop workers, or
+        # make them stop taking work while they still look healthy. AURORA doesn't use it.
+        # workers/start-prefork.sh switches off the status messages between workers too.
+        worker_enable_remote_control=False,
+        # No results are stored. With an expiry, beat would send a daily cleanup job to a queue
+        # that no worker reads.
+        result_expires=None,
         timezone="UTC",
         beat_schedule={
             "reconcile-stuck-runs": {"task": TASK_RECONCILE, "schedule": 60.0},

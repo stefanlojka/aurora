@@ -152,3 +152,25 @@ def test_retention_days_cannot_be_negative():
     assert Settings(_env_file=None, profile="test", retention_days=0).retention_days == 0
     with pytest.raises(ValueError, match="AURORA_RETENTION_DAYS must be >= 0"):
         Settings(_env_file=None, profile="test", retention_days=-1)
+
+
+def test_workers_take_no_commands_from_redis():
+    """Anyone with the Redis password could use them (tests/failures/test_remote_commands.py)."""
+    from app.core.queue import get_celery
+
+    assert get_celery().conf.worker_enable_remote_control is False
+    script = (ROOT / "workers/start-prefork.sh").read_text()
+    command = script[script.index("exec celery"):]
+    for flag in ("--without-gossip", "--without-mingle", "--without-heartbeat"):
+        assert flag in command
+
+
+def test_the_scheduler_sends_only_auroras_jobs(tmp_path):
+    """Celery adds a cleanup job of its own unless results never expire. No worker reads its queue."""
+    from app.core.queue import TASK_PURGE_EXPIRED, TASK_RECONCILE, get_celery
+    from workers.maintenance.beat import TickingScheduler
+
+    scheduler = TickingScheduler(app=get_celery(), schedule_filename=str(tmp_path / "schedule"))
+    sent = {entry.task for entry in scheduler.schedule.values()}
+    scheduler.close()
+    assert sent == {TASK_RECONCILE, TASK_PURGE_EXPIRED}
