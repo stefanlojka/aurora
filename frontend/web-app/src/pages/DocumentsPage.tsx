@@ -126,6 +126,9 @@ export function DocumentsPage() {
     useEffect(() => { if (docs.data) setDocsTotal(docs.data.total); }, [docs.data]);
     useEffect(() => { if (hits.data) setHitsTotal(hits.data.total); }, [hits.data]);
 
+    // While a search is too short to run, `hits` still holds the previous one's matches.
+    const found = search.length >= 2 ? hits.data : undefined;
+
     return (
         <>
             <PageTitle title="Documents" subtitle={docs.data ? `${docs.data.total} documents` : undefined} />
@@ -141,17 +144,18 @@ export function DocumentsPage() {
                     <Table size="small">
                         <TableHead><TableRow><TableCell>Document</TableCell><TableCell>Page</TableCell><TableCell>Match</TableCell></TableRow></TableHead>
                         <TableBody>
-                            {(hits.data?.items ?? []).map((h) => (
+                            {search.length < 2 && <TableRow><TableCell colSpan={3}>Type at least two characters.</TableCell></TableRow>}
+                            {(found?.items ?? []).map((h) => (
                                 <TableRow key={`${h.document.id}-${h.page_number}`} hover>
                                     <TableCell><Link component={RouterLink} to={`/documents/${h.document.id}`}>{h.document.filename}</Link></TableCell>
                                     <TableCell>{h.page_number}</TableCell>
                                     <TableCell sx={{ fontFamily: "monospace", fontSize: 12 }}><Snippet text={h.snippet} /></TableCell>
                                 </TableRow>
                             ))}
-                            {hits.data?.total === 0 && <TableRow><TableCell colSpan={3}>No matches.</TableCell></TableRow>}
+                            {found?.total === 0 && <TableRow><TableCell colSpan={3}>No matches.</TableCell></TableRow>}
                         </TableBody>
                     </Table>
-                    <Pager total={hitsTotal} paging={hitPaging} testId="search-pagination" />
+                    <Pager total={found ? hitsTotal : 0} paging={hitPaging} testId="search-pagination" />
                 </TableContainer>
             ) : (
                 <TableContainer component={Paper}>

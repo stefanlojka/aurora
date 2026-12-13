@@ -1,5 +1,6 @@
-import { Box, CircularProgress } from "@mui/material";
+import { Alert, Box, Button, CircularProgress } from "@mui/material";
 import { Route, Routes } from "react-router";
+import { errorMessage } from "./api/client";
 import { useAuth } from "./auth/AuthContext";
 import { Layout } from "./components/Layout";
 import { LoginPage } from "./pages/LoginPage";
@@ -13,9 +14,18 @@ import { AdminPage } from "./pages/AdminPage";
 import { NotFoundPage, Require } from "./pages/MessagePages";
 
 export function App() {
-    const { me, loading } = useAuth();
+    const { me, loading, error, retry, logout } = useAuth();
     if (loading) {
         return <Box sx={{ display: "grid", placeItems: "center", height: "100vh" }}><CircularProgress /></Box>;
+    }
+    if (!me && error) {
+        return (
+            <Box sx={{ display: "grid", placeItems: "center", height: "100vh" }}>
+                <Alert severity="error" action={<><Button color="inherit" onClick={retry}>Try again</Button><Button color="inherit" onClick={logout}>Sign out</Button></>}>
+                    AURORA can't be reached at the moment: {errorMessage(error)}
+                </Alert>
+            </Box>
+        );
     }
     if (!me) return <LoginPage />;
     return (

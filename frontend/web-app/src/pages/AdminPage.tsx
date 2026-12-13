@@ -64,7 +64,7 @@ function Users() {
                                 <TableCell>
                                     {u.locked_until && <Button size="small" onClick={() => unlock.mutate(u)}>Unlock</Button>}
                                     {u.role === "integration"
-                                        ? <Button size="small" onClick={() => newKey.mutate(u)}>New API key</Button>
+                                        ? <Button size="small" disabled={newKey.isPending} onClick={() => newKey.mutate(u)}>New API key</Button>
                                         : <Button size="small" onClick={() => endSessions.mutate(u)}>End sessions</Button>}
                                 </TableCell>
                             </TableRow>

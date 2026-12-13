@@ -41,7 +41,7 @@ export function PageViewer({ documentId, page, highlights }: { documentId: strin
                 objectUrl = URL.createObjectURL(blob);
                 setUrl(objectUrl);
             })
-            .catch(() => setError(true));
+            .catch(() => { if (!revoked) setError(true); });
         return () => {
             revoked = true;
             if (objectUrl) URL.revokeObjectURL(objectUrl);

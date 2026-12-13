@@ -31,6 +31,7 @@ function ReportDialog({ id, onClose }: { id: string; onClose: () => void }) {
         <Dialog open onClose={onClose} maxWidth="lg" fullWidth>
             <DialogTitle>{m ? `${m.name} ${m.version}` : "Model"}</DialogTitle>
             <DialogContent dividers sx={{ "& table": { borderCollapse: "collapse", my: 1, fontSize: 13 }, "& td, & th": { border: 1, borderColor: "divider", px: 1, py: 0.25 } }}>
+                <ErrorAlert error={detail.error} />
                 {m && (
                     <>
                         <Typography variant="body2" sx={{ mb: 1 }}>artifact sha256 <code>{m.artifact_sha256}</code> · dataset {m.dataset_version}</Typography>

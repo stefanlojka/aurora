@@ -1,0 +1,35 @@
+{
+  "admin": [
+    "documents:upload",
+    "documents:read",
+    "documents:download",
+    "documents:review",
+    "documents:reprocess",
+    "documents:delete",
+    "results:read",
+    "models:read",
+    "models:manage",
+    "audit:read",
+    "users:manage",
+    "overview:read",
+    "operations:manage"
+  ],
+  "reviewer": [
+    "documents:upload",
+    "documents:read",
+    "documents:download",
+    "documents:review",
+    "documents:reprocess",
+    "models:read",
+    "overview:read"
+  ],
+  "reader": [
+    "documents:read",
+    "documents:download",
+    "overview:read"
+  ],
+  "integration": [
+    "documents:upload",
+    "results:read"
+  ]
+}

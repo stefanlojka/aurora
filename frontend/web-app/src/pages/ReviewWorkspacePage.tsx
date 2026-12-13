@@ -18,7 +18,7 @@ const COLORS = { flagged: "#d97706", ok: "#2563eb", done: "#16a34a" };
 
 function FieldRow({ field, active, onFocus, onAction, busy }: {
     field: Field; active: boolean; busy: boolean;
-    onFocus: () => void; onAction: (action: string, value?: string) => void;
+    onFocus: () => void; onAction: (action: string, value?: string) => Promise<unknown>;
 }) {
     const [editing, setEditing] = useState(false);
     const [value, setValue] = useState(field.final_value ?? field.value ?? "");
@@ -38,7 +38,7 @@ function FieldRow({ field, active, onFocus, onAction, busy }: {
                     </Typography>
                     {editing ? (
                         <Box component="form" sx={{ display: "flex", gap: 1, mt: 0.5 }}
-                            onSubmit={(e) => { e.preventDefault(); onAction("correct", value); setEditing(false); }}>
+                            onSubmit={(e) => { e.preventDefault(); onAction("correct", value).then(() => setEditing(false), () => {}); }}>
                             <TextField size="small" fullWidth autoFocus value={value} onChange={(e) => setValue(e.target.value)}
                                 placeholder={field.data_type === "date" ? "YYYY-MM-DD or DD.MM.YYYY" : undefined} slotProps={{ htmlInput: { "aria-label": `${field.name} value` } }} />
                             <Button type="submit" size="small" variant="contained" disabled={busy}>Save</Button>
@@ -55,9 +55,9 @@ function FieldRow({ field, active, onFocus, onAction, busy }: {
                 <Confidence value={field.confidence} threshold={field.threshold} />
                 {!editing && (
                     <ButtonGroup size="small" variant="text">
-                        <Tooltip title="Confirm predicted value"><span><IconButton aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={() => onAction("confirm")}><CheckCircleIcon fontSize="small" /></IconButton></span></Tooltip>
+                        <Tooltip title="Confirm predicted value"><span><IconButton aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={() => { onAction("confirm").catch(() => {}); }}><CheckCircleIcon fontSize="small" /></IconButton></span></Tooltip>
                         <Tooltip title="Correct value"><IconButton aria-label={`correct ${field.name}`} disabled={busy} onClick={() => setEditing(true)}><EditIcon fontSize="small" /></IconButton></Tooltip>
-                        <Tooltip title={field.required ? "Required fields cannot be rejected" : "Reject (field not present)"}><span><IconButton aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={() => onAction("reject")}><CloseIcon fontSize="small" /></IconButton></span></Tooltip>
+                        <Tooltip title={field.required ? "Required fields cannot be rejected" : "Reject (field not present)"}><span><IconButton aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={() => { onAction("reject").catch(() => {}); }}><CloseIcon fontSize="small" /></IconButton></span></Tooltip>
                     </ButtonGroup>
                 )}
             </Box>
@@ -130,7 +130,7 @@ export function ReviewWorkspacePage() {
                 subtitle={<>Model {r.prediction?.model_version} · run #{r.run?.run_number} · <RouterLink to={`/documents/${id}`}>document details</RouterLink></>}
             />
             {!inReview && <Alert severity="info" sx={{ mb: 2 }}>This document is {r.document.status.toLowerCase()}; it is not awaiting review.</Alert>}
-            <ErrorAlert error={fieldAction.error ?? reclassify.error ?? approve.error ?? reject.error} />
+            <ErrorAlert error={fieldAction.error ?? reclassify.error ?? approve.error ?? pages.error ?? types.error} />
             <Box sx={{ display: "grid", gridTemplateColumns: { lg: "minmax(0, 1.1fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
                 <Box sx={{ position: { lg: "sticky" }, top: { lg: 80 } }}>
                     {pageList.length > 1 && (
@@ -176,7 +176,7 @@ export function ReviewWorkspacePage() {
                     {r.fields.map((f) => (
                         <FieldRow key={`${f.id}-${f.status}-${f.final_value}`} field={f} active={activeField === f.name} busy={!inReview || fieldAction.isPending}
                             onFocus={() => { setActiveField(f.name); if (f.page_number && f.page_number !== page) setPage(f.page_number); }}
-                            onAction={(action, value) => fieldAction.mutate({ field: f, action, value })} />
+                            onAction={(action, value) => fieldAction.mutateAsync({ field: f, action, value })} />
                     ))}
 
                     {inReview && (
@@ -201,10 +201,11 @@ export function ReviewWorkspacePage() {
                         </Alert>
                     )}
                     <TextField fullWidth autoFocus label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} sx={{ mt: 1 }} />
+                    <ErrorAlert error={reject.error} />
                 </DialogContent>
                 <DialogActions>
                     <Button onClick={() => setRejectOpen(false)}>Cancel</Button>
-                    <Button color="error" disabled={reason.trim().length < 3} onClick={() => reject.mutate()}>Reject</Button>
+                    <Button color="error" disabled={reason.trim().length < 3 || reject.isPending} onClick={() => reject.mutate()}>Reject</Button>
                 </DialogActions>
             </Dialog>
         </>

@@ -52,7 +52,7 @@ infra: ## Start only PostgreSQL, Redis and MinIO (for local development and test
 
 # Files whose indentation width is checked by editorconfig-checker (Python is checked by ruff,
 # which understands docstrings and continuation lines).
-INDENT_CHECKED := frontend/web-app/src frontend/web-app/e2e frontend/web-app/*.ts \
+INDENT_CHECKED := frontend/web-app/src frontend/web-app/e2e frontend/web-app/tests/*.ts frontend/web-app/*.ts \
 	frontend/web-app/index.html scripts/*.sh workers/*.sh infrastructure/docker
 
 lint: ## Ruff, architecture boundaries, indentation (4 spaces, no tabs)
@@ -73,6 +73,9 @@ failure-test: ## Kill and freeze workers and stop services on a disposable secon
 
 e2e: ## Playwright browser tests against the running stack
 	cd frontend/web-app && AURORA_DEMO_PASSWORD="$$(grep '^AURORA_DEMO_PASSWORD=' ../../.env | cut -d= -f2-)" npx playwright test
+
+web-test: ## Browser tests of single screens against a simulated API (no stack needed)
+	cd frontend/web-app && npm run typecheck && npm test
 
 web-build: ## Typecheck and build the frontend
 	cd frontend/web-app && npm run build
@@ -137,4 +140,4 @@ fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/mode
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env dev-cert up down reset ps logs demo backup install lock infra lint test failure-test e2e web-build samples train train-external train-forms evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval
+.PHONY: help env dev-cert up down reset ps logs demo backup install lock infra lint test failure-test e2e web-test web-build samples train train-external train-forms evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval

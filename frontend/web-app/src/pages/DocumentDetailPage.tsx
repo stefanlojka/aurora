@@ -46,6 +46,7 @@ export function DocumentDetailPage() {
         mutationFn: () => api.post(`/documents/${id}/reprocess`),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: ["document", id] }),
     });
+    const save = useMutation({ mutationFn: (filename: string) => download(id, filename) });
     const remove = useMutation({
         mutationFn: () => api.del(`/documents/${id}?reason=${encodeURIComponent(deleteReason)}`),
         onSuccess: () => navigate("/documents"),
@@ -69,14 +70,14 @@ export function DocumentDetailPage() {
                     {doc.status === "IN_REVIEW" && can("documents:review") && (
                         <Button variant="contained" component={RouterLink} to={`/review/${id}`}>Open review</Button>
                     )}
-                    {can("documents:download") && <Button onClick={() => download(id, doc.filename)}>Download original</Button>}
+                    {can("documents:download") && <Button onClick={() => save.mutate(doc.filename)} disabled={save.isPending}>Download original</Button>}
                     {can("documents:reprocess") && ["IN_REVIEW", "REJECTED", "FAILED", "APPROVED"].includes(doc.status) && (
                         <Button onClick={() => reprocess.mutate()} disabled={reprocess.isPending}>Reprocess</Button>
                     )}
                     {can("documents:delete") && <Button color="error" onClick={() => setDeleteOpen(true)}>Delete</Button>}
                 </>}
             />
-            <ErrorAlert error={reprocess.error} />
+            <ErrorAlert error={reprocess.error ?? save.error} />
             <Box sx={{ display: "flex", gap: 2, alignItems: "center", mb: 2, flexWrap: "wrap" }}>
                 <StatusChip status={doc.status} />
                 {d.stages.map((s) => (
@@ -102,6 +103,7 @@ export function DocumentDetailPage() {
                 <Tab label="Extracted data" /><Tab label="Pages" /><Tab label="History & audit" />
             </Tabs>
 
+            <ErrorAlert error={[results, pages, history][tab].error} />
             {tab === 0 && results.data && (
                 <TableContainer component={Paper}>
                     <Table size="small">

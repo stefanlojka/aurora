@@ -131,11 +131,17 @@ Details in the [threat model](security/threat-model.md).
 
 ## Frontend
 
-- [ ] No unit tests (only 7 Playwright tests).
+- [x] **Screen tests** (2026-12-13): 43 tests run single screens in a browser against a simulated API (`make web-test`), in addition to the 7 end-to-end tests. They found these bugs, all fixed:
+  - Opening or reloading the page while the API was down signed the user out. It now says so and offers another try.
+  - A refused correction closed the editor, and a failed rejection was reported behind its dialog.
+  - Nothing was shown when a download, a tab of the document page, the review pages or a model report failed to load.
+  - A page image that failed late hid the image of the page opened next.
+  - A double click created two API keys and showed only one, or sent a rejection twice.
+  - A search for one character showed the previous search's matches.
 - [ ] Phones: the menu takes 220 px of the screen, so the pages are only usable from tablet width (1024 px) up.
 - [ ] The Models table scrolls sideways inside its frame on a tablet.
 - [ ] No ESLint: its TypeScript support doesn't work with TypeScript 7.
-- [ ] A single 837 kB bundle, with no code splitting.
+- [ ] A single 850 kB bundle, with no code splitting.
 - [ ] Dependencies are on very new major versions (TypeScript 7, MUI 9, Vite 8, React Router 8).
 
 ## Testing gaps

@@ -94,6 +94,7 @@ make install   # .venv with all extras + frontend packages (needs Python 3.12, N
 make infra     # only PostgreSQL, Redis, MinIO
 make lint      # ruff, import-linter (architecture boundaries), indentation: 4 spaces, no tabs
 make test      # unit, ML and integration tests; integration tests use a separate aurora_test database
+make web-test  # browser tests of single screens against a simulated API; needs no running stack
 make e2e       # Playwright against the running stack
 make failure-test       # kill workers and stop services on a separate, disposable stack; takes about 11 min
 make evaluation-check   # retrain and verify docs/evaluation is reproduced
@@ -107,7 +108,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs:
 - migrations (apply, drift check, downgrade)
 - all tests against real PostgreSQL, Redis, MinIO and Tesseract
 - model quality gates, plus a check that the documented evaluation is reproduced
-- frontend build
+- frontend build, and its screens in a browser against a simulated API
 - image builds with per-image import checks
 - the full compose stack with Playwright
 - failure tests: workers killed or frozen, and the database, queue and storage stopped, on a disposable stack
