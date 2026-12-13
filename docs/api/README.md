@@ -47,6 +47,7 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 | 401 | `unauthenticated` | missing or invalid token or key |
 | 403 | `forbidden` | role lacks the permission |
 | 404 | `not_found` | doesn't exist *or* isn't visible to you |
+| 409 | `unknown_position` | `after` is higher than the newest change ([start over](#polling-for-changes)) |
 | 409 | `conflict` / `invalid_state` | duplicate upload (`details.existing_document_id`); approval with unresolved flagged fields or another action not allowed in the document's current state |
 | 413 / 415 / 422 | `file_too_large` / `unsupported_file` / `validation_failed` | upload rejected; `details.reason` gives the cause (for example `encrypted_pdf`, `malformed_pdf`, `too_many_pages`) |
 
@@ -66,7 +67,7 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 | `GET /review/queue?limit=&offset=` | `{items, total}`: documents in `IN_REVIEW` with reasons, flagged first, then oldest first (`limit` up to 200, default 50) |
 | `POST /documents/{id}/review/fields/{field_id}` | `{"action": "confirm" \| "correct" \| "reject", "value"?, "comment"?}` |
 | `POST /documents/{id}/review/classification` | Change the document type. Fields are aligned with the new type's schema (fields it lacks are dropped, its fields are added empty for the reviewer to fill); extraction is not re-run. |
-| `POST /documents/{id}/review/approve`, `…/reject` | Final decision. Approve publishes the result to the integration API, replacing an earlier one. Reject withdraws an earlier result. |
+| `POST /documents/{id}/review/approve`, `…/reject` | Final decision. Approve publishes the result to the integration API, replacing an earlier one. Reject withdraws an earlier result, which integration clients learn from `/changes`. |
 | `GET /models`, `POST /models/{id}/promote`, `POST /models/rollback/{name}` | Registry: metrics, gates, evaluation report |
 | `GET /admin/audit-events`, `/admin/failed-runs`, `/admin/users`, `/admin/config` | Administration (`/admin/users` shows `locked_until` for a locked account) |
 | `POST /admin/users/{id}/unlock`, `…/revoke-sessions` | Lift a sign-in lock early; end all of a user's sessions. Both audited. |
@@ -76,9 +77,45 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 
 Only **approved** results are exposed, and only for the client's access groups. Each read is audited (`results.export`).
 
-`GET /api/v1/integration/v1/results?since=<approved_at>&limit=100` returns results ordered by approval time. Poll with the returned `next_since` to fetch only new approvals. `GET /api/v1/integration/v1/documents/{id}/result` returns a single result.
+| Endpoint | Returns |
+|---|---|
+| `GET …/changes?after=<number>&limit=100` | **Recommended for polling.** Approved and withdrawn results, in order (`limit` up to 500) |
+| `GET …/results?since=<approved_at>&limit=100` | Approved results only, ordered by approval time (`limit` up to 500). Continue with `next_since` |
+| `GET …/documents/{id}/result` | One approved result, or 404 |
 
-A published result can disappear: reprocessing a document keeps its approved result, but rejecting or deleting the document removes it. The single-result endpoint then returns 404 and the list no longer includes it. The `since` listing doesn't announce removals, so a client that keeps copies should ask for a document again before acting on an old one.
+### Polling for changes
+
+A published result can be withdrawn. `/changes` says so; `/results` just no longer includes it, so a client that polls `/results` must ask for a document again before it uses an older copy.
+
+```json
+{
+  "items": [
+    {"change": 41, "type": "approved", "document_id": "33fc…", "changed_at": "2026-12-13T16:23:16Z", "reason": null, "result": {"…": "a result, as shown below"}},
+    {"change": 42, "type": "withdrawn", "document_id": "7b1e…", "changed_at": "2026-12-13T16:25:02Z", "reason": "rejected", "result": null}
+  ],
+  "next_after": 42,
+  "has_more": false
+}
+```
+
+1. Start with `after=0`.
+2. Go through `items` in order. `approved`: store `result` in place of any earlier copy. `withdrawn`: stop using the copy; ignore it if you have none.
+3. Save `next_after` together with the copies, and use it as `after` next time. While `has_more` is true, ask again at once.
+
+| `reason` | What happened |
+|---|---|
+| `rejected` | A reviewer rejected the document after it was processed again. Don't rely on the values |
+| `deleted` | An admin deleted the document. The values weren't necessarily wrong |
+| `retention` | The retention period ended and AURORA deleted the document. The values weren't wrong |
+
+What a reason means for your copy, for example whether you must delete it too, is your decision.
+
+- Each document appears once, with its latest change. After a long break you get the current state, not every step in between. Numbers can have gaps.
+- Processing a document again withdraws nothing: its approved result stays valid until the new decision.
+- **Starting over is always safe:** read everything from `after=0`, then stop using copies that weren't listed as `approved`. Do this when you switch from `/results` to `/changes`, when your access groups change, and when AURORA's operator says it was restored from a backup.
+- **409 `unknown_position`** means that `after` is higher than any number AURORA has given out, probably because of such a restore: start over. A restore can't always be noticed this way, so don't rely on the error alone.
+
+### A result
 
 ```json
 {

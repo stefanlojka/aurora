@@ -180,7 +180,7 @@ test("a reprocessed document shows its earlier approval, and rejecting withdraws
     await page.goto(`${url.replace("/api/v1/documents", "/review")}`);
     await page.getByRole("button", { name: "Reject document" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText(/Rejecting withdraws it/)).toBeVisible();
+    await expect(dialog.getByText(/Rejecting withdraws it\. Systems that ask AURORA for changes learn this/)).toBeVisible();
     await dialog.getByLabel("Reason").fill("Not a genuine invoice");
     await dialog.getByRole("button", { name: "Reject" }).click();
     await expect.poll(status).toBe("REJECTED");

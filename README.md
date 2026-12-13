@@ -53,7 +53,7 @@ All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-13 lacks `AUROR
    ```bash
    curl -H "X-API-Key: <key>" http://localhost:8000/api/v1/integration/v1/results
    ```
-   Only approved results are returned.
+   Only approved results are returned. Systems that keep copies poll `…/integration/v1/changes` instead, which also says when a result is withdrawn ([API](docs/api/README.md#polling-for-changes)).
 
 ## Architecture
 

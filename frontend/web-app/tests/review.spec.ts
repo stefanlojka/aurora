@@ -96,7 +96,7 @@ test("rejecting needs a reason and warns when a result is already published", as
     api.on("POST /documents/doc-1/review/reject", ok()).on("GET /review/queue", ok({ items: [], total: 0 }));
     await page.getByRole("button", { name: "Reject document" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("alert")).toContainText("Rejecting withdraws it");
+    await expect(dialog.getByRole("alert")).toContainText("Rejecting withdraws it. Systems that ask AURORA for changes learn this");
     const reject = dialog.getByRole("button", { name: "Reject" });
     await dialog.getByLabel("Reason").fill("  x ");
     await expect(reject).toBeDisabled();

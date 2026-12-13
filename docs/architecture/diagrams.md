@@ -163,8 +163,8 @@ sequenceDiagram
 
     U->>API: review field decisions, then approve
     API->>DB: review_decisions (before/after, actor), approved_results, APPROVED, audit
-    U->>API: GET /integration/v1/results (API key)
-    API-->>U: approved results only
+    U->>API: GET /integration/v1/changes (API key)
+    API-->>U: approved results, and which ones were withdrawn
 ```
 
 **Failure paths.** A stage error is classified as retryable or permanent.

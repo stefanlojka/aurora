@@ -367,7 +367,8 @@ def result_changes(
     if after > newest:
         raise UnknownPosition(
             "This position is newer than anything AURORA has recorded, probably because it was "
-            "restored from a backup. Start over with after=0."
+            "restored from a backup. Start over with after=0, and stop using copies of results "
+            "that aren't listed again."
         )
     stmt = access.scope_with_deleted(
         select(ResultChange, Document, ApprovedResult)

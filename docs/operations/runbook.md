@@ -48,6 +48,8 @@ The `init` job is idempotent and runs on every `up`:
 
 Application services start only after `init` exits successfully. An upgrade is therefore `git pull && make up`. Migrations run before new code serves traffic.
 
+**Upgrading from before 2026-12-13 (migration 0004, changes of published results).** Upgrade while nobody is approving documents: the old API runs for a few seconds after the migration, and a result approved then is published but missing from `/changes` until the document is processed and approved again.
+
 **Upgrading a `.env` made before 2026-12-11.** Redis now requires a password, and `docker compose` refuses to start without `REDIS_PASSWORD`. Add it, and the matching URL for host-side tools, without printing it:
 
 ```bash
@@ -183,7 +185,7 @@ The alerts live in Prometheus only; a new one is emailed without further setup. 
 | Permanent error (no text found, corrupt artifact, model integrity failure) or attempts exhausted | Run and document go to `FAILED` (dead letter) with the error recorded. |
 | Duplicate delivery | `begin_stage` sees the stage already succeeded or is leased, and skips it. |
 
-**Reprocessing.** Under *Admin → Failed runs*, select a run and choose **Reprocess**, or call `POST /api/v1/documents/{id}/reprocess`. Each reprocess creates a new run; earlier runs and their audit trail are kept. If the document was approved, its result stays published to integration clients until a new approval replaces it or a rejection withdraws it (`results.withdraw` in the audit log). To unpublish a wrong result: reprocess the document, then reject it.
+**Reprocessing.** Under *Admin → Failed runs*, select a run and choose **Reprocess**, or call `POST /api/v1/documents/{id}/reprocess`. Each reprocess creates a new run; earlier runs and their audit trail are kept. If the document was approved, its result stays published to integration clients until a new approval replaces it or a rejection withdraws it (`results.withdraw` in the audit log). To unpublish a wrong result: reprocess the document, then reject it. Integration clients that poll `/changes` are told at their next poll ([API](../api/README.md#polling-for-changes)).
 
 **Manual reconciliation.** `docker compose exec worker-maintenance python -m app.cli reconcile`.
 
@@ -235,7 +237,12 @@ The database and object snapshots are taken a few seconds apart. An object writt
 3. Restore.
 4. Check that the document count, the original's SHA-256 and the audit-event count match the backup, and that new uploads process end to end (Playwright suite).
 
-Backups contain personal data. Store them encrypted, restrict access, and include them in the retention policy. Restoring brings back documents deleted after the backup was taken: re-apply deletions that were made for legal reasons.
+Backups contain personal data. Store them encrypted, restrict access, and include them in the retention policy.
+
+**After a restore:**
+
+1. Delete documents again that were deleted for legal reasons after the backup was taken: the restore brought them back.
+2. Then ask the operators of all integration clients to [start over](../api/README.md#polling-for-changes) with `after=0`. The change numbers continue from an older point, and AURORA notices only some of the clients whose position no longer fits. Results approved after the backup are gone and have to be approved again.
 
 ## Retention and deletion
 

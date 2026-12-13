@@ -1,6 +1,6 @@
 # Plan: tell connected systems about withdrawn results
 
-**Status: accepted; steps 1 and 2 are built (2026-12-13).** Connected systems can poll the list. Step 3, the documentation and the reject dialog, is open. What clients get today is in the [API overview](README.md#integration-api-versioned-apiv1integrationv1).
+**Status: accepted and built (2026-12-13).** How clients use it is in the [API overview](README.md#polling-for-changes). This page keeps the reasons; "today" in it means before the change.
 
 ## Goal
 
@@ -71,8 +71,9 @@ A new list of changes that clients poll, next to the existing endpoints:
 |---|---|
 | A client keeps using `/results` and never hears of withdrawals | The API overview recommends `/changes`. AURORA can't force it |
 | A client reads the withdrawal and ignores it | Outside AURORA. The audit trail shows that it was told |
-| After a restore from a backup, the numbers start again at an older point | A position higher than the newest number gets a clear error (409 `unknown_position`) that asks the client to start over. The runbook says to restart all clients after a restore, because numbers used since then wouldn't be noticed |
-| A client is given another access group later | It starts again from 0 to get that group's older results. Starting over is always safe |
+| After a restore from a backup, the numbers start again at an older point | A position higher than the newest number gets a clear error (409 `unknown_position`) that asks the client to start over. The [runbook](../operations/runbook.md#backup-and-restore) says to let all clients start over after a restore, because AURORA can't notice a number that has been used again since then |
+| Backups from before the new table couldn't be restored any more: the restore script left tables alone that aren't in the backup, and this one refers to `documents` (found 2026-12-13 in step 3) | The script now replaces the whole database. A failure test restores such a backup |
+| A client is given another access group later | It starts over from 0 to get that group's older results |
 | The lock slows approvals down | It is held only while saving. Measured on a laptop (2026-12-13, 40 approvals each, two rounds): one at a time 20 and 21 ms with recording, 22 and 19 ms without; eight at once 106 and 112 ms with, 93 and 69 ms without |
 | During the update that brings the new table, the old API still runs for a few seconds. A result approved in that moment is published but not in the list | Update when nobody is approving. Processing the document again and approving it adds it |
 
@@ -80,7 +81,7 @@ A new list of changes that clients poll, next to the existing endpoints:
 
 1. **Record the changes (done):** table, migration, account rights, and recording in all three places. Tests: every way a result can appear or disappear, overlapping approvals, and a failed save that leaves no entry.
 2. **The endpoint (done):** the list, access groups, position errors and audit. Tests include a small client that polls while documents are approved, rejected, deleted and approved again, and must end up with exactly the published results.
-3. **Documentation and screen:** API overview, [ADR 0007](../adr/0007-human-review-and-confidence-routing.md), runbook and reject dialog.
+3. **Documentation and screen (done):** API overview, [ADR 0007](../adr/0007-human-review-and-confidence-routing.md), runbook and reject dialog.
 
 ## Not included
 

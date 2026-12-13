@@ -197,7 +197,7 @@ export function ReviewWorkspacePage() {
                 <DialogContent>
                     {r.approved && (
                         <Alert severity="warning" sx={{ mb: 1 }}>
-                            An approved result of this document is available to other systems. Rejecting withdraws it, but systems that already fetched it keep their copy.
+                            An approved result of this document is available to other systems. Rejecting withdraws it. Systems that ask AURORA for changes learn this the next time they ask; others may go on using the copy they fetched.
                         </Alert>
                     )}
                     <TextField fullWidth autoFocus label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} sx={{ mt: 1 }} />
