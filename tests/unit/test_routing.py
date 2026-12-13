@@ -1,7 +1,7 @@
 import pytest
 
 from app.workflows.contracts import ClassificationOutput, FieldOutput
-from app.workflows.routing import route
+from app.workflows.processing.routing import route
 from app.workflows.validation import RuleOutcome
 
 

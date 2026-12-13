@@ -6,7 +6,7 @@ from __future__ import annotations
 from app.core.config import TASK_KILL_GRACE_SECONDS, get_settings
 from app.core.queue import TASK_PURGE_EXPIRED, TASK_RECONCILE, CeleryDispatcher, get_celery
 from app.core.storage import get_storage
-from app.workflows import pipeline, retention
+from app.workflows import processing, retention
 from workers.common import new_session
 
 celery = get_celery()
@@ -20,7 +20,7 @@ PURGE_TIME_LIMIT_SECONDS = 1800
 def reconcile() -> dict:
     session = new_session()
     try:
-        return pipeline.reconcile(session, CeleryDispatcher(), get_settings())
+        return processing.reconcile(session, CeleryDispatcher(), get_settings())
     finally:
         session.close()
 

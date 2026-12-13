@@ -7,7 +7,7 @@ from pathlib import Path
 
 from app.core.config import get_settings
 from app.core.db import get_session_factory
-from app.workflows import pipeline
+from app.workflows import processing
 from workers.inference import tasks as inference_tasks
 from workers.ocr import tasks as ocr_tasks
 
@@ -20,23 +20,23 @@ def sample(name: str) -> bytes:
 
 def run_ocr(run_id, dispatcher):
     with get_session_factory()() as s:
-        ticket = pipeline.begin_stage(s, uuid.UUID(str(run_id)), "ocr", get_settings())
+        ticket = processing.begin_stage(s, uuid.UUID(str(run_id)), "ocr", get_settings())
     if ticket is None:
         return None
     output = ocr_tasks.extract_text(ticket)
     with get_session_factory()() as s:
-        assert pipeline.complete_ocr(s, dispatcher, ticket, output)
+        assert processing.complete_ocr(s, dispatcher, ticket, output)
     return ticket
 
 
 def run_inference(run_id):
     with get_session_factory()() as s:
-        ticket = pipeline.begin_stage(s, uuid.UUID(str(run_id)), "inference", get_settings())
+        ticket = processing.begin_stage(s, uuid.UUID(str(run_id)), "inference", get_settings())
     if ticket is None:
         return None
     output = inference_tasks.predict(ticket)
     with get_session_factory()() as s:
-        assert pipeline.complete_inference(s, get_settings(), ticket, output)
+        assert processing.complete_inference(s, get_settings(), ticket, output)
     return ticket
 
 

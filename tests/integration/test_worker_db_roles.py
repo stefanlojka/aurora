@@ -24,7 +24,7 @@ from app.core.config import Settings, get_settings
 from app.core.db import get_engine, utcnow
 from app.core.db_roles import OCR_GRANTS, ensure_role
 from app.documents.models import Document
-from app.workflows import pipeline, retention
+from app.workflows import processing, retention
 from app.workflows.models import (
     ApprovedResult,
     DocumentPage,
@@ -86,13 +86,13 @@ def test_the_ocr_stage_runs_as_the_restricted_role(client, auth, dispatcher, ocr
     r = upload(client, auth("reviewer"), "medical-certificate-scan.pdf", access_group="social-services").json()
     run_id = uuid.UUID(r["run_id"])
     with ocr_sessions() as s:
-        ticket = pipeline.begin_stage(s, run_id, "ocr", get_settings())
+        ticket = processing.begin_stage(s, run_id, "ocr", get_settings())
     assert ticket is not None
     with ocr_sessions() as s:
-        assert pipeline.renew_lease(s, ticket, get_settings())
+        assert processing.renew_lease(s, ticket, get_settings())
     output = ocr_tasks.extract_text(ticket)
     with ocr_sessions() as s:
-        assert pipeline.complete_ocr(s, dispatcher, ticket, output)
+        assert processing.complete_ocr(s, dispatcher, ticket, output)
 
     document = session.get(Document, uuid.UUID(r["document"]["id"]))
     assert document.status == "OCR_COMPLETED"
@@ -102,13 +102,13 @@ def test_the_ocr_stage_runs_as_the_restricted_role(client, auth, dispatcher, ocr
 def test_a_failed_ocr_attempt_is_recorded_as_the_restricted_role(client, auth, ocr_sessions, session):
     r = upload(client, auth("reviewer"), "invoice-digital.pdf").json()
     with ocr_sessions() as s:
-        ticket = pipeline.begin_stage(s, uuid.UUID(r["run_id"]), "ocr", get_settings())
+        ticket = processing.begin_stage(s, uuid.UUID(r["run_id"]), "ocr", get_settings())
     with ocr_sessions() as s:
-        assert pipeline.fail_stage(s, ticket, "transient", retryable=True) is not None
+        assert processing.fail_stage(s, ticket, "transient", retryable=True) is not None
     with ocr_sessions() as s:
-        ticket = pipeline.begin_stage(s, uuid.UUID(r["run_id"]), "ocr", get_settings())
+        ticket = processing.begin_stage(s, uuid.UUID(r["run_id"]), "ocr", get_settings())
     with ocr_sessions() as s:
-        assert pipeline.fail_stage(s, ticket, "unreadable", retryable=False) is None
+        assert processing.fail_stage(s, ticket, "unreadable", retryable=False) is None
     assert session.get(Document, uuid.UUID(r["document"]["id"])).status == "FAILED"
 
 
@@ -116,15 +116,15 @@ def _run_inference(factory, run_id: str, settings=None, change=None) -> bool:
     """The inference stage as the worker runs it; `change` may edit the prediction."""
     settings = settings or get_settings()
     with factory() as s:
-        ticket = pipeline.begin_stage(s, uuid.UUID(run_id), "inference", settings)
+        ticket = processing.begin_stage(s, uuid.UUID(run_id), "inference", settings)
     assert ticket is not None
     with factory() as s:
-        assert pipeline.renew_lease(s, ticket, settings)
+        assert processing.renew_lease(s, ticket, settings)
     output = inference_tasks.predict(ticket)
     if change:
         change(output)
     with factory() as s:
-        return pipeline.complete_inference(s, settings, ticket, output)
+        return processing.complete_inference(s, settings, ticket, output)
 
 
 def test_the_inference_stage_runs_as_the_restricted_role(
@@ -141,9 +141,9 @@ def test_a_failed_inference_attempt_is_recorded_as_the_restricted_role(
     r = upload(client, auth("reviewer"), "invoice-digital.pdf").json()
     run_ocr(r["run_id"], dispatcher)
     with inference_sessions() as s:
-        ticket = pipeline.begin_stage(s, uuid.UUID(r["run_id"]), "inference", get_settings())
+        ticket = processing.begin_stage(s, uuid.UUID(r["run_id"]), "inference", get_settings())
     with inference_sessions() as s:
-        assert pipeline.fail_stage(s, ticket, "broken", retryable=False) is None
+        assert processing.fail_stage(s, ticket, "broken", retryable=False) is None
     assert session.get(Document, uuid.UUID(r["document"]["id"])).status == "FAILED"
 
 
@@ -179,13 +179,13 @@ def test_stuck_runs_are_recovered_as_the_maintenance_role(
     given_up = upload(client, auth("reviewer"), "contract-service-agreement.pdf").json()["run_id"]
     for run_id in (retried, given_up):
         with maintenance_sessions() as s:  # the same grants a stage needs
-            assert pipeline.begin_stage(s, uuid.UUID(run_id), "ocr", get_settings())
+            assert processing.begin_stage(s, uuid.UUID(run_id), "ocr", get_settings())
     session.execute(update(StageExecution).values(locked_until=utcnow() - timedelta(minutes=1)))
     session.execute(update(StageExecution).where(StageExecution.run_id == uuid.UUID(given_up))
                     .values(attempts=StageExecution.max_attempts))
     session.commit()
     with maintenance_sessions() as s:
-        counts = pipeline.reconcile(s, dispatcher, get_settings())
+        counts = processing.reconcile(s, dispatcher, get_settings())
     assert (counts["expired_leases"], counts["failed"]) == (1, 1)
 
 

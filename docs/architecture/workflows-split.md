@@ -1,6 +1,6 @@
 # Plan: split the `workflows` module
 
-- **Status:** accepted (2026-12-13). Step 1 is done; steps 2 and 3 are not started.
+- **Status:** accepted (2026-12-13). Steps 1 and 2 are done; step 3 is not started. The problem below describes the code before step 2.
 - **Goal:** each file does one job, and CI stops the parts from growing back together. Nothing a user, an integration client or an operator sees changes.
 
 ## The problem
@@ -77,7 +77,7 @@ Every commit leaves the tests passing.
    One untested branch couldn't be reached at all: `start_run` superseded an unfinished run, but a document can only be reprocessed once its run has finished (otherwise the API answers 409). The branch is removed, and the test once called `test_reprocess_supersedes_inflight_run` now has a name that says what it checks.
 
    One more test fixes the order of the audit events that `complete_inference` writes, for step 3. If a new test finds a bug, the fix is its own commit.
-2. **Move the code.** Only moves, import changes and dropping the underscore from the three helpers that other files now use. This step also includes:
+2. **Move the code** (done 2026-12-13; every pass criterion for it was met). Only moves, import changes and dropping the underscore from the three helpers that other files now use. This step also includes:
    - the three import rules;
    - `app.workflows.processing` in the package list of `pyproject.toml`, and a test that every package is listed. The list is kept by hand, and the images install from it, so a forgotten package would break them while local tests pass;
    - the documents that name the old file: [ADR 0001](../adr/0001-modular-monolith-and-workers.md) (with a dated note on the split), [02](../02-architecture.md), the [diagrams](diagrams.md) and the [to-do list](../todo.md).
@@ -92,6 +92,15 @@ Every commit leaves the tests passing.
 - A temporary copy of the stack processes the sample documents, and the browser tests pass.
 
 If step 3 makes the code harder to follow, it is dropped. Steps 1 and 2 stand without it.
+
+### Result of step 2
+
+Checked on 2026-12-13:
+
+- The comparison covered 26 functions, classes and constants. Only `complete_inference` (its import) and `purge_expired` (its call) differ, as allowed. The renamed helpers are `fenced_stage`, `finish_stage` and `fail_run`.
+- The full test suite passes (695 passed, 1 skipped), and existing tests changed only in imports and module names.
+- Each new import rule reported a deliberate violation, and so did a file without a place, in `workflows` and in `processing`.
+- The four images build and import what they run. On a temporary copy of the stack, the 9 sample documents reached review and the 7 browser tests passed. A document whose queued message was deleted was recovered by the maintenance worker, and deletion and the retention purge worked.
 
 ## Risks
 

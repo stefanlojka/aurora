@@ -76,7 +76,7 @@ dev = [
 package-dir = { app = "backend/app", ml = "ml", workers = "workers" }
 packages = [
   "app", "app.core", "app.api", "app.api.routers", "app.identity", "app.documents",
-  "app.workflows", "app.audit", "app.mlops",
+  "app.workflows", "app.workflows.processing", "app.audit", "app.mlops",
   "ml", "ml.datasets", "ml.preprocessing", "ml.classification", "ml.extraction",
   "ml.evaluation", "ml.training",
   "workers", "workers.ocr", "workers.inference", "workers.maintenance",
@@ -156,4 +156,32 @@ layers = [
   "app.identity",
   "app.audit",
   "app.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "Inside workflows, dependencies point one way"
+type = "layers"
+containers = ["app.workflows"]
+exhaustive = true  # a new file fails until it is given a place here
+layers = [
+  "processing | retention | queries",
+  "review",
+  "contracts | states | validation",
+  "schemas | models",
+]
+
+[[tool.importlinter.contracts]]
+name = "Retention and the read side don't make review decisions"
+type = "forbidden"
+source_modules = ["app.workflows.retention", "app.workflows.queries"]
+forbidden_modules = ["app.workflows.review"]
+
+[[tool.importlinter.contracts]]
+name = "Inside processing, every part builds on the stage protocol"
+type = "layers"
+containers = ["app.workflows.processing"]
+exhaustive = true
+layers = [
+  "submission | results | recovery",
+  "stages | routing",
 ]

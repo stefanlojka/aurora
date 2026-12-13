@@ -12,9 +12,9 @@ from app.core.config import TASK_KILL_GRACE_SECONDS, get_settings
 from app.core.queue import TASK_OCR, CeleryDispatcher, get_celery
 from app.core.storage import get_storage, ocr_artifact_key, page_image_key
 from app.documents.models import Document
-from app.workflows import pipeline
+from app.workflows import processing
 from app.workflows.contracts import OcrOutput, PageResult
-from app.workflows.pipeline import StageTicket
+from app.workflows.processing import StageTicket
 from ml.preprocessing import ocr
 from workers.common import PermanentError, new_session, run_stage
 
@@ -87,7 +87,7 @@ def engine_name() -> str:
 
 
 def complete(session: Session, ticket: StageTicket, output: OcrOutput) -> bool:
-    return pipeline.complete_ocr(session, CeleryDispatcher(), ticket, output)
+    return processing.complete_ocr(session, CeleryDispatcher(), ticket, output)
 
 
 # Time limits are enforced only by the prefork pool (see workers/start-prefork.sh): the soft

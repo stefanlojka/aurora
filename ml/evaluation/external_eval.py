@@ -31,7 +31,7 @@ PARTY_FIELDS = ("party_a", "party_b")
 
 
 def _unflagged(e, threshold: float) -> bool:
-    """Would routing leave this value without a field flag (backend/app/workflows/routing.py)?"""
+    """Would routing leave this value without a field flag (app/workflows/processing/routing.py)?"""
     return e.confidence is not None and e.confidence >= threshold and not e.review_hints
 
 

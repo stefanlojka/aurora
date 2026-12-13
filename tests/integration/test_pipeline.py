@@ -13,7 +13,7 @@ from app.core.config import get_settings
 from app.core.db import utcnow
 from app.core.queue import TASK_INFERENCE, TASK_OCR
 from app.documents.models import Document
-from app.workflows import pipeline
+from app.workflows import processing
 from app.workflows.models import (
     ClassificationPrediction,
     DocumentPage,
@@ -84,7 +84,7 @@ def test_broker_outage_does_not_lose_the_upload(client, auth, dispatcher, sessio
     # Age the pending stage beyond the stuck threshold, then reconcile.
     session.execute(update(StageExecution).values(updated_at=utcnow() - timedelta(hours=1)))
     session.commit()
-    counts = pipeline.reconcile(session, dispatcher, get_settings())
+    counts = processing.reconcile(session, dispatcher, get_settings())
     assert counts["stale_pending"] == 1
     assert dispatcher.sent == [(TASK_OCR, run_id, None)]
 
@@ -99,7 +99,7 @@ def test_a_lost_inference_message_is_sent_again(client, auth, dispatcher, sessio
     assert run_ocr(run_id, dispatcher) is None  # OCR isn't repeated if its message comes twice
     session.execute(update(StageExecution).values(updated_at=utcnow() - timedelta(hours=1)))
     session.commit()
-    counts = pipeline.reconcile(session, dispatcher, get_settings())
+    counts = processing.reconcile(session, dispatcher, get_settings())
     assert counts == {"expired_leases": 0, "stale_pending": 1, "failed": 0}
     assert dispatcher.sent == [(TASK_INFERENCE, run_id, None)]
 
@@ -218,46 +218,46 @@ def test_duplicate_delivery_is_skipped(client, auth, dispatcher, session, produc
     process(run_id, dispatcher)
     pages_before = session.scalars(select(DocumentPage)).all()
     # Redelivery of both messages (at-least-once queue): nothing is executed again.
-    assert pipeline.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings()) is None
-    assert pipeline.begin_stage(session, uuid.UUID(run_id), "inference", get_settings()) is None
+    assert processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings()) is None
+    assert processing.begin_stage(session, uuid.UUID(run_id), "inference", get_settings()) is None
     assert len(session.scalars(select(DocumentPage)).all()) == len(pages_before)
     assert _stage(session, run_id, "ocr").attempts == 1
 
 
 def test_inference_waits_for_ocr(client, auth, session):
     run_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["run_id"]
-    assert pipeline.begin_stage(session, uuid.UUID(run_id), "inference", get_settings()) is None
+    assert processing.begin_stage(session, uuid.UUID(run_id), "inference", get_settings()) is None
 
 
 def test_concurrent_claim_is_prevented_by_lease(client, auth, session):
     run_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["run_id"]
-    first = pipeline.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
+    first = processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
     assert first is not None
-    assert pipeline.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings()) is None
+    assert processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings()) is None
 
 
 def test_stale_worker_result_is_discarded(client, auth, dispatcher, session):
     """A worker whose lease expired must not overwrite the newer attempt's result."""
     run_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["run_id"]
-    stale = pipeline.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
+    stale = processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
     session.execute(update(StageExecution).values(locked_until=utcnow() - timedelta(seconds=1)))
     session.commit()
-    pipeline.reconcile(session, dispatcher, get_settings())
-    fresh = pipeline.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
+    processing.reconcile(session, dispatcher, get_settings())
+    fresh = processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
     assert fresh.attempt == stale.attempt + 1
 
     from workers.ocr.tasks import extract_text
     output = extract_text(stale)
-    assert pipeline.complete_ocr(session, dispatcher, stale, output) is False  # fenced
-    assert pipeline.complete_ocr(session, dispatcher, fresh, output) is True
+    assert processing.complete_ocr(session, dispatcher, stale, output) is False  # fenced
+    assert processing.complete_ocr(session, dispatcher, fresh, output) is True
 
 
 def _take_over(session, dispatcher, run_id, stage):
     """One worker loses its lease and another takes the stage. Returns both tickets."""
-    stale = pipeline.begin_stage(session, uuid.UUID(run_id), stage, get_settings())
+    stale = processing.begin_stage(session, uuid.UUID(run_id), stage, get_settings())
     _expire_lease(session, run_id, stage)
-    pipeline.reconcile(session, dispatcher, get_settings())
-    return stale, pipeline.begin_stage(session, uuid.UUID(run_id), stage, get_settings())
+    processing.reconcile(session, dispatcher, get_settings())
+    return stale, processing.begin_stage(session, uuid.UUID(run_id), stage, get_settings())
 
 
 def _expire_lease(session, run_id, stage) -> None:
@@ -272,12 +272,12 @@ def test_stale_inference_result_is_discarded(client, auth, dispatcher, session, 
     assert run_ocr(r["run_id"], dispatcher) is not None
     stale, fresh = _take_over(session, dispatcher, r["run_id"], "inference")
     output = predict(stale)
-    assert pipeline.complete_inference(session, get_settings(), stale, output) is False
+    assert processing.complete_inference(session, get_settings(), stale, output) is False
     assert session.scalar(select(ClassificationPrediction)) is None
     assert session.scalar(select(ExtractedField)) is None
     assert _status(session, r["document"]["id"]) == "INFERENCE_RUNNING"
 
-    assert pipeline.complete_inference(session, get_settings(), fresh, output) is True
+    assert processing.complete_inference(session, get_settings(), fresh, output) is True
     assert len(session.scalars(select(ClassificationPrediction)).all()) == 1
     assert _status(session, r["document"]["id"]) == "IN_REVIEW"
 
@@ -287,7 +287,7 @@ def test_stale_failure_report_is_discarded(client, auth, dispatcher, session):
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
     stale, fresh = _take_over(session, dispatcher, r["run_id"], "ocr")
     for retryable in (True, False):
-        assert pipeline.fail_stage(session, stale, "late error", retryable=retryable) is None
+        assert processing.fail_stage(session, stale, "late error", retryable=retryable) is None
     stage = _stage(session, r["run_id"], "ocr")
     assert (stage.status, stage.attempts, stage.last_error) == ("running", fresh.attempt, None)
     assert _status(session, r["document"]["id"]) == "OCR_RUNNING"
@@ -298,9 +298,9 @@ def test_a_crash_on_the_last_attempt_fails_the_document(client, auth, session):
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
     run_id = uuid.UUID(r["run_id"])
     for _ in range(get_settings().stage_max_attempts):
-        assert pipeline.begin_stage(session, run_id, "ocr", get_settings()) is not None
+        assert processing.begin_stage(session, run_id, "ocr", get_settings()) is not None
         _expire_lease(session, run_id, "ocr")
-    assert pipeline.begin_stage(session, run_id, "ocr", get_settings()) is None
+    assert processing.begin_stage(session, run_id, "ocr", get_settings()) is None
     assert _status(session, r["document"]["id"]) == "FAILED"
     run = session.get(ProcessingRun, run_id)
     assert run.status == "failed" and "lease expired after final attempt" in run.error
@@ -313,10 +313,10 @@ def test_a_message_for_a_deleted_document_is_skipped(client, auth, session):
     deleted = client.request("DELETE", f"/api/v1/documents/{doc_id}", headers=auth("admin"),
                              params={"reason": "test"})
     assert deleted.status_code < 300, deleted.text
-    assert pipeline.begin_stage(session, uuid.UUID(r["run_id"]), "ocr", get_settings()) is None
+    assert processing.begin_stage(session, uuid.UUID(r["run_id"]), "ocr", get_settings()) is None
     stage = _stage(session, r["run_id"], "ocr")
     assert (stage.status, stage.attempts) == ("pending", 0)
-    assert pipeline.begin_stage(session, uuid.uuid4(), "ocr", get_settings()) is None  # unknown run
+    assert processing.begin_stage(session, uuid.uuid4(), "ocr", get_settings()) is None  # unknown run
 
 
 def test_retryable_failures_back_off_then_dead_letter(client, auth, session):
@@ -324,28 +324,28 @@ def test_retryable_failures_back_off_then_dead_letter(client, auth, session):
     run_id = session.get(Document, uuid.UUID(doc_id)).current_run_id
     delays = []
     for _ in range(3):
-        ticket = pipeline.begin_stage(session, run_id, "ocr", get_settings())
+        ticket = processing.begin_stage(session, run_id, "ocr", get_settings())
         assert ticket is not None
-        delays.append(pipeline.fail_stage(session, ticket, "storage timeout", retryable=True))
+        delays.append(processing.fail_stage(session, ticket, "storage timeout", retryable=True))
     assert delays == [5.0, 10.0, None]
     assert _status(session, doc_id) == "FAILED"
     run = session.get(ProcessingRun, run_id)
     assert run.status == "failed" and "storage timeout" in run.error
-    assert pipeline.begin_stage(session, run_id, "ocr", get_settings()) is None
+    assert processing.begin_stage(session, run_id, "ocr", get_settings()) is None
 
 
 def test_permanent_failure_is_not_retried(client, auth, session):
     doc_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["document"]["id"]
     run_id = session.get(Document, uuid.UUID(doc_id)).current_run_id
-    ticket = pipeline.begin_stage(session, run_id, "ocr", get_settings())
-    assert pipeline.fail_stage(session, ticket, "no text", retryable=False) is None
+    ticket = processing.begin_stage(session, run_id, "ocr", get_settings())
+    assert processing.fail_stage(session, ticket, "no text", retryable=False) is None
     assert _status(session, doc_id) == "FAILED"
 
 
 def test_failed_runs_are_visible_to_admins_and_reprocessable(client, auth, session, dispatcher):
     doc_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["document"]["id"]
     run_id = session.get(Document, uuid.UUID(doc_id)).current_run_id
-    pipeline.fail_stage(session, pipeline.begin_stage(session, run_id, "ocr", get_settings()),
+    processing.fail_stage(session, processing.begin_stage(session, run_id, "ocr", get_settings()),
                         "boom", retryable=False)
     failed = client.get("/api/v1/admin/failed-runs", headers=auth("admin")).json()
     assert [f["document"]["id"] for f in failed] == [doc_id]
@@ -369,22 +369,22 @@ def test_a_document_being_processed_cannot_be_reprocessed(client, auth, session,
 
 def test_lease_renewal_is_fenced(client, auth, dispatcher, session):
     run_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["run_id"]
-    first = pipeline.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
+    first = processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
     session.execute(update(StageExecution).values(locked_until=utcnow() + timedelta(seconds=5)))
     session.commit()
-    assert pipeline.renew_lease(session, first, get_settings())
+    assert processing.renew_lease(session, first, get_settings())
     assert _stage(session, run_id, "ocr").locked_until > utcnow() + timedelta(seconds=60)
     # Once the lease expired and another attempt took over, the old worker cannot renew.
     session.execute(update(StageExecution).values(locked_until=utcnow() - timedelta(seconds=1)))
     session.commit()
-    pipeline.reconcile(session, dispatcher, get_settings())
-    second = pipeline.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
-    assert not pipeline.renew_lease(session, first, get_settings())
-    assert pipeline.renew_lease(session, second, get_settings())
+    processing.reconcile(session, dispatcher, get_settings())
+    second = processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
+    assert not processing.renew_lease(session, first, get_settings())
+    assert processing.renew_lease(session, second, get_settings())
 
 
 def test_worker_records_failure_and_schedules_retry(client, auth, session, monkeypatch):
-    """Exercise the worker wrapper itself (not just the pipeline service)."""
+    """Exercise the worker wrapper itself (not just the processing service)."""
     from workers import common
 
     run_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["run_id"]
@@ -414,9 +414,9 @@ def test_lease_renewer_stops_at_max_runtime(client, auth, session, monkeypatch):
     from workers import common
 
     run_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["run_id"]
-    ticket = pipeline.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
+    ticket = processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
     renewals = []
-    monkeypatch.setattr(pipeline, "renew_lease", lambda *a: renewals.append(1) or True)
+    monkeypatch.setattr(processing, "renew_lease", lambda *a: renewals.append(1) or True)
     renewer = common.LeaseRenewer(ticket, interval_s=0.01, max_runtime_s=0.05)
     renewer.start()
     renewer.join(timeout=2)

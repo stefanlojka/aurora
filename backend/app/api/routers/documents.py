@@ -31,7 +31,7 @@ from app.core.queue import Dispatcher
 from app.core.storage import ObjectStorage, StorageError
 from app.documents import service as documents
 from app.identity.policy import Principal
-from app.workflows import pipeline, queries
+from app.workflows import processing, queries, retention
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -59,7 +59,7 @@ async def upload_document(
 ) -> UploadResponse:
     """Upload a PDF or image. Processing is asynchronous: poll the status URL."""
     data = await _read_limited(file, settings.max_upload_bytes)
-    document, run = pipeline.submit_document(
+    document, run = processing.submit_document(
         session,
         storage,
         dispatcher,
@@ -242,7 +242,7 @@ def reprocess(
     dispatcher: Dispatcher = Depends(dispatcher_dep),
     settings: Settings = Depends(settings_dep),
 ) -> RunOut:
-    run = pipeline.reprocess(session, dispatcher, settings, principal, document_id)
+    run = processing.reprocess(session, dispatcher, settings, principal, document_id)
     return RunOut.model_validate(run)
 
 
@@ -255,5 +255,5 @@ def delete_document(
     storage: ObjectStorage = Depends(storage_dep),
 ) -> dict:
     """Delete the original, derived artifacts and extracted personal data (admin only)."""
-    removed = pipeline.delete_document(session, storage, principal, document_id, reason)
+    removed = retention.delete_document(session, storage, principal, document_id, reason)
     return {"deleted": True, "objects_removed": removed}

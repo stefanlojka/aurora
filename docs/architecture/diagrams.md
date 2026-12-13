@@ -79,7 +79,7 @@ flowchart TB
 flowchart TB
     subgraph app[backend/app: modular monolith]
         apiL[api<br/>routers, schemas, auth dependencies, error envelope]
-        wf[workflows<br/>pipeline, states, validation, routing, review, queries]
+        wf[workflows<br/>processing, review, retention, queries,<br/>states, validation, contracts]
         mlops[mlops<br/>model registry, promotion, rollback]
         docs[documents<br/>file validation, storage keys, document service]
         ident[identity<br/>users, API keys, JWT, roles, access groups]
@@ -118,7 +118,13 @@ The arrows are import directions, and CI enforces them with import-linter (`pypr
 - `workers.ocr` and `workers.inference` are independent of each other.
 - Inside `app`, layers only call downward: `api` → `workflows | mlops` → `documents` → `identity` → `audit` → `core`.
 
-Workers and the API share one contract module, `app/workflows/contracts.py` (Pydantic models for stage outputs), and one state-transition service, `app/workflows/pipeline.py`.
+Workers and the API share one contract module, `app/workflows/contracts.py` (Pydantic models for stage outputs), and one service for every state change during processing, `app/workflows/processing`.
+
+Inside `workflows`, three more contracts keep the parts separate ([how it was split](workflows-split.md)):
+
+- `processing | retention | queries` → `review` → `contracts | states | validation` → `schemas | models`. A new file fails CI until it is given a place. `processing` uses `review` only for automatic approval.
+- `retention` and `queries` don't import `review`.
+- Inside `processing`, `submission`, `results` and `recovery` build on `stages` and `routing`, not on each other.
 
 ## 4. Processing sequence
 

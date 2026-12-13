@@ -138,10 +138,10 @@ def export_feedback(args: argparse.Namespace) -> int:
 
 
 def reconcile(_: argparse.Namespace) -> int:
-    from app.workflows import pipeline
+    from app.workflows import processing
 
     with session_scope() as session:
-        counts = pipeline.reconcile(session, CeleryDispatcher(), get_settings())
+        counts = processing.reconcile(session, CeleryDispatcher(), get_settings())
     print(json.dumps(counts))
     return 0
 

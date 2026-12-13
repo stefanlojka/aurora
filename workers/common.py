@@ -1,7 +1,7 @@
 """Shared worker plumbing: stage execution protocol, error classification, metrics.
 
 Long-running work (OCR, inference) happens *outside* database transactions; the
-pipeline service is called only to claim the stage, record the result or record
+processing service is called only to claim the stage, record the result or record
 the failure, each in its own short transaction.
 """
 
@@ -26,8 +26,8 @@ from app.core.db import get_session_factory
 from app.core.logging import configure_logging
 from app.core.queue import CeleryDispatcher
 from app.core.storage import StorageError
-from app.workflows import pipeline
-from app.workflows.pipeline import StageTicket
+from app.workflows import processing
+from app.workflows.processing import StageTicket
 
 log = logging.getLogger("aurora.worker")
 T = TypeVar("T")
@@ -157,7 +157,7 @@ class LeaseRenewer(threading.Thread):
                 return
             session = new_session()
             try:
-                if not pipeline.renew_lease(session, self.ticket, settings):
+                if not processing.renew_lease(session, self.ticket, settings):
                     log.warning("lease lost; result of this attempt will be discarded",
                                 extra={"run_id": str(self.ticket.run_id), "stage": self.ticket.stage})
                     return
@@ -182,7 +182,7 @@ def run_stage(
     metrics.WORKER_HEARTBEAT.labels(worker=service).set_to_current_time()
     session = new_session()
     try:
-        ticket = pipeline.begin_stage(session, uuid.UUID(run_id), stage, settings)
+        ticket = processing.begin_stage(session, uuid.UUID(run_id), stage, settings)
     finally:
         session.close()
     if ticket is None:
@@ -205,11 +205,11 @@ def run_stage(
         renewer.stop()
         session = new_session()
         try:
-            delay = pipeline.fail_stage(session, ticket, message, retryable=retryable)
+            delay = processing.fail_stage(session, ticket, message, retryable=retryable)
         finally:
             session.close()
         if delay is not None:
-            pipeline.safe_dispatch(CeleryDispatcher(), task_name, ticket.run_id, countdown=delay)
+            processing.safe_dispatch(CeleryDispatcher(), task_name, ticket.run_id, countdown=delay)
             return "retry_scheduled"
         return "failed"
 

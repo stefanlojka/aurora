@@ -9,10 +9,10 @@ from app.core.config import TASK_KILL_GRACE_SECONDS, get_settings
 from app.core.queue import TASK_INFERENCE, get_celery
 from app.core.storage import get_storage
 from app.mlops import service as registry
-from app.workflows import pipeline
+from app.workflows import processing
 from app.workflows.contracts import InferenceOutput
 from app.workflows.models import DocumentPage
-from app.workflows.pipeline import StageTicket
+from app.workflows.processing import StageTicket
 from workers.common import PermanentError, new_session, run_stage
 from workers.inference.engine import ModelCache, ModelUnavailable, infer
 
@@ -44,7 +44,7 @@ def predict(ticket: StageTicket) -> InferenceOutput:
 
 
 def complete(session: Session, ticket: StageTicket, output: InferenceOutput) -> bool:
-    return pipeline.complete_inference(session, get_settings(), ticket, output)
+    return processing.complete_inference(session, get_settings(), ticket, output)
 
 
 # Time limits are enforced by the prefork pool (workers/start-prefork.sh): the soft limit

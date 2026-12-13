@@ -145,7 +145,7 @@ def R(pattern: str, strength: float, flags: int = re.IGNORECASE, review_hint: st
     return Rule(pattern, strength, flags=flags, review_hint=review_hint, reorder=reorder)
 
 
-# Review hints this extractor sets (messages in backend/app/workflows/routing.py).
+# Review hints this extractor sets (messages in backend/app/workflows/processing/routing.py).
 # "Employee name:" on an FMLA certification is the patient only when the employee is.
 NAME_ROLE_UNCLEAR = "name_role_unclear"
 # No "Vendor:", "Supplier:" or "Seller:" label: a company name, or a line where a letterhead is

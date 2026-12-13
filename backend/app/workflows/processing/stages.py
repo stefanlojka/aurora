@@ -1,0 +1,225 @@
+"""The stage protocol the workers use: claim, lease, finish, fail and retry (see the package)."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from dataclasses import dataclass
+from datetime import timedelta
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.audit import service as audit
+from app.audit.service import SYSTEM
+from app.core import metrics
+from app.core.config import Settings
+from app.core.db import utcnow
+from app.core.queue import TASK_INFERENCE, TASK_OCR, Dispatcher
+from app.documents.models import Document
+from app.documents.models import DocumentStatus as S
+from app.workflows import states
+from app.workflows.models import ProcessingRun, StageExecution
+
+log = logging.getLogger(__name__)
+
+STAGES = ("ocr", "inference")
+STAGE_TASK = {"ocr": TASK_OCR, "inference": TASK_INFERENCE}
+STAGE_RUNNING_STATUS = {"ocr": S.OCR_RUNNING, "inference": S.INFERENCE_RUNNING}
+STAGE_RETRY_STATUS = {"ocr": S.QUEUED, "inference": S.OCR_COMPLETED}
+
+
+@dataclass(frozen=True)
+class StageTicket:
+    run_id: uuid.UUID
+    document_id: uuid.UUID
+    stage: str
+    attempt: int
+    max_attempts: int
+
+
+def safe_dispatch(dispatcher: Dispatcher, task: str, run_id: uuid.UUID, countdown=None) -> bool:
+    """Dispatch after commit. Failure is tolerated: the reconciler re-dispatches."""
+    try:
+        dispatcher.dispatch(task, str(run_id), countdown=countdown)
+        return True
+    except Exception:  # broker unavailable
+        log.warning("dispatch failed, will be recovered by reconciler", extra={"run_id": str(run_id)})
+        return False
+
+
+def _lock_stage(session: Session, run_id: uuid.UUID, stage: str) -> StageExecution | None:
+    return session.scalar(
+        select(StageExecution)
+        .where(StageExecution.run_id == run_id, StageExecution.stage == stage)
+        .with_for_update()
+    )
+
+
+def _skip(stage: str, reason: str, run_id: uuid.UUID) -> None:
+    metrics.STAGE_OUTCOMES.labels(stage=stage, outcome="duplicate_skipped").inc()
+    log.info("stage skipped", extra={"stage": stage, "run_id": str(run_id), "reason": reason})
+
+
+def begin_stage(
+    session: Session, run_id: uuid.UUID, stage: str, settings: Settings
+) -> StageTicket | None:
+    """Claim a stage for execution, or return None if this delivery must be skipped."""
+    row = _lock_stage(session, run_id, stage)
+    if row is None:
+        _skip(stage, "unknown_run", run_id)
+        session.rollback()
+        return None
+    run = session.get(ProcessingRun, run_id)
+    document = session.get(Document, run.document_id, with_for_update=True)
+    now = utcnow()
+    reason = None
+    if document is None or document.deleted_at is not None:
+        reason = "document_deleted"
+    elif run.status in {"superseded", "failed", "succeeded"} or document.current_run_id != run.id:
+        reason = f"run_{run.status}"
+    elif row.status in {"succeeded", "failed"}:
+        reason = f"stage_{row.status}"
+    elif row.status == "running" and row.locked_until and row.locked_until > now:
+        reason = "leased_by_other_worker"
+    elif stage == "inference":
+        ocr = session.scalar(
+            select(StageExecution).where(
+                StageExecution.run_id == run_id, StageExecution.stage == "ocr"
+            )
+        )
+        if ocr is None or ocr.status != "succeeded":
+            reason = "prerequisite_not_met"
+    if reason:
+        _skip(stage, reason, run_id)
+        session.rollback()
+        return None
+
+    if row.attempts >= row.max_attempts:
+        # A lease expired after the final attempt (e.g. worker crash): give up.
+        fail_run(session, row, run, document, "lease expired after final attempt")
+        session.commit()
+        return None
+
+    row.attempts += 1
+    row.status = "running"
+    row.locked_until = now + timedelta(seconds=settings.stage_lease_seconds)
+    row.started_at = now
+    run.status = "running"
+    states.transition(
+        session,
+        document,
+        STAGE_RUNNING_STATUS[stage],
+        SYSTEM,
+        details={"run_id": str(run.id), "attempt": row.attempts},
+    )
+    session.commit()
+    return StageTicket(run.id, document.id, stage, row.attempts, row.max_attempts)
+
+
+def renew_lease(session: Session, ticket: StageTicket, settings: Settings) -> bool:
+    """Extend the lease of a running attempt (worker heartbeat).
+
+    Fenced by attempt number: returns False if this attempt no longer owns the
+    stage (lease expired and the work was re-dispatched), so the caller can stop.
+    """
+    result = session.execute(
+        update(StageExecution)
+        .where(
+            StageExecution.run_id == ticket.run_id,
+            StageExecution.stage == ticket.stage,
+            StageExecution.status == "running",
+            StageExecution.attempts == ticket.attempt,
+        )
+        .values(locked_until=utcnow() + timedelta(seconds=settings.stage_lease_seconds))
+    )
+    session.commit()
+    return result.rowcount == 1
+
+
+def fenced_stage(session: Session, ticket: StageTicket) -> StageExecution | None:
+    row = _lock_stage(session, ticket.run_id, ticket.stage)
+    if row is None or row.status != "running" or row.attempts != ticket.attempt:
+        log.warning(
+            "stale stage result discarded",
+            extra={"run_id": str(ticket.run_id), "stage": ticket.stage, "attempt": ticket.attempt},
+        )
+        session.rollback()
+        return None
+    return row
+
+
+def finish_stage(row: StageExecution, engine: str | None) -> None:
+    now = utcnow()
+    row.status = "succeeded"
+    row.engine = engine
+    row.finished_at = now
+    row.locked_until = None
+    row.duration_ms = int((now - row.started_at).total_seconds() * 1000) if row.started_at else None
+    metrics.STAGE_OUTCOMES.labels(stage=row.stage, outcome="succeeded").inc()
+    if row.duration_ms is not None:
+        metrics.STAGE_DURATION.labels(stage=row.stage).observe(row.duration_ms / 1000)
+
+
+def fail_run(
+    session: Session,
+    row: StageExecution,
+    run: ProcessingRun,
+    document: Document,
+    error: str,
+) -> None:
+    row.status = "failed"
+    row.finished_at = utcnow()
+    row.locked_until = None
+    row.last_error = error[:2000]
+    run.status = "failed"
+    run.error = error[:2000]
+    run.finished_at = utcnow()
+    metrics.STAGE_OUTCOMES.labels(stage=row.stage, outcome="failed").inc()
+    states.transition(
+        session,
+        document,
+        S.FAILED,
+        SYSTEM,
+        reason=f"{row.stage} failed after {row.attempts} attempt(s): {error}"[:500],
+        details={"run_id": str(run.id), "stage": row.stage},
+    )
+
+
+def fail_stage(
+    session: Session, ticket: StageTicket, error: str, *, retryable: bool
+) -> float | None:
+    """Record a failed attempt. Returns a retry delay in seconds, or None if terminal."""
+    row = fenced_stage(session, ticket)
+    if row is None:
+        return None
+    run = session.get(ProcessingRun, ticket.run_id)
+    document = session.get(Document, ticket.document_id, with_for_update=True)
+    row.last_error = error[:2000]
+    if retryable and row.attempts < row.max_attempts:
+        row.status = "pending"
+        row.locked_until = None
+        delay = float(min(300, 5 * 2 ** (row.attempts - 1)))
+        states.transition(session, document, STAGE_RETRY_STATUS[row.stage], SYSTEM,
+                          reason="retry scheduled")
+        audit.record(
+            session,
+            SYSTEM,
+            "stage.retry_scheduled",
+            "document",
+            document.id,
+            details={
+                "run_id": str(run.id),
+                "stage": row.stage,
+                "attempt": row.attempts,
+                "max_attempts": row.max_attempts,
+                "delay_s": delay,
+                "error": error[:300],
+            },
+        )
+        metrics.STAGE_OUTCOMES.labels(stage=row.stage, outcome="retry").inc()
+        session.commit()
+        return delay
+    fail_run(session, row, run, document, error)
+    session.commit()
+    return None
