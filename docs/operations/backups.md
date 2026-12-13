@@ -1,6 +1,6 @@
 # Plan: encrypted, automatic backups
 
-**Status: the open questions are decided (2026-12-13); steps 1 and 2 are built.** How to use it is in the [runbook](runbook.md#backup-and-restore); "today" below means before step 1.
+**Status: the open questions are decided (2026-12-13); all three steps are done.** How to use it is in the [runbook](runbook.md#backup-and-restore); "today" below means before step 1.
 
 ## Goal
 
@@ -58,6 +58,9 @@ Each step is its own commit.
    - The folder needs a marker file. When a disk isn't connected, Docker gives the container an empty folder that it can write to, and the backups would disappear inside Docker's virtual machine.
    - **Found on the way:** Prometheus didn't read changed alert rules after `make up`, because Docker doesn't restart a container when only a mounted file changes. The running deployment still had the rules from before the alert emails, without the text that the emails show. Prometheus now notices changes itself.
 3. **Switch the deployment:** create the key, set the folder, make the first backup and try to restore it on the disposable stack. Then delete the unencrypted ones, if the owner agrees.
+   - **Switched and tried on 2026-12-13.** The owner created the key and keeps the private half. The service made its first backup two seconds after it started: 228 files, 29.8 MB.
+   - **The trial restore was identical:** the owner restored that backup into an empty disposable stack with the saved private key. All 16 tables (6,960 rows) and the contents of all 228 files matched the running deployment.
+   - **The two unencrypted backups are deleted,** with the owner's approval.
 
 ## Done when
 

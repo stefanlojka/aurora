@@ -116,7 +116,8 @@ Details in the [threat model](security/threat-model.md).
 - [x] **Retention is scheduled** (2026-12-11): daily at 03:00 UTC on a maintenance worker that may only list and delete stored files (ADR 0014). CI also runs weekly, rescanning freshly built images.
 - [ ] Single host: no replication, so the recovery point is the backup interval.
 - [ ] No Kubernetes setup (`infrastructure/kubernetes/` is empty on purpose, see its README).
-- [ ] Backups are encrypted and made daily since 2026-12-13 ([runbook](operations/runbook.md#backup-and-restore)), once `make backup-key` has run. Open: switching this project's deployment ([step 3](operations/backups.md#steps)).
+- [x] **Backups are encrypted and made daily** (2026-12-13, [runbook](operations/runbook.md#backup-and-restore)), once `make backup-key` has run. This project's deployment uses them, and a trial restore was identical ([result](operations/backups.md#steps)).
+- [ ] The backups are on the same disk as AURORA. `AURORA_BACKUP_DIR` moves them to another one.
   - [x] **Bug fixed 2026-12-13:** changed alert rules only took effect when Prometheus was restarted by hand. It now notices them itself.
   - [x] **Bug fixed 2026-12-13:** a backup from before the newest table (migration 0004) couldn't be restored. The restore script now replaces the whole database, and a failure test covers it.
   - [x] **Bug fixed 2026-12-13:** after a restore on a new machine, every new document failed: the restore kept the new installation's own model file instead of the one in the backup ([details](operations/backups.md#steps)).
