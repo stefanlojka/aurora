@@ -59,6 +59,18 @@ REVIEW_HINT_MESSAGES = {
     ),
 }
 
+# The extractor's hint for an empty optional field whose label is printed with a value after it
+# (ml/extraction/missed.py). Its place is the label's.
+LIKELY_MISSED = "likely_missed"
+
+
+def _likely_missed_message(label: str) -> str:
+    name = label.lower()
+    return (
+        f"The document mentions {'an' if name[0] in 'aeiou' else 'a'} {name}, but no value could be "
+        "read. Enter it, or reject the field if the document has none."
+    )
+
 
 def route(
     classification: ClassificationOutput,
@@ -94,6 +106,8 @@ def route(
         if out is None or not out.value:
             if spec.required:
                 add(spec.name, "field_missing", f"Required field '{spec.label}' was not found")
+            elif out is not None and LIKELY_MISSED in out.review_hints:
+                add(spec.name, "field_likely_missed", _likely_missed_message(spec.label))
             continue
         for hint in out.review_hints:
             add(spec.name, "extraction_uncertain", REVIEW_HINT_MESSAGES.get(hint, hint))

@@ -17,7 +17,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.
   - On unseen layouts, `contract_value`, `due_date` and `reference_number` score F1 0.0.
-  - Version 1.1.5 (like 1.0.0 and 1.1.0 to 1.1.4) is underconfident: 28% of documents go to review although all were correct.
+  - Version 1.1.6 (like 1.0.0 and 1.1.0 to 1.1.5) is underconfident: 28% of documents go to review although all were correct.
   - Fix in progress ([ADR 0011](adr/0011-external-data-sources.md)), in slices:
     - [x] Slice 1: pinned third-party data pipeline and CUAD contracts ([report](evaluation/external-cuad.md)). 1.0.0 recognises 97.1% of the 102 test contracts but auto-accepts none; party extraction is mostly wrong (party_a 38, party_b 6 of 102 correct) and 45 / 59 of the wrong values carry no review flag.
     - [x] Slice 2: FATURA invoices (CC BY 4.0): FATURA's own held-out split, 2,000 images of 10 unseen layouts, read by the production OCR ([report](evaluation/external-fatura.md)). 1.1.0 recognises 98.0% but auto-accepts none. Dates and vendor names are never found (flagged), and 228 wrong invoice numbers and 175 wrong totals would be shown unflagged.
@@ -74,10 +74,11 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - [x] **Contract party rules returned wrong names with high confidence on real contracts** (the "between X and Y" rule matched boilerplate such as "the entire agreement between the parties ..."). Fixed in extractor `rules-1.2.0` (parties from the preamble only), developed on CUAD's training split and released as model 1.1.0. On the CUAD test split, measured once: party_a 38 → 75 and party_b 6 → 53 of 102 correct; wrong unflagged values 45 → 8 and 59 → 5. Still open: party_b is found in only 52% of real contracts (missing values are flagged for review), and three-party preambles keep only the first two.
 - [x] **OCR accuracy (CER/WER) is measured** on synthetic, machine-rendered pages: `make ocr-eval`, [report](evaluation/ocr-tesseract.md), [ADR 0004](adr/0004-ocr-engine.md). The harness found and fixed two defects in the OCR path (a contrast stretch that destroyed noisy sparse pages, and a page-segmentation mode that failed on columns and skew).
 - [x] **Transformer classifier compared** with TF-IDF (2026-12-12, pre-registered): neither bge-small nor multilingual DistilBERT met the criterion ([result](evaluation/README.md#transformer-comparison-pre-registered)). The [calibration follow-up](evaluation/README.md#follow-up-a-calibration-that-cant-collapse-bge-small-training-data-only) for bge-small failed too, so this is closed.
-- [ ] **Warn about likely misses:** an optional value that AURORA doesn't find gets no warning, even when its label is printed. [Planned with pass criteria](evaluation/README.md#warn-about-likely-misses-planned) (2026-12-13).
+- [ ] **Warn about likely misses:** an optional value that AURORA didn't find got no warning, even when its label was printed. [Planned with pass criteria](evaluation/README.md#warn-about-likely-misses-planned) (2026-12-13).
   - [x] Step 1, the rule (`rules-1.8.0`): **passes**. On the 38 check contracts, all 22 missed end dates and all 37 missed contract values get the warning.
   - [x] Date ranges printed without spaces ("04/06/26-05/03/26") get the warning too. Changed after the check, which wasn't repeated.
-  - [ ] Step 2: the message on the review screen, model 1.1.6, then CUAD's and FATURA's test splits once.
+  - [x] Step 2: the message on the review screen, model 1.1.6 (the default), and CUAD's and FATURA's test splits, measured once: few false alarms (0 of 600, 2 of 95 and 3 of 102), but only 9 missed values to catch, 3 of them caught.
+  - [ ] Update the project's deployment to 1.1.6.
 - [ ] **Still not measured:** OCR accuracy on real scans, and the Tesseract vs PaddleOCR comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):
   - [x] Swedish letters were lost with English language data (0 of 52 words read correctly). Production reads `eng+swe` since 2026-12-11 ([ADR 0004](adr/0004-ocr-engine.md)). Most diacritic errors that remain are a capital `Ö` read as `O`.

@@ -114,7 +114,7 @@ export function DocumentDetailPage() {
                                     <TableCell>{f.name}{f.required && " *"}</TableCell>
                                     <TableCell sx={{ fontFamily: "monospace" }}>{f.final_value ?? f.value ?? "–"}{f.status === "corrected" && <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>predicted: {f.value ?? "none"}</Typography>}</TableCell>
                                     <TableCell><Confidence value={f.confidence} threshold={f.threshold} /></TableCell>
-                                    <TableCell>{f.page_number ?? "–"}</TableCell>
+                                    <TableCell>{(f.value && f.page_number) || "–"}</TableCell>
                                     <TableCell>{f.status}</TableCell>
                                     <TableCell><ReasonChips reasons={f.review_reasons} /></TableCell>
                                 </TableRow>

@@ -213,6 +213,24 @@ def test_parties_match_any_annotated_party_and_wrong_confident_values_are_counte
     assert high["fields"]["party_a"]["wrong_unflagged"] == 0
 
 
+def test_warnings_about_likely_missed_values_are_counted_with_and_without_gold():
+    end = "Signed in Lund.\nExpiration date\nweekly service\n{}\n"
+    docs = [
+        _doc(end.format("05/03/26"), {"end_date": "2026-05-03"}),    # missed, warned
+        _doc("Signed in Lund.\n", {"end_date": "2026-05-03"}),      # missed, not warned
+        _doc(end.format("05/03/26")),                                # no gold, warned
+        _doc(end.format("every year")),
+        _doc("End date: 2026-05-03\n", {"end_date": "2026-05-03"}),  # found: counts nowhere
+    ]
+    counts = external_eval.likely_missed(docs, RuleBasedExtractor())
+    assert set(counts) == {"end_date", "contract_value"}  # a contract has no due date
+    assert counts["end_date"] == {"missed": 2, "missed_with_warning": 1, "no_gold_and_empty": 2,
+                                  "no_gold_with_warning": 1}
+    lines = external_report._likely_missed(counts, len(docs))
+    assert "| `end_date` | 2 | 1 (50.0%) | 2 | 1 (50.0%) | 2 (40.0%) |" in lines
+    assert "| `contract_value` | 0 | – | 5 | 0 (0.0%) | 0 (0.0%) |" in lines
+
+
 def test_report_renders_every_section():
     docs = [_doc(CONTRACT.format(start="1 March 2024"), {"start_date": "2024-03-01"},
                  ["alpha ab", "beta ltd"])]
@@ -230,6 +248,7 @@ def test_report_renders_every_section():
     }
     md = external_report.render(report)
     for heading in ("## Classification", "### Dates", "### Parties", "## What could not be scored",
+                    "## Warnings about likely missed values",
                     "## Limits", "CC BY 4.0", "`rules-9.9.9`"):
         assert heading in md
     assert "not scorable" in md  # end_date has no gold here

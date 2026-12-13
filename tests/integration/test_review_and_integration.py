@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import io
 import uuid
 
 import pytest
+from reportlab.pdfgen import canvas
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 
@@ -275,3 +277,51 @@ def test_deleting_a_reviewed_document_keeps_who_decided_but_not_what(client, aut
                and d.after in (None, {"redacted": True}) for d in decisions)
     assert session.scalar(select(func.count()).select_from(ApprovedResult)) == 0
     assert client.get("/api/v1/integration/v1/results", headers=auth("integration")).json()["items"] == []
+
+
+def _order_contract() -> bytes:
+    """Two pages; the second prints its period in a form the rules can't read."""
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, invariant=1)
+    for lines in (
+        ["SERVICE AGREEMENT", "Contract number: C-20417",
+         "This agreement is made between Lakeside County and Rosendal Bygg AB.",
+         "Start date: 2026-04-06", "The supplier provides maintenance services to the customer.",
+         "Either party may terminate the agreement in writing.", "Governing law: Sweden"],
+        ["SCHEDULE", "Expiration date", "weekly service", "on 05/03/26", "Signed by both parties"],
+    ):
+        for n, line in enumerate(lines):
+            pdf.drawString(72, 760 - 22 * n, line)
+        pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("decision", ["correct", "reject"])
+def test_a_likely_missed_value_blocks_approval_and_its_label_is_not_published_as_a_source(
+    client, auth, dispatcher, production_model, decision
+):
+    r = upload(client, auth("finance"), "contract.pdf", data=_order_contract()).json()
+    process(r["run_id"], dispatcher)
+    doc_id = r["document"]["id"]
+    results = _results(client, auth, doc_id)
+    assert results["prediction"]["label"] == "contract"
+    end = _field(results, "end_date")
+    assert end["value"] is None and end["confidence"] is None
+    assert [reason["code"] for reason in end["review_reasons"]] == ["field_likely_missed"]
+    # The label's place, for the reviewer.
+    assert end["page_number"] == 2 and len(end["bboxes"]) == 2
+
+    r = client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("finance"), json={})
+    assert r.status_code == 409 and "end_date" in r.json()["details"]["fields"]
+
+    _resolve_flags(client, auth, doc_id, {"end_date": "2027-04-05"} if decision == "correct" else {})
+    r = client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("finance"), json={})
+    assert r.status_code == 200, r.text
+    approved = r.json()
+    assert approved["fields"]["end_date"] == ("2027-04-05" if decision == "correct" else None)
+    sources = approved["provenance"]["fields"]
+    assert sources["end_date"]["page"] is None and sources["end_date"]["span"] is None
+    assert sources["end_date"]["status"] == ("corrected" if decision == "correct" else "rejected")
+    # A value that was read keeps its source.
+    assert sources["start_date"]["page"] == 1 and sources["start_date"]["span"]

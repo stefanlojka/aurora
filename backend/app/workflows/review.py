@@ -354,8 +354,12 @@ def approve_internal(
             "fields": {
                 f.name: {
                     "status": f.status,
-                    "page": f.page_number,
-                    "span": [f.span_start, f.span_end] if f.span_start is not None else None,
+                    # Where the value was read. A field nothing was read for may hold the place
+                    # of its label, which only the reviewer is shown.
+                    "page": f.page_number if f.value else None,
+                    "span": (
+                        [f.span_start, f.span_end] if f.value and f.span_start is not None else None
+                    ),
                     "extractor_version": f.extractor_version,
                     "confidence": f.confidence,
                 }

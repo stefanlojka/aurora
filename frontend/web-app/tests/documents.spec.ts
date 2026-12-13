@@ -1,4 +1,4 @@
-import { approved, document, field, results, run } from "./data";
+import { approved, document, field, reason, results, run } from "./data";
 import { expect, ok, problem, test, type MockApi } from "./mock-api";
 import type { DocumentOut, Results } from "../src/api/types";
 
@@ -92,6 +92,19 @@ test("an older approval isn't mistaken for the values on the screen", async ({ p
     show(api, doc, results({ document: doc, run: second, fields: [field("iban")], approved: approved({ provenance: { run_id: "run-2" } }) }));
     await page.reload();
     await expect(page.getByRole("alert")).toContainText("Approved by reviewer@aurora.example (human)");
+});
+
+test("a field without a value has no page, also when its label was found", async ({ page, api, signIn }) => {
+    await signIn("reviewer");
+    show(api, document(), results({ fields: [
+        field("start_date", { page_number: 1 }),
+        field("end_date", { value: null, raw_value: null, confidence: null, page_number: 2, review_reasons: [reason("field_likely_missed")] }),
+    ] }));
+    await page.goto("/documents/doc-1");
+    const cell = (name: string) => page.getByRole("row", { name: new RegExp(`^${name}`) }).getByRole("cell").nth(3);
+    await expect(cell("start_date")).toHaveText("1");
+    await expect(cell("end_date")).toHaveText("–");
+    await expect(page.getByText("field likely missed")).toBeVisible();
 });
 
 test("a failed document says why", async ({ page, api, signIn }) => {

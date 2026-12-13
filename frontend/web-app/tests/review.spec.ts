@@ -71,6 +71,30 @@ test("a required field can't be rejected, and a missing value can't be confirmed
     await expect(page.getByTestId("field-iban")).toContainText("not found");
 });
 
+test("a likely missed value shows why, marks its label, and is entered or rejected", async ({ page, api }) => {
+    const message = "The document mentions an end date, but no value could be read. Enter it, or reject the field if the document has none.";
+    let end = field("end_date", {
+        data_type: "date", value: null, raw_value: null, confidence: null, page_number: 2, bboxes: [{ x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.12 }],
+        review_reasons: [reason("field_likely_missed", message)],
+    });
+    await open(page, api, () => results({ fields: [end] }));
+    api.on("POST /documents/doc-1/review/fields/field-end_date", () => { end = { ...end, status: "rejected" }; return ok(); });
+    const row = page.getByTestId("field-end_date");
+    await expect(row).toContainText("not found");
+    await expect(page.getByRole("button", { name: "Approve" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "confirm end_date" })).toBeDisabled();
+
+    await row.getByText("field likely missed").hover();
+    await expect(page.getByRole("tooltip")).toHaveText(message);
+    await expect(page.getByAltText("Page 2")).toBeVisible();
+    await expect(page.getByTitle("end_date", { exact: true })).toHaveCount(1);
+
+    await page.getByRole("button", { name: "reject end_date" }).click();
+    await expect(row).toContainText("rejected");
+    expect(api.sent("POST /documents/doc-1/review/fields/field-end_date")[0].body).toEqual({ action: "reject" });
+    await expect(page.getByRole("button", { name: "Approve" })).toBeEnabled();
+});
+
 test("a document that isn't in review can't be changed", async ({ page, api }) => {
     await open(page, api, () => results({ document: document({ status: "APPROVED" }), fields: [field("iban")] }));
     await expect(page.getByRole("alert")).toContainText("it is not awaiting review");

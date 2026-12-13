@@ -56,7 +56,8 @@ class FieldOutput(BaseModel):
     span_start: int | None = None
     span_end: int | None = None
     bboxes: list[BBox] = Field(default_factory=list)
-    # Extractor-reported reasons to doubt the value (e.g. "possibly_truncated").
+    # Extractor-reported reasons to doubt the value (e.g. "possibly_truncated"), or, without a
+    # value, to doubt that there is none ("likely_missed"; the place is then the label's).
     review_hints: list[str] = Field(default_factory=list)
 
 

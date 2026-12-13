@@ -55,6 +55,37 @@ def test_missing_required_field_routes_but_missing_optional_does_not():
     assert not r.review_required
 
 
+def contract_fields(**change) -> list[FieldOutput]:
+    values = {"party_a": "Lakeside County", "party_b": "Rosendal Bygg AB", "contract_number": "C-17",
+              "start_date": "2026-01-01", "end_date": None, "contract_value": None}
+    return [FieldOutput(name=n, value=v, confidence=0.99 if v else None, **change.get(n, {}))
+            for n, v in values.items()]
+
+
+def route_contract(**change):
+    return route(classification(0.99, "contract"), contract_fields(**change), [],
+                 classification_threshold=0.9, field_threshold=0.5)
+
+
+def test_an_empty_optional_field_that_was_likely_missed_needs_a_decision():
+    assert not route_contract().review_required
+    hint = {"review_hints": ["likely_missed"], "page_number": 2, "span_start": 3, "span_end": 9}
+    r = route_contract(end_date=hint, contract_value=hint)
+    assert r.review_required and r.as_dict()["decision"] == "review_required"
+    assert r.field_reasons == {
+        "end_date": [{"code": "field_likely_missed", "message": (
+            "The document mentions an end date, but no value could be read. Enter it, or reject the "
+            "field if the document has none.")}],
+        "contract_value": [{"code": "field_likely_missed", "message": (
+            "The document mentions a contract value, but no value could be read. Enter it, or reject "
+            "the field if the document has none.")}],
+    }
+
+
+def test_other_hints_on_an_empty_field_mean_nothing():
+    assert not route_contract(end_date={"review_hints": ["possibly_truncated"]}).review_required
+
+
 def test_validation_failures_are_attached_to_fields():
     outcome = RuleOutcome("date_format", False, "error", "bad date", field_name="letter_date")
     r = route(classification(0.99), fields(), [outcome], classification_threshold=0.9, field_threshold=0.9)

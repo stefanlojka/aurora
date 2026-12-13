@@ -14,6 +14,7 @@ Automated results go into decisions about invoices, contracts and social-insuran
 |---|---|
 | `classification_low_confidence` | calibrated confidence < classification threshold |
 | `field_missing` | a required field for the predicted type was not found |
+| `field_likely_missed` | `due_date`, `end_date` or `contract_value` was not found, but its label is printed with a fitting value after it (since 1.1.6; [evidence](../evaluation/README.md#warn-about-likely-misses-planned)) |
 | `field_low_confidence` | field confidence < field threshold |
 | `validation_error` / `validation_warning` | deterministic rules: date format and order, IBAN checksum, positive amounts |
 | `extraction_uncertain` | the extractor flagged its own match, whatever the threshold: `possibly_truncated`, `ocr_low_confidence` (a word of the value read with OCR confidence below 0.6), `currency_marks_doubled` and `total_far_from_subtotal` (a digit of the total is probably misread; [ADR 0011](0011-external-data-sources.md)), `vendor_unlabelled` (a vendor without a label may be the customer; [ADR 0005](0005-classification-and-extraction-baselines.md)) |
@@ -27,6 +28,7 @@ Automated results go into decisions about invoices, contracts and social-insuran
 - Field actions are confirm, correct and reject. Rejecting a required field isn't allowed.
 - Reclassification realigns the field schema.
 - Approval is **blocked** until every flagged field is resolved.
+- A likely missed field shows the reviewer where its label is. The approved result names no source for it, because no value was read.
 - Every decision stores its before and after values, the actor, a comment and the model version.
 - Approval publishes an `approved_results` row for the integration API.
 - **An approved result stays published while its document is reprocessed and reviewed again.** A new approval replaces it. A rejection withdraws it, recorded as a `results.withdraw` audit event (added 2026-12-12; before that, a rejected document's earlier result stayed published). Since 2026-12-13 deleting a published document, by an admin or at the end of the retention period, is recorded the same way, with its reason. The document page and the reject dialog say when an earlier run's result is still published.
@@ -41,9 +43,9 @@ Automated results go into decisions about invoices, contracts and social-insuran
 
 ## Consequences
 
-- **Measured cost** (1.1.1 to 1.1.5, synthetic test; the same classifier):
+- **Measured cost** (1.1.1 to 1.1.6, synthetic test; the same classifier):
   - The classification threshold of 0.971 sends **28.1%** of documents to review, although all of them were correct. Calibration is underconfident.
-  - At the field threshold of 0.475 (extractors `rules-1.3.0` to `rules-1.7.0`; `rules-1.2.0` gave the same threshold), 99.97% of fields are auto-accepted, at 98.2% precision. In 1.0.0 (`rules-1.1.0`) the threshold was 0.539 and test precision 96.8%, slightly below the 97% validation target. The threshold is re-selected whenever the extractor changes, which means a new model version.
+  - At the field threshold of 0.475 (extractors `rules-1.3.0` to `rules-1.8.0`; `rules-1.2.0` gave the same threshold), 99.97% of fields are auto-accepted, at 98.2% precision. In 1.0.0 (`rules-1.1.0`) the threshold was 0.539 and test precision 96.8%, slightly below the 97% validation target. The threshold is re-selected whenever the extractor changes, which means a new model version.
 - **On third-party documents** the synthetic-only 1.1.1, 1.1.2 and 1.1.3 auto-accept none of CUAD's 102 test contracts and none of FATURA's 2,000 test invoices: all of them go to review. 1.1.4 has the same classifier and was measured on CUAD, with the same result. 1.2.1, trained on those sources' training splits as well, auto-accepts 99 and 2,000, with no wrong type accepted ([ADR 0011](0011-external-data-sources.md)).
 - **The next improvement is recalibration**, measured against the same gates, to cut the needless review load without raising overconfidence.
 - **Integration clients are told about withdrawals when they poll** `GET /integration/v1/changes` (since 2026-12-13, [plan](../api/withdrawn-results.md)), which lists approved and withdrawn results in the order they were saved. Nothing is pushed to them. A client that only polls `/results` keeps its copy until it asks for that document again and gets 404.

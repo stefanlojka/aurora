@@ -59,7 +59,7 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 | `GET /documents?q=&limit=&offset=` | `{items, total}`: visible documents, newest first (`limit` up to 200, default 50). `document_type` is set once a person has decided; `predicted_type` is the model's answer for the current run. |
 | `GET /documents/search?q=&limit=&offset=` | `{items, total}`: full-text search over extracted text (PostgreSQL `websearch_to_tsquery`), with highlighted snippets; `limit` up to 100, default 20 |
 | `GET /documents/{id}` | Metadata and status |
-| `GET /documents/{id}/results` | Current run: classification, fields with confidence, page, span and boxes, validation, routing reasons |
+| `GET /documents/{id}/results` | Current run: classification, fields with confidence, page, span and boxes, validation, routing reasons. A field with the reason `field_likely_missed` has no value; its page, span and boxes are its label's |
 | `GET /documents/{id}/history` | All runs, review decisions and audit events |
 | `GET /documents/{id}/pages`, `…/pages/{n}/image`, `…/content` | Page list, rendered page PNG, original file (downloads are audited) |
 | `POST /documents/{id}/reprocess` | New run (for example after a model promotion or a failure) |

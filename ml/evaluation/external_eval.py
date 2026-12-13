@@ -11,6 +11,9 @@ Everything here measures; nothing tunes. The numbers answer three questions:
   with no extractor hint, is shown unflagged, so it is approved unless a reviewer happens
   to notice it (and accepted with no human at all when the document is not routed to
   review).
+  An empty optional field is only flagged when its label is printed with a value after it
+  (`likely_missed`): how many missed values that catches, and how often it warns although
+  no value is annotated.
 * Coverage: what could not be scored, and why.
 """
 
@@ -25,7 +28,8 @@ import numpy as np
 from ml.datasets.cuad import ExternalDocument, normalize_party
 from ml.evaluation import metrics as M
 from ml.evaluation.metrics import bootstrap_ci
-from ml.extraction.extractor import RuleBasedExtractor
+from ml.extraction import missed
+from ml.extraction.extractor import LIKELY_MISSED, RuleBasedExtractor
 
 PARTY_FIELDS = ("party_a", "party_b")
 
@@ -166,6 +170,26 @@ def extract(docs: Sequence[ExternalDocument], extractor: RuleBasedExtractor,
     return {"field_threshold": threshold, "fields": out}
 
 
+def likely_missed(docs: Sequence[ExternalDocument], extractor: RuleBasedExtractor) -> dict:
+    """Empty optional fields, with and without the warning that a value was likely missed."""
+    out = {}
+    found = _found(docs, extractor)
+    for name in missed.LABELS:
+        counts = {"missed": 0, "missed_with_warning": 0, "no_gold_and_empty": 0,
+                  "no_gold_with_warning": 0}
+        for d, f in zip(docs, found, strict=True):
+            e = f.get(name)
+            if e is None or e.value:
+                continue
+            empty, warned = (("missed", "missed_with_warning") if name in d.fields
+                             else ("no_gold_and_empty", "no_gold_with_warning"))
+            counts[empty] += 1
+            counts[warned] += LIKELY_MISSED in e.review_hints
+        if any(name in f for f in found):
+            out[name] = counts
+    return out
+
+
 def by_group(docs: Sequence[ExternalDocument], classifier, extractor: RuleBasedExtractor,
              thresholds: dict, fields: Sequence[str]) -> dict:
     """Per layout: a source with few layouts can look good on average and fail on one."""
@@ -197,6 +221,7 @@ def evaluate(docs: Sequence[ExternalDocument], classifier, extractor: RuleBasedE
         "classification": classify(docs, classifier, thresholds["classification"]),
         "extraction_given_type": extract(docs, extractor, thresholds["field"], fields,
                                          party_fields),
+        "likely_missed": likely_missed(docs, extractor),
     }
     if all(d.group for d in docs):
         out["by_group"] = by_group(docs, classifier, extractor, thresholds, fields)

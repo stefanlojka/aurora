@@ -248,8 +248,38 @@ def render(report: dict) -> str:
     ] if in_text else []
     if any("docs_with_gold" in f for f in ext["fields"].values()):
         lines += _parties(ext, syn)
+    lines += _likely_missed(res.get("likely_missed", {}), split["n"])
     lines += _by_group(res.get("by_group", {}))
     return _tail(lines, split, text)
+
+
+def _likely_missed(fields: dict, documents: int) -> list[str]:
+    if not fields:
+        return []
+    lines = [
+        "",
+        "## Warnings about likely missed values",
+        "",
+        "An empty optional field gets a warning when its label is printed with a fitting value "
+        "close behind it. *Missed* counts documents with an annotated value that wasn't found. "
+        "*No annotated value* counts documents where the field is empty and none is annotated: "
+        "the annotation can be incomplete, so not every warning there is wrong.",
+        "",
+        _row(["field", "missed", "of these with a warning", "no annotated value",
+              "of these with a warning", "documents with a warning"]),
+        _row(["---"] * 6),
+    ]
+    for name, c in fields.items():
+        warned = c["missed_with_warning"] + c["no_gold_with_warning"]
+
+        def share(k: int, n: int) -> str:
+            return f"{k} ({_pct(k / n)})" if n else "–"
+
+        lines.append(_row([f"`{name}`", c["missed"], share(c["missed_with_warning"], c["missed"]),
+                           c["no_gold_and_empty"],
+                           share(c["no_gold_with_warning"], c["no_gold_and_empty"]),
+                           share(warned, documents)]))
+    return lines
 
 
 def _parties(ext: dict, syn: dict) -> list[str]:

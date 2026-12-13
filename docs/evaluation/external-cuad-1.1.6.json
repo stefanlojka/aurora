@@ -1,0 +1,211 @@
+{
+  "label": "contract",
+  "model": {
+    "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb",
+    "extractor_version": "rules-1.8.0",
+    "name": "document-classifier",
+    "thresholds": {
+      "classification": 0.971,
+      "field": 0.475,
+      "selection": {
+        "classification_target_accuracy": 0.99,
+        "field_target_precision": 0.97,
+        "selected_on": "validation split"
+      }
+    },
+    "training_sources": [
+      "synthetic"
+    ],
+    "version": "1.1.6"
+  },
+  "results": {
+    "classification": {
+      "accuracy": 0.9706,
+      "accuracy_ci95": [
+        0.9314,
+        1.0
+      ],
+      "auto_accepted": 0,
+      "auto_accepted_correct": 0,
+      "auto_accepted_wrong": 0,
+      "confidence_quantiles": {
+        "10": 0.7924,
+        "50": 0.8786,
+        "90": 0.9264
+      },
+      "n": 102,
+      "predicted": {
+        "application": 1,
+        "contract": 99,
+        "correspondence": 2
+      },
+      "sent_to_review": 102,
+      "threshold": 0.971
+    },
+    "extraction_given_type": {
+      "field_threshold": 0.475,
+      "fields": {
+        "end_date": {
+          "correct_flagged": 0,
+          "gold": 0,
+          "predicted_on_docs_without_gold": 7,
+          "recall_ci95": null,
+          "scores": null,
+          "wrong_day_month_swapped": 0,
+          "wrong_unflagged": 0
+        },
+        "party_a": {
+          "docs_with_gold": 102,
+          "found_rate": 0.7353,
+          "found_rate_ci95": [
+            0.6471,
+            0.8235
+          ],
+          "match_rate_when_predicted": 0.9036,
+          "matches_an_annotated_party": 75,
+          "near_misses": 5,
+          "predicted": 83,
+          "wrong_unflagged": 8
+        },
+        "party_b": {
+          "docs_with_gold": 102,
+          "found_rate": 0.5196,
+          "found_rate_ci95": [
+            0.4216,
+            0.6176
+          ],
+          "match_rate_when_predicted": 0.8833,
+          "matches_an_annotated_party": 53,
+          "near_misses": 6,
+          "predicted": 60,
+          "wrong_unflagged": 5
+        },
+        "start_date": {
+          "correct_flagged": 0,
+          "gold": 33,
+          "predicted_on_docs_without_gold": 3,
+          "recall_ci95": [
+            0.0303,
+            0.2424
+          ],
+          "scores": {
+            "exact_match": 0.1212,
+            "f1": 0.2162,
+            "precision": 1.0,
+            "recall": 0.1212,
+            "support": 33
+          },
+          "wrong_day_month_swapped": 0,
+          "wrong_unflagged": 0
+        }
+      }
+    },
+    "likely_missed": {
+      "contract_value": {
+        "missed": 0,
+        "missed_with_warning": 0,
+        "no_gold_and_empty": 102,
+        "no_gold_with_warning": 3
+      },
+      "end_date": {
+        "missed": 0,
+        "missed_with_warning": 0,
+        "no_gold_and_empty": 95,
+        "no_gold_with_warning": 2
+      }
+    }
+  },
+  "source": {
+    "archive": "data.zip",
+    "citation": "Hendrycks, Burns, Chen and Ball (2021). CUAD: An Expert-Annotated NLP Dataset for Legal Contract Review. NeurIPS 2021 Datasets and Benchmarks.",
+    "document_types": [
+      "contract"
+    ],
+    "homepage": "https://www.atticusprojectai.org/cuad",
+    "license": "CC BY 4.0",
+    "license_evidence": "https://www.atticusprojectai.org/cuad and https://www.atticusprojectai.org/legal/ (the GitHub repository itself has no license file)",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "name": "cuad",
+    "sha256": "f8161d18bea4e9c05e78fa6dda61c19c846fb8087ea969c172753bc2f45b999a",
+    "title": "CUAD v1: Contract Understanding Atticus Dataset",
+    "url": "https://github.com/TheAtticusProject/cuad/raw/67faa0e6023b04fcaae6cc09497ab00e5d63a2a2/data.zip"
+  },
+  "split": {
+    "description": "CUAD's own test split (`test.json`)",
+    "excluded": {
+      "end_date:no_annotation": 24,
+      "end_date:not_a_date": 78,
+      "start_date:no_annotation": 32,
+      "start_date:not_a_date": 37
+    },
+    "manifest": {
+      "source": "cuad",
+      "split": "CUAD's own test.json",
+      "test": {
+        "excluded": {
+          "end_date:no_annotation": 24,
+          "end_date:not_a_date": 78,
+          "start_date:no_annotation": 32,
+          "start_date:not_a_date": 37
+        },
+        "gold": {
+          "end_date": 0,
+          "parties": 102,
+          "start_date": 33
+        },
+        "n": 102,
+        "sha256": "a9974d03e4b9fee6e95313d8e30de8561a11c5cba19bd2fb90f27e4d2c96477c"
+      },
+      "train": {
+        "excluded": {
+          "end_date:no_annotation": 73,
+          "end_date:not_a_date": 334,
+          "parties:no_annotation": 1,
+          "start_date:ambiguous_numeric_date": 1,
+          "start_date:no_annotation": 88,
+          "start_date:not_a_date": 152
+        },
+        "gold": {
+          "end_date": 1,
+          "parties": 407,
+          "start_date": 167
+        },
+        "n": 408,
+        "sha256": "154d7c137ac591c4e735b2c97bfff25c45cde45a4cc9a68dbb41460ff5199044"
+      }
+    },
+    "n": 102,
+    "name": "test"
+  },
+  "synthetic_reference": {
+    "class_recall": 1.0,
+    "fields": {
+      "applicant_name": 0.9846,
+      "application_date": 0.9686,
+      "application_number": 0.9815,
+      "contract_number": 0.9447,
+      "contract_value": 1.0,
+      "currency": 0.9917,
+      "due_date": 0.9736,
+      "end_date": 0.9929,
+      "iban": 0.9545,
+      "incapacity_from": 0.9659,
+      "incapacity_to": 0.9659,
+      "invoice_date": 0.9875,
+      "invoice_number": 0.9538,
+      "issue_date": 1.0,
+      "letter_date": 0.9861,
+      "party_a": 0.9664,
+      "party_b": 0.958,
+      "patient_name": 0.9556,
+      "physician_name": 0.9667,
+      "reference_number": 0.9402,
+      "sender": 0.9176,
+      "service_requested": 0.975,
+      "start_date": 0.9561,
+      "subject": 0.9471,
+      "total_amount": 0.977,
+      "vendor_name": 0.9221
+    }
+  }
+}
