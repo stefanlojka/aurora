@@ -1,6 +1,6 @@
-# Plan: split the `workflows` module
+# Splitting the `workflows` module
 
-- **Status:** accepted (2026-12-13). Steps 1 and 2 are done; step 3 is not started. The problem below describes the code before step 2.
+- **Status:** accepted (2026-12-13). All three steps are done (2026-12-13). The problem below describes the code before them.
 - **Goal:** each file does one job, and CI stops the parts from growing back together. Nothing a user, an integration client or an operator sees changes.
 
 ## The problem
@@ -81,7 +81,7 @@ Every commit leaves the tests passing.
    - the three import rules;
    - `app.workflows.processing` in the package list of `pyproject.toml`, and a test that every package is listed. The list is kept by hand, and the images install from it, so a forgotten package would break them while local tests pass;
    - the documents that name the old file: [ADR 0001](../adr/0001-modular-monolith-and-workers.md) (with a dated note on the split), [02](../02-architecture.md), the [diagrams](diagrams.md) and the [to-do list](../todo.md).
-3. **Break up `complete_inference`.** It is 134 lines long: it decides the routing, stores three kinds of rows, writes three audit events and may approve. It becomes a short function that calls one helper for each part, in the same order and the same transaction.
+3. **Break up `complete_inference`** (done 2026-12-13). It was 132 lines long: it decided the routing, stored three kinds of rows, wrote three audit events and could approve. It is now a short function that calls one helper for each part, in the same order and the same transaction.
 
 ## Pass criteria
 
@@ -101,6 +101,12 @@ Checked on 2026-12-13:
 - The full test suite passes (695 passed, 1 skipped), and existing tests changed only in imports and module names.
 - Each new import rule reported a deliberate violation, and so did a file without a place, in `workflows` and in `processing`.
 - The four images build and import what they run. On a temporary copy of the stack, the 9 sample documents reached review and the 7 browser tests passed. A document whose queued message was deleted was recovered by the maintenance worker, and deletion and the retention purge worked.
+
+### Result of step 3
+
+`complete_inference` has 40 lines and reads as the list of what happens: check the lease, validate, route, store, record, approve if allowed. Storing the prediction, the fields and the validation results, and writing the metrics and audit events, are four private functions in the same file.
+
+To check that nothing changed, every table row, audit event and metric that a run produces was recorded with the old and the new code: the 9 sample documents, with automatic approval off and on (with it on, 5 were approved). Apart from IDs, timestamps and durations, which were left out, the 7,823 values are identical except for one checksum of the test model package, which is new in every test run.
 
 ## Risks
 

@@ -16,7 +16,7 @@ from app.core.queue import TASK_INFERENCE, Dispatcher
 from app.documents.models import Document
 from app.documents.models import DocumentStatus as S
 from app.workflows import review, states, validation
-from app.workflows.contracts import InferenceOutput, OcrOutput
+from app.workflows.contracts import ClassificationOutput, InferenceOutput, OcrOutput
 from app.workflows.models import (
     ClassificationPrediction,
     DocumentPage,
@@ -24,7 +24,7 @@ from app.workflows.models import (
     ProcessingRun,
     ValidationResult,
 )
-from app.workflows.processing.routing import route
+from app.workflows.processing.routing import Routing, route
 from app.workflows.processing.stages import StageTicket, fenced_stage, finish_stage, safe_dispatch
 from app.workflows.schemas import fields_for
 
@@ -85,26 +85,45 @@ def complete_inference(
         return False
     run = session.get(ProcessingRun, ticket.run_id)
     document = session.get(Document, ticket.document_id, with_for_update=True)
-    for model in (ClassificationPrediction, ExtractedField):
+    for model in (ClassificationPrediction, ExtractedField, ValidationResult):
         session.execute(delete(model).where(model.run_id == ticket.run_id))
-    session.execute(delete(ValidationResult).where(ValidationResult.run_id == ticket.run_id))
 
     cls = output.classification
     cls_threshold = settings.classification_threshold_override or cls.threshold
     fld_threshold = settings.field_threshold_override or output.field_threshold
-    by_name = {f.name: f for f in output.fields}
-    specs = fields_for(cls.label)
-    values = {spec.name: by_name[spec.name].value if spec.name in by_name else None for spec in specs}
-    outcomes = validation.validate(cls.label, values)
+    found = {f.name: f.value for f in output.fields}
+    outcomes = validation.validate(
+        cls.label, {spec.name: found.get(spec.name) for spec in fields_for(cls.label)}
+    )
     routing = route(
         cls, output.fields, outcomes, classification_threshold=cls_threshold,
         field_threshold=fld_threshold,
     )
 
+    _store_prediction(session, run, cls, cls_threshold)
+    _store_fields(session, run, output, routing, fld_threshold)
+    _store_outcomes(session, run, outcomes)
+    finish_stage(row, f"{cls.model_name}:{cls.model_version}+{output.extractor_version}")
+    run.status = "succeeded"
+    run.finished_at = utcnow()
+    run.routing = routing.as_dict()
+    _record_decision(session, run, output, outcomes, routing)
+
+    states.transition(session, document, S.IN_REVIEW, SYSTEM)
+    if settings.auto_approve_straight_through and not routing.review_required:
+        session.flush()  # approval reads this run's prediction and fields back
+        review.approve_internal(session, document, run, SYSTEM, mode="auto")
+    session.commit()
+    return True
+
+
+def _store_prediction(
+    session: Session, run: ProcessingRun, cls: ClassificationOutput, threshold: float
+) -> None:
     session.add(
         ClassificationPrediction(
             run_id=run.id,
-            document_id=document.id,
+            document_id=run.document_id,
             model_name=cls.model_name,
             model_version=cls.model_version,
             model_version_id=uuid.UUID(cls.model_version_id) if cls.model_version_id else None,
@@ -112,23 +131,30 @@ def complete_inference(
             label=cls.label,
             confidence=cls.confidence,
             probabilities=cls.probabilities,
-            threshold=cls_threshold,
+            threshold=threshold,
             latency_ms=cls.latency_ms,
         )
     )
-    for spec in specs:
+
+
+def _store_fields(
+    session: Session, run: ProcessingRun, output: InferenceOutput, routing: Routing, threshold: float
+) -> None:
+    """One row for each field of the document type, also for those that weren't found."""
+    by_name = {f.name: f for f in output.fields}
+    for spec in fields_for(output.classification.label):
         out = by_name.get(spec.name)
         session.add(
             ExtractedField(
                 run_id=run.id,
-                document_id=document.id,
+                document_id=run.document_id,
                 name=spec.name,
                 data_type=spec.data_type,
                 required=spec.required,
                 raw_value=out.raw_value if out else None,
                 value=out.value if out else None,
                 confidence=out.confidence if out else None,
-                threshold=fld_threshold,
+                threshold=threshold,
                 page_number=out.page_number if out else None,
                 span_start=out.span_start if out else None,
                 span_end=out.span_end if out else None,
@@ -137,6 +163,11 @@ def complete_inference(
                 review_reasons=routing.field_reasons.get(spec.name, []),
             )
         )
+
+
+def _store_outcomes(
+    session: Session, run: ProcessingRun, outcomes: list[validation.RuleOutcome]
+) -> None:
     for o in outcomes:
         session.add(
             ValidationResult(
@@ -150,22 +181,23 @@ def complete_inference(
                 message=o.message,
             )
         )
-    finish_stage(row, f"{cls.model_name}:{cls.model_version}+{output.extractor_version}")
-    run.status = "succeeded"
-    run.finished_at = utcnow()
-    run.routing = routing.as_dict()
 
+
+def _record_decision(
+    session: Session,
+    run: ProcessingRun,
+    output: InferenceOutput,
+    outcomes: list[validation.RuleOutcome],
+    routing: Routing,
+) -> None:
+    """Metrics and audit events: what was predicted, what failed validation, where it goes."""
+    cls = output.classification
+    decision = routing.as_dict()["decision"]
     metrics.PREDICTIONS.labels(model=cls.model_name, version=cls.model_version, label=cls.label).inc()
-    metrics.ROUTING.labels(
-        decision="review_required" if routing.review_required else "straight_through"
-    ).inc()
-    audit.record(
-        session,
-        SYSTEM,
-        "prediction.recorded",
-        "document",
-        document.id,
-        details={
+    metrics.ROUTING.labels(decision=decision).inc()
+    failed = [o.severity for o in outcomes if not o.passed]
+    events = {
+        "prediction.recorded": {
             "run_id": str(run.id),
             "model": cls.model_name,
             "model_version": cls.model_version,
@@ -174,38 +206,16 @@ def complete_inference(
             "confidence": round(cls.confidence, 4),
             "extractor_version": output.extractor_version,
         },
-    )
-    failed = [o for o in outcomes if not o.passed]
-    audit.record(
-        session,
-        SYSTEM,
-        "validation.completed",
-        "document",
-        document.id,
-        details={
+        "validation.completed": {
             "ruleset_version": validation.RULESET_VERSION,
-            "errors": sum(1 for o in failed if o.severity == "error"),
-            "warnings": sum(1 for o in failed if o.severity == "warning"),
+            "errors": failed.count("error"),
+            "warnings": failed.count("warning"),
         },
-    )
-    audit.record(
-        session,
-        SYSTEM,
-        "routing.decided",
-        "document",
-        document.id,
-        details={
-            "decision": routing.as_dict()["decision"],
+        "routing.decided": {
+            "decision": decision,
             "document_reasons": [r["code"] for r in routing.document_reasons],
             "fields_flagged": sorted(routing.field_reasons),
         },
-    )
-
-    if not routing.review_required and settings.auto_approve_straight_through:
-        session.flush()  # approval reads this run's prediction and fields back
-        states.transition(session, document, S.IN_REVIEW, SYSTEM)
-        review.approve_internal(session, document, run, SYSTEM, mode="auto")
-    else:
-        states.transition(session, document, S.IN_REVIEW, SYSTEM)
-    session.commit()
-    return True
+    }
+    for action, details in events.items():
+        audit.record(session, SYSTEM, action, "document", run.document_id, details=details)
