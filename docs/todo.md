@@ -76,7 +76,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 - [x] **Transformer classifier compared** with TF-IDF (2026-12-12, pre-registered): neither bge-small nor multilingual DistilBERT met the criterion ([result](evaluation/README.md#transformer-comparison-pre-registered)). The [calibration follow-up](evaluation/README.md#follow-up-a-calibration-that-cant-collapse-bge-small-training-data-only) for bge-small failed too, so this is closed.
 - [ ] **Warn about likely misses:** an optional value that AURORA doesn't find gets no warning, even when its label is printed. [Planned with pass criteria](evaluation/README.md#warn-about-likely-misses-planned) (2026-12-13).
   - [x] Step 1, the rule (`rules-1.8.0`): **passes**. On the 38 check contracts, all 22 missed end dates and all 37 missed contract values get the warning.
-  - [ ] Date ranges printed without spaces ("04/06/26-05/03/26") get no warning yet.
+  - [x] Date ranges printed without spaces ("04/06/26-05/03/26") get the warning too. Changed after the check, which wasn't repeated.
   - [ ] Step 2: the message on the review screen, model 1.1.6, then CUAD's and FATURA's test splits once.
 - [ ] **Still not measured:** OCR accuracy on real scans, and the Tesseract vs PaddleOCR comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):

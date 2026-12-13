@@ -547,6 +547,7 @@ def _field(doc_type, name, *pages):
 
 @pytest.mark.parametrize(("doc_type", "name", "text", "label"), [
     ("contract", "end_date", "Order 17\nFlight\nWeekly\n04/06/26 to 05/03/26\n", "Flight"),
+    ("contract", "end_date", "Order 17\nFlight 04/06/26-05/03/26\nWeekly\n", "Flight"),
     ("contract", "end_date", "Station copy\nEnd Date  Buyer  Office\n05/03/26  Team 4  North\n", "End Date"),
     ("contract", "contract_value", "Spots and totals\nweek 1\n1,250.00\n", "totals"),
     ("contract", "contract_value", "Grand Total: 24 spots\n", "Grand Total"),
