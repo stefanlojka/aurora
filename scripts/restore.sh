@@ -20,10 +20,17 @@ echo "[restore] stopping application services"
 docker compose stop $APP_SERVICES >/dev/null 2>&1
 
 echo "[restore] database"
-# --clean drops existing objects first (the audit append-only trigger guards row
-# UPDATE/DELETE, not DROP TABLE); --single-transaction makes it all-or-nothing.
-docker compose exec -T postgres sh -c \
-    'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --single-transaction' \
+# Everything is dropped first, also tables the backup doesn't know because it is older than the
+# last update (pg_restore --clean would fail on those). One transaction makes it all-or-nothing:
+# COMMIT is only sent once the whole backup has been read.
+docker compose exec -T postgres bash -c '
+    set -o pipefail
+    {
+        echo "BEGIN; SET LOCAL client_min_messages = warning;"
+        echo "DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner;"
+        echo "GRANT USAGE ON SCHEMA public TO PUBLIC;"
+        pg_restore --no-owner --file - && echo "COMMIT;"
+    } | psql -X -q -o /dev/null -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
     < "$source_dir/postgres.dump"
 
 echo "[restore] object storage"

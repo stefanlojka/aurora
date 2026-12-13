@@ -116,6 +116,7 @@ Details in the [threat model](security/threat-model.md).
 - [ ] Single host: no replication, so the recovery point is the backup interval.
 - [ ] No Kubernetes setup (`infrastructure/kubernetes/` is empty on purpose, see its README).
 - [ ] Backups are unencrypted, contain personal data and are only made by hand. **[Plan for encrypted, automatic backups](operations/backups.md)** (2026-12-13), not started.
+  - [x] **Bug fixed 2026-12-13:** a backup from before the newest table (migration 0004) couldn't be restored. The restore script now replaces the whole database, and a failure test covers it.
 
 ## Architecture and code
 

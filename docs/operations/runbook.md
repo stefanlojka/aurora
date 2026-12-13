@@ -224,7 +224,7 @@ The database and object snapshots are taken a few seconds apart. An object writt
 
 1. Verify the checksums.
 2. Stop the application services.
-3. `pg_restore --clean --single-transaction`.
+3. Replace the whole database in one transaction. If anything fails, for example because the backup is cut off, the database stays as it was. A backup from before an update works too.
 4. Mirror the buckets back, removing objects that aren't in the backup.
 5. Restart the application services. This step runs even if an earlier step failed. `init` runs again first: it migrates an older backup and resets the rights of the services' database roles, which an older backup may lack.
 

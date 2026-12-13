@@ -6,6 +6,7 @@
 #
 # Usage: scripts/check-stack.sh start [AURORA_SETTING=value ...]   build and start it from scratch
 #        scripts/check-stack.sh compose <args>                     docker compose on it
+#        scripts/check-stack.sh script <name> <args>               run its copy of scripts/<name> on it
 #        scripts/check-stack.sh stop                               remove it with its data and images
 #
 # It runs a copy of the working tree in artifacts/check-stack, without git-ignored files: the
@@ -17,10 +18,13 @@ DIR=$PWD/artifacts/check-stack
 
 # Settings come only from the copy's .env. Exported ones would win over it, and the test suite
 # exports its own bucket names.
-compose() {
+clean_env() {
     env -i PATH="$PATH" HOME="$HOME" DOCKER_HOST="${DOCKER_HOST:-}" \
-        DOCKER_CONTEXT="${DOCKER_CONTEXT:-}" DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}" \
-        docker compose --project-name "$PROJECT" --project-directory "$DIR" \
+        DOCKER_CONTEXT="${DOCKER_CONTEXT:-}" DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}" "$@"
+}
+
+compose() {
+    clean_env docker compose --project-name "$PROJECT" --project-directory "$DIR" \
         --file "$DIR/docker-compose.yml" --env-file "$DIR/.env" "$@"
 }
 
@@ -72,9 +76,16 @@ case "$command" in
         compose up --detach --build --wait --wait-timeout 600
         ;;
     compose) compose "$@" ;;
+    script)
+        name=${1:?which script?}
+        shift
+        # Scripts call plain `docker compose`: these settings keep it on this stack.
+        clean_env COMPOSE_PROJECT_NAME="$PROJECT" COMPOSE_FILE="$DIR/docker-compose.yml" \
+            "$DIR/scripts/$name" "$@"
+        ;;
     stop) remove ;;
     *)
-        sed -n '2,12s/^# \{0,1\}//p' "$0" >&2
+        sed -n '2,13s/^# \{0,1\}//p' "$0" >&2
         exit 64
         ;;
 esac

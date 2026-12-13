@@ -39,11 +39,20 @@ for pid in filter(str.isdigit, os.listdir("/proc")):
 """
 
 
-def compose(*args: str, stdin: str = "") -> str:
-    done = subprocess.run([str(SCRIPT), "compose", *args], capture_output=True, text=True,  # noqa: S603
+def check_stack(command: str, *args: str, stdin: str = "") -> str:
+    done = subprocess.run([str(SCRIPT), command, *args], capture_output=True, text=True,  # noqa: S603
                           input=stdin, timeout=300, check=False)
-    assert done.returncode == 0, f"docker compose {' '.join(args[:3])}: {done.stderr[-500:]}"
+    assert done.returncode == 0, f"{command} {' '.join(args[:3])}: {done.stderr[-500:]}"
     return done.stdout
+
+
+def compose(*args: str, stdin: str = "") -> str:
+    return check_stack("compose", *args, stdin=stdin)
+
+
+def run_script(name: str, *args: str) -> str:
+    """Run the stack's own copy of a script; it finds relative paths inside that copy."""
+    return check_stack("script", name, *args)
 
 
 def wait_until(condition: Callable[[], object], seconds: float, what: str):
