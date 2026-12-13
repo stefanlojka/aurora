@@ -10,6 +10,8 @@ The API's role uses every table, but changes only the columns its code changes, 
 touch the schema, past audit events or a model's recorded evidence. The integration tests run
 the API as this role. Only `init` uses the owner role, which is a superuser.
 
+The backup's role may read every table and change nothing.
+
 `ensure_role` is idempotent and runs on every deployment (scripts/bootstrap.sh) after
 the migrations: it revokes everything first, so a privilege removed here is removed
 from the database too, and tables added later stay closed until listed here.
@@ -137,6 +139,19 @@ def ensure_role(conn: Connection, role: str, password: str, grants: Grants) -> N
                     sql.Identifier(table), name))
         cur.execute("SELECT pg_get_serial_sequence('audit_events', 'id')")
         sequence = cur.fetchone()[0]
-        if sequence:
+        if sequence and "audit_events" in grants:
             cur.execute(sql.SQL("GRANT USAGE ON SEQUENCE {} TO {}").format(
                 sql.SQL(sequence), name))
+
+
+def ensure_backup_role(conn: Connection, role: str, password: str) -> None:
+    """Create or update the read-only role that pg_dump uses.
+
+    Runs after the migrations, so it covers new tables. The built-in pg_read_all_data would
+    also show the password hashes of all database roles.
+    """
+    ensure_role(conn, role, password, {})
+    with conn.connection.dbapi_connection.cursor() as cur:
+        for kind in ("TABLES", "SEQUENCES"):
+            cur.execute(sql.SQL("GRANT SELECT ON ALL " + kind + " IN SCHEMA public TO {}").format(
+                sql.Identifier(role)))

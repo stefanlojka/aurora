@@ -210,34 +210,34 @@ All model operations are audited. Promotion and rollback are immediate: workers 
 ## Backup and restore
 
 ```bash
-make backup                                   # scripts/backup.sh → backups/<UTC timestamp>/
-scripts/restore.sh backups/<timestamp> --yes  # DESTRUCTIVE
+make backup-key   # once: creates the key and shows the private half, then run `make up`
+make backup       # writes backups/aurora-<UTC timestamp>.tar.age
+scripts/restore.sh backups/aurora-<timestamp>.tar.age --yes   # DESTRUCTIVE, asks for the private key
 ```
 
-**Backup** runs online:
+**The key.** Backups are encrypted with [age](https://age-encryption.org). `.env` holds only the public key, which can make backups but not open them. The private key is shown once, by `make backup-key`, which asks for it back before it changes anything. Keep it in a password manager, and best also on paper. **Without it no backup can be restored, and nobody can recover it.** `scripts/backup-key.sh --replace` creates a new pair; backups made before still need the old key.
 
-- `pg_dump -Fc` gives a consistent snapshot, including the audit log.
-- Every bucket is mirrored with the MinIO client, run as a one-off container.
-- A `SHA256SUMS` manifest is written.
+**Backup** runs online and writes one file:
 
-The database and object snapshots are taken a few seconds apart. An object written between them has no database row and is ignored, so this is harmless.
+- the database (`pg_dump`, a consistent snapshot, including the audit log), then AURORA's three buckets, then the SHA-256 of everything;
+- encrypted while it is written, so nothing readable reaches the disk. The file gets its final name only when it is complete;
+- with accounts that can only read: the database role `aurora_backup` and the storage user `aurora-backup`.
+
+The files are copied after the database. One written in between has no database row and is ignored, so this is harmless. `.env` isn't included: a restore works with a new one.
+
+**Another folder:** set `AURORA_BACKUP_DIR` in `.env` to the full path of an existing folder, for example on another disk. It must be shared with Docker (Colima shares only the home folder by default); `make backup` fails if the file doesn't arrive there.
 
 **Restore** proceeds as follows:
 
-1. Verify the checksums.
+1. Decrypt the backup into a private folder inside `backups/`, then verify the checksums. With a wrong key or a damaged file it ends here, before anything is stopped. The readable copy is removed at the end; only if the computer stops in the middle, delete `backups/.restore.*` by hand.
 2. Stop the application services.
-3. Replace the whole database in one transaction. If anything fails, for example because the backup is cut off, the database stays as it was. A backup from before an update works too.
-4. Mirror the buckets back, removing objects that aren't in the backup.
-5. Restart the application services. This step runs even if an earlier step failed. `init` runs again first: it migrates an older backup and resets the rights of the services' database roles, which an older backup may lack.
+3. Replace the whole database in one transaction. If anything fails, for example because the backup is cut off, the database stays as it was. A backup from before an update works too, and so does one of the unencrypted folders made until 2026-12-13.
+4. Copy every file of the backup back, then remove the objects that aren't in it.
+5. Restart the application services. This step runs even if an earlier step failed. `init` runs again first: it migrates an older backup and resets the rights of the services' database roles, which a backup doesn't contain.
 
-**Tested restore drill** (done during development; repeat it after changing storage or schema):
+**Tested on every push** (`tests/failures/test_restore.py`, with the real scripts): a backup is restored into an emptied system, and every table and every file is the same as before; a backup from before an update is restored; and a wrong key, a changed byte or a missing end changes nothing.
 
-1. Take a backup.
-2. Delete a document through the API, which removes its original and derived objects.
-3. Restore.
-4. Check that the document count, the original's SHA-256 and the audit-event count match the backup, and that new uploads process end to end (Playwright suite).
-
-Backups contain personal data. Store them encrypted, restrict access, and include them in the retention policy.
+Backups contain personal data, also when encrypted: include them in the retention policy. The folders made until 2026-12-13 aren't encrypted.
 
 **After a restore:**
 

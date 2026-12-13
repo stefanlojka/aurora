@@ -9,6 +9,7 @@
 #   aurora-ocr        originals: read; derived: write
 #   aurora-inference  derived and models: read (the scheduler uses it too)
 #   aurora-maintenance  originals and derived: list and delete, not read (retention)
+#   aurora-backup     everything: list and read (only once `make backup-key` has run)
 set -eu
 : "${MINIO_ROOT_USER:?}" "${MINIO_ROOT_PASSWORD:?}"
 # mc reads the root credentials from the environment rather than writing them to a config file.
@@ -36,3 +37,6 @@ apply aurora-api "${AURORA_API_S3_SECRET_KEY:?set AURORA_API_S3_SECRET_KEY in .e
 apply aurora-ocr "${AURORA_OCR_S3_SECRET_KEY:?set AURORA_OCR_S3_SECRET_KEY in .env}"
 apply aurora-inference "${AURORA_INFERENCE_S3_SECRET_KEY:?set AURORA_INFERENCE_S3_SECRET_KEY in .env}"
 apply aurora-maintenance "${AURORA_MAINTENANCE_S3_SECRET_KEY:?set AURORA_MAINTENANCE_S3_SECRET_KEY in .env}"
+if [ -n "${AURORA_BACKUP_S3_SECRET_KEY:-}" ]; then
+    apply aurora-backup "$AURORA_BACKUP_S3_SECRET_KEY"
+fi

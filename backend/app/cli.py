@@ -165,7 +165,7 @@ def reconcile(_: argparse.Namespace) -> int:
 
 def ensure_db_roles(_: argparse.Namespace) -> int:
     from app.core.db import get_engine
-    from app.core.db_roles import ensure_role, service_roles
+    from app.core.db_roles import ensure_backup_role, ensure_role, service_roles
 
     with get_engine().begin() as conn:
         for role, password, grants in service_roles(get_settings()):
@@ -174,6 +174,12 @@ def ensure_db_roles(_: argparse.Namespace) -> int:
                 continue
             ensure_role(conn, role, password, grants)
             print(f"database role {role} is ready")
+        settings = get_settings()
+        if settings.backup_db_password:
+            ensure_backup_role(conn, settings.backup_db_role, settings.backup_db_password)
+            print(f"database role {settings.backup_db_role} is ready")
+        else:
+            print("no backup password set: backups are off until `make backup-key`")
     return 0
 
 

@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     inference_db_password: str | None = None
     maintenance_db_role: str = "aurora_maintenance"
     maintenance_db_password: str | None = None
+    # Read-only, for backups (docs/operations/backups.md).
+    backup_db_role: str = "aurora_backup"
+    backup_db_password: str | None = None
 
     # --- Queue ---------------------------------------------------------------
     redis_url: str = "redis://localhost:6379/0"
@@ -175,6 +178,7 @@ class Settings(BaseSettings):
                 ("AURORA_OCR_DB_PASSWORD", self.ocr_db_password or ""),
                 ("AURORA_INFERENCE_DB_PASSWORD", self.inference_db_password or ""),
                 ("AURORA_MAINTENANCE_DB_PASSWORD", self.maintenance_db_password or ""),
+                ("AURORA_BACKUP_DB_PASSWORD", self.backup_db_password or ""),
             ) if "change-me" in value.lower()]
             if placeholders:
                 names = ", ".join(placeholders)

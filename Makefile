@@ -36,7 +36,10 @@ logs: ## Follow application logs (JSON)
 demo: ## Upload all sample documents through the API (stack must be running)
 	$(PY) scripts/demo_upload.py
 
-backup: ## Online backup of database + object storage into backups/<timestamp>
+backup-key: ## Create the key for encrypted backups; shows the private key once
+	@./scripts/backup-key.sh
+
+backup: ## Encrypted online backup of the database and the object storage into backups/
 	./scripts/backup.sh
 
 # ---------------------------------------------------------------- development
@@ -140,4 +143,4 @@ fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/mode
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env dev-cert up down reset ps logs demo backup install lock infra lint test failure-test e2e web-test web-build samples train train-external train-forms evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval
+.PHONY: help env dev-cert up down reset ps logs demo backup backup-key install lock infra lint test failure-test e2e web-test web-build samples train train-external train-forms evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval

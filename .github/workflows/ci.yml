@@ -149,19 +149,22 @@ jobs:
           docker build -f infrastructure/docker/worker-inference.Dockerfile --target worker -t aurora/worker-inference:ci .
           docker build -f infrastructure/docker/worker-inference.Dockerfile --target ops -t aurora/ops:ci .
           docker build -f infrastructure/docker/web.Dockerfile -t aurora/web:ci .
+          docker build -f infrastructure/docker/backup.Dockerfile -t aurora/backup:ci .
       - name: Each image can import what it runs (catches missing per-image dependencies)
         run: |
           docker run --rm --entrypoint python aurora/api:ci -c "import app.main"
           docker run --rm --entrypoint python aurora/worker-ocr:ci -c "import workers.ocr.app"
           docker run --rm --entrypoint python aurora/worker-inference:ci -c "import workers.inference.app, workers.maintenance.app"
           docker run --rm --entrypoint python aurora/ops:ci -c "import app.cli, ml.training.train_classifier"
+          docker run --rm --entrypoint python aurora/backup:ci -c "import workers.backup.create"
+          docker run --rm --entrypoint sh aurora/backup:ci -c "age --version && pg_dump --version"
           docker run --rm --entrypoint tesseract aurora/worker-ocr:ci --version
           # The default AURORA_OCR_LANGUAGE is eng+swe; osd finds turned pages (ADR 0004).
           docker run --rm --entrypoint sh aurora/worker-ocr:ci -c "tesseract --list-langs | grep -x eng && tesseract --list-langs | grep -x swe && tesseract --list-langs | grep -x osd"
       - name: Web serves HTTP, or HTTPS when given a certificate (read-only, no capabilities)
         run: ./scripts/check-web-tls.sh aurora/web:ci
       - name: Scan the images for fixable HIGH and CRITICAL vulnerabilities (Trivy, pinned by digest)
-        run: ./scripts/scan-images.sh aurora/api:ci aurora/worker-ocr:ci aurora/worker-inference:ci aurora/ops:ci aurora/web:ci
+        run: ./scripts/scan-images.sh aurora/api:ci aurora/worker-ocr:ci aurora/worker-inference:ci aurora/ops:ci aurora/web:ci aurora/backup:ci
 
   e2e:
     name: End-to-end (docker compose stack + Playwright)

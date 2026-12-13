@@ -1,33 +1,23 @@
 #!/usr/bin/env bash
-# Online backup of a running AURORA compose deployment:
-#   - PostgreSQL: pg_dump custom format (consistent snapshot; includes the audit log)
-#   - Object storage: every bucket mirrored with the MinIO client, run as a one-off
-#     container of the minio service with the backup directory bind-mounted
-# Usage: scripts/backup.sh [target-dir]      (default: backups/<UTC timestamp>)
-# Backups contain personal data: store them encrypted and apply the retention policy.
+# Write one encrypted backup of the running AURORA compose deployment: the database and the
+# object storage, as <folder>/aurora-<UTC timestamp>.tar.age (docs/operations/backups.md).
+# Needs the key from `make backup-key`. Restore with scripts/restore.sh.
+# Usage: scripts/backup.sh [folder]      (default: AURORA_BACKUP_DIR in .env, otherwise backups/)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-target=${1:-backups/$(date -u +%Y%m%dT%H%M%SZ)}
-mkdir -p "$target/objects"
-chmod 700 "$target"
-target=$(cd "$target" && pwd)
+folder=${1:-$(sed -n 's/^AURORA_BACKUP_DIR=//p' .env 2>/dev/null | tail -1)}
+if [ -z "$folder" ]; then
+    folder=backups
+    mkdir -p -m 700 "$folder"
+fi
+# Any other folder must exist: creating it would hide that a disk isn't connected.
+[ -d "$folder" ] || { echo "the backup folder doesn't exist: $folder" >&2; exit 1; }
+folder=$(cd "$folder" && pwd)
+export AURORA_BACKUP_DIR=$folder
 
-echo "[backup] database -> $target/postgres.dump"
-docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$target/postgres.dump"
-
-echo "[backup] object storage -> $target/objects/"
-# The image is minimal (no awk/sed): parse "mc ls" with the shell only.
-docker compose run --rm --no-deps -T --user "$(id -u):$(id -g)" -e MC_CONFIG_DIR=/tmp/mc \
-    -v "$target/objects:/backup" --entrypoint sh minio -c '
-    set -e
-    mc alias set src http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
-    n=0
-    mc ls src > /tmp/buckets
-    while read -r _ _ _ _ name; do
-        b=${name%/}; mkdir -p "/backup/$b"; mc mirror --quiet "src/$b" "/backup/$b" >/dev/null; n=$((n+1))
-    done < /tmp/buckets
-    [ "$n" -gt 0 ] || { echo "no buckets found" >&2; exit 1; }
-    echo "mirrored $n buckets"'
-
-( cd "$target" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 shasum -a 256 > SHA256SUMS )
-echo "[backup] done: $target ($(find "$target/objects" -type f | wc -l | tr -d ' ') objects, $(du -sh "$target" | cut -f1))"
+docker compose build --quiet backup >/dev/null
+name=$(docker compose run --rm --no-deps -T --user "$(id -u):$(id -g)" backup </dev/null)
+# A folder that isn't shared with Docker's virtual machine looks writable from inside.
+[ -n "$name" ] && [ -s "$folder/$name" ] || {
+    echo "the backup didn't arrive in $folder: is this folder shared with Docker?" >&2; exit 1; }
+echo "[backup] done: $folder/$name"

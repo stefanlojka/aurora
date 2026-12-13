@@ -52,7 +52,7 @@ Every statement the API ran during the integration tests was recorded, by table 
 ## Design
 
 - **Same mechanism as the workers.** `API_GRANTS` in `app/core/db_roles.py`, with `AURORA_API_DB_PASSWORD` and the setting `api_db_role`. `init` creates the account and resets its rights on every start. No migration and no change to the API's own code are expected.
-- **The owner account stays with** PostgreSQL itself, `init` (migrations, accounts, model registration) and the backup and restore scripts, which run inside the database container. `POSTGRES_PASSWORD` leaves the API's environment.
+- **The owner account stays with** PostgreSQL itself, `init` (migrations, accounts, model registration) and the restore script, which runs inside the database container. Backups have a read-only role of their own since 2026-12-13. `POSTGRES_PASSWORD` leaves the API's environment.
 - **The whole integration suite calls the API as `aurora_api`.** The test client gets sessions from the restricted account, while the tests' own setup keeps the owner. A new feature without its rights then fails in the tests and not in production.
 - **Rights per column, not only per table.** With whole-table rights, the checksum, password and email rows above would stay open. The cost is one line in `db_roles.py` when the API starts to change a new column.
 

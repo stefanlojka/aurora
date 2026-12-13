@@ -20,7 +20,8 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "check-stack.sh"
-ENV_FILE = ROOT / "artifacts" / "check-stack" / ".env"
+DIR = ROOT / "artifacts" / "check-stack"
+ENV_FILE = DIR / ".env"
 API = "http://localhost:18080/api/v1"
 FINAL = ("IN_REVIEW", "FAILED", "APPROVED")
 
@@ -39,20 +40,20 @@ for pid in filter(str.isdigit, os.listdir("/proc")):
 """
 
 
-def check_stack(command: str, *args: str, stdin: str = "") -> str:
+def check_stack(command: str, *args: str, stdin: str = "", timeout: float = 300) -> str:
     done = subprocess.run([str(SCRIPT), command, *args], capture_output=True, text=True,  # noqa: S603
-                          input=stdin, timeout=300, check=False)
+                          input=stdin, timeout=timeout, check=False)
     assert done.returncode == 0, f"{command} {' '.join(args[:3])}: {done.stderr[-500:]}"
     return done.stdout
 
 
-def compose(*args: str, stdin: str = "") -> str:
-    return check_stack("compose", *args, stdin=stdin)
+def compose(*args: str, stdin: str = "", timeout: float = 300) -> str:
+    return check_stack("compose", *args, stdin=stdin, timeout=timeout)
 
 
-def run_script(name: str, *args: str) -> str:
+def run_script(name: str, *args: str, stdin: str = "") -> str:
     """Run the stack's own copy of a script; it finds relative paths inside that copy."""
-    return check_stack("script", name, *args)
+    return check_stack("script", name, *args, stdin=stdin)
 
 
 def wait_until(condition: Callable[[], object], seconds: float, what: str):

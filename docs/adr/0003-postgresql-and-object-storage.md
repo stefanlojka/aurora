@@ -25,6 +25,6 @@ The system stores two kinds of data. Binary documents are immutable, up to 15 Mi
 
 ## Consequences
 
-- Backups need two coordinated steps, `pg_dump` and a bucket mirror. Both are scripted and the restore was drill-tested (`scripts/backup.sh`, `scripts/restore.sh`). An object without a database row is harmless; the reverse would break downloads, so restore always replaces both.
+- Backups need two coordinated steps, `pg_dump` and a bucket mirror. Both are scripted (`scripts/backup.sh`, `scripts/restore.sh`), end up in one encrypted file since 2026-12-13 ([plan](../operations/backups.md)), and a test restores them into an empty system on every push. An object without a database row is harmless; the reverse would break downloads, so restore always replaces both.
 - Deletion must cover both stores. `delete_document` removes the original, all derived objects and personal data in the database, and keeps the audit trail.
 - The search uses the `simple` configuration: no language-specific stemming. This is good enough for identifiers and names, weaker for prose.

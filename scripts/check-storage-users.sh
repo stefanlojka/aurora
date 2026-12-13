@@ -35,6 +35,7 @@ API=$(env_value AURORA_API_S3_SECRET_KEY)
 OCR=$(env_value AURORA_OCR_S3_SECRET_KEY)
 INF=$(env_value AURORA_INFERENCE_S3_SECRET_KEY)
 MNT=$(env_value AURORA_MAINTENANCE_S3_SECRET_KEY)
+BAK=$(env_value AURORA_BACKUP_S3_SECRET_KEY)
 
 cleanup() { for b in $O $D $M; do mc_as "$ROOT_USER" "$ROOT_SECRET" rm --force "t/$b/$P" || true; done; }
 trap cleanup EXIT
@@ -66,6 +67,14 @@ expect deny  "api writes models"            aurora-api "$API" pipe "t/$M/$P"
 expect allow "api writes originals"         aurora-api "$API" pipe "t/$O/$P"
 expect allow "api deletes derived"          aurora-api "$API" rm "t/$D/$P"
 expect allow "api deletes originals"        aurora-api "$API" rm "t/$O/$P"
+
+for b in $O $D $M; do
+    echo probe | mc_as "$ROOT_USER" "$ROOT_SECRET" pipe "t/$b/$P"
+    expect allow "backup lists $b"          aurora-backup "$BAK" ls "t/$b/"
+    expect allow "backup reads $b"          aurora-backup "$BAK" cat "t/$b/$P"
+    expect deny  "backup writes $b"         aurora-backup "$BAK" pipe "t/$b/$P"
+    expect deny  "backup deletes $b"        aurora-backup "$BAK" rm "t/$b/$P"
+done
 
 # The api checks deleted the probes: write them again for the maintenance user to delete.
 for b in $O $D; do echo probe | mc_as "$ROOT_USER" "$ROOT_SECRET" pipe "t/$b/$P"; done

@@ -115,8 +115,9 @@ Details in the [threat model](security/threat-model.md).
 - [x] **Retention is scheduled** (2026-12-11): daily at 03:00 UTC on a maintenance worker that may only list and delete stored files (ADR 0014). CI also runs weekly, rescanning freshly built images.
 - [ ] Single host: no replication, so the recovery point is the backup interval.
 - [ ] No Kubernetes setup (`infrastructure/kubernetes/` is empty on purpose, see its README).
-- [ ] Backups are unencrypted, contain personal data and are only made by hand. **[Plan for encrypted, automatic backups](operations/backups.md)** (2026-12-13), not started.
+- [ ] Backups are only made by hand. Since 2026-12-13 they are encrypted ([runbook](operations/runbook.md#backup-and-restore)), once `make backup-key` has run. Open: the daily service, and switching this project's deployment ([steps 2 and 3](operations/backups.md#steps)).
   - [x] **Bug fixed 2026-12-13:** a backup from before the newest table (migration 0004) couldn't be restored. The restore script now replaces the whole database, and a failure test covers it.
+  - [x] **Bug fixed 2026-12-13:** after a restore on a new machine, every new document failed: the restore kept the new installation's own model file instead of the one in the backup ([details](operations/backups.md#steps)).
 
 ## Architecture and code
 

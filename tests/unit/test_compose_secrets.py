@@ -25,7 +25,7 @@ EXPLICIT = {"service_name", "database_url", "redis_url", "s3_endpoint_url", "s3_
             "s3_secret_key", "jwt_secret"}
 # Settings only `init` gets: the roles' passwords, and seeding (which demands the demo password).
 INIT_ONLY = {"api_db_password", "ocr_db_password", "inference_db_password", "maintenance_db_password",
-             "demo_password", "seed_demo_users"}
+             "backup_db_password", "demo_password", "seed_demo_users"}
 WORKERS = {"worker-ocr": "ocr", "worker-inference": "inference", "worker-maintenance": "maintenance"}
 # Every credential in .env -> the services that may hold it.
 HOLDERS = {
@@ -46,6 +46,9 @@ HOLDERS = {
     "AURORA_OCR_S3_SECRET_KEY": {"storage-users", "init", "worker-ocr"},
     "AURORA_INFERENCE_S3_SECRET_KEY": {"storage-users", "init", "worker-inference"},
     "AURORA_MAINTENANCE_S3_SECRET_KEY": {"storage-users", "init", "worker-maintenance"},
+    # Optional: without them there is no backup account and no backup (`make backup-key`).
+    "AURORA_BACKUP_DB_PASSWORD": {"init", "backup"},
+    "AURORA_BACKUP_S3_SECRET_KEY": {"storage-users", "init", "backup"},
     "AURORA_JWT_SECRET": {"init", "api"},
     "AURORA_DEMO_PASSWORD": {"init"},
     "GRAFANA_ADMIN_PASSWORD": {"init", "grafana"},
@@ -96,6 +99,22 @@ def test_each_service_connects_as_its_own_database_role(service, name):
     url = SERVICES[service]["environment"]["AURORA_DATABASE_URL"]
     assert url.startswith(f"postgresql+psycopg://aurora_{name}:${{AURORA_{name.upper()}_DB_PASSWORD")
     assert Settings.model_fields[f"{name}_db_role"].default == f"aurora_{name}"
+
+
+def test_the_backup_uses_read_only_accounts_and_never_the_private_key():
+    env = SERVICES["backup"]["environment"]
+    assert env["PGUSER"] == "${AURORA_BACKUP_DB_ROLE:-aurora_backup}"
+    assert Settings.model_fields["backup_db_role"].default == "aurora_backup"
+    assert env["AURORA_S3_ACCESS_KEY"] == "aurora-backup"
+    assert [name for name in env if "KEY" in name and "S3" not in name] == ["AURORA_BACKUP_PUBLIC_KEY"]
+
+
+def test_a_deployment_without_a_backup_key_still_starts():
+    """Compose reads every variable, also for services it doesn't start."""
+    text = (ROOT / "docker-compose.yml").read_text()
+    assert set(re.findall(r"\$\{(AURORA_BACKUP_[A-Z0-9_]+)(:?[-?])", text)) == {
+        (name, ":-") for name in ("AURORA_BACKUP_PUBLIC_KEY", "AURORA_BACKUP_DB_ROLE", "AURORA_BACKUP_DB_PASSWORD",
+                                  "AURORA_BACKUP_S3_SECRET_KEY", "AURORA_BACKUP_DIR")}
 
 
 def test_the_scheduler_gets_no_database_or_storage_credentials():
@@ -167,6 +186,8 @@ def test_storage_policies_grant_exactly_the_documented_access():
         ("aurora-ocr", f"{derived}/*"): {"s3:PutObject"},
         ("aurora-inference", f"{derived}/*"): {"s3:GetObject"},
         ("aurora-inference", f"{models}/*"): {"s3:GetObject"},
+        **{("aurora-backup", bucket): {"s3:ListBucket"} for bucket in (originals, derived, models)},
+        **{("aurora-backup", f"{bucket}/*"): {"s3:GetObject"} for bucket in (originals, derived, models)},
         ("aurora-maintenance", originals): {"s3:ListBucket"},
         ("aurora-maintenance", derived): {"s3:ListBucket"},
         ("aurora-maintenance", f"{originals}/*"): {"s3:DeleteObject"},
@@ -176,5 +197,5 @@ def test_storage_policies_grant_exactly_the_documented_access():
 
 def test_every_policy_is_applied_by_the_setup_job():
     script = (ROOT / "infrastructure" / "minio" / "storage-users.sh").read_text()
-    applied = set(re.findall(r"^apply (\S+) ", script, re.M))
+    applied = set(re.findall(r"^ *apply (\S+) ", script, re.M))
     assert applied == {p.stem for p in POLICIES.glob("*.json")}

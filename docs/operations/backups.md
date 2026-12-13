@@ -1,6 +1,6 @@
 # Plan: encrypted, automatic backups
 
-**Status: the open questions are decided (2026-12-13); nothing is built yet.** Today's manual way is in the [runbook](runbook.md#backup-and-restore).
+**Status: the open questions are decided (2026-12-13); step 1 is built.** How to use it is in the [runbook](runbook.md#backup-and-restore); "today" below means before step 1.
 
 ## Goal
 
@@ -32,16 +32,15 @@ A small `backup` service in `docker-compose.yml` that writes one encrypted file 
 
 ## Checked so far
 
-- **A read-only account is enough** (2026-12-13, in a throwaway container without network). With PostgreSQL's built-in role `pg_read_all_data`, `pg_dump` took 0.08 s. The restored copy was identical to the original, and deleting a document was refused.
+- **A read-only account is enough** (2026-12-13, in a throwaway container without network). With PostgreSQL's built-in role `pg_read_all_data`, `pg_dump` took 0.08 s. The restored copy was identical to the original, and deleting a document was refused. Step 1 grants reading AURORA's own tables instead, because the built-in role also shows the password hashes of all database accounts.
 - **No download from unknown sources:** Debian 13, which the images already use, packages both `age` (1.2.1) and the PostgreSQL 17 client.
-- **Not tried yet:** `age` itself, the read-only storage user, and a restore on an empty machine.
 
 ## Risks
 
 | Risk | Handling |
 |---|---|
-| The private key is lost | `make backup-key` says so clearly and asks for confirmation. The runbook advises a second copy on paper |
-| Backups look fine but can't be restored | A test restores one into an empty stack and compares documents, files and audit events |
+| The private key is lost | `make backup-key` says so clearly and asks for the saved key before it changes anything. The runbook advises a second copy on paper |
+| Backups look fine but can't be restored | A test restores one into an empty stack and compares every table and file |
 | Two backups get mixed up, or one is cut off | The file gets its final name only when it is complete. `age` detects any change or missing end while decrypting |
 | Someone replaces a backup with one of their own. The public key isn't secret, so `age` can't detect that | A restore is started by hand, from a folder only the owner can write to. Not covered beyond that |
 | The disk fills up | Old backups are removed only after a new one succeeded. A failed one leaves no partial file |
@@ -52,7 +51,8 @@ A small `backup` service in `docker-compose.yml` that writes one encrypted file 
 
 Each step is its own commit.
 
-1. **The encrypted backup and its restore.** The read-only accounts, `make backup-key`, a command that writes one encrypted file, and `scripts/restore.sh` for the new files. The old folders can still be restored. With a test that makes a backup on the disposable stack, empties it, restores and compares.
+1. **The encrypted backup and its restore (done 2026-12-13).** The read-only accounts, `make backup-key`, a command that writes one encrypted file, and `scripts/restore.sh` for the new files. The old folders can still be restored. With a test that makes a backup on the disposable stack, empties it, restores and compares.
+   - **Bug found by that test, older than the encryption:** restoring on a new machine left every new document failing. A fresh installation trains its own model, and the storage client kept that file, because it had the same size as the one in the backup and was newer. Its checksum then didn't match the restored database, so AURORA refused to load it. The restore now copies every file, whatever is there.
 2. **The daily service:** the schedule, removing old backups, the health check, the metric and the alert. With tests for a missed day, a failed backup and a full or read-only folder.
 3. **Switch the deployment:** create the key, set the folder, make the first backup and try to restore it on the disposable stack. Then delete the unencrypted ones, if the owner agrees.
 
