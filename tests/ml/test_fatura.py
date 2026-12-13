@@ -188,6 +188,7 @@ def test_the_ocr_script_writes_a_cache_the_loader_accepts(tmp_path, monkeypatch)
     doc = fatura.load(archive).test[0]
     assert doc.text == "text of image 2/0"
     assert doc.page_words == [[(0, 4, 0.42)]]  # each word's span and confidence, for the hints
+    assert doc.page_boxes == [[(0, 4, (0, 0, 0.1, 0.1))]]  # and its place on the page
 
 
 def test_an_image_ocr_cannot_open_is_recorded_as_an_empty_page():

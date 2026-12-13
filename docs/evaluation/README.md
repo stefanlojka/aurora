@@ -13,6 +13,7 @@ Every number in this directory was **measured** by the training pipeline (`ml/tr
 | `external-cuad-1.1.4.md` / `.json` | 1.1.4 on CUAD's 102 test contracts: the same numbers as 1.1.3's |
 | `transformer-<model>.md` / `.json` | The [transformer comparison](#transformer-comparison-pre-registered): two fine-tuned models on 1.1.3's data and gates, written by `ml/training/train_transformer.py`. An experiment; not re-checked in CI |
 | `transformer-calibration-<model>.md` / `.json` | The [calibration follow-up](#follow-up-a-calibration-that-cant-collapse-bge-small-training-data-only) to that comparison, on training data only, written by `ml/training/transformer_calibration.py`. Not re-checked in CI |
+| `vendor-model-left-out.json` | The [vendor model experiment](#step-2-result-run-once-on-2026-12-13-it-fails-and-no-model-is-released) on left-out layouts, counts only, written by `ml/training/train_vendor.py`. Not re-checked in CI |
 | `ocr-tesseract.md` / `.json` | OCR accuracy (character and word error rate) on rendered, degraded synthetic pages: scan-quality presets, configuration comparison, one-factor sweeps, confidence versus errors, and the effect on field extraction |
 
 Reproduce:
@@ -746,6 +747,13 @@ All 58 invoices that gained a flag have the layout that prints its vendor as a l
 - **Use:** a labelled vendor still comes from the rules. Otherwise the model decides, and replaces the unlabelled rules. At or above its threshold the value has no flag, below it the value is shown with a flag, and a very weak one isn't shown. Both limits are set inside the training layouts.
 - **Delivery:** the weights are a reviewed JSON file in the repository, loaded without pickle, with the data sources' attribution. A script rebuilds it by hand, because CI has no third-party data. CI checks its hash and its results on synthetic documents. No new service or dependency.
 
+*Details the plan left open, fixed on 2026-12-13 before any score was computed* (`ml/training/vendor_candidates.py`, `ml/training/train_vendor.py`). Until then only one thing was checked: the right name is among the candidates in 489 of FATURA's 500 invoices, 61 of VRDU's 62 and 507 of the 523 synthetic ones.
+- Candidates come from the first page, with at most 8 words. A name's size on the page, from its box, is a feature too. Synthetic text has no boxes, so its lines stand in for them.
+- 10 outer folds of whole layouts and stations, and 5 inner folds in each. The inner folds choose the regularisation (C of 0.01, 0.1, 1 or 10) by the share of right first choices, with each layout and station counting the same, and then set both limits.
+- **No flag:** from the lowest score at which at most 1% of the documents of each source are wrong in the inner folds. Documents whose vendor the OCR misread aren't counted there, because no limit can help them. They do count in the results.
+- **Not shown:** below the highest score under which fewer than 20% of the first choices are right.
+- A name with a word of OCR confidence below 0.6 is flagged, as for every field.
+
 *Step 2 passes if all of these hold,* with every document scored by a model that hasn't seen its layout or station:
 1. FATURA: at least 90% of the documents are correct without a flag in at least 15 of the 25 layouts, and at most 5 of the 500 documents are wrong without a flag.
 2. VRDU, the 62: at least 31 are correct, flagged or not, and at most 2 are wrong without a flag.
@@ -763,6 +771,28 @@ The prototype without the names' own words would fail the first of these. Word b
 - FATURA's test split has only 9 layouts with a vendor, so 60% means about 5 or 6 of them.
 - VRDU's invoices are from one industry and one country. The 62 come from 54 stations, but mostly from the same software.
 - No real Swedish invoice is in any of this, so it supports no claim about them.
+
+#### Step 2: result (run once, on 2026-12-13): it fails, and no model is released
+
+| Criterion | Limit | Result |
+|---|---|---|
+| 1. FATURA layouts with at least 90% right and unflagged | at least 15 of 25 | **0: fails** |
+| 1. FATURA invoices wrong without a flag | at most 5 of 500 | 0 |
+| 2. VRDU's 62: right, flagged or not | at least 31 | 55 |
+| 2. VRDU's 62: wrong without a flag | at most 2 | 0 |
+| 3 and 4. The 22 check invoices; the synthetic gates | – | not run |
+
+| Documents, each scored without its layout or station | right, no flag | right, flagged | wrong, flagged | wrong, no flag | missing |
+|---|---|---|---|---|---|
+| FATURA, 500 | 42 | 309 | 85 | 0 | 64 |
+| VRDU, 62 | 49 | 6 | 7 | 0 | 0 |
+| synthetic training, 523 | 405 | 80 | 26 | 9 | 3 |
+
+- **The model often picks the right name, but its score doesn't say when.** In 15 of FATURA's 25 layouts every vendor is right, yet nearly all of them are flagged. Some wrong names score as high as right ones, so the limit for "no flag" ended at 0.998 or above in every fold.
+- **On unseen layouts it is all or nothing.** In 4 layouts it gets no vendor right, and in 3 more at most 4 of 20.
+- **VRDU's 55 of 62 looks better than it is.** A left-out station is new, but most stations print the same software's layout, which the model had seen at other stations.
+- **What follows is what the plan says.** The model isn't released, `rules-1.7.0` stays, and the idea is closed for this data. FATURA's and VRDU's test splits weren't read, and neither were the 22 check invoices.
+- The counts are in [`vendor-model-left-out.json`](vendor-model-left-out.json). The code stays in `ml/training` as the record; nothing in production uses it.
 
 ## Data: synthetic, and what that means
 

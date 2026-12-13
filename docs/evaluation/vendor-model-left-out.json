@@ -1,0 +1,197 @@
+{
+  "documents": {
+    "fatura": 500,
+    "vrdu": 62,
+    "synthetic": 523
+  },
+  "counts": {
+    "fatura": {
+      "missing": 64,
+      "right": 42,
+      "right, flagged": 309,
+      "wrong, flagged": 85
+    },
+    "vrdu": {
+      "right": 49,
+      "right, flagged": 6,
+      "wrong, flagged": 7
+    },
+    "synthetic": {
+      "missing": 3,
+      "right": 405,
+      "right, flagged": 80,
+      "wrong": 9,
+      "wrong, flagged": 26
+    }
+  },
+  "layouts": {
+    "fatura:template-13": {
+      "right": 16,
+      "right, flagged": 4
+    },
+    "fatura:template-14": {
+      "right, flagged": 20
+    },
+    "fatura:template-16": {
+      "right, flagged": 20
+    },
+    "fatura:template-17": {
+      "right, flagged": 20
+    },
+    "fatura:template-18": {
+      "wrong, flagged": 17,
+      "right, flagged": 3
+    },
+    "fatura:template-19": {
+      "right, flagged": 20
+    },
+    "fatura:template-20": {
+      "right, flagged": 20
+    },
+    "fatura:template-21": {
+      "missing": 13,
+      "wrong, flagged": 6,
+      "right, flagged": 1
+    },
+    "fatura:template-23": {
+      "right, flagged": 9,
+      "right": 10,
+      "wrong, flagged": 1
+    },
+    "fatura:template-24": {
+      "right, flagged": 20
+    },
+    "fatura:template-26": {
+      "wrong, flagged": 12,
+      "right, flagged": 8
+    },
+    "fatura:template-3": {
+      "right, flagged": 20
+    },
+    "fatura:template-33": {
+      "right": 16,
+      "right, flagged": 4
+    },
+    "fatura:template-40": {
+      "right, flagged": 20
+    },
+    "fatura:template-41": {
+      "right, flagged": 20
+    },
+    "fatura:template-42": {
+      "wrong, flagged": 20
+    },
+    "fatura:template-44": {
+      "right, flagged": 20
+    },
+    "fatura:template-45": {
+      "right, flagged": 20
+    },
+    "fatura:template-46": {
+      "wrong, flagged": 20
+    },
+    "fatura:template-47": {
+      "right, flagged": 20
+    },
+    "fatura:template-48": {
+      "right, flagged": 16,
+      "wrong, flagged": 4
+    },
+    "fatura:template-5": {
+      "wrong, flagged": 5,
+      "missing": 15
+    },
+    "fatura:template-6": {
+      "missing": 20
+    },
+    "fatura:template-8": {
+      "right, flagged": 20
+    },
+    "fatura:template-9": {
+      "missing": 16,
+      "right, flagged": 4
+    },
+    "synthetic:invoice_a": {
+      "right": 152,
+      "right, flagged": 80,
+      "wrong, flagged": 26,
+      "wrong": 2,
+      "missing": 1
+    },
+    "synthetic:invoice_b": {
+      "right": 253,
+      "wrong": 7,
+      "missing": 2
+    }
+  },
+  "folds": [
+    {
+      "C": 0.1,
+      "no_flag": 0.9982,
+      "not_shown": 0.407
+    },
+    {
+      "C": 10.0,
+      "no_flag": 0.9999,
+      "not_shown": 0.3757
+    },
+    {
+      "C": 10.0,
+      "no_flag": 0.9999,
+      "not_shown": 0.1161
+    },
+    {
+      "C": 10.0,
+      "no_flag": 1.0,
+      "not_shown": 0.0
+    },
+    {
+      "C": 0.1,
+      "no_flag": 0.998,
+      "not_shown": 0.0
+    },
+    {
+      "C": 10.0,
+      "no_flag": 0.9997,
+      "not_shown": 0.7711
+    },
+    {
+      "C": 10.0,
+      "no_flag": 0.9999,
+      "not_shown": 0.936
+    },
+    {
+      "C": 0.1,
+      "no_flag": 0.9995,
+      "not_shown": 0.0
+    },
+    {
+      "C": 10.0,
+      "no_flag": 1.0,
+      "not_shown": 0.9124
+    },
+    {
+      "C": 1.0,
+      "no_flag": 0.9996,
+      "not_shown": 0.0
+    }
+  ],
+  "criteria": {
+    "1 fatura layouts at least 90% right and unflagged (>= 15)": [
+      0,
+      false
+    ],
+    "1 fatura wrong and unflagged (<= 5)": [
+      0,
+      true
+    ],
+    "2 vrdu right (>= 31)": [
+      55,
+      true
+    ],
+    "2 vrdu wrong and unflagged (<= 2)": [
+      0,
+      true
+    ]
+  }
+}

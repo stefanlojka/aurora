@@ -241,7 +241,9 @@ def to_document(img: Image, annotation: dict, ocr: dict) -> ExternalDocument:
     return ExternalDocument(
         f"fatura-t{img.template}-i{img.instance}", "fatura", LABEL, [ocr["text"]], fields, [],
         excluded, page_confidences=[ocr["confidence"]],
-        page_words=[[tuple(w) for w in ocr["words"]]] if "words" in ocr else None, printed=printed,
+        page_words=[[tuple(w) for w in ocr["words"]]] if "words" in ocr else None,
+        page_boxes=([[(w[0], w[1], tuple(b)) for w, b in zip(ocr["words"], ocr["boxes"], strict=True)]]
+                    if "boxes" in ocr else None), printed=printed,
         group=f"template-{img.template}")
 
 

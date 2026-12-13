@@ -8,7 +8,7 @@
 Tesseract build, language data and code path (`ml.preprocessing.ocr.extract_image`) as
 production. It writes data/external/<source>/ocr/<split>.jsonl: a header line, then one
 line per image with the image's SHA-256, the text, the mean word confidence and each word's
-span and confidence (for PDFs, its box too). The evaluation refuses a cache that doesn't cover
+span, confidence and box. The evaluation refuses a cache that doesn't cover
 the split or was read from other images.
 """
 
@@ -53,7 +53,8 @@ def read(item: tuple[str, bytes]) -> dict:
         (page,) = ocr.extract_image(blob, language=LANGUAGE, render_previews=False)
         # Each word's span in the text and its confidence, as the OCR artifact stores them.
         words = [[t.start, t.end, t.confidence] for t in page.tokens]
-        return record | {"text": page.text, "confidence": page.confidence, "words": words}
+        boxes = [[round(c, 4) for c in t.bbox] for t in page.tokens]
+        return record | {"text": page.text, "confidence": page.confidence, "words": words, "boxes": boxes}
     except ocr.OcrError as exc:
         # In production this run would fail; the evaluation counts it as an empty page.
         return record | {"text": "", "confidence": None, "error": str(exc)}
