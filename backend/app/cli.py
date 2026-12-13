@@ -123,6 +123,23 @@ def purge_expired(args: argparse.Namespace) -> int:
     return 1 if result.failed else 0
 
 
+def remove_old_run_files(args: argparse.Namespace) -> int:
+    from app.core.db import get_session_factory
+    from app.workflows import retention
+
+    days = get_settings().old_run_files_days if args.days is None else args.days
+    result = retention.remove_old_run_files(
+        get_session_factory(), get_storage(), days, dry_run=args.dry_run)
+    if args.dry_run:
+        print(f"the files of {result.found} runs would be deleted")
+    else:
+        print(f"deleted the files of {result.cleaned} of {result.found} runs ({result.objects} files)"
+              + (f"; {result.failed} failed (see the log)" if result.failed else ""))
+    if result.unknown:
+        print(f"kept the files of {result.unknown} runs the database doesn't know")
+    return 1 if result.failed else 0
+
+
 def export_feedback(args: argparse.Namespace) -> int:
     from app.workflows import queries
 
@@ -179,6 +196,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--days", type=int, default=None)
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=purge_expired)
+    p = sub.add_parser("remove-old-run-files")
+    p.add_argument("--days", type=int, default=None)
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(fn=remove_old_run_files)
     p = sub.add_parser("export-feedback")
     p.add_argument("--output", default="data/feedback/reviewed.jsonl")
     p.set_defaults(fn=export_feedback)

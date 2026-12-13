@@ -76,6 +76,7 @@ x-settings: &settings
   AURORA_AUTO_APPROVE_STRAIGHT_THROUGH:
   AURORA_QUALITY_GATES_FILE:
   AURORA_RETENTION_DAYS:
+  AURORA_OLD_RUN_FILES_DAYS:
 
 # Healthy once Celery is ready and its heartbeat is recent (workers/healthcheck.py), so
 # `make up` fails when a worker can't start. Docker doesn't restart an unhealthy container;

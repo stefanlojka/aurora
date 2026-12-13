@@ -9,6 +9,8 @@ Buckets:
 from __future__ import annotations
 
 import logging
+import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -125,6 +127,14 @@ class ObjectStorage:
         except BotoCoreError as exc:
             raise _failure(f"head failed for {bucket}/{key}", exc) from exc
 
+    def keys(self, bucket: str, prefix: str) -> Iterator[str]:
+        try:
+            paginator = self._client.get_paginator("list_objects_v2")
+            for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+                yield from (o["Key"] for o in page.get("Contents", []))
+        except (ClientError, BotoCoreError) as exc:
+            raise _failure(f"list failed for {bucket}/{prefix}", exc) from exc
+
     def delete_prefix(self, bucket: str, prefix: str) -> int:
         deleted = 0
         try:
@@ -153,9 +163,19 @@ def derived_prefix(document_id: str) -> str:
     return f"documents/{document_id}/"
 
 
+def run_prefix(document_id: str, run_id: str) -> str:
+    return f"documents/{document_id}/runs/{run_id}/"
+
+
+def run_of_key(key: str) -> tuple[str, str] | None:
+    """(document id, run id) of a key under `run_prefix`."""
+    match = re.match(r"documents/([0-9a-f-]{36})/runs/([0-9a-f-]{36})/", key)
+    return (match[1], match[2]) if match else None
+
+
 def ocr_artifact_key(document_id: str, run_id: str) -> str:
-    return f"documents/{document_id}/runs/{run_id}/ocr.json"
+    return f"{run_prefix(document_id, run_id)}ocr.json"
 
 
 def page_image_key(document_id: str, run_id: str, page: int) -> str:
-    return f"documents/{document_id}/runs/{run_id}/pages/{page:04d}.png"
+    return f"{run_prefix(document_id, run_id)}pages/{page:04d}.png"

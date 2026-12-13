@@ -90,5 +90,5 @@ The operations guide is in [operations/runbook.md](operations/runbook.md). It co
 - **Storage and recovery (§5).**
   - Originals and derived artifacts are kept in separate buckets.
   - Backup and restore are scripted (`make backup`, `scripts/restore.sh`), and the restore was drill-tested.
-  - Retention runs daily at 03:00 UTC on the maintenance worker (`AURORA_RETENTION_DAYS`, default 365; 0 turns it off; [ADR 0014](adr/0014-scheduled-retention-and-maintenance-worker.md)).
+  - Retention runs daily at 03:00 UTC on the maintenance worker (`AURORA_RETENTION_DAYS`, default 365; 0 turns it off; [ADR 0014](adr/0014-scheduled-retention-and-maintenance-worker.md)). Page images of replaced runs are deleted after `AURORA_OLD_RUN_FILES_DAYS` (default 30).
 - **Kubernetes (§7).** Not implemented, and `infrastructure/kubernetes/` is empty on purpose. The demo runs on one host, and no scaling or availability requirement yet justifies an orchestrator. Workers already scale horizontally (`--scale`), and the services hold no local state, so moving to Kubernetes would be a packaging change rather than an architectural one.

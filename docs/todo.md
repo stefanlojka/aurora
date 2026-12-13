@@ -123,7 +123,9 @@ Details in the [threat model](security/threat-model.md).
 - [ ] **API metrics:** the API runs as a single process only because of the metrics library. The Prometheus multiprocess mode now used by the OCR worker could be used there too. `/metrics` also queries the database and Redis on every scrape.
 - [ ] **Celery on Redis is the most debatable choice.** The database already holds the leases, fencing and reconciler, so Celery is mostly a wake-up signal plus beat scheduling. Postgres (`SKIP LOCKED`) could do the job with one service less. Revisit [ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md).
 - [ ] The API is entirely synchronous, and the database pool (10) was never tuned against the request thread pool.
-- [ ] Reprocessing keeps every old run's pages and images forever, and retention only works by document age, so storage grows.
+- [x] **Old runs no longer fill the storage** (2026-12-13): page images and OCR files of a replaced run are deleted after 30 days ([ADR 0014](adr/0014-scheduled-retention-and-maintenance-worker.md)); its database records stay.
+  - [x] **Bug found on the way:** deleting a document while a worker was processing it let the worker store its text or values again. Fixed and tested for both stages.
+- [ ] If the database fails between storing an uploaded file and saving its record, the file stays without a document. Nothing finds such originals yet.
 - [ ] Integration clients aren't told when an approved result is withdrawn ([ADR 0007](adr/0007-human-review-and-confidence-routing.md)).
 - [ ] Full-text search uses the `simple` configuration (no stemming).
 

@@ -131,27 +131,30 @@ def test_the_maintenance_worker_alone_consumes_the_maintenance_queue():
     assert compose["scheduler"]["command"][:3] == ["celery", "-A", "workers.maintenance.app"]
 
 
-def test_retention_runs_daily_on_the_maintenance_queue():
+@pytest.mark.parametrize(("name", "minute"), [
+    ("aurora.maintenance.purge_expired", 0), ("aurora.maintenance.remove_old_run_files", 30)])
+def test_retention_runs_daily_on_the_maintenance_queue(name, minute):
     from celery.schedules import crontab
 
-    from app.core.queue import QUEUE_MAINTENANCE, TASK_PURGE_EXPIRED, TASK_ROUTES, get_celery
+    from app.core.queue import QUEUE_MAINTENANCE, TASK_ROUTES, get_celery
     from workers.maintenance import tasks as maintenance
 
     conf = get_celery().conf
-    entry = next(e for e in conf.beat_schedule.values() if e["task"] == TASK_PURGE_EXPIRED)
-    assert entry["schedule"] == crontab(hour=3, minute=0)
+    entry = next(e for e in conf.beat_schedule.values() if e["task"] == name)
+    assert entry["schedule"] == crontab(hour=3, minute=minute)
     assert conf.timezone == "UTC"
-    assert TASK_ROUTES[TASK_PURGE_EXPIRED] == {"queue": QUEUE_MAINTENANCE}
+    assert TASK_ROUTES[name] == {"queue": QUEUE_MAINTENANCE}
     # Killed before the broker's visibility timeout, so it's never delivered twice at once.
-    task = get_celery().tasks[TASK_PURGE_EXPIRED]
+    task = get_celery().tasks[name]
     assert task.time_limit == maintenance.PURGE_TIME_LIMIT_SECONDS + TASK_KILL_GRACE_SECONDS
     assert task.time_limit < conf.broker_transport_options["visibility_timeout"]
 
 
-def test_retention_days_cannot_be_negative():
-    assert Settings(_env_file=None, profile="test", retention_days=0).retention_days == 0
-    with pytest.raises(ValueError, match="AURORA_RETENTION_DAYS must be >= 0"):
-        Settings(_env_file=None, profile="test", retention_days=-1)
+@pytest.mark.parametrize("setting", ["retention_days", "old_run_files_days"])
+def test_retention_days_cannot_be_negative(setting):
+    assert getattr(Settings(_env_file=None, profile="test", **{setting: 0}), setting) == 0
+    with pytest.raises(ValueError, match=f"AURORA_{setting.upper()} must be >= 0"):
+        Settings(_env_file=None, profile="test", **{setting: -1})
 
 
 def test_workers_take_no_commands_from_redis():
@@ -167,10 +170,10 @@ def test_workers_take_no_commands_from_redis():
 
 def test_the_scheduler_sends_only_auroras_jobs(tmp_path):
     """Celery adds a cleanup job of its own unless results never expire. No worker reads its queue."""
-    from app.core.queue import TASK_PURGE_EXPIRED, TASK_RECONCILE, get_celery
+    from app.core.queue import TASK_PURGE_EXPIRED, TASK_RECONCILE, TASK_REMOVE_OLD_RUN_FILES, get_celery
     from workers.maintenance.beat import TickingScheduler
 
     scheduler = TickingScheduler(app=get_celery(), schedule_filename=str(tmp_path / "schedule"))
     sent = {entry.task for entry in scheduler.schedule.values()}
     scheduler.close()
-    assert sent == {TASK_RECONCILE, TASK_PURGE_EXPIRED}
+    assert sent == {TASK_RECONCILE, TASK_PURGE_EXPIRED, TASK_REMOVE_OLD_RUN_FILES}

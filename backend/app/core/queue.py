@@ -27,12 +27,14 @@ TASK_OCR = "aurora.ocr.run"
 TASK_INFERENCE = "aurora.inference.run"
 TASK_RECONCILE = "aurora.maintenance.reconcile"
 TASK_PURGE_EXPIRED = "aurora.maintenance.purge_expired"
+TASK_REMOVE_OLD_RUN_FILES = "aurora.maintenance.remove_old_run_files"
 
 TASK_ROUTES = {
     TASK_OCR: {"queue": QUEUE_OCR},
     TASK_INFERENCE: {"queue": QUEUE_INFERENCE},
     TASK_RECONCILE: {"queue": QUEUE_MAINTENANCE},
     TASK_PURGE_EXPIRED: {"queue": QUEUE_MAINTENANCE},
+    TASK_REMOVE_OLD_RUN_FILES: {"queue": QUEUE_MAINTENANCE},
 }
 
 
@@ -76,6 +78,13 @@ def get_celery() -> Celery:
                 "task": TASK_PURGE_EXPIRED,
                 "schedule": crontab(hour=3, minute=0),
                 # A run missed by more than a day is skipped: the next one catches up.
+                "options": {"expires": 23 * 3600},
+            },
+            # Page images of replaced runs (AURORA_OLD_RUN_FILES_DAYS) and leftovers of
+            # deleted documents.
+            "remove-old-run-files": {
+                "task": TASK_REMOVE_OLD_RUN_FILES,
+                "schedule": crontab(hour=3, minute=30),
                 "options": {"expires": 23 * 3600},
             },
         },

@@ -15,6 +15,10 @@ The obvious home for a daily job was the existing beat `scheduler` and the `main
 3. **A `worker-maintenance` service** consumes the `maintenance` queue alone: the reconciler (every 60 s) and the purge. It runs from the inference worker's image with its own entrypoint (`workers/maintenance/app.py`) and two prefork processes, so a long purge doesn't hold up the reconciler. The inference worker now consumes only `inference`; the scheduler runs beat from the maintenance entrypoint.
 4. **Its object-storage user, `aurora-maintenance`, may list and delete in originals and derived, and nothing else**: it can't read, write or touch models. It deletes by prefix (list, then bulk delete), which needs no read permission.
 5. **The task stops after 30 minutes** (soft limit, killed 60 s later), under the broker's one-hour visibility timeout, so a slow purge is never delivered twice at once. A run missed by more than a day expires; the next one catches up.
+6. **Files of replaced runs are deleted too** (added 2026-12-13), daily at 03:30 UTC, `AURORA_OLD_RUN_FILES_DAYS` (default 30, 0 keeps them) after a newer run started. Before, every reprocessing kept another set of page images and OCR files for as long as the document.
+   - Only files go, because they can be made again from the original. The run's database records stay, so every past prediction and decision remains traceable to its run, page text and model version.
+   - The current run's files stay, and so do those of the run behind a published result ([ADR 0007](0007-human-review-and-confidence-routing.md)).
+   - The job starts from the stored files, not from the database, so it also removes what a worker stored after its document was deleted (the OCR worker may only write, not delete). Files the database doesn't know are counted but never deleted: otherwise a lost or wrongly restored database would make the job delete everything.
 
 ## Consequences
 
@@ -23,5 +27,7 @@ The obvious home for a daily job was the existing beat `scheduler` and the `main
 - The maintenance worker has its own database role, `aurora_maintenance`, and only its own credentials (since 2026-12-13, [ADR 0013](0013-deployment-hardening-and-supply-chain.md)). It can delete page text, predictions, fields and approved results, and redact review decisions. Before that it connected as the database owner.
 - Objects deleted before a failed commit are gone while the document row remains; the next run deletes the row and records the deletion then.
 - Restoring a backup brings back documents purged after it was taken; the next run deletes them again if they are still past retention.
+
+- A result that arrives after its document was deleted is refused (since 2026-12-13). Before, a worker that was busy during the deletion stored the document's text or values again; a test now covers both stages.
 
 Verified on a separate compose project on 2026-12-11: a document aged to 400 days was purged by the scheduled task with the maintenance user (its objects removed from both buckets, the other document's kept); `scripts/check-storage-users.sh` passes for the new user.

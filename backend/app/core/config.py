@@ -131,6 +131,9 @@ class Settings(BaseSettings):
     # Documents older than this are deleted daily at 03:00 UTC by the maintenance worker
     # (app/workflows/retention.py). 0 turns automatic deletion off.
     retention_days: int = 365
+    # Page images and OCR files of a run are deleted this many days after a newer run replaced
+    # it, daily at 03:30 UTC; the original and the run's records stay. 0 keeps them.
+    old_run_files_days: int = 30
 
     # --- Demo ----------------------------------------------------------------
     seed_demo_users: bool = False
@@ -193,6 +196,8 @@ class Settings(BaseSettings):
                 )
         if self.retention_days < 0:
             raise ValueError("AURORA_RETENTION_DAYS must be >= 0 (0 turns automatic deletion off)")
+        if self.old_run_files_days < 0:
+            raise ValueError("AURORA_OLD_RUN_FILES_DAYS must be >= 0 (0 keeps the files)")
         if self.profile == "production" and self.seed_demo_users:
             raise ValueError("Demo users must not be seeded in the production profile")
         return self

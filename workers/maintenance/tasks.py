@@ -1,10 +1,17 @@
 """Periodic maintenance, run by the maintenance worker on the `maintenance` queue:
-recover lost messages and expired worker leases, and apply the retention period."""
+recover lost messages and expired worker leases, apply the retention period, and delete
+the files of replaced runs."""
 
 from __future__ import annotations
 
 from app.core.config import TASK_KILL_GRACE_SECONDS, get_settings
-from app.core.queue import TASK_PURGE_EXPIRED, TASK_RECONCILE, CeleryDispatcher, get_celery
+from app.core.queue import (
+    TASK_PURGE_EXPIRED,
+    TASK_RECONCILE,
+    TASK_REMOVE_OLD_RUN_FILES,
+    CeleryDispatcher,
+    get_celery,
+)
 from app.core.storage import get_storage
 from app.workflows import processing, retention
 from workers.common import new_session
@@ -30,3 +37,10 @@ def reconcile() -> dict:
 def purge_expired() -> dict:
     return retention.purge_expired(
         new_session, get_storage(), get_settings().retention_days).as_dict()
+
+
+@celery.task(name=TASK_REMOVE_OLD_RUN_FILES, soft_time_limit=PURGE_TIME_LIMIT_SECONDS,
+             time_limit=PURGE_TIME_LIMIT_SECONDS + TASK_KILL_GRACE_SECONDS)
+def remove_old_run_files() -> dict:
+    return retention.remove_old_run_files(
+        new_session, get_storage(), get_settings().old_run_files_days).as_dict()

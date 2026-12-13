@@ -247,6 +247,10 @@ Backups contain personal data. Store them encrypted, restrict access, and includ
   Review-decision values are redacted. The audit trail is kept: it records who deleted what and why, and contains no document content.
 - **Retention runs daily at 03:00 UTC** on `worker-maintenance` ([ADR 0014](../adr/0014-scheduled-retention-and-maintenance-worker.md)). It deletes documents created more than `AURORA_RETENTION_DAYS` (default 365) days ago the same way, with the reason `retention policy (N days)` in the audit trail. Each run logs `retention purge finished` with how many documents expired, were deleted and failed; a failed document is retried on the next run. `AURORA_RETENTION_DAYS=0` turns it off.
 - To see what the next run would delete: `docker compose exec worker-maintenance python -m app.cli purge-expired --dry-run`. Without `--dry-run` it purges now; `--days N` overrides the setting for that run.
+- **Files of replaced runs go daily at 03:30 UTC.** Reprocessing makes a new set of page images and OCR files. The old set is deleted `AURORA_OLD_RUN_FILES_DAYS` (default 30; 0 keeps them) after the newer run started, unless the old run's result is still the published one. The original, and the old run's page text, predictions, fields and decisions, stay until the document itself is deleted. Each deletion is in the audit trail as `document.run_files_deleted`.
+  - The same job deletes files that a worker stored after their document was deleted.
+  - It only deletes what the database says isn't needed. Files of documents or runs the database doesn't know are kept and counted (`unknown` in the log line `old run files deleted`). More than a few mean that the database and the files don't belong together, for example after restoring only one of them.
+  - To see what the next run would delete: `docker compose exec worker-maintenance python -m app.cli remove-old-run-files --dry-run` (also takes `--days N`).
 
 ## Known limitations
 
