@@ -1,6 +1,6 @@
 # Plan: encrypted, automatic backups
 
-**Status: proposed (2026-12-13); nothing is built yet.** Today's manual way is in the [runbook](runbook.md#backup-and-restore).
+**Status: the open questions are decided (2026-12-13); nothing is built yet.** Today's manual way is in the [runbook](runbook.md#backup-and-restore).
 
 ## Goal
 
@@ -73,9 +73,11 @@ Each step is its own commit.
 
 - **Continuous backup** (point-in-time recovery). Up to a day of work can be lost, or more while the computer is off.
 - **Uploading to a cloud provider.** A synced folder does that without credentials in AURORA.
-- **A message when the alert fires.** Alerts don't reach anyone yet, which is its own item on the [to-do list](../todo.md).
+- **Its own message when the alert fires.** It goes out like the other alerts, as an [email](runbook.md#alert-emails) once a mail server is set.
 
-## To decide
+## Decided
 
-- **Where the backups go.** A folder on another disk or a synced folder protects against a broken disk; the default doesn't.
-- **How long they are kept.** Five weeks is a suggestion. Longer also means that deleted documents survive longer in the backups.
+By the project owner on 2026-12-13:
+
+- **The backups go to `backups/` for now.** That covers a mistake, a bad update or a lost Docker volume, but **not a broken or lost disk**. `AURORA_BACKUP_DIR` moves them to another disk or a synced folder later, without a code change.
+- **7 daily and 4 weekly backups are kept,** so a deleted document is gone from the backups too after about five weeks.
