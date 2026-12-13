@@ -120,7 +120,7 @@ To check that nothing changed, every table row, audit event and metric that a ru
 
 ## Already checked
 
-A throwaway prototype of step 2 was built from commit `dfe59dd` on 2026-12-13, outside the repository:
+A throwaway prototype of step 2 was built from commit `08c9b78` on 2026-12-13, outside the repository:
 
 - All 262 unit and integration tests passed on it, with only imports and module names changed.
 - All seven contracts held. Deliberate violations of the first two, and a file missing from the first one's list, were each reported.
