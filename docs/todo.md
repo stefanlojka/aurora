@@ -98,7 +98,8 @@ Details in the [threat model](security/threat-model.md).
 - [x] **Credentials per service** (2026-12-11): a MinIO user per service, limited by a policy; the OCR worker gets no `.env` and no JWT secret (ADR 0013).
 - [x] **Only `init` gets the whole `.env`** (2026-12-13, [ADR 0013](adr/0013-deployment-hardening-and-supply-chain.md)): the inference and maintenance workers have their own database roles, only the API gets the JWT secret, and the scheduler gets only Redis.
   - [x] **Bug found on the way:** with `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on, every document that needed no review failed. The setting is off by default and had no test. Fixed and tested.
-- [ ] The API still connects as the owner database role, and all services share one Redis password.
+- [ ] The API still connects as the owner database role, which is a superuser. **[Plan for a restricted account](security/api-database-role.md)** (2026-12-13, proposed).
+- [ ] All services share one Redis password.
 - [x] **The workers and the scheduler have health checks** (2026-12-13, `workers/healthcheck.py`), so `make up` fails when one can't start.
 - [x] **A hard-killed OCR task takes Tesseract with it** (2026-12-11): `setpriv --pdeathsig KILL`, tested on Linux.
 - [x] **Dependency vulnerability scanning** (2026-12-11): `pip-audit` on `constraints.txt` and `npm audit` on `package-lock.json`, on every push and every Monday (`.github/workflows/audit.yml`). Both clean when added.

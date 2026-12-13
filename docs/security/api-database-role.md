@@ -1,0 +1,88 @@
+# Plan: a restricted database account for the API
+
+**Status: proposed (2026-12-13); nothing is built yet.**
+
+## Goal
+
+The API is the only long-running service that still connects to PostgreSQL with the owner account. It gets its own account, `aurora_api`, which can do only what the API's code does. The three workers already work this way ([ADR 0013](../adr/0013-deployment-hardening-and-supply-chain.md)).
+
+## Why, although ADR 0013 decided against it
+
+ADR 0013 says such an account "would exclude little beyond changing the schema", because the API uses every table. Two facts, checked on 2026-12-13, change that:
+
+1. **The owner account is a superuser.** The PostgreSQL image creates `POSTGRES_USER` that way (`rolsuper` is true in the running database). A flaw in the API, such as an SQL injection, would therefore reach beyond AURORA's tables: a superuser can run programs in the database container, read its files and create accounts.
+2. **The audit trail is protected by a trigger, and its owner can switch the trigger off.** The test suite does exactly that to clean up. For the API, "append-only" is a rule it could lift itself.
+
+| An attacker who can run SQL through the API | Today | With `aurora_api` |
+|---|---|---|
+| Runs programs or reads files in the database container | yes | no |
+| Changes or deletes audit events | yes, after switching off the trigger | no |
+| Drops or alters tables, creates database accounts | yes | no |
+| Changes a model's recorded checksum, metrics or gate results | yes | no |
+| Changes the password or email of an existing user | yes | no |
+| Reads documents, results and password hashes | yes | **yes** |
+| Adds an admin user or an API key, or changes roles | yes | **yes**: the admin pages need it |
+
+The last two rows stay open. An attacker who controls the whole API process also has the JWT secret and can sign tokens for any user; this plan doesn't change that.
+
+## What the account may do
+
+Every statement the API ran during the 149 integration tests was recorded, by table and column, and compared with the code. Anything not listed is refused.
+
+| Table | Read | Add | Delete | Change only these columns |
+|---|---|---|---|---|
+| `users` | yes | yes | | `role`, `access_groups`, `is_active`, `token_version` |
+| `api_keys` | yes | yes | | `last_used_at` |
+| `login_throttle` | yes | yes | yes | `window_started_at`, `failures`, `locked_until` |
+| `documents` | yes | yes | | `status`, `document_type`, `failure_reason`, `current_run_id`, `filename`, `deleted_at`, `updated_at` |
+| `processing_runs` | yes | yes | | `status` |
+| `stage_executions` | yes | yes | | |
+| `document_pages` | yes | | yes | |
+| `classification_predictions` | yes | | yes | |
+| `extracted_fields` | yes | yes | yes | `status`, `final_value`, `reviewed_by`, `reviewed_at` |
+| `validation_results` | yes | yes | | |
+| `review_decisions` | yes | yes | | `before`, `after`, `comment` (cleared when a document is deleted) |
+| `approved_results` | yes | yes | yes | `superseded_at` |
+| `model_versions` | yes | | | `stage`, `promoted_at`, `promoted_by` |
+| `audit_events` | yes | yes | | |
+
+**The recording alone isn't enough.** No integration test creates a user, changes a role or access groups, issues an API key over HTTP, or deletes a document that has review decisions. Those rights come from reading the code, and these gaps are closed first (step 1).
+
+## Design
+
+- **Same mechanism as the workers.** `API_GRANTS` in `app/core/db_roles.py`, with `AURORA_API_DB_PASSWORD` and the setting `api_db_role`. `init` creates the account and resets its rights on every start. No migration and no change to the API's own code are expected.
+- **The owner account stays with** PostgreSQL itself, `init` (migrations, accounts, model registration) and the backup and restore scripts, which run inside the database container. `POSTGRES_PASSWORD` leaves the API's environment.
+- **The whole integration suite calls the API as `aurora_api`.** The test client gets sessions from the restricted account, while the tests' own setup keeps the owner. A new feature without its rights then fails in the tests and not in production.
+- **Rights per column, not only per table.** With whole-table rights, the checksum, password and email rows above would stay open. The cost is one line in `db_roles.py` when the API starts to change a new column.
+
+## Risks
+
+| Risk | Handling |
+|---|---|
+| A missing right breaks a rarely used page with a 500 | Step 1 adds the missing tests; then the whole suite, the browser tests and the failure tests run with the account |
+| **Restoring an older backup.** A restore replaces the tables together with their access rights, and a backup made before this change has none for `aurora_api`. The API would be refused everything | `init` sets the rights again if it runs after the restore. `restore.sh` doesn't call it explicitly, and whether starting the services does so hasn't been checked. Step 3 tries it with an older backup and adds an explicit call if needed |
+| An existing `.env` lacks the new password | Compose stops with an error that names it, as for the workers. The runbook gets the command |
+| Going back | Use the previous version; the owner account still works. The unused account does no harm |
+
+## Steps
+
+Each step is its own commit.
+
+1. **Tests for the admin paths that have none,** still with the owner account: create a user and sign in with it, change role and access groups, issue an API key and use it, delete a reviewed document.
+2. **The account and its rights,** with the integration suite using it, and tests for what it must be refused: the rows marked "no" above, plus reading or changing `alembic_version`.
+3. **Switch the deployment:** `docker-compose.yml`, `.env.example`, the settings and the test that lists who holds which credential. Try an upgrade from the current version and a restore of an older backup on the disposable stack (`scripts/check-stack.sh`), then run the browser and failure tests there. Update ADR 0013 (the rejected alternative and why that changed), the [threat model](threat-model.md), the [runbook](../operations/runbook.md) and the [to-do list](../todo.md).
+
+## Done when
+
+- All integration, browser and failure tests pass with the API connected as `aurora_api`.
+- Every "no" in the first table is proven by a test that tries it.
+- Removing any single right from the list makes at least one test fail, so the list holds nothing unneeded.
+- `POSTGRES_PASSWORD` is held only by `postgres` and `init`.
+- An older backup restores into a working system.
+
+## Not included
+
+- **A separate account for user administration.** It would close the last row of the first table, but the API would need two connections and a split of its code.
+- **Row-level security,** rejected in [ADR 0008](../adr/0008-authentication-and-document-authorization.md).
+- **The shared Redis password.** It is the other half of the to-do item and needs its own plan.
+- **An owner account that isn't a superuser.** After this change only `init` and the database container use it.
