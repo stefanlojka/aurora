@@ -1,0 +1,206 @@
+"""The disposable stack the failure tests break (scripts/check-stack.sh), and what they check on it.
+
+Everything goes through that script or its fixed port, so no other stack can be reached.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import subprocess
+import time
+import uuid
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "check-stack.sh"
+ENV_FILE = ROOT / "artifacts" / "check-stack" / ".env"
+API = "http://localhost:18080/api/v1"
+FINAL = ("IN_REVIEW", "FAILED", "APPROVED")
+
+# Runs in the worker container. The busy child of the pool is the parent of Tesseract.
+SIGNAL_BUSY_CHILD = """
+import os, signal, sys
+for pid in filter(str.isdigit, os.listdir("/proc")):
+    try:
+        if open(f"/proc/{pid}/comm").read().strip() == "tesseract":
+            parent = int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[1])
+            os.kill(parent, signal.Signals[sys.argv[1]])
+            print(parent)
+            break
+    except OSError:
+        continue  # it ended meanwhile
+"""
+
+
+def compose(*args: str, stdin: str = "") -> str:
+    done = subprocess.run([str(SCRIPT), "compose", *args], capture_output=True, text=True,  # noqa: S603
+                          input=stdin, timeout=300, check=False)
+    assert done.returncode == 0, f"docker compose {' '.join(args[:3])}: {done.stderr[-500:]}"
+    return done.stdout
+
+
+def wait_until(condition: Callable[[], object], seconds: float, what: str):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if result := condition():
+            return result
+        time.sleep(0.3)
+    raise AssertionError(f"not within {seconds:.0f} s: {what}")
+
+
+def query(sql: str, document_id: str) -> list[list[str]]:
+    """Rows of a read-only query about one document, written as :'document' in the query.
+
+    Only for checks: the tests change nothing in the database.
+    """
+    out = compose("exec", "-T", "-e", "PGOPTIONS=-c default_transaction_read_only=on", "postgres",
+                  "psql", "-U", "aurora", "-d", "aurora", "-At", "-F", "\t", "-v", "ON_ERROR_STOP=1",
+                  "-v", f"document={document_id}", stdin=sql)
+    return [line.split("\t") for line in out.splitlines()]
+
+
+def scan(pages: int) -> bytes:
+    """A scanned PDF that keeps the OCR busy for about a second per page. Each one is unique."""
+    page = Image.open(ROOT / "samples" / "application-scan.png").convert("L")
+    out = io.BytesIO()
+    page.save(out, "PDF", save_all=True, append_images=[page] * (pages - 1), resolution=200)
+    return out.getvalue() + f"\n%{uuid.uuid4()}".encode()
+
+
+def small_document() -> bytes:
+    return (ROOT / "samples" / "invoice-digital.pdf").read_bytes() + f"\n%{uuid.uuid4()}".encode()
+
+
+@dataclass
+class Stage:
+    status: str
+    attempts: int
+
+
+class Stack:
+    def __init__(self) -> None:
+        lines = ENV_FILE.read_text().splitlines()
+        self._password = next(x.split("=", 1)[1] for x in lines if x.startswith("AURORA_DEMO_PASSWORD="))
+
+    def client(self, user: str = "reviewer") -> httpx.Client:
+        r = httpx.post(f"{API}/auth/token", timeout=30,
+                       json={"email": f"{user}@aurora.example", "password": self._password})
+        assert r.status_code == 200, f"sign-in as {user}: {r.status_code}"
+        return httpx.Client(base_url=API, timeout=30,
+                            headers={"Authorization": f"Bearer {r.json()['access_token']}"})
+
+    # -- documents -----------------------------------------------------------
+    def upload(self, data: bytes) -> str:
+        with self.client() as c:
+            r = c.post("/documents", data={"access_group": "finance"},
+                       files={"file": ("failure-test.pdf", data, "application/pdf")})
+        assert r.status_code == 202, r.text
+        return r.json()["document"]["id"]
+
+    def document(self, document_id: str) -> dict:
+        with self.client() as c:
+            r = c.get(f"/documents/{document_id}")
+        assert r.status_code == 200, r.text
+        return r.json()["document"]
+
+    def reprocess(self, document_id: str) -> None:
+        with self.client("admin") as c:
+            r = c.post(f"/documents/{document_id}/reprocess")
+        assert r.status_code == 202, r.text
+
+    def finish(self, document_id: str, seconds: float) -> dict:
+        """The document once its processing has ended, whatever the outcome."""
+        def ended():
+            document = self.document(document_id)
+            return document if document["status"] in FINAL else None
+
+        return wait_until(ended, seconds, f"document {document_id} processed")
+
+    def ocr(self, document_id: str) -> Stage:
+        """The OCR stage of the document's newest run."""
+        [[status, attempts]] = query("""
+            select s.status, s.attempts
+            from stage_executions s join processing_runs r on r.id = s.run_id
+            where s.stage = 'ocr' and r.document_id = :'document'
+            order by r.run_number desc limit 1""", document_id)
+        return Stage(status, int(attempts))
+
+    def in_ocr(self, pages: int = 12) -> str:
+        """A document whose OCR has just started, with about a second of work per page ahead."""
+        document_id = self.upload(scan(pages))
+
+        def reading():
+            document = self.document(document_id)
+            assert document["status"] != "FAILED", document["failure_reason"]
+            return document["status"] == "OCR_RUNNING"
+
+        wait_until(reading, 30, "OCR started")
+        return document_id
+
+    # -- faults --------------------------------------------------------------
+    def signal_busy_child(self, name: str) -> str:
+        """Send a signal to the worker process that is reading a page; returns its pid.
+
+        Between two pages no process is busy for a moment, so this tries again.
+        """
+        return wait_until(
+            lambda: compose("exec", "-T", "worker-ocr", "python", "-c", SIGNAL_BUSY_CHILD, name).strip(),
+            8, f"a busy OCR process to send {name}")
+
+    def assert_hit(self, document_id: str) -> None:
+        """The fault interrupted the first attempt. Otherwise the test would prove nothing."""
+        assert self.ocr(document_id) == Stage("running", 1), "the fault came too late"
+
+    @contextmanager
+    def ocr_time_limit(self, seconds: int) -> Iterator[None]:
+        restart = ("up", "--detach", "--no-deps", "--wait", "worker-ocr")
+        settings = ENV_FILE.read_text()
+        try:
+            ENV_FILE.write_text(f"{settings}AURORA_OCR_TASK_TIMEOUT_SECONDS={seconds}\n")
+            compose(*restart)
+            assert compose("exec", "-T", "worker-ocr", "printenv",
+                           "AURORA_OCR_TASK_TIMEOUT_SECONDS").strip() == str(seconds)
+            yield
+        finally:
+            ENV_FILE.write_text(settings)
+            compose(*restart)
+
+    def log_entries(self, service: str, message: str, document_id: str | None = None) -> int:
+        """Log lines of a service with this message, optionally only about one document's runs."""
+        runs = [""] if document_id is None else [run for [run] in query(
+            "select id from processing_runs where document_id = :'document'", document_id)]
+        lines = compose("logs", "--no-log-prefix", service).splitlines()
+        return sum(message in line and any(run in line for run in runs) for line in lines)
+
+    # -- what must hold after every fault ------------------------------------
+    def assert_consistent(self, document_id: str, *, pages: int, runs: int = 1) -> None:
+        """Nothing lost, nothing stored twice, nothing left behind, and the system still works."""
+        [counts] = query("""
+            select (select count(*) from processing_runs where document_id = :'document'),
+                (select count(*) from classification_predictions where document_id = :'document'),
+                (select count(*) from audit_events
+                    where action = 'prediction.recorded' and resource_id = :'document')""", document_id)
+        assert [int(n) for n in counts] == [runs, 1, 1], "runs, predictions, prediction events"
+
+        stored = query("""
+            select p.page_number from document_pages p join processing_runs r on r.id = p.run_id
+            where r.document_id = :'document' order by 1""", document_id)
+        assert [int(number) for [number] in stored] == list(range(1, pages + 1))
+
+        # A failed run keeps the stages it never reached as pending.
+        unfinished = query("""
+            select s.stage, s.status, r.status
+            from stage_executions s join processing_runs r on r.id = s.run_id
+            where r.document_id = :'document' and (r.status in ('queued', 'running')
+                or s.status = 'running' or (s.status = 'pending' and r.status <> 'failed'))""", document_id)
+        assert unfinished == []
+
+        follow_up = self.finish(self.upload(small_document()), 60)
+        assert follow_up["status"] == "IN_REVIEW", json.dumps(follow_up)

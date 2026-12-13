@@ -135,10 +135,9 @@ Details in the [threat model](security/threat-model.md).
 
 ## Testing gaps
 
-- [ ] The soft-limit and hard-kill experiments for the OCR worker were run by hand. Automate them, or at least script them.
 - [ ] No test stops the database or object storage mid-run.
-- [ ] Worker-crash recovery was exercised manually, not in CI.
-- [ ] **[Plan for automated failure tests](operations/failure-tests.md)** (2026-12-13) for the three items above. Step 1 is done: documents now wait up to an hour for storage instead of failing after 15 s, inference no longer skips checks when storage is down, and a database outage gives a 503 instead of a 500. The automated scenarios are still to be built.
+- [ ] The worker-failure tests (`make failure-test`: crashes, freezes and time limits) don't run in CI yet.
+- [ ] **[Plan for automated failure tests](operations/failure-tests.md)** (2026-12-13) for the items above. Steps 1 and 2 are done: documents now wait up to an hour for storage instead of failing after 15 s, inference no longer skips checks when storage is down, and a database outage gives a 503 instead of a 500. `make failure-test` covers the worker failures. The outage scenarios and the CI job are still to be built.
 - [ ] The MLflow logging code (`ml/training/train_classifier.py`) has never been exercised.
 
 ## Not built

@@ -1,6 +1,6 @@
 # Plan: automated failure tests
 
-**Status: step 1 is done (2026-12-13); the automated scenarios (steps 2 to 4) are not started.** The trial run below describes the system before step 1. [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
+**Status: steps 1 and 2 are done (2026-12-13): `make failure-test` runs scenarios 1 to 5. The outages (step 3) and the CI job (step 4) are not started.** The trial run below describes the system before step 1. [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
 
 ## Goal
 
@@ -67,7 +67,7 @@ After **every** scenario, the same checks run:
 ## Design
 
 - **Where:** `tests/failures/`, written in pytest. They use the HTTP API, `docker compose`, and read-only database queries for the checks. `make test` doesn't run them.
-- **Never on a real stack.** The tests kill services. `scripts/check-stack.sh` starts a separate stack (project `aurora-check`, own ports, volumes, image tags and generated secrets) and removes it afterwards. The tests refuse any other project name. `make failure-test` does all of it.
+- **Never on a real stack.** The tests kill services. `scripts/check-stack.sh` starts a separate stack (project `aurora-check`, own ports, volumes, image tags and generated secrets) and removes it afterwards. The tests can reach only that stack: every command goes through the script, which sets the project name and refuses to start if a port or image would be shared. It also ignores settings exported in the caller's environment. `make failure-test` does all of it.
 - **Hit the right moment.** The test waits until OCR is running, then injects the fault, and repeats the attempt until a busy process was really hit. One trial run missed because it struck between two pages. A test whose fault didn't hit must fail, not pass.
 - **No automatic retries in CI.** A test that fails now and then is either a bug in the test or in AURORA.
 - **CI:** a separate job next to the end-to-end job, so neither slows the other. On failure it prints the service logs.
@@ -77,7 +77,7 @@ After **every** scenario, the same checks run:
 ## Steps
 
 1. **Fix what the trial found** (done 2026-12-13, [result](#result-of-step-1)): the storage decision above, and a 503 when the database is unreachable. With unit and integration tests, and updates to ADR 0002 and the runbook. The Celery crash gets a runbook entry; scenario 7 watches it.
-2. **The separate stack and scenarios 1 to 5** (worker faults).
+2. **The separate stack and scenarios 1 to 5** (worker faults; done 2026-12-13, [result](#result-of-step-2)).
 3. **Scenarios 6 to 8** (outages).
 4. **The CI job,** then update the runbook, [testing](../05-testing-quality.md), the case study's claim that this was only tried by hand, and the to-do list.
 
@@ -88,6 +88,21 @@ Each step is its own commit.
 - Documents wait for storage, inference included, and an unreachable database gives a 503 ([ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md), [runbook](runbook.md#failure-handling-how-the-pipeline-recovers-by-itself)). The hour is counted from the first storage error and not from the start of the run, so a document that queued for a long time also gets it. This needed a new column (migration 0003).
 - `tests/integration/test_outages.py` covers it. Ten changes that break it on purpose were each caught.
 - Tried again on a temporary copy of the stack, once: with storage down for 60 s, the 6 documents in progress or queued were all ready for review 34 s after it came back, with one run and one prediction each. Before, such documents failed.
+
+### Result of step 2
+
+- Scenarios 1 to 5 passed 5 times in a row on one machine (2026-12-13), in 5.5 to 6.3 min per run. Building and starting the stack took about 1 min more with a warm build cache.
+- Each of these changes, made on purpose in the separate stack, was caught:
+
+  | Change | Scenarios run | Failed |
+  |---|---|---|
+  | No reconciler | 1, 2, 3 | all three: the document was never recovered |
+  | No check for late results | 3 | 3: the late result wasn't discarded |
+  | No hard time limit | 4 | 4: the frozen process was never killed |
+  | No retry after an error | 5 | 5: one attempt instead of three |
+
+- The containers of the normal stack were the same before and after. The first run downloaded `postgres:17-alpine`, whose tag was missing on that machine. The two stacks share such third-party images, and `stop` removes only AURORA's own `:check` images.
+- The very first run failed in scenarios 4 and 5 because of the tests themselves: the test suite's bucket names reached the restarted worker through the environment. The script now ignores the caller's settings.
 
 ## Done when
 

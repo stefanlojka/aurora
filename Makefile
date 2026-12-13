@@ -64,6 +64,11 @@ lint: ## Ruff, architecture boundaries, indentation (4 spaces, no tabs)
 test: ## Unit, ML and integration tests (needs `make infra`)
 	AURORA_REQUIRE_INTEGRATION=1 .venv/bin/pytest -q
 
+failure-test: ## Kill and freeze workers on a disposable second stack and check the recovery (about 7 min)
+	@trap './scripts/check-stack.sh stop' EXIT; \
+	./scripts/check-stack.sh start AURORA_STAGE_LEASE_SECONDS=15 AURORA_STUCK_RUN_MINUTES=1 && \
+	$(PY) -m pytest tests/failures -v --durations 0
+
 e2e: ## Playwright browser tests against the running stack
 	cd frontend/web-app && AURORA_DEMO_PASSWORD="$$(grep '^AURORA_DEMO_PASSWORD=' ../../.env | cut -d= -f2-)" npx playwright test
 
@@ -130,4 +135,4 @@ fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/mode
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env dev-cert up down reset ps logs demo backup install lock infra lint test e2e web-build samples train train-external train-forms evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval
+.PHONY: help env dev-cert up down reset ps logs demo backup install lock infra lint test failure-test e2e web-build samples train train-external train-forms evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval

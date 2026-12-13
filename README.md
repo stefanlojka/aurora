@@ -95,6 +95,7 @@ make infra     # only PostgreSQL, Redis, MinIO
 make lint      # ruff, import-linter (architecture boundaries), indentation: 4 spaces, no tabs
 make test      # unit, ML and integration tests; integration tests use a separate aurora_test database
 make e2e       # Playwright against the running stack
+make failure-test       # kill and freeze workers on a separate, disposable stack; takes about 7 min
 make evaluation-check   # retrain and verify docs/evaluation is reproduced
 ```
 
