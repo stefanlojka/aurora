@@ -217,6 +217,7 @@ erDiagram
     documents ||--o{ review_decisions : "decided on"
     users ||--o{ review_decisions : "decided by"
     documents ||--o| approved_results : "published as"
+    documents ||--o| result_changes : "latest change announced"
     documents ||--o{ audit_events : "subject of"
 
     documents { uuid id; text access_group; text status; text sha256; text storage_key; uuid current_run_id }
@@ -226,10 +227,11 @@ erDiagram
     classification_predictions { text label; float confidence; jsonb probabilities; float threshold }
     extracted_fields { text name; text value; float confidence; int page_number; int span_start; int span_end; jsonb bboxes; text status; text final_value }
     model_versions { text name; text version; text stage; text artifact_sha256; text dataset_version; jsonb metrics; jsonb quality_gates }
+    result_changes { bigint change; text kind; text reason; timestamptz changed_at }
     audit_events { bigint id; timestamptz occurred_at; text actor_label; text action; text outcome; jsonb details }
 ```
 
-There is a single migration, `backend/migrations/versions/0001_initial_schema.py`. CI checks that it upgrades and downgrades cleanly and has no drift (`alembic check`).
+The migrations are in `backend/migrations/versions/`. CI checks that they upgrade and downgrade cleanly and have no drift (`alembic check`).
 
 Traceability chain for any value shown to a user:
 

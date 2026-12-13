@@ -77,6 +77,7 @@ def test_every_table_has_an_entry():
     "UPDATE review_decisions SET reviewer_label = 'x'",
     "DELETE FROM review_decisions",
     "UPDATE approved_results SET fields = '{}'",
+    "DELETE FROM result_changes",
     "UPDATE stage_executions SET status = 'x'",
 ])
 def test_the_api_is_refused_what_its_code_never_does(api_sessions, statement):

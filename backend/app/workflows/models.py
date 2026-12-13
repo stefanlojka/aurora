@@ -5,7 +5,9 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
+    CheckConstraint,
     Computed,
     DateTime,
     Float,
@@ -228,3 +230,26 @@ class ApprovedResult(TimestampMixin, Base):
     superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (Index("ix_approved_results_created", "created_at"),)
+
+
+class ResultChange(Base):
+    """The latest thing that happened to a document's published result. Kept after the document's
+    content is deleted, so it holds none."""
+
+    __tablename__ = "result_changes"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    change: Mapped[int] = mapped_column(BigInteger, nullable=False, unique=True)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(20))  # of a withdrawal
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "(kind = 'approved' AND reason IS NULL) OR "
+            "(kind = 'withdrawn' AND reason IS NOT NULL AND reason IN ('rejected', 'deleted', 'retention'))",
+            name="kind_and_reason",
+        ),
+    )

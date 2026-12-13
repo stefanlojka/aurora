@@ -27,6 +27,7 @@ from app.workflows.models import (
     ApprovedResult,
     DocumentPage,
     ExtractedField,
+    ResultChange,
     ReviewDecision,
     StageExecution,
 )
@@ -154,6 +155,7 @@ def test_auto_approval_works_only_with_the_grants_its_setting_adds(
         session.commit()
         assert _run_inference(factory, r["run_id"], on, _certain)
     assert session.scalar(select(ApprovedResult.approval_mode)) == "auto"
+    assert session.scalar(select(ResultChange.kind)) == "approved"
 
 
 def test_stuck_runs_are_recovered_as_the_maintenance_role(
@@ -212,11 +214,14 @@ def test_no_worker_reaches_accounts_the_audit_trail_or_the_registry(request, wor
 @pytest.mark.parametrize(("worker", "statement"), [
     ("inference_sessions", "SELECT * FROM approved_results"),
     ("inference_sessions", "INSERT INTO approved_results DEFAULT VALUES"),
+    ("inference_sessions", "SELECT * FROM result_changes"),
     ("inference_sessions", "SELECT * FROM review_decisions"),
     ("inference_sessions", "UPDATE extracted_fields SET final_value = 'x'"),
     ("inference_sessions", "UPDATE document_pages SET text = 'x'"),
     ("maintenance_sessions", "INSERT INTO approved_results DEFAULT VALUES"),
     ("maintenance_sessions", "UPDATE approved_results SET amount_total = 1"),
+    ("maintenance_sessions", "INSERT INTO result_changes DEFAULT VALUES"),
+    ("maintenance_sessions", "DELETE FROM result_changes"),
     ("maintenance_sessions", "UPDATE review_decisions SET reviewer_label = 'x'"),
     ("maintenance_sessions", "SELECT * FROM model_versions"),
 ])
@@ -231,6 +236,7 @@ def test_each_worker_is_refused_what_its_job_does_not_need(request, worker, stat
     "SELECT key_hash FROM api_keys",
     "SELECT * FROM login_throttle",
     "SELECT * FROM approved_results",
+    "SELECT * FROM result_changes",
     "SELECT * FROM review_decisions",
     "SELECT * FROM model_versions",
     "SELECT details FROM audit_events",

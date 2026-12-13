@@ -34,7 +34,7 @@ from app.documents import access
 from app.documents.models import Document
 from app.documents.models import DocumentStatus as S
 from app.identity.policy import Permission, Principal
-from app.workflows import states, validation
+from app.workflows import publishing, states, validation
 from app.workflows.models import (
     ApprovedResult,
     ClassificationPrediction,
@@ -334,6 +334,8 @@ def approve_internal(
     _retire_approved_results(session, document)
     amount_field = "total_amount" if doc_type == "invoice" else "contract_value"
     amount = final.get(amount_field)
+    # Takes a lock that every approval and withdrawal needs: only quick database work follows.
+    published = publishing.record_approval(session, document.id)
     result = ApprovedResult(
         document_id=document.id,
         run_id=run.id,
@@ -364,6 +366,7 @@ def approve_internal(
         approved_by=actor.label,
         approval_mode=mode,
         amount_total=Decimal(amount) if amount else None,
+        created_at=published.changed_at,
     )
     session.add(result)
     document.document_type = doc_type
@@ -392,9 +395,9 @@ def reject(
         {"status": "REJECTED"}, reason[:2000],
     )
     for result_id in _retire_approved_results(session, document):
-        audit.record(
-            session, principal.actor, "results.withdraw", "document", document.id,
-            details={"approved_result_id": str(result_id), "run_id": str(run.id)},
+        publishing.record_withdrawal(
+            session, principal.actor, document.id, "rejected",
+            approved_result_id=str(result_id), run_id=str(run.id),
         )
     session.commit()
     return document

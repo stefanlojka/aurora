@@ -43,6 +43,7 @@ Every statement the API ran during the integration tests was recorded, by table 
 | `validation_results` | yes | yes | | |
 | `review_decisions` | yes | yes | | `before`, `after`, `comment` (cleared when a document is deleted) |
 | `approved_results` | yes | yes | yes | `superseded_at` |
+| `result_changes` (added with migration 0004) | yes | yes | | `change`, `kind`, `reason`, `changed_at` |
 | `model_versions` | yes | | | `stage`, `promoted_at`, `promoted_by` |
 | `audit_events` | yes | yes | | |
 

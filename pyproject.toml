@@ -169,7 +169,7 @@ exhaustive = true  # a new file fails until it is given a place here
 layers = [
   "processing | retention | queries",
   "review",
-  "contracts | states | validation",
+  "contracts | publishing | states | validation",
   "schemas | models",
 ]
 

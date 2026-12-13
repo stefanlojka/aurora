@@ -57,6 +57,7 @@ INFERENCE_GRANTS: Grants = {
 AUTO_APPROVE_GRANTS: Grants = {
     "extracted_fields": ("SELECT", "INSERT", "DELETE", "UPDATE (status, final_value)"),
     "approved_results": ("SELECT", "INSERT", "UPDATE (superseded_at)"),
+    "result_changes": ("SELECT", "INSERT", "UPDATE (change, kind, reason, changed_at)"),
     "review_decisions": ("INSERT",),
 }
 
@@ -68,6 +69,8 @@ MAINTENANCE_GRANTS: Grants = {
     "classification_predictions": ("SELECT", "DELETE"),
     "extracted_fields": ("SELECT", "DELETE"),
     "approved_results": ("SELECT", "DELETE"),
+    # Announces that a deleted document's result is withdrawn.
+    "result_changes": ("SELECT", "UPDATE (change, kind, reason, changed_at)"),
     "review_decisions": ("SELECT", "UPDATE (before, after, comment)"),
 }
 
@@ -92,6 +95,7 @@ API_GRANTS: Grants = {
     # UPDATE redacts a deleted document's decisions.
     "review_decisions": ("SELECT", "INSERT", "UPDATE (before, after, comment)"),
     "approved_results": ("SELECT", "INSERT", "DELETE", "UPDATE (superseded_at)"),
+    "result_changes": ("SELECT", "INSERT", "UPDATE (change, kind, reason, changed_at)"),
     "model_versions": ("SELECT", "UPDATE (stage, promoted_at, promoted_by)"),
     "audit_events": ("SELECT", "INSERT"),
 }

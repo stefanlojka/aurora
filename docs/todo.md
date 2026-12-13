@@ -126,7 +126,8 @@ Details in the [threat model](security/threat-model.md).
 - [x] **Old runs no longer fill the storage** (2026-12-13): page images and OCR files of a replaced run are deleted after 30 days ([ADR 0014](adr/0014-scheduled-retention-and-maintenance-worker.md)); its database records stay.
   - [x] **Bug found on the way:** deleting a document while a worker was processing it let the worker store its text or values again. Fixed and tested for both stages.
 - [ ] If the database fails between storing an uploaded file and saving its record, the file stays without a document. Nothing finds such originals yet.
-- [ ] Integration clients aren't told when an approved result is withdrawn ([ADR 0007](adr/0007-human-review-and-confidence-routing.md)).
+- [ ] Integration clients aren't told when an approved result is withdrawn ([ADR 0007](adr/0007-human-review-and-confidence-routing.md)). [Plan](api/withdrawn-results.md): every change is recorded since 2026-12-13 (step 1); the list that clients poll is step 2.
+- [x] **A client that polled `/results` could miss one of two overlapping approvals** (found and fixed 2026-12-13): approvals are now saved one after the other, with times in the same order.
 - [ ] Full-text search uses the `simple` configuration (no stemming).
 
 ## Frontend

@@ -30,6 +30,7 @@ from app.documents import access
 from app.documents import service as documents
 from app.documents.models import Document
 from app.identity.policy import Permission, Principal
+from app.workflows import publishing
 from app.workflows.models import (
     ApprovedResult,
     ClassificationPrediction,
@@ -59,11 +60,14 @@ def delete_document(
     principal_or_actor: Principal | Actor,
     document_id: uuid.UUID,
     reason: str,
+    *,
+    withdrawal: str = "deleted",
 ) -> dict[str, int]:
     """Delete a document's originals, derived artifacts and personal data.
 
     The audit trail is kept (it contains no document content); review decisions
-    are retained for accountability but their values are redacted.
+    are retained for accountability but their values are redacted. Connected systems are
+    told that the document's approved result is withdrawn, with `withdrawal` as the reason.
     """
     if isinstance(principal_or_actor, Principal):
         document = access.get_document_for(
@@ -85,6 +89,8 @@ def delete_document(
         if run.status in {"queued", "running"}:
             run.status = "superseded"
     removed = documents.purge_document(session, storage, actor, document, reason)
+    # After the slow work in the object storage: this makes other approvals wait.
+    publishing.record_withdrawal(session, actor, document.id, withdrawal)
     session.commit()
     return removed
 
@@ -114,7 +120,7 @@ def purge_expired(
             if document is None or document.deleted_at is not None:
                 session.rollback()
                 continue
-            delete_document(session, storage, SYSTEM, document_id, reason)
+            delete_document(session, storage, SYSTEM, document_id, reason, withdrawal="retention")
             deleted += 1
         except Exception:
             # Objects removed before a failed commit are gone; the next run deletes the
