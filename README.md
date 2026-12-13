@@ -136,3 +136,7 @@ The measured results are summarized here; details are in [evaluation](docs/evalu
 - **No layout-aware extraction model** has been tried. Two fine-tuned transformer classifiers were compared with the TF-IDF model and not adopted; a follow-up with a better calibration failed too ([result](docs/evaluation/README.md#transformer-comparison-pre-registered)).
 - **Local authentication only** (no SSO, OIDC or MFA). The API runs as a single process so that Prometheus counters are not split across processes.
 - **Single-node Docker Compose.** No Kubernetes manifests, because there is no concrete need yet ([ADR 0001](docs/adr/0001-modular-monolith-and-workers.md)).
+
+## License
+
+[MIT](LICENSE). The datasets used for training and evaluation aren't part of this repository and keep their own licenses, listed in [ADR 0011](docs/adr/0011-external-data-sources.md). The pretrained 1.2.1 model package contains a `NOTICE.md` crediting the datasets it was trained on.

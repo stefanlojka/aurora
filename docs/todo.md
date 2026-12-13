@@ -10,7 +10,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 
 ## Most important
 
-- [x] **CI runs and is green** on the private GitHub repo: all five jobs pass, including the end-to-end job on the full compose stack. The first run failed because an unpinned scikit-learn changed the model's calibration; the ML stack is now pinned (see the next item for the rest).
+- [x] **CI runs and is green** on GitHub: all five jobs pass, including the end-to-end job on the full compose stack. The first run failed because an unpinned scikit-learn changed the model's calibration; the ML stack is now pinned (see the next item for the rest).
 - [x] **Python dependencies are locked:** `constraints.txt` (`make lock`) is used by `make install`, CI and every Python image, and CI fails on an unpinned package. The inference worker refuses a model trained under other ML library versions ([ADR 0006](adr/0006-model-registry-and-reproducible-evaluation.md)).
   - [ ] Still unlocked: base image tags (`python:3.12-slim`, Debian packages including Tesseract, which images now upgrade when built), `setuptools`, the `tracking` and `transformer` extras and the MLflow image. No hashes in the lock.
 - [ ] **ML evidence can't support claims about real documents.**
