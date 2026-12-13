@@ -14,6 +14,8 @@ Reliability model (see ADR 0002):
   transaction, so repeating a stage never duplicates data.
 * Retries are bounded (`max_attempts`) with exponential backoff; exhaustion
   moves the document to FAILED with a recorded reason (dead-letter state).
+  Attempts that can't reach object storage don't use them up: the stage waits for
+  it, for a limited time.
 * Messages are dispatched after commit. A lost message or crashed worker is
   recovered by `reconcile`, which runs periodically.
 """

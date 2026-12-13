@@ -10,6 +10,7 @@ from functools import lru_cache
 
 from sqlalchemy import DateTime, MetaData, create_engine, event
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from app.core.config import get_settings
@@ -63,6 +64,13 @@ def get_engine() -> Engine:
 @lru_cache
 def get_session_factory() -> sessionmaker[Session]:
     return sessionmaker(bind=get_engine(), expire_on_commit=False, autoflush=False)
+
+
+def is_unreachable(exc: OperationalError) -> bool:
+    """The database can't be reached or is shutting down or starting, as opposed to refusing
+    one statement (a timeout, a deadlock)."""
+    state = getattr(exc.orig, "sqlstate", None)  # unset when there was no answer at all
+    return state is None or state.startswith(("08", "57P"))
 
 
 def get_db() -> Iterator[Session]:

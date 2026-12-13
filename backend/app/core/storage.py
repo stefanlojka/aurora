@@ -14,7 +14,8 @@ from functools import lru_cache
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import BotoCoreError, ClientError
+from botocore.exceptions import BotoCoreError, ClientError, HTTPClientError
+from botocore.exceptions import ConnectionError as BotoConnectionError
 
 from app.core.config import Settings, get_settings
 
@@ -25,8 +26,25 @@ class StorageError(RuntimeError):
     """Object storage is unavailable or an operation failed."""
 
 
+class StorageUnreachable(StorageError):
+    """Storage can't be reached or isn't ready: waiting helps, unlike for a missing object."""
+
+
 class ObjectAlreadyExists(StorageError):
     pass
+
+
+# Server errors S3 clients treat as temporary. MinIO answers 503 while it starts.
+_TEMPORARY = {500, 502, 503, 504}
+
+
+def _failure(message: str, exc: ClientError | BotoCoreError) -> StorageError:
+    if isinstance(exc, ClientError):
+        status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+        unreachable = status in _TEMPORARY
+    else:
+        unreachable = isinstance(exc, BotoConnectionError | HTTPClientError)
+    return (StorageUnreachable if unreachable else StorageError)(message)
 
 
 @dataclass(frozen=True)
@@ -88,13 +106,13 @@ class ObjectStorage:
                 raise ObjectAlreadyExists(f"{bucket}/{key} already exists")
             self._client.put_object(Bucket=bucket, Key=key, Body=data, ContentType=content_type)
         except (ClientError, BotoCoreError) as exc:
-            raise StorageError(f"put failed for {bucket}/{key}") from exc
+            raise _failure(f"put failed for {bucket}/{key}", exc) from exc
 
     def get(self, bucket: str, key: str) -> bytes:
         try:
             return self._client.get_object(Bucket=bucket, Key=key)["Body"].read()
         except (ClientError, BotoCoreError) as exc:
-            raise StorageError(f"get failed for {bucket}/{key}") from exc
+            raise _failure(f"get failed for {bucket}/{key}", exc) from exc
 
     def exists(self, bucket: str, key: str) -> bool:
         try:
@@ -103,9 +121,9 @@ class ObjectStorage:
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey", "NotFound"}:
                 return False
-            raise StorageError(f"head failed for {bucket}/{key}") from exc
+            raise _failure(f"head failed for {bucket}/{key}", exc) from exc
         except BotoCoreError as exc:
-            raise StorageError(f"head failed for {bucket}/{key}") from exc
+            raise _failure(f"head failed for {bucket}/{key}", exc) from exc
 
     def delete_prefix(self, bucket: str, prefix: str) -> int:
         deleted = 0
@@ -117,7 +135,7 @@ class ObjectStorage:
                     self._client.delete_objects(Bucket=bucket, Delete={"Objects": keys})
                     deleted += len(keys)
         except (ClientError, BotoCoreError) as exc:
-            raise StorageError(f"delete failed for {bucket}/{prefix}") from exc
+            raise _failure(f"delete failed for {bucket}/{prefix}", exc) from exc
         return deleted
 
 

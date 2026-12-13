@@ -51,6 +51,7 @@ def reconcile(session: Session, dispatcher: Dispatcher, settings: Settings) -> d
         else:
             row.status = "pending"
             row.locked_until = None
+            row.waiting_since = None
             states.transition(session, document, STAGE_RETRY_STATUS[row.stage], SYSTEM,
                               reason="worker lease expired")
             redispatch.append((STAGE_TASK[row.stage], row.run_id))

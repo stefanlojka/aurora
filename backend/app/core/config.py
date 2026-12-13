@@ -11,7 +11,7 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Seconds between Celery's soft time limit (raises in the task) and the hard limit (the
@@ -106,6 +106,9 @@ class Settings(BaseSettings):
     # and ö, which English data drops (ADR 0004). The OCR image has both.
     ocr_language: str = "eng+swe"
     stuck_run_minutes: int = 10
+    # How long a stage waits for unreachable object storage before its document fails. These
+    # attempts don't count towards stage_max_attempts. 0: they count like any other error.
+    storage_outage_wait_minutes: int = Field(default=60, ge=0)
 
     # --- Human review routing -----------------------------------------------
     # When unset, thresholds selected during model evaluation (stored with the

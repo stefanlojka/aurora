@@ -55,6 +55,11 @@ class TooManyRequests(AuroraError):
     code = "too_many_requests"
 
 
+class DatabaseUnavailable(AuroraError):
+    status_code = 503
+    code = "database_unavailable"
+
+
 class FileTooLarge(AuroraError):
     status_code = 413
     code = "file_too_large"

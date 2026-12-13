@@ -152,6 +152,7 @@ def fenced_stage(session: Session, ticket: StageTicket) -> StageExecution | None
 def finish_stage(row: StageExecution, engine: str | None) -> None:
     now = utcnow()
     row.status = "succeeded"
+    row.waiting_since = None
     row.engine = engine
     row.finished_at = now
     row.locked_until = None
@@ -187,21 +188,40 @@ def fail_run(
 
 
 def fail_stage(
-    session: Session, ticket: StageTicket, error: str, *, retryable: bool
+    session: Session,
+    ticket: StageTicket,
+    error: str,
+    *,
+    retryable: bool,
+    outage_wait: timedelta | None = None,
 ) -> float | None:
-    """Record a failed attempt. Returns a retry delay in seconds, or None if terminal."""
+    """Record a failed attempt. Returns a retry delay in seconds, or None if terminal.
+
+    `outage_wait` is set when object storage couldn't be reached: the stage then keeps trying
+    for that long, and fails if the outage lasts longer.
+    """
     row = fenced_stage(session, ticket)
     if row is None:
         return None
     run = session.get(ProcessingRun, ticket.run_id)
     document = session.get(Document, ticket.document_id, with_for_update=True)
     row.last_error = error[:2000]
+    if outage_wait is None:
+        row.waiting_since = None
+    else:
+        row.waiting_since = row.waiting_since or utcnow()
+        if utcnow() - row.waiting_since < outage_wait:
+            # One more attempt instead of not counting this one: `attempts` is the fencing token.
+            row.max_attempts += 1
+        else:
+            retryable = False
+            error = f"storage unreachable for over {outage_wait}: {error}"
     if retryable and row.attempts < row.max_attempts:
         row.status = "pending"
         row.locked_until = None
         delay = float(min(300, 5 * 2 ** (row.attempts - 1)))
         states.transition(session, document, STAGE_RETRY_STATUS[row.stage], SYSTEM,
-                          reason="retry scheduled")
+                          reason="waiting for storage" if outage_wait else "retry scheduled")
         audit.record(
             session,
             SYSTEM,

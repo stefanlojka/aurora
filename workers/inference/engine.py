@@ -19,7 +19,7 @@ from dataclasses import dataclass
 import joblib
 
 from app.core import metrics
-from app.core.storage import ObjectStorage, StorageError, ocr_artifact_key
+from app.core.storage import ObjectStorage, StorageError, StorageUnreachable, ocr_artifact_key
 from app.mlops.models import ModelVersion
 from app.workflows.contracts import BBox, ClassificationOutput, FieldOutput, InferenceOutput
 from ml import environment as ml_environment
@@ -71,6 +71,8 @@ class ModelCache:
             try:
                 blob = storage.get(storage.buckets.models, mv.artifact_key)
                 metadata = json.loads(storage.get(storage.buckets.models, mv.metadata_key))
+            except StorageUnreachable:
+                raise  # the stage waits for storage
             except StorageError as exc:
                 raise ModelUnavailable(f"model artifact unavailable: {mv.artifact_key}") from exc
             digest = hashlib.sha256(blob).hexdigest()
@@ -133,6 +135,8 @@ def infer(
             storage.get(storage.buckets.derived, ocr_artifact_key(document_id, run_id))
         )
         tokens_by_page = {p["page_number"]: p["tokens"] for p in artifact["pages"]}
+    except StorageUnreachable:
+        raise  # wait for it: without the artifact, checks on the fields would be skipped
     except (StorageError, ValueError, KeyError):
         log.warning("OCR artifact unavailable; fields will have no boxes and no word-confidence "
                     "or position check", extra={"run_id": run_id})

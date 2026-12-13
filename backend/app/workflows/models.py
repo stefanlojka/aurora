@@ -62,6 +62,8 @@ class StageExecution(Base):
     max_attempts: Mapped[int] = mapped_column(Integer, nullable=False)
     last_error: Mapped[str | None] = mapped_column(Text)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Object storage has been unreachable since then; unset when it isn't what stops the stage.
+    waiting_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     engine: Mapped[str | None] = mapped_column(String(100))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

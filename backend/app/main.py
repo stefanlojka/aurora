@@ -10,11 +10,13 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 
 from app.api.routers import admin, auth, documents, integration, models, review, system
 from app.core import metrics
 from app.core.config import get_settings
-from app.core.errors import AuroraError
+from app.core.db import is_unreachable
+from app.core.errors import AuroraError, DatabaseUnavailable
 from app.core.logging import configure_logging, request_id_var
 
 log = logging.getLogger("aurora.api")
@@ -117,9 +119,17 @@ def create_app() -> FastAPI:
             },
         )
 
+    @app.exception_handler(OperationalError)
+    async def database_error(request: Request, exc: OperationalError) -> JSONResponse:
+        if not is_unreachable(exc):
+            return await unhandled(request, exc)
+        log.error("database unreachable", exc_info=exc)
+        return await aurora_error(
+            request, DatabaseUnavailable("The database is temporarily unavailable"))
+
     @app.exception_handler(Exception)
     async def unhandled(_request: Request, exc: Exception) -> JSONResponse:
-        log.exception("unhandled error")
+        log.error("unhandled error", exc_info=exc)
         return JSONResponse(
             status_code=500,
             content={

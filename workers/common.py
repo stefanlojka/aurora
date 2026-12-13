@@ -13,6 +13,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from datetime import timedelta
 from typing import TypeVar
 
 from celery.exceptions import SoftTimeLimitExceeded
@@ -25,7 +26,7 @@ from app.core.config import get_settings
 from app.core.db import get_session_factory
 from app.core.logging import configure_logging
 from app.core.queue import CeleryDispatcher
-from app.core.storage import StorageError
+from app.core.storage import StorageError, StorageUnreachable
 from app.workflows import processing
 from app.workflows.processing import StageTicket
 
@@ -203,9 +204,14 @@ def run_stage(
             exc_info=not isinstance(exc, PermanentError | RetryableError),
         )
         renewer.stop()
+        wait = settings.storage_outage_wait_minutes
         session = new_session()
         try:
-            delay = processing.fail_stage(session, ticket, message, retryable=retryable)
+            delay = processing.fail_stage(
+                session, ticket, message, retryable=retryable,
+                outage_wait=timedelta(minutes=wait)
+                if wait and isinstance(exc, StorageUnreachable) else None,
+            )
         finally:
             session.close()
         if delay is not None:

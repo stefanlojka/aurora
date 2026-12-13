@@ -138,7 +138,7 @@ Details in the [threat model](security/threat-model.md).
 - [ ] The soft-limit and hard-kill experiments for the OCR worker were run by hand. Automate them, or at least script them.
 - [ ] No test stops the database or object storage mid-run.
 - [ ] Worker-crash recovery was exercised manually, not in CI.
-- [ ] **[Plan for automated failure tests](operations/failure-tests.md)** (2026-12-13) for the three items above. Trying it out showed that a storage outage of 30 s fails every document being processed, and that an upload during a database outage gets a 500 instead of a 503.
+- [ ] **[Plan for automated failure tests](operations/failure-tests.md)** (2026-12-13) for the three items above. Step 1 is done: documents now wait up to an hour for storage instead of failing after 15 s, inference no longer skips checks when storage is down, and a database outage gives a 503 instead of a 500. The automated scenarios are still to be built.
 - [ ] The MLflow logging code (`ml/training/train_classifier.py`) has never been exercised.
 
 ## Not built

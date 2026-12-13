@@ -1,6 +1,6 @@
 # Plan: automated failure tests
 
-**Status: accepted (2026-12-13); nothing is built yet.** [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
+**Status: step 1 is done (2026-12-13); the automated scenarios (steps 2 to 4) are not started.** The trial run below describes the system before step 1. [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
 
 ## Goal
 
@@ -26,11 +26,12 @@ Every fault was tried by hand on 2026-12-13, on a temporary copy of the stack, w
 
 In the four cases where a worker or child process was killed or frozen, the document ended with one run, one prediction, 12 pages and one prediction event in the audit log: nothing was lost or stored twice.
 
-The trial found three things the existing tests couldn't show:
+The trial found three things the existing tests couldn't show, and reading the code for step 1 a fourth:
 
 1. **A short storage outage fails documents for good.** The three attempts are spent about 15 s after the first error (waits of 5 s and 10 s). Every document a worker picks up during the outage is affected, and documents can only be reprocessed one at a time.
 2. **An upload during a database outage gets a 500** (`internal_error`), where a storage outage gives a 503 (`storage_unavailable`). A client can't tell that trying again later makes sense.
 3. **When the queue came back, the OCR worker crashed inside Celery** (`Unrecoverable error: AttributeError`). It only recovered because Docker restarts it. The other workers reconnected by themselves.
+4. **Inference didn't wait for storage at all.** It went on without the OCR artifact, so the result had no boxes, and fields the OCR was unsure of weren't flagged.
 
 ## Decision: storage outages
 
@@ -38,7 +39,7 @@ The project owner chose option A on 2026-12-13.
 
 | Option | Effect | Cost |
 |---|---|---|
-| **A. Wait for storage (chosen)** | While storage can't be reached, the stage is tried again after 5 s, 10 s and so on up to every 5 min, for at most 1 hour after the run started. Then it fails as today. | A small change in `stages.py` and `storage.py`, and an ADR 0002 update |
+| **A. Wait for storage (chosen)** | While storage can't be reached, the stage is tried again after 5 s, 10 s and so on up to every 5 min, for at most 1 hour after storage first failed. Then it fails as today. | A small change in `stages.py` and `storage.py`, and an ADR 0002 update |
 | B. Keep it and document it | The test expects `FAILED` with a clear reason, and that reprocessing works. | None now; manual work after each outage |
 
 For A, only "storage can't be reached" may wait. A missing file or a refused login must still fail after three attempts, because waiting doesn't fix them. Attempt numbers must keep rising, since they protect against late results, so an outage raises the limit of that stage instead of not counting the attempt.
@@ -75,12 +76,18 @@ After **every** scenario, the same checks run:
 
 ## Steps
 
-1. **Fix what the trial found:** the storage decision above, and a 503 when the database is unreachable. With unit and integration tests, and updates to ADR 0002 and the runbook. The Celery crash gets a runbook entry; scenario 7 watches it.
+1. **Fix what the trial found** (done 2026-12-13, [result](#result-of-step-1)): the storage decision above, and a 503 when the database is unreachable. With unit and integration tests, and updates to ADR 0002 and the runbook. The Celery crash gets a runbook entry; scenario 7 watches it.
 2. **The separate stack and scenarios 1 to 5** (worker faults).
 3. **Scenarios 6 to 8** (outages).
 4. **The CI job,** then update the runbook, [testing](../05-testing-quality.md), the case study's claim that this was only tried by hand, and the to-do list.
 
 Each step is its own commit.
+
+### Result of step 1
+
+- Documents wait for storage, inference included, and an unreachable database gives a 503 ([ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md), [runbook](runbook.md#failure-handling-how-the-pipeline-recovers-by-itself)). The hour is counted from the first storage error and not from the start of the run, so a document that queued for a long time also gets it. This needed a new column (migration 0003).
+- `tests/integration/test_outages.py` covers it. Ten changes that break it on purpose were each caught.
+- Tried again on a temporary copy of the stack, once: with storage down for 60 s, the 6 documents in progress or queued were all ready for review 34 s after it came back, with one run and one prediction each. Before, such documents failed.
 
 ## Done when
 

@@ -221,7 +221,7 @@ erDiagram
 
     documents { uuid id; text access_group; text status; text sha256; text storage_key; uuid current_run_id }
     processing_runs { uuid id; int run_number; text trigger; text status; text pipeline_version; jsonb routing }
-    stage_executions { text stage; text status; int attempts; int max_attempts; timestamptz locked_until; text last_error }
+    stage_executions { text stage; text status; int attempts; int max_attempts; timestamptz locked_until; timestamptz waiting_since; text last_error }
     document_pages { int page_number; text method; float ocr_confidence; text image_key; tsvector search_vector }
     classification_predictions { text label; float confidence; jsonb probabilities; float threshold }
     extracted_fields { text name; text value; float confidence; int page_number; int span_start; int span_end; jsonb bboxes; text status; text final_value }

@@ -26,6 +26,7 @@ All configuration is in environment variables, prefixed `AURORA_`. It is read by
   - `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` (default off).
   - `AURORA_STAGE_MAX_ATTEMPTS`, `AURORA_STAGE_LEASE_SECONDS` and `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
   - `AURORA_OCR_TIMEOUT_SECONDS` (one Tesseract call) and `AURORA_OCR_TASK_TIMEOUT_SECONDS` (a whole OCR task; it plus 60 s must stay below `AURORA_STAGE_MAX_RUNTIME_SECONDS`, which startup validation enforces). `AURORA_INFERENCE_TIMEOUT_SECONDS` is the same budget for an inference task (default 60 s, same rule). `AURORA_OCR_CONCURRENCY` and `AURORA_INFERENCE_CONCURRENCY` set the number of worker processes per container (default 2 each).
+  - `AURORA_STORAGE_OUTAGE_WAIT_MINUTES` (60): how long documents wait for unreachable object storage.
   - `AURORA_RETENTION_DAYS`.
   - Login throttling: `AURORA_LOGIN_MAX_FAILURES_PER_ACCOUNT` (5), `AURORA_LOGIN_MAX_FAILURES_PER_ADDRESS` (20), `AURORA_LOGIN_FAILURE_WINDOW_MINUTES` (15) and `AURORA_LOGIN_LOCKOUT_MINUTES` (15); 0 turns a limit off. A locked user is unlocked early under *Admin → Users* (an address lock only expires). Every lock is audited as `auth.locked`. The address is the one nginx saw: behind another proxy all clients share its address, so raise or turn off the address limit there.
 
@@ -143,7 +144,10 @@ Alerts are evaluated by Prometheus and visible on its *Alerts* page. No Alertman
 | Worker crashes or is restarted mid-stage | The stage stays `running` until its lease (300 s, renewed every 100 s by a live worker) expires. The reconciler then re-dispatches it as a new attempt. |
 | OCR task hangs | The soft limit (600 s) interrupts it and the normal retry path applies. If it doesn't react, the child process is killed after 60 s more, its lease lapses (≤ 300 s), and the reconciler re-dispatches the stage. |
 | Inference thread hangs (a thread can't be killed) | Lease renewal stops after `stage_max_runtime_seconds` (900 s), the lease expires, and the stage is re-dispatched. The hung thread keeps running, and its late result is discarded by the attempt fence. |
-| Retryable error (storage timeout, model temporarily unavailable) | Backoff of 5 s · 2^(n−1), capped at 300 s, for at most 3 attempts. |
+| Object storage can't be reached | Documents wait: the stage is tried again after 5 s, 10 s and so on, at most every 5 min, for up to `AURORA_STORAGE_OUTAGE_WAIT_MINUTES` (60; 0 turns waiting off). The document's history shows `waiting for storage`. After that it goes to `FAILED`. Uploads get a 503 (`storage_unavailable`). |
+| Database can't be reached | Running attempts are lost and recovered like a worker crash. API requests get a 503 (`database_unavailable`). |
+| Queue (Redis) can't be reached | Uploads are accepted, and the reconciler sends their messages later. When Redis comes back, a Celery worker may stop with `Unrecoverable error: AttributeError`; Docker restarts it. |
+| Retryable error (timeout, model temporarily unavailable) | Backoff of 5 s · 2^(n−1), capped at 300 s, for at most 3 attempts. |
 | Permanent error (no text found, corrupt artifact, model integrity failure) or attempts exhausted | Run and document go to `FAILED` (dead letter) with the error recorded. |
 | Duplicate delivery | `begin_stage` sees the stage already succeeded or is leased, and skips it. |
 
