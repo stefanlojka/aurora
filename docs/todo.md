@@ -99,7 +99,8 @@ Details in the [threat model](security/threat-model.md).
 - [x] **Only `init` gets the whole `.env`** (2026-12-13, [ADR 0013](adr/0013-deployment-hardening-and-supply-chain.md)): the inference and maintenance workers have their own database roles, only the API gets the JWT secret, and the scheduler gets only Redis.
   - [x] **Bug found on the way:** with `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on, every document that needed no review failed. The setting is off by default and had no test. Fixed and tested.
 - [x] **The API has its own restricted database account** (2026-12-13, [plan and results](security/api-database-role.md)). Before, it connected as the owner role, a superuser. An existing `.env` needs `AURORA_API_DB_PASSWORD` ([runbook](operations/runbook.md#start-stop-upgrade)).
-- [ ] All services share one Redis password.
+- [ ] All services share one Redis password, and through Celery's remote control any of them can stop the workers. **[Plan for an account per service](security/redis-accounts.md)** (2026-12-13), not started.
+- [ ] Celery's scheduler adds one useless message a day to a queue nobody reads (step 1 of the same plan).
 - [x] **The workers and the scheduler have health checks** (2026-12-13, `workers/healthcheck.py`), so `make up` fails when one can't start.
 - [x] **A hard-killed OCR task takes Tesseract with it** (2026-12-11): `setpriv --pdeathsig KILL`, tested on Linux.
 - [x] **Dependency vulnerability scanning** (2026-12-11): `pip-audit` on `constraints.txt` and `npm audit` on `package-lock.json`, on every push and every Monday (`.github/workflows/audit.yml`). Both clean when added.
