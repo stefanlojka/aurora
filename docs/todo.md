@@ -116,7 +116,7 @@ Details in the [threat model](security/threat-model.md).
 
 ## Architecture and code
 
-- [ ] **The `workflows` module is too large** (about 2,200 lines). `pipeline.py` alone (660 lines) mixes the state machine, leases, reconciliation and deletion. Split it into processing, review and retention, and add import-linter contracts inside it.
+- [ ] **The `workflows` module is too large** (about 2,200 lines). `pipeline.py` alone (660 lines) mixes the state machine, leases, reconciliation and deletion. Split it into processing, review and retention, and add import-linter contracts inside it. [Planned](architecture/workflows-split.md), not started.
 - [ ] **API metrics:** the API runs as a single process only because of the metrics library. The Prometheus multiprocess mode now used by the OCR worker could be used there too. `/metrics` also queries the database and Redis on every scrape.
 - [ ] **Celery on Redis is the most debatable choice.** The database already holds the leases, fencing and reconciler, so Celery is mostly a wake-up signal plus beat scheduling. Postgres (`SKIP LOCKED`) could do the job with one service less. Revisit [ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md).
 - [ ] The API is entirely synchronous, and the database pool (10) was never tuned against the request thread pool.
