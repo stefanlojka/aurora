@@ -1,6 +1,6 @@
 # Plan: automated failure tests
 
-**Status: steps 1 to 3 are done (2026-12-13): `make failure-test` runs all eight scenarios. The CI job (step 4) is not started.** The trial run below describes the system before step 1. [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
+**Status: all four steps are built (2026-12-13): `make failure-test` runs all eight scenarios, and CI has a job for it. That job hasn't run on GitHub yet.** The trial run below describes the system before step 1. [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
 
 ## Goal
 
@@ -70,7 +70,7 @@ After **every** scenario, the same checks run:
 - **Never on a real stack.** The tests kill services. `scripts/check-stack.sh` starts a separate stack (project `aurora-check`, own ports, volumes, image tags and generated secrets) and removes it afterwards. The tests can reach only that stack: every command goes through the script, which sets the project name and refuses to start if a port or image would be shared. It also ignores settings exported in the caller's environment. `make failure-test` does all of it.
 - **Hit the right moment.** The test waits until OCR is running, then injects the fault, and repeats the attempt until a busy process was really hit. One trial run missed because it struck between two pages. A test whose fault didn't hit must fail, not pass.
 - **No automatic retries in CI.** A test that fails now and then is either a bug in the test or in AURORA.
-- **CI:** a separate job next to the end-to-end job, so neither slows the other. On failure it prints the service logs.
+- **CI:** a separate job next to the end-to-end job, so neither slows the other. On failure it prints the service logs, which `make failure-test` saves to `artifacts/failure-test.log` before it removes the stack.
 
 **Cost:** about 10 min for the scenarios, measured locally. In CI, starting the stack is estimated at 3 min more, so CI would take about 19 min instead of 13 and use about 13 more runner minutes per push.
 

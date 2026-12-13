@@ -72,13 +72,14 @@ are updated. - Any architectural change is recorded in an ADR.
 
 ## Implementation notes
 
-CI (`.github/workflows/ci.yml`) runs five jobs, on every push and pull request and every Monday at 05:00 UTC (so images are rebuilt from current base images and rescanned without a code change):
+CI (`.github/workflows/ci.yml`) runs six jobs, on every push and pull request and every Monday at 05:00 UTC (so images are rebuilt from current base images and rescanned without a code change):
 
 1. **backend**: installs from the lock and checks every installed package is in it (`scripts/check_lock.py`), then ruff, import-linter, the indentation check (below), Alembic upgrade, drift check and downgrade, and pytest against real PostgreSQL, Redis, MinIO and Tesseract.
 2. **model**: retrains the synthetic-only release configuration (1.1.5), checks the gates, and verifies the published evaluation numbers. A model trained on third-party data (1.2.1) can't be retrained in CI; `make evaluation-check-external` verifies it by hand where the data has been fetched ([ADR 0011](adr/0011-external-data-sources.md)).
 3. **frontend**: build and type check.
 4. **images**: builds all five images and smoke-tests their imports. It checks the web image's HTTP and HTTPS modes (`scripts/check-web-tls.sh`), and scans every image with Trivy for HIGH and CRITICAL vulnerabilities that have a fix (`scripts/scan-images.sh`, accepted findings in `.trivyignore`).
 5. **e2e**: Playwright against the full compose stack, then `scripts/check-storage-users.sh`, which tries what each service's object-storage user may and may not do (34 checks).
+6. **failures**: `make failure-test`, beside e2e. It prints the service logs when a test fails. Failed tests aren't repeated automatically.
 
 A second workflow (`.github/workflows/audit.yml`) checks the locked dependencies for known vulnerabilities, on every push and pull request and every Monday, since a new advisory needs no code change:
 
@@ -107,7 +108,7 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 | ML (software tests) | `tests/ml` | dataset determinism and leakage checks, metrics, parsers and extractor regressions, PDFium concurrency |
 | Integration | `tests/integration` | API and database, object storage, dispatch after commit, OCR to inference through the real stage functions, audit persistence, review and integration API, model registry |
 | End to end | `frontend/web-app/e2e` | upload, processing, review, IBAN correction, approval, audit history; cross-group visibility; reprocessing and rejecting an approved document; page widths on a laptop and a tablet; pages that are missing or not allowed |
-| Failures | `tests/failures` | while a document is read, the OCR worker is killed, frozen or out of time, or the database, the queue or object storage goes down. On a disposable copy of the whole stack. Run with `make failure-test`; `make test` leaves it out, and it isn't in CI yet ([plan](operations/failure-tests.md)) |
+| Failures | `tests/failures` | while a document is read, the OCR worker is killed, frozen or out of time, or the database, the queue or object storage goes down. On a disposable copy of the whole stack. Run with `make failure-test`, also in CI; `make test` leaves it out ([plan and results](operations/failure-tests.md)) |
 | ML evaluation | `ml/evaluation`, `docs/evaluation` | kept separate from tests; reproducibility checked in CI. The OCR harness (`ml/evaluation/ocr_eval.py`, `make ocr-eval`) has its own regression tests in `tests/ml/test_ocr_eval.py`, which run in CI. The external-data evaluation (`ml/evaluation/external_eval.py`, `make external-eval`) is tested with synthetic fixtures in `tests/ml/test_external_data.py` and `tests/ml/test_fatura.py`: gold derivation, checksum-pinned download, split handling, the OCR cache and the metrics |
 
 **Reliability tests (§4)**, all in `tests/integration/test_pipeline.py` unless noted:
@@ -127,5 +128,5 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 
 **Gaps:**
 
-- Worker failures and service outages are tested by `make failure-test`, which has to be run by hand: CI doesn't run it yet ([plan](operations/failure-tests.md)).
+- The failure tests use shorter waiting times than the real system, and they don't cover faults during inference or a slow network ([why](operations/failure-tests.md#not-included)).
 - The weekly run rebuilds images from the current base images, so a newly published fixable vulnerability fails CI within a week even without a push. GitHub disables scheduled workflows after 60 days without repository activity. Base images are pinned by tag, not digest (except MinIO); Dependabot proposes their updates.

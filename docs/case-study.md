@@ -100,7 +100,7 @@ Measuring the OCR paid off as well. It uncovered two faulty settings: a contrast
 
 A library that isn't thread-safe once hung the OCR worker during development. The leases expired, the work was retried, and after the last attempt the documents were marked as failed instead of staying stuck. Once the cause was fixed, they were processed again. OCR tasks have run in separate processes since then, with time limits that are enforced.
 
-Duplicate messages, late results and retries are covered by automated tests. Killing a hung worker was tried by hand on a running system, not in CI. A backup has been restored in a drill.
+Duplicate messages, late results and retries are covered by automated tests. Separate tests kill and freeze real workers and stop the database, the queue and the file storage while a document is being read. They check that the document recovers and that nothing is lost or stored twice. A backup has been restored in a drill.
 
 ## Security and traceability
 

@@ -66,8 +66,10 @@ test: ## Unit, ML and integration tests (needs `make infra`)
 
 failure-test: ## Kill and freeze workers and stop services on a disposable second stack, and check the recovery (about 11 min)
 	@trap './scripts/check-stack.sh stop' EXIT; \
-	./scripts/check-stack.sh start AURORA_STAGE_LEASE_SECONDS=15 AURORA_STUCK_RUN_MINUTES=1 && \
-	$(PY) -m pytest tests/failures -v --durations 0
+	{ ./scripts/check-stack.sh start AURORA_STAGE_LEASE_SECONDS=15 AURORA_STUCK_RUN_MINUTES=1 && \
+	$(PY) -m pytest tests/failures -v --durations 0; } || \
+	{ ./scripts/check-stack.sh compose logs --timestamps > artifacts/failure-test.log; \
+	echo "Service logs: artifacts/failure-test.log"; exit 1; }
 
 e2e: ## Playwright browser tests against the running stack
 	cd frontend/web-app && AURORA_DEMO_PASSWORD="$$(grep '^AURORA_DEMO_PASSWORD=' ../../.env | cut -d= -f2-)" npx playwright test

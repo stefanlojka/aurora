@@ -110,6 +110,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs:
 - frontend build
 - image builds with per-image import checks
 - the full compose stack with Playwright
+- failure tests: workers killed or frozen, and the database, queue and storage stopped, on a disposable stack
 
 A second workflow ([`.github/workflows/audit.yml`](.github/workflows/audit.yml)) checks the locked Python and npm dependencies for known vulnerabilities, on every push and every Monday. CI also scans the built images with Trivy; actions are pinned by commit SHA, and Dependabot proposes updates ([testing](docs/05-testing-quality.md#implementation-notes)).
 
