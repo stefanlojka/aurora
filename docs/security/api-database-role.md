@@ -1,6 +1,6 @@
 # Plan: a restricted database account for the API
 
-**Status: accepted (2026-12-13). Steps 1 and 2 are done: the account's rights are defined and the integration tests call the API through them. The deployment still uses the owner account until step 3.**
+**Status: done (2026-12-13).** The API connects as `aurora_api`. The sections up to the steps describe the situation before the change.
 
 ## Goal
 
@@ -60,7 +60,7 @@ Every statement the API ran during the integration tests was recorded, by table 
 | Risk | Handling |
 |---|---|
 | A missing right breaks a rarely used page with a 500 | Step 1 adds the missing tests; then the whole suite, the browser tests and the failure tests run with the account |
-| **Restoring an older backup.** A restore replaces the tables together with their access rights, and a backup made before this change has none for `aurora_api`. The API would be refused everything | `init` sets the rights again if it runs after the restore. `restore.sh` doesn't call it explicitly, and whether starting the services does so hasn't been checked. Step 3 tries it with an older backup and adds an explicit call if needed |
+| **Restoring an older backup.** A restore replaces the tables together with their access rights, and a backup made before this change has none for `aurora_api`. The API would be refused everything | `init` sets the rights again after the restore: `restore.sh` starts the services with `docker compose up`, which runs `init` first. Tried with an older backup in [step 3](#result-of-step-3) |
 | An existing `.env` lacks the new password | Compose stops with an error that names it, as for the workers. The runbook gets the command |
 | Going back | Use the previous version; the owner account still works. The unused account does no harm |
 
@@ -70,7 +70,7 @@ Each step is its own commit.
 
 1. **Tests for the admin paths that have none** (done 2026-12-13), still with the owner account: create a user and sign in with it, change role and access groups, issue an API key and use it, delete a reviewed document.
 2. **The account and its rights** (done 2026-12-13, [result](#result-of-step-2)), with the integration suite using it, and tests for what it must be refused: the rows marked "no" above, plus reading or changing `alembic_version`.
-3. **Switch the deployment:** `docker-compose.yml`, `.env.example`, the settings and the test that lists who holds which credential. Try an upgrade from the current version and a restore of an older backup on the disposable stack (`scripts/check-stack.sh`), then run the browser and failure tests there. Update ADR 0013 (the rejected alternative and why that changed), the [threat model](threat-model.md), the [runbook](../operations/runbook.md) and the [to-do list](../todo.md).
+3. **Switch the deployment** (done 2026-12-13, [result](#result-of-step-3)): `docker-compose.yml`, `.env.example`, the settings and the test that lists who holds which credential. Try an upgrade from the current version and a restore of an older backup on the disposable stack (`scripts/check-stack.sh`), then run the browser and failure tests there. Update ADR 0013 (the rejected alternative and why that changed), the [threat model](threat-model.md), the [runbook](../operations/runbook.md) and the [to-do list](../todo.md).
 
 ### Result of step 2
 
@@ -79,6 +79,22 @@ Each step is its own commit.
 - 37 statements the API must not run are each tried and refused for lack of rights, not by the audit trigger (`tests/integration/test_api_db_role.py`). They cover every "no" in the first table.
 - **The list holds nothing unneeded.** Each of its 57 single rights (a column counts as one) was removed in turn. Every time, at least one integration test failed with "permission denied".
 - A new table needs an entry in `API_GRANTS`, or a test fails.
+
+### Result of step 3
+
+Tried on the disposable stack on 2026-12-13, with the version before this step and nine sample documents.
+
+| Tried | Result |
+|---|---|
+| New version without the new password in `.env` | Compose refuses and names `AURORA_API_DB_PASSWORD` |
+| Upgrade with the runbook's command | `init` created the account. The API connected as `aurora_api`, and documents and users were still there |
+| Who holds the owner password | only `postgres` and `init` |
+| Restoring a backup made before the upgrade, without rights for `aurora_api` | `init` ran again and restored the rights. The counts of documents, fields, audit events and users matched the backup |
+| Restoring a backup made after the upgrade | the same |
+
+After each of these, uploading and deleting a document and creating, changing, unlocking and signing out a user worked over HTTP, and no service logged a denied permission.
+
+On a fresh stack, all 7 browser tests and all 8 failure tests passed with the API connected as `aurora_api`.
 
 ## Done when
 

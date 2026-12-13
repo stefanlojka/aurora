@@ -29,7 +29,8 @@ INIT_ONLY = {"api_db_password", "ocr_db_password", "inference_db_password", "mai
 WORKERS = {"worker-ocr": "ocr", "worker-inference": "inference", "worker-maintenance": "maintenance"}
 # Every credential in .env -> the services that may hold it.
 HOLDERS = {
-    "POSTGRES_PASSWORD": {"postgres", "init", "api"},
+    "POSTGRES_PASSWORD": {"postgres", "init"},
+    "AURORA_API_DB_PASSWORD": {"init", "api"},
     "AURORA_OCR_DB_PASSWORD": {"init", "worker-ocr"},
     "AURORA_INFERENCE_DB_PASSWORD": {"init", "worker-inference"},
     "AURORA_MAINTENANCE_DB_PASSWORD": {"init", "worker-maintenance"},
@@ -83,8 +84,8 @@ def test_only_the_api_can_sign_tokens():
     assert {s for s in SERVICES if "AURORA_JWT_SECRET" in (SERVICES[s].get("environment") or {})} == {"api"}
 
 
-@pytest.mark.parametrize(("service", "name"), WORKERS.items())
-def test_each_worker_connects_as_its_own_database_role(service, name):
+@pytest.mark.parametrize(("service", "name"), [("api", "api"), *WORKERS.items()])
+def test_each_service_connects_as_its_own_database_role(service, name):
     url = SERVICES[service]["environment"]["AURORA_DATABASE_URL"]
     assert url.startswith(f"postgresql+psycopg://aurora_{name}:${{AURORA_{name.upper()}_DB_PASSWORD")
     assert Settings.model_fields[f"{name}_db_role"].default == f"aurora_{name}"

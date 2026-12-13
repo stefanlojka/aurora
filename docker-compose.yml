@@ -182,9 +182,11 @@ services:
     image: aurora/api:local
     environment:
       <<: *settings
-      # The only long-running service with the owner database role and the JWT secret.
+      # The only long-running service with the JWT secret.
       AURORA_JWT_SECRET: ${AURORA_JWT_SECRET:?set AURORA_JWT_SECRET in .env}
-      AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aurora}
+      # Least-privilege role (backend/app/core/db_roles.py), created by `init`. Only `init` and
+      # the database container itself use the owner role, which is a superuser.
+      AURORA_DATABASE_URL: postgresql+psycopg://aurora_api:${AURORA_API_DB_PASSWORD:?set AURORA_API_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
       AURORA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-api

@@ -41,7 +41,7 @@ docker compose logs init        # bootstrap output: migrations, users, training,
 
 The `init` job is idempotent and runs on every `up`:
 
-1. `alembic upgrade head`
+1. `alembic upgrade head`, then create the services' database roles and reset their rights
 2. Create buckets.
 3. Seed demo users if enabled.
 4. If there is no production model, train and register the bootstrap models.
@@ -65,13 +65,15 @@ done
 
 On the next `make up`, `init` creates the `aurora_ocr` role and `storage-users` creates the MinIO users. Both reset the passwords from `.env` on every start, so rotating one is an edit to `.env` and a `make up`. The same upgrade signs everyone out once: tokens issued before it carry no version (ADR 0008).
 
-**Upgrading a `.env` made before 2026-12-13.** The inference and maintenance workers now have database roles too:
+**Upgrading a `.env` made before 2026-12-13.** The API and the inference and maintenance workers now have database roles too. Add the passwords that are missing:
 
 ```bash
-for k in AURORA_INFERENCE_DB_PASSWORD AURORA_MAINTENANCE_DB_PASSWORD; do
-    printf '%s=%s\n' "$k" "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)" >> .env
+for k in AURORA_API_DB_PASSWORD AURORA_INFERENCE_DB_PASSWORD AURORA_MAINTENANCE_DB_PASSWORD; do
+    grep -q "^$k=" .env || printf '%s=%s\n' "$k" "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)" >> .env
 done
 ```
+
+**Database roles.** The API and the workers each connect as a role that may do only what its code does (`backend/app/core/db_roles.py`). The owner (`POSTGRES_USER`) is a superuser, and only `init` and the database container have its password. A new feature that uses a table or column in a new way fails with `permission denied` until it is listed there.
 
 Turning `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on or off needs a `make up`, not only a restart: `init` adds or removes the inference worker's right to publish approved results.
 
@@ -194,7 +196,7 @@ The database and object snapshots are taken a few seconds apart. An object writt
 2. Stop the application services.
 3. `pg_restore --clean --single-transaction`.
 4. Mirror the buckets back, removing objects that aren't in the backup.
-5. Restart the application services. This step runs even if an earlier step failed.
+5. Restart the application services. This step runs even if an earlier step failed. `init` runs again first: it migrates an older backup and resets the rights of the services' database roles, which an older backup may lack.
 
 **Tested restore drill** (done during development; repeat it after changing storage or schema):
 
@@ -223,7 +225,7 @@ Backups contain personal data. Store them encrypted, restrict access, and includ
   - TLS at the edge is optional ([HTTPS](#https)); inside the compose network everything is plaintext.
   - Redis has a password (`REDIS_PASSWORD`) but no TLS: traffic inside the compose network is plaintext.
   - Signing out ends all of a user's sessions, not only the current one (there is no session table).
-  - Per-service credentials (ADR 0013): only the one-shot `init` job gets the whole `.env`. The API still connects as the owner database role, and all services share one Redis password.
+  - Per-service credentials (ADR 0013): only the one-shot `init` job gets the whole `.env`. All services share one Redis password.
 - **Operations gaps.**
   - Alerts have no notification channel.
 - **Processing limits.**

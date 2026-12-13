@@ -1,6 +1,6 @@
 # ADR 0013: Least privilege in the deployment, optional edge TLS, pinned supply chain
 
-- **Status:** accepted (2026-12-11); extended on 2026-12-13 to a database role and credentials of its own for every worker
+- **Status:** accepted (2026-12-11); extended on 2026-12-13 to a database role and credentials of its own for every worker, and then for the API
 
 ## Context
 
@@ -14,7 +14,9 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
 2. **OCR database role.** The OCR worker connects as `aurora_ocr`. This role has `SELECT`/`UPDATE` on documents, runs and stages; `SELECT`/`INSERT`/`DELETE` on document pages; and `INSERT` on audit events, where it can read back only the new id. `init` creates the role and re-applies its grants on every start (`python -m app.cli ensure-db-roles`, `app/core/db_roles.py`), revoking everything first. Tables added later stay closed to the role until they are listed. **Since 2026-12-13 the other workers have roles too:**
    - `aurora_inference` works on documents, runs and stages, reads page text and the model registry, and writes predictions, fields and validation results. It can publish an approved result only while `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` is on: `init` adds those grants with the setting and removes them without it.
    - `aurora_maintenance` recovers stuck runs, and for expired documents deletes the content and redacts the review decisions.
-   - Neither can read users or API keys, read or change past audit events, or change the model registry. Only the API and `init` use the owner role.
+   - Neither can read users or API keys, read or change past audit events, or change the model registry.
+
+   **The API has one too, `aurora_api` (same day, [plan and results](../security/api-database-role.md)).** It uses every table, but changes only the columns its code changes. It can't reach beyond AURORA's tables, change the schema or past audit events, or change an existing user's password or email or a model's recorded checksum, metrics and gates. Only `init` and the database container itself use the owner role, which is a superuser.
 3. **Tesseract's lifetime.** On Linux, Tesseract runs under `setpriv --pdeathsig KILL`, so a worker child killed at its hard time limit takes it along.
 4. **Credentials per service** (added the same day). The OCR worker gets no `.env`: it gets its own database and object-storage credentials, the Redis URL, and every non-secret setting by name. It gets no JWT secret; in demo and production a process without one can't sign or check tokens, and the API refuses to start without one. Each service has a MinIO user limited by a policy in `infrastructure/minio/policies/`. A one-shot `storage-users` job applies the policies before `init` on every start, with `mc` from the pinned MinIO image, so there is no new Python dependency. The root key stays with MinIO, `init` (buckets, model registration) and that job. **Since 2026-12-13 no long-running service gets `.env`:** each gets the non-secret settings by name (`x-settings` in `docker-compose.yml`) and only the credentials it uses. The JWT secret goes to the API alone, and the scheduler gets only the Redis URL. `tests/unit/test_compose_secrets.py` lists which services may hold each credential and fails for a new one that isn't listed.
 5. **Redis password.** Redis requires a password (`requirepass`), and the strict profiles refuse a Redis URL without one.
@@ -31,7 +33,7 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
 - **HTTPS always, with a generated certificate.** Browsers would warn on every local start and the Playwright suite would need to ignore certificate errors. The user chose optional HTTPS.
 - **A TLS-terminating proxy as a separate service** (Caddy, Traefik). It adds a service only to do what nginx, already the edge, can do.
 - **Per-request database roles or row-level security.** This was rejected in ADR 0008 for the API. Per-service roles give most of the containment for workers without that complexity.
-- **A restricted role for the API.** The API serves every table, so the role would exclude little beyond changing the schema. It keeps the owner role.
+- **Leaving the API on the owner role.** This was the first decision, because the API serves every table and a role would exclude "little beyond changing the schema". That was wrong: the owner is a superuser, so a flaw in the API could have run programs in the database container, and it could have switched off the trigger that protects the audit trail.
 - **`aquasecurity/trivy-action` or `setup-trivy`.** These are the tags that were hijacked; a digest-pinned image doesn't depend on a mutable tag.
 - **Dependabot for Python.** A one-line bump in `pyproject.toml` would disagree with `constraints.txt`, and ML upgrades change the trained model. pip-audit reports known vulnerabilities weekly instead.
 
@@ -45,10 +47,10 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
 
   It can still change document statuses and page text, read originals and overwrite derived files.
 - An exploited inference or maintenance worker can't reach accounts, the signing secret, another service's credentials or the audit trail. It can still change document statuses, and the maintenance worker can delete stored documents: that is its job.
-- The API still holds the owner database password and the JWT secret. All services share one Redis password, so each of them can put tasks on any queue.
-- A feature that touches a table in a new way from a worker fails with "permission denied" until `app/core/db_roles.py` grants it. The integration tests run each worker's stages as its role.
+- An attacker who can run SQL through the API can still read everything in AURORA's tables, and add an admin user or an API key, because the admin pages need that. The API also holds the JWT secret. All services share one Redis password, so each of them can put tasks on any queue.
+- A feature that touches a table in a new way from a worker or the API fails with "permission denied" until `app/core/db_roles.py` grants it. The integration tests run the API and each worker's stages as their roles.
 - Anything that writes outside `/tmp` now fails with "Read-only file system" ([runbook](../operations/runbook.md#start-stop-upgrade)).
-- An existing `.env` needs `REDIS_PASSWORD`, the matching `AURORA_REDIS_URL`, `AURORA_OCR_DB_PASSWORD` and the `AURORA_*_S3_SECRET_KEY` values added, and since 2026-12-13 `AURORA_INFERENCE_DB_PASSWORD` and `AURORA_MAINTENANCE_DB_PASSWORD`. Compose stops with an error that names the missing one.
+- An existing `.env` needs `REDIS_PASSWORD`, the matching `AURORA_REDIS_URL`, `AURORA_OCR_DB_PASSWORD` and the `AURORA_*_S3_SECRET_KEY` values added, and since 2026-12-13 `AURORA_API_DB_PASSWORD`, `AURORA_INFERENCE_DB_PASSWORD` and `AURORA_MAINTENANCE_DB_PASSWORD`. Compose stops with an error that names the missing one.
 - Traffic inside the compose network stays plaintext, including database and Redis credentials. There is no HSTS by default.
 - A newly published, fixable HIGH or CRITICAL vulnerability in a base image turns CI red until the image is rebuilt or the finding is accepted in `.trivyignore` with a reason. The scan runs on every push, and every Monday on freshly built images (CI is scheduled weekly).
 - Upgrading OS packages at build time makes images less reproducible: the same commit can build different package versions on different days. The base image tags already float, so this doesn't lose a guarantee the build had.

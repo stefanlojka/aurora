@@ -1,6 +1,6 @@
 #!/bin/sh
 # One-shot initialisation, safe to run on every `docker compose up`:
-#  1. apply database migrations; create the workers' least-privilege roles
+#  1. apply database migrations; create the services' least-privilege roles
 #  2. create object-storage buckets
 #  3. seed demo users (only when AURORA_SEED_DEMO_USERS=true)
 #  4. if no production model exists: train, evaluate and register models

@@ -7,9 +7,8 @@ the maintenance worker deletes expired documents. None of them can read users or
 and none can change or delete audit events.
 
 The API's role uses every table, but changes only the columns its code changes, and it can't
-touch the schema, past audit events or a model's recorded evidence. The integration tests use
-it already; the deployment still connects the API as the owner role, which is a superuser
-(docs/security/api-database-role.md).
+touch the schema, past audit events or a model's recorded evidence. The integration tests run
+the API as this role. Only `init` uses the owner role, which is a superuser.
 
 `ensure_role` is idempotent and runs on every deployment (scripts/bootstrap.sh) after
 the migrations: it revokes everything first, so a privilege removed here is removed
