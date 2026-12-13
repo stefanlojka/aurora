@@ -120,7 +120,7 @@ Document text is never logged. Emails, IBAN-like strings, personal identity numb
 
 ## Metrics, dashboard, alerts
 
-Prometheus (`:9090`) scrapes the API (`/metrics`, internal only) and both workers (`:9101`, `:9102`). The OCR worker's endpoint aggregates the counters of its pool processes (prometheus_client multiprocess mode). Grafana (`:3000`) provisions the *AURORA operations* dashboard.
+Prometheus (`:9090`) scrapes the API (`/metrics`, internal only) and the three workers (`:9101` to `:9103`). The OCR worker's endpoint aggregates the counters of its pool processes (prometheus_client multiprocess mode). Grafana (`:3000`) provisions the *AURORA operations* dashboard.
 
 | Metric | Covers |
 |---|---|
@@ -146,7 +146,27 @@ The API runs as a **single uvicorn process** on purpose: Prometheus client count
 | `AuroraHighServerErrorRate` | over 5% of requests return 5xx for 5 min | API logs, filtered by `level=ERROR`; `request_id` links to client reports |
 | `AuroraReviewRateShift` | over 60% of documents need review over 6 h | possible drift or a bad promotion: compare `aurora_predictions_total` by `model_version`; roll back under *Models* |
 
-Alerts are evaluated by Prometheus and visible on its *Alerts* page. No Alertmanager or notification channel is configured.
+Prometheus evaluates the alerts and shows them on its *Alerts* page.
+
+### Alert emails
+
+Grafana sends an email when an alert starts and another when it is over, and repeats an unsolved one daily. It also reports when it can't reach Prometheus (`DatasourceError`): check `docker compose ps prometheus` and its logs. An email holds the alert's name, its severity and the affected service or queue, never document contents.
+
+Emails are off until `.env` has an address and a mail server:
+
+```sh
+ALERT_EMAIL_TO=oncall@example.com       # several: separate them with ;
+ALERT_EMAIL_FROM=alerts@example.com     # an address the mail server lets you send from
+ALERT_SMTP_HOST=smtp.example.com:587    # with the port; must offer STARTTLS
+ALERT_SMTP_USER=alerts@example.com
+ALERT_SMTP_PASSWORD='an app password'   # not the password of your mail account
+```
+
+Apply it with `docker compose up -d grafana`. To test it, run `docker compose stop worker-maintenance`: the email comes after about 4 minutes. `docker compose start worker-maintenance` ends the alert. If nothing arrives, `docker compose logs grafana | grep -i notif` shows the mail server's answer.
+
+**Limit:** Grafana runs on the same machine as everything else. If the machine, Docker or Grafana stops, no email is sent. Only a check from another machine would notice that.
+
+The alerts live in Prometheus only; a new one is emailed without further setup. Its text is the label `summary`, because Grafana can't see annotations, and must not contain a changing value. `python3 scripts/check_alert_email.py` (also in CI) tests the whole way from a failing service to the email, with a mail server in a container.
 
 ## Failure handling: how the pipeline recovers by itself
 
@@ -237,7 +257,7 @@ Backups contain personal data. Store them encrypted, restrict access, and includ
   - Signing out ends all of a user's sessions, not only the current one (there is no session table).
   - Per-service credentials (ADR 0013): only the one-shot `init` job gets the whole `.env`.
 - **Operations gaps.**
-  - Alerts have no notification channel.
+  - Alert emails come from the same host: if the host, Docker or Grafana stops, nobody is told.
 - **Processing limits.**
   - Both workers run the prefork pool, so task time limits are enforced (OCR 600 s soft, inference 60 s soft, each killed 60 s later). Startup fails if a kill time is not before `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
   - A hard-killed OCR task takes its Tesseract subprocess with it (`setpriv --pdeathsig`, Linux only; tested in CI).

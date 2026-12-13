@@ -49,6 +49,7 @@ HOLDERS = {
     "AURORA_JWT_SECRET": {"init", "api"},
     "AURORA_DEMO_PASSWORD": {"init"},
     "GRAFANA_ADMIN_PASSWORD": {"init", "grafana"},
+    "ALERT_SMTP_PASSWORD": {"init", "grafana"},  # optional, so it is empty in .env.example
 }
 
 
@@ -59,6 +60,7 @@ def env_name(field: str) -> str:
 def test_every_credential_reaches_only_the_services_that_use_it():
     example = (ROOT / ".env.example").read_text()
     credentials = set(re.findall(r"^([A-Z0-9_]+)=.*CHANGE-ME", example, re.M))
+    credentials |= set(re.findall(r"^([A-Z0-9_]+_PASSWORD)=$", example, re.M))
     assert credentials == set(HOLDERS), "a new credential needs its holders listed here"
     for secret, expected in HOLDERS.items():
         holders = set()

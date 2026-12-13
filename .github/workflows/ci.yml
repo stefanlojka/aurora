@@ -183,6 +183,8 @@ jobs:
       # After the browser tests, so that it also sees whether Redis refused a service a command.
       - name: Each service's Redis user can do only what its queues need
         run: ./scripts/check-redis-users.sh
+      - name: An alert is sent as an email (to a mail server in a container)
+        run: python3 scripts/check_alert_email.py
       - name: Service logs on failure
         if: failure()
         run: docker compose logs --tail 200 storage-users api worker-ocr worker-inference worker-maintenance scheduler

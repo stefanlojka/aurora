@@ -1,0 +1,74 @@
+# Sends an email for every alert that fires in Prometheus (../../../prometheus/alerts.yml), and
+# one more when it is over. The rules stay in Prometheus; the one rule here only passes their
+# result on, so a new Prometheus alert needs no change in this file.
+# The address and the mail server come from .env (docs/operations/runbook.md, "Alert emails").
+# scripts/check_alert_email.py tests this file.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: prometheus-alerts
+    folder: AURORA
+    interval: 30s
+    rules:
+      - uid: aurora-prometheus-alerts
+        title: Prometheus alert
+        condition: firing
+        for: 0s
+        data:
+          - refId: alerts
+            relativeTimeRange: { from: 60, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: alerts
+              instant: true
+              # One result per firing alert. Grafana uses the label `alertname` itself.
+              expr: |
+                max without (alertname, alertstate) (
+                  label_replace(ALERTS{alertstate="firing"}, "alert", "$1", "alertname", "(.+)")
+                )
+          - refId: firing
+            datasourceUid: __expr__
+            model:
+              refId: firing
+              type: threshold
+              expression: alerts
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        # Nothing fires: that is the normal state.
+        noDataState: OK
+        # Prometheus can't be asked: send an email about that (its name is DatasourceError).
+        execErrState: Error
+
+contactPoints:
+  - orgId: 1
+    name: aurora-email
+    receivers:
+      - uid: aurora-email
+        type: email
+        settings:
+          addresses: $ALERT_EMAIL_TO
+          singleEmail: true
+          subject: '{{ template "aurora.subject" . }}'
+          message: '{{ template "aurora.message" . }}'
+
+policies:
+  - orgId: 1
+    receiver: aurora-email
+    group_by: [alertname, alert]
+    # Longer than the interval above: a short gap, such as Prometheus restarting, sends nothing.
+    group_wait: 45s
+    group_interval: 1m
+    repeat_interval: 1d
+
+templates:
+  - orgId: 1
+    name: aurora
+    template: |
+      {{ define "aurora.subject" }}[AURORA] {{ if .Alerts.Firing }}Problem{{ else }}Solved{{ end }}: {{ or .CommonLabels.alert .CommonLabels.alertname }}{{ end }}
+      {{ define "aurora.message" }}
+      {{ range .Alerts.Firing }}PROBLEM ({{ or .Labels.severity "critical" }}): {{ or .Labels.summary "Grafana can't read the alerts from Prometheus" }}
+      {{ end }}{{ range .Alerts.Resolved }}SOLVED: {{ or .Labels.summary "Grafana can read the alerts from Prometheus again" }}
+      {{ end }}
+      What to do: docs/operations/runbook.md, "Metrics, dashboard, alerts".
+      {{ end }}

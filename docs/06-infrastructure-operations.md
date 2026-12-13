@@ -82,7 +82,7 @@ The operations guide is in [operations/runbook.md](operations/runbook.md). It co
 - **Observability (§3).**
   - Every metric listed is exported: see the runbook's metric table.
   - A Grafana dashboard is provisioned.
-  - Seven Prometheus alert rules are defined, but **there is no notification channel**.
+  - Seven Prometheus alert rules are defined. Grafana emails them once a mail server is set in `.env` ([runbook](operations/runbook.md#alert-emails)); nothing outside the host notices when the host itself stops.
 - **Reliability (§4)** is covered by [ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md):
   - leases, fencing, bounded backoff, a dead-letter state with reprocessing, a reconciler, and live/ready endpoints;
   - recovery from a real worker hang was observed in practice.

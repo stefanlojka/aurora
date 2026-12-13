@@ -110,7 +110,8 @@ Details in the [threat model](security/threat-model.md).
 
 ## Operations
 
-- [ ] Prometheus alerts have no notification channel (no Alertmanager).
+- [x] **Alerts are sent as emails** (2026-12-13) by Grafana, once a mail server is set in `.env` ([runbook](operations/runbook.md#alert-emails)).
+- [ ] Nothing outside the host notices when the host, Docker or Grafana stops: no email is sent then.
 - [x] **Retention is scheduled** (2026-12-11): daily at 03:00 UTC on a maintenance worker that may only list and delete stored files (ADR 0014). CI also runs weekly, rescanning freshly built images.
 - [ ] Single host: no replication, so the recovery point is the backup interval.
 - [ ] No Kubernetes setup (`infrastructure/kubernetes/` is empty on purpose, see its README).
