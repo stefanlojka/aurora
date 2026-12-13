@@ -1,6 +1,6 @@
 # ADR 0013: Least privilege in the deployment, optional edge TLS, pinned supply chain
 
-- **Status:** accepted (2026-12-11)
+- **Status:** accepted (2026-12-11); extended on 2026-12-13 to a database role and credentials of its own for every worker
 
 ## Context
 
@@ -11,9 +11,12 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
 ## Decision
 
 1. **Containers.** Our containers (api, workers, scheduler, init, web) run with `cap_drop: [ALL]`, `no-new-privileges` and a read-only root filesystem, plus a 256 MB `/tmp` tmpfs. PostgreSQL, Redis and MinIO keep their images' defaults, because their entrypoints change user at start.
-2. **OCR database role.** The OCR worker connects as `aurora_ocr`. This role has `SELECT`/`UPDATE` on documents, runs and stages; `SELECT`/`INSERT`/`DELETE` on document pages; and `INSERT` on audit events, where it can read back only the new id. `init` creates the role and re-applies its grants on every start (`python -m app.cli ensure-db-roles`, `app/core/db_roles.py`), revoking everything first. Tables added later stay closed to the role until they are listed. The inference worker keeps the owner role: it writes predictions, fields, validation and approvals, and reads the model registry, which covers most of the schema.
+2. **OCR database role.** The OCR worker connects as `aurora_ocr`. This role has `SELECT`/`UPDATE` on documents, runs and stages; `SELECT`/`INSERT`/`DELETE` on document pages; and `INSERT` on audit events, where it can read back only the new id. `init` creates the role and re-applies its grants on every start (`python -m app.cli ensure-db-roles`, `app/core/db_roles.py`), revoking everything first. Tables added later stay closed to the role until they are listed. **Since 2026-12-13 the other workers have roles too:**
+   - `aurora_inference` works on documents, runs and stages, reads page text and the model registry, and writes predictions, fields and validation results. It can publish an approved result only while `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` is on: `init` adds those grants with the setting and removes them without it.
+   - `aurora_maintenance` recovers stuck runs, and for expired documents deletes the content and redacts the review decisions.
+   - Neither can read users or API keys, read or change past audit events, or change the model registry. Only the API and `init` use the owner role.
 3. **Tesseract's lifetime.** On Linux, Tesseract runs under `setpriv --pdeathsig KILL`, so a worker child killed at its hard time limit takes it along.
-4. **Credentials per service** (added the same day). The OCR worker gets no `.env`: it gets its own database and object-storage credentials, the Redis URL, and every non-secret setting by name. It gets no JWT secret; in demo and production a process without one can't sign or check tokens, and the API refuses to start without one. Each service has a MinIO user limited by a policy in `infrastructure/minio/policies/`. A one-shot `storage-users` job applies the policies before `init` on every start, with `mc` from the pinned MinIO image, so there is no new Python dependency. The root key stays with MinIO, `init` (buckets, model registration) and that job. The API, inference worker and scheduler keep `.env` but use their own MinIO users.
+4. **Credentials per service** (added the same day). The OCR worker gets no `.env`: it gets its own database and object-storage credentials, the Redis URL, and every non-secret setting by name. It gets no JWT secret; in demo and production a process without one can't sign or check tokens, and the API refuses to start without one. Each service has a MinIO user limited by a policy in `infrastructure/minio/policies/`. A one-shot `storage-users` job applies the policies before `init` on every start, with `mc` from the pinned MinIO image, so there is no new Python dependency. The root key stays with MinIO, `init` (buckets, model registration) and that job. **Since 2026-12-13 no long-running service gets `.env`:** each gets the non-secret settings by name (`x-settings` in `docker-compose.yml`) and only the credentials it uses. The JWT secret goes to the API alone, and the scheduler gets only the Redis URL. `tests/unit/test_compose_secrets.py` lists which services may hold each credential and fails for a new one that isn't listed.
 5. **Redis password.** Redis requires a password (`requirepass`), and the strict profiles refuse a Redis URL without one.
 6. **Edge TLS is optional.** nginx serves HTTPS on 8443 when `infrastructure/tls/` holds a certificate and key, and HTTP on 8080 then redirects to it with a 308. Without them it serves HTTP. With only one of the two files it refuses to start. `make dev-cert` creates a self-signed certificate for local use.
 7. **Supply chain.**
@@ -28,7 +31,7 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
 - **HTTPS always, with a generated certificate.** Browsers would warn on every local start and the Playwright suite would need to ignore certificate errors. The user chose optional HTTPS.
 - **A TLS-terminating proxy as a separate service** (Caddy, Traefik). It adds a service only to do what nginx, already the edge, can do.
 - **Per-request database roles or row-level security.** This was rejected in ADR 0008 for the API. Per-service roles give most of the containment for workers without that complexity.
-- **A restricted role for the inference worker as well.** It would exclude only users, API keys and the login-throttle table. The worker processes text, not untrusted binaries, so it is not done yet.
+- **A restricted role for the API.** The API serves every table, so the role would exclude little beyond changing the schema. It keeps the owner role.
 - **`aquasecurity/trivy-action` or `setup-trivy`.** These are the tags that were hijacked; a digest-pinned image doesn't depend on a mutable tag.
 - **Dependabot for Python.** A one-line bump in `pyproject.toml` would disagree with `constraints.txt`, and ML upgrades change the trained model. pip-audit reports known vulnerabilities weekly instead.
 
@@ -41,9 +44,11 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
   - write to the image's filesystem or use capabilities.
 
   It can still change document statuses and page text, read originals and overwrite derived files.
-- The API, inference worker, scheduler and (since ADR 0014) maintenance worker still receive the whole `.env`, including the owner database password; the inference worker and scheduler also get the JWT secret they don't use. They don't parse binary uploads.
+- An exploited inference or maintenance worker can't reach accounts, the signing secret, another service's credentials or the audit trail. It can still change document statuses, and the maintenance worker can delete stored documents: that is its job.
+- The API still holds the owner database password and the JWT secret. All services share one Redis password, so each of them can put tasks on any queue.
+- A feature that touches a table in a new way from a worker fails with "permission denied" until `app/core/db_roles.py` grants it. The integration tests run each worker's stages as its role.
 - Anything that writes outside `/tmp` now fails with "Read-only file system" ([runbook](../operations/runbook.md#start-stop-upgrade)).
-- An existing `.env` needs `REDIS_PASSWORD`, the matching `AURORA_REDIS_URL`, `AURORA_OCR_DB_PASSWORD` and the three `AURORA_*_S3_SECRET_KEY` values added. Compose stops with an error that names the missing one.
+- An existing `.env` needs `REDIS_PASSWORD`, the matching `AURORA_REDIS_URL`, `AURORA_OCR_DB_PASSWORD` and the `AURORA_*_S3_SECRET_KEY` values added, and since 2026-12-13 `AURORA_INFERENCE_DB_PASSWORD` and `AURORA_MAINTENANCE_DB_PASSWORD`. Compose stops with an error that names the missing one.
 - Traffic inside the compose network stays plaintext, including database and Redis credentials. There is no HSTS by default.
 - A newly published, fixable HIGH or CRITICAL vulnerability in a base image turns CI red until the image is rebuilt or the finding is accepted in `.trivyignore` with a reason. The scan runs on every push, and every Monday on freshly built images (CI is scheduled weekly).
 - Upgrading OS packages at build time makes images less reproducible: the same commit can build different package versions on different days. The base image tags already float, so this doesn't lose a guarantee the build had.

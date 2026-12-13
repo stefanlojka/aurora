@@ -476,6 +476,7 @@ def complete_inference(
     if not routing.review_required and settings.auto_approve_straight_through:
         from app.workflows import review  # local import: review depends on this module
 
+        session.flush()  # approval reads this run's prediction and fields back
         states.transition(session, document, S.IN_REVIEW, SYSTEM)
         review.approve_internal(session, document, run, SYSTEM, mode="auto")
     else:

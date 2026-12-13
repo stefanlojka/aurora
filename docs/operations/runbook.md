@@ -64,9 +64,19 @@ done
 
 On the next `make up`, `init` creates the `aurora_ocr` role and `storage-users` creates the MinIO users. Both reset the passwords from `.env` on every start, so rotating one is an edit to `.env` and a `make up`. The same upgrade signs everyone out once: tokens issued before it carry no version (ADR 0008).
 
+**Upgrading a `.env` made before 2026-12-13.** The inference and maintenance workers now have database roles too:
+
+```bash
+for k in AURORA_INFERENCE_DB_PASSWORD AURORA_MAINTENANCE_DB_PASSWORD; do
+    printf '%s=%s\n' "$k" "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)" >> .env
+done
+```
+
+Turning `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on or off needs a `make up`, not only a restart: `init` adds or removes the inference worker's right to publish approved results.
+
 **Infrastructure image upgrades (2026-12-11): Redis 7.4 → 8.6, Grafana 11.4 → 13.3.2, Prometheus 3.1 → 3.16.** Redis and Grafana convert their volumes on first start, so going back means removing `redis-data` or `grafana-data`. Little lives there: Redis holds queued tasks and sign-in throttling, and Grafana's dashboard and data source are provisioned from the repository. Let queued work finish first (the *Overview* shows nothing in progress), then `make up`.
 
-**Object-storage users.** Only MinIO, `init` and the one-shot `storage-users` job hold the root key. The API, the OCR worker, the inference worker (the scheduler shares its user) and the maintenance worker each have a MinIO user limited by `infrastructure/minio/policies/`. The maintenance worker's may list and delete, but not read or write: it deletes a document's files by prefix. A new feature that touches a bucket in a new way fails with `AccessDenied` until its policy allows it. `scripts/check-storage-users.sh` tries what each user may and may not do against the running stack; CI runs it. The policies name the default buckets, so renaming a bucket means editing them too.
+**Object-storage users.** Only MinIO, `init` and the one-shot `storage-users` job hold the root key. The API, the OCR worker, the inference worker and the maintenance worker each have a MinIO user limited by `infrastructure/minio/policies/`. The maintenance worker's may list and delete, but not read or write: it deletes a document's files by prefix. A new feature that touches a bucket in a new way fails with `AccessDenied` until its policy allows it. `scripts/check-storage-users.sh` tries what each user may and may not do against the running stack; CI runs it. The policies name the default buckets, so renaming a bucket means editing them too.
 
 **Hardened containers.** Our containers (api, workers, scheduler, init, web) run read-only with no Linux capabilities and `no-new-privileges`; only `/tmp` (256 MB, in memory) is writable. Something that must write elsewhere fails with "Read-only file system": give it a path under `/tmp`, or another `tmpfs` entry in `docker-compose.yml`.
 
@@ -87,6 +97,7 @@ The web container serves HTTPS on port 8443 when `infrastructure/tls/` holds `ce
 | `GET :8000/health/live` | process is up |
 | `GET :8000/health/ready` | database, broker and object storage reachable (used by the compose health check) |
 | Worker heartbeat metric | each worker updates `aurora_worker_last_heartbeat_timestamp` every 15 s, independent of traffic |
+| Container health of the workers and the scheduler | a worker is healthy once Celery is ready and while its heartbeat is under 120 s old; the scheduler while it has ticked in the last 120 s (`workers/healthcheck.py`). `make up` waits for both and fails if one can't start. Docker doesn't restart an unhealthy container. See why one is unhealthy with `docker inspect --format '{{json .State.Health}}' aurora-worker-ocr-1` |
 
 ## Logs
 
@@ -208,7 +219,7 @@ Backups contain personal data. Store them encrypted, restrict access, and includ
   - TLS at the edge is optional ([HTTPS](#https)); inside the compose network everything is plaintext.
   - Redis has a password (`REDIS_PASSWORD`) but no TLS: traffic inside the compose network is plaintext.
   - Signing out ends all of a user's sessions, not only the current one (there is no session table).
-  - Per-service credentials (ADR 0013): the OCR worker gets no `.env`, only its own credentials and the non-secret settings. The API, inference worker, maintenance worker and scheduler still get the whole `.env` (the owner database password, and the JWT secret, which only the API needs), but their own object-storage users instead of the root key.
+  - Per-service credentials (ADR 0013): only the one-shot `init` job gets the whole `.env`. The API still connects as the owner database role, and all services share one Redis password.
 - **Operations gaps.**
   - Alerts have no notification channel.
 - **Processing limits.**

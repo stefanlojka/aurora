@@ -67,7 +67,8 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
           - [x] Don't take a house number after "Contract / Revision" for the contract number.
         - [x] Model 1.1.4 built and [measured once on VRDU's and CUAD's test splits](evaluation/README.md#model-114-the-test-splits): 145 of 160 VRDU contract values correct (before: none), 2 wrong and unflagged; CUAD unchanged. No layout-aware experiment.
         - [x] The product owner accepted 1.1.4 with its 2 wrong and unflagged values (2026-12-12). It was the default until 1.1.5.
-      - [ ] Pages scanned upside down are read as noise (at least 2 of 78 VRDU development contracts), also where the PDF brings its own bad text layer. Detect and turn them; the OCR image already has Tesseract's orientation data ([ADR 0004](adr/0004-ocr-engine.md)).
+      - [x] Pages scanned upside down were read as noise, also where the PDF brought its own bad text layer. They are now turned upright, and so are sideways ones (2026-12-13, [ADR 0004](adr/0004-ocr-engine.md)). Documents processed earlier need reprocessing; the stored test texts weren't read again.
+      - [x] **Bug, photos:** the preview ignored a photo's rotation tag, so the review screen showed it sideways with highlights in the wrong place. Fixed (2026-12-13).
       - [x] 1.2.0's vocabulary held real people's names from CUAD (5 full names found); withdrawn. 1.2.1 keeps name-like third-party terms out of the vocabulary, and the same check finds none ([ADR 0011](adr/0011-external-data-sources.md)).
       - [x] **Pretrained 1.2.1 published** as the GitHub release `model-document-classifier-1.2.1` (commit 27ff305), archive SHA-256 as pinned in `ml/releases.py`. `make fetch-model` downloads and verifies it.
   - [x] **Contract party rules returned wrong names with high confidence on real contracts** (the "between X and Y" rule matched boilerplate such as "the entire agreement between the parties ..."). Fixed in extractor `rules-1.2.0` (parties from the preamble only), developed on CUAD's training split and released as model 1.1.0. On the CUAD test split, measured once: party_a 38 → 75 and party_b 6 → 53 of 102 correct; wrong unflagged values 45 → 8 and 59 → 5. Still open: party_b is found in only 52% of real contracts (missing values are flagged for review), and three-party preambles keep only the first two.
@@ -95,8 +96,10 @@ Details in the [threat model](security/threat-model.md).
 - [ ] Signing out ends all of a user's sessions, not just one (no session table). The token stays in `sessionStorage` (ADR 0008's trade-off, with a strict CSP).
 - [x] **The OCR worker has its own database role** (2026-12-11): `aurora_ocr`, five tables, insert-only audit; our containers drop all capabilities and run read-only with `no-new-privileges`.
 - [x] **Credentials per service** (2026-12-11): a MinIO user per service, limited by a policy; the OCR worker gets no `.env` and no JWT secret (ADR 0013).
-- [ ] The API, inference worker, maintenance worker and scheduler still get the whole `.env`. The inference worker could have its own database role and no JWT secret, like the OCR worker.
-- [ ] Workers have no health check, so `make up --wait` doesn't notice a worker that crashes at start (it is caught by the end-to-end tests and the heartbeat alert).
+- [x] **Only `init` gets the whole `.env`** (2026-12-13, [ADR 0013](adr/0013-deployment-hardening-and-supply-chain.md)): the inference and maintenance workers have their own database roles, only the API gets the JWT secret, and the scheduler gets only Redis.
+  - [x] **Bug found on the way:** with `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on, every document that needed no review failed. The setting is off by default and had no test. Fixed and tested.
+- [ ] The API still connects as the owner database role, and all services share one Redis password.
+- [x] **The workers and the scheduler have health checks** (2026-12-13, `workers/healthcheck.py`), so `make up` fails when one can't start.
 - [x] **A hard-killed OCR task takes Tesseract with it** (2026-12-11): `setpriv --pdeathsig KILL`, tested on Linux.
 - [x] **Dependency vulnerability scanning** (2026-12-11): `pip-audit` on `constraints.txt` and `npm audit` on `package-lock.json`, on every push and every Monday (`.github/workflows/audit.yml`). Both clean when added.
 - [x] **Container images are scanned** (2026-12-11): Trivy, pinned by digest, on every push; fails on fixable HIGH/CRITICAL.

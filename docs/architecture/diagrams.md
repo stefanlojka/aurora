@@ -278,6 +278,7 @@ Health checks:
 
 - api: `/health/ready` checks the database, broker and object storage.
 - postgres, redis and minio have native health checks.
+- The three workers: Celery is ready and the heartbeat is recent. The scheduler: it has ticked recently (`workers/healthcheck.py`).
 
 `docker compose up --wait` blocks until all of them pass.
 

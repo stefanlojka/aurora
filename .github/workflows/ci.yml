@@ -146,8 +146,8 @@ jobs:
           docker run --rm --entrypoint python aurora/worker-inference:ci -c "import workers.inference.app, workers.maintenance.app"
           docker run --rm --entrypoint python aurora/ops:ci -c "import app.cli, ml.training.train_classifier"
           docker run --rm --entrypoint tesseract aurora/worker-ocr:ci --version
-          # The default AURORA_OCR_LANGUAGE is eng+swe (ADR 0004).
-          docker run --rm --entrypoint sh aurora/worker-ocr:ci -c "tesseract --list-langs | grep -x eng && tesseract --list-langs | grep -x swe"
+          # The default AURORA_OCR_LANGUAGE is eng+swe; osd finds turned pages (ADR 0004).
+          docker run --rm --entrypoint sh aurora/worker-ocr:ci -c "tesseract --list-langs | grep -x eng && tesseract --list-langs | grep -x swe && tesseract --list-langs | grep -x osd"
       - name: Web serves HTTP, or HTTPS when given a certificate (read-only, no capabilities)
         run: ./scripts/check-web-tls.sh aurora/web:ci
       - name: Scan the images for fixable HIGH and CRITICAL vulnerabilities (Trivy, pinned by digest)

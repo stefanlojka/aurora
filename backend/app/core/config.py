@@ -42,10 +42,14 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://aurora:aurora@localhost:5432/aurora"
     db_pool_size: int = 10
     db_statement_timeout_ms: int = 15_000
-    # The OCR worker's least-privilege database role (app/core/db_roles.py). Without a
-    # password, `ensure-db-roles` does nothing and the worker uses database_url as given.
+    # The workers' least-privilege database roles (app/core/db_roles.py). Without its
+    # password `ensure-db-roles` skips a role, and the worker uses database_url as given.
     ocr_db_role: str = "aurora_ocr"
     ocr_db_password: str | None = None
+    inference_db_role: str = "aurora_inference"
+    inference_db_password: str | None = None
+    maintenance_db_role: str = "aurora_maintenance"
+    maintenance_db_password: str | None = None
 
     # --- Queue ---------------------------------------------------------------
     redis_url: str = "redis://localhost:6379/0"
@@ -62,7 +66,7 @@ class Settings(BaseSettings):
     s3_read_timeout_s: float = 30.0
 
     # --- Security ------------------------------------------------------------
-    # Unset in demo/production means this process holds no signing secret (the OCR worker):
+    # Unset in demo/production means this process holds no signing secret (the workers):
     # anything that signs or checks a token then fails (signing_secret()). Development and
     # test fall back to DEV_JWT_SECRET.
     jwt_secret: str = ""
@@ -160,6 +164,8 @@ class Settings(BaseSettings):
                 ("AURORA_DEMO_PASSWORD", self.demo_password or ""),
                 ("REDIS_PASSWORD", urlsplit(self.redis_url).password or ""),
                 ("AURORA_OCR_DB_PASSWORD", self.ocr_db_password or ""),
+                ("AURORA_INFERENCE_DB_PASSWORD", self.inference_db_password or ""),
+                ("AURORA_MAINTENANCE_DB_PASSWORD", self.maintenance_db_password or ""),
             ) if "change-me" in value.lower()]
             if placeholders:
                 names = ", ".join(placeholders)

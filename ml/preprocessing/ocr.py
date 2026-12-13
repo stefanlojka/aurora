@@ -4,6 +4,8 @@ Strategy (ADR 0004):
 1. Born-digital PDF pages: use the embedded text layer (exact, fast) via pdfium.
 2. Scanned pages / images or PDF pages without usable text: render and run
    Tesseract, keeping per-word boxes and confidences.
+3. Pages scanned upside down or sideways are turned upright, also when the scanner's own text
+   layer is the noise its software read from the turned page.
 
 For both paths we produce page text plus a token list with character offsets and
 normalized bounding boxes, so extracted fields can be traced back to a region
@@ -16,6 +18,7 @@ import csv
 import hashlib
 import io
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -60,6 +63,9 @@ class Page:
     tokens: list[Token] = field(default_factory=list)
     confidence: float | None = None  # mean word confidence (0..1) for OCR pages
     image_png: bytes | None = None
+    # Degrees clockwise the page was turned to be upright (0, 90, 180 or 270). The preview and
+    # the boxes show it turned, so they differ from the original file.
+    turned: int = 0
 
     def to_artifact(self) -> dict:
         return {
@@ -68,6 +74,7 @@ class Page:
             "width": self.width,
             "height": self.height,
             "confidence": self.confidence,
+            "turned": self.turned,
             "text": self.text,
             "tokens": [
                 {"t": t.text, "s": t.start, "e": t.end, "b": [round(c, 4) for c in t.bbox],
@@ -146,6 +153,26 @@ def _upscaled(image: Image.Image, factor: int) -> Image.Image:
     return image.resize((image.width * factor, image.height * factor), Image.Resampling.LANCZOS)
 
 
+@dataclass
+class Reading:
+    """What Tesseract read from an image. Boxes are relative to the image as `turned`."""
+
+    text: str
+    tokens: list[Token]
+    confidence: float | None
+    turned: int = 0
+
+
+# A page read with a mean word confidence under TURN_BELOW is read again upside down, and that
+# reading is kept if its confidence is higher by TURN_GAIN (ADR 0004). That covers all four ways
+# a page can lie: Tesseract also reads sideways text, but only when its lines run downwards.
+TURN_BELOW = 0.6
+TURN_GAIN = 0.15
+# With at least this many longer words, most of them taller than wide, the page is sideways.
+SIDEWAYS_WORDS = 5
+SIDEWAYS_LETTERS = 4
+
+
 def ocr_image(
     image: Image.Image, *, language: str = DEFAULT_LANGUAGE, timeout: int = 120,
     preprocess: Callable[[Image.Image], Image.Image] | None = None, psm: int = DEFAULT_PSM,
@@ -153,22 +180,66 @@ def ocr_image(
     """Run Tesseract (TSV output) and rebuild text with word offsets and boxes.
 
     `preprocess` and `psm` (Tesseract's page-segmentation mode) exist so the evaluation
-    harness can compare variants. Production callers leave them at the defaults, and only
-    then is a small image also read upscaled (see MIN_LONG_SIDE). Token boxes are relative
-    to the page, so they don't depend on the scale read.
+    harness can compare variants. Production callers leave them at the defaults; only a call
+    without `preprocess` also reads a small image upscaled (see MIN_LONG_SIDE) and a badly read
+    one upside down. Token boxes are relative to the page, so they don't depend on the scale read.
     """
+    r = read_image(image, language=language, timeout=timeout, preprocess=preprocess, psm=psm)
+    return r.text, r.tokens, r.confidence
+
+
+def read_image(
+    image: Image.Image, *, language: str = DEFAULT_LANGUAGE, timeout: int = 120,
+    preprocess: Callable[[Image.Image], Image.Image] | None = None, psm: int = DEFAULT_PSM,
+) -> Reading:
+    """`ocr_image`, also saying whether the page was turned."""
     exe = shutil.which("tesseract")
     if not exe:
         raise OcrError("tesseract binary not found", retryable=False)
+
+    def read(prepared: Image.Image) -> Reading:
+        return Reading(*_tesseract(exe, prepared, language=language, timeout=timeout, psm=psm))
+
     prepared = (preprocess or _preprocess)(image)
-    reading = _tesseract(exe, prepared, language=language, timeout=timeout, psm=psm)
-    factor = upscale_factor(*prepared.size) if preprocess is None else 1
+    if preprocess is not None:
+        return read(prepared)
+    reading = _read_scaled(read, prepared)
+    # As with scaling, only a page that has text is read again: an unreadable page must fail.
+    if reading.text and (reading.confidence or 0.0) < TURN_BELOW:
+        turned = _read_scaled(read, prepared.transpose(Image.Transpose.ROTATE_180))
+        if (turned.confidence or 0.0) >= (reading.confidence or 0.0) + TURN_GAIN:
+            turned.turned = 180
+            reading = turned
+    if _is_sideways(reading.tokens, *prepared.size):
+        # Its lines run downwards (see TURN_BELOW), so a quarter turn back makes it upright.
+        # Tesseract reads sideways lines less well, so the upright page is read again.
+        degrees = (reading.turned + 270) % 360
+        upright = _read_scaled(read, prepared.transpose(_TURN[degrees]))
+        if (upright.confidence or 0.0) >= TURN_BELOW:
+            upright.turned = degrees
+            return upright
+    return reading
+
+
+def _is_sideways(tokens: list[Token], width: int, height: int) -> bool:
+    words = [t.bbox for t in tokens if len(t.text) >= SIDEWAYS_LETTERS]
+    tall = sum((y1 - y0) * height > (x1 - x0) * width for x0, y0, x1, y1 in words)
+    return len(words) >= SIDEWAYS_WORDS and tall > len(words) / 2
+
+
+# PIL turns counterclockwise.
+_TURN = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}
+
+
+def _read_scaled(read: Callable[[Image.Image], Reading], prepared: Image.Image) -> Reading:
+    """The more confident reading of a small image as it is and upscaled (see MIN_LONG_SIDE)."""
+    reading = read(prepared)
+    factor = upscale_factor(*prepared.size)
     # Only a page that has text is read again: on an unreadable page the upscaled reading is
     # noise read as words, and the page must fail loudly instead (ADR 0004).
-    if factor > 1 and reading[0]:
-        upscaled = _tesseract(exe, _upscaled(prepared, factor), language=language,
-                              timeout=timeout, psm=psm)
-        if (upscaled[2] or 0.0) > (reading[2] or 0.0):
+    if factor > 1 and reading.text:
+        upscaled = read(_upscaled(prepared, factor))
+        if (upscaled.confidence or 0.0) > (reading.confidence or 0.0):
             return upscaled
     return reading
 
@@ -339,6 +410,58 @@ def _pdf_text_layer(page) -> tuple[str, list[Token]]:
         textpage.close()
 
 
+# A scanned page can bring a text layer from the scanner's own OCR. Read from a page that lay
+# upside down, that layer is noise, and nothing in the file says so. The layer of a page that is
+# mostly one image is therefore doubted when Tesseract finds the page turned, and replaced when a
+# confident reading of the page shares fewer than LAYER_AGREES of its words with the layer.
+SCAN_COVERS = 0.5
+LAYER_AGREES = 0.5
+_WORD = re.compile(r"[^\W\d_]{3,}")
+
+
+def _is_scan(page) -> bool:
+    """Whether one image covers at least SCAN_COVERS of a pdfium page."""
+    import pypdfium2.raw as pdfium_c
+
+    width, height = page.get_size()
+    if page.get_rotation() in (90, 270):  # the size is of the page as shown, bounds aren't
+        width, height = height, width
+    for image in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,)):
+        left, bottom, right, top = image.get_bounds()
+        if (right - left) * (top - bottom) >= SCAN_COVERS * width * height:
+            return True
+    return False
+
+
+def _looks_turned(image: Image.Image, dpi: int, timeout: int) -> bool:
+    """Tesseract's orientation detection. It errs on some upright pages, so it only decides
+    which pages are worth a second look. False when it can't tell (too little text)."""
+    exe = shutil.which("tesseract")
+    if not exe:
+        return False  # the layer is still usable without Tesseract
+    buf = io.BytesIO()
+    image.convert("L").save(buf, format="PNG", dpi=(dpi, dpi))
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed executable, no shell
+            dies_with_parent([exe, "stdin", "stdout", "--psm", "0"]),
+            input=buf.getvalue(), capture_output=True, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise OcrError(f"tesseract timed out after {timeout}s", retryable=True) from exc
+    found = re.search(rb"^Rotate: (\d+)", proc.stdout, re.MULTILINE)
+    return found is not None and int(found[1]) != 0
+
+
+def _words(text: str) -> set[str]:
+    return {w.casefold() for w in _WORD.findall(text)}
+
+
+def _contradicts(reading: Reading, layer: str) -> bool:
+    """Whether a confident reading shows that a page's text layer is something else."""
+    words = _words(reading.text)
+    return (bool(words) and (reading.confidence or 0.0) >= TURN_BELOW
+            and len(words & _words(layer)) < LAYER_AGREES * len(words))
+
+
 # PDFium is not thread-safe: concurrent calls from two threads corrupt its heap
 # (observed when the OCR worker still used a thread pool, as
 # `free(): corrupted unsorted chunks` and as silently hung threads). Every pdfium call
@@ -346,6 +469,13 @@ def _pdf_text_layer(page) -> tuple[str, list[Token]]:
 # now runs one task per process, so the lock only matters for callers that use threads.
 # Tesseract runs as a subprocess and is deliberately kept outside the lock.
 PDFIUM_LOCK = threading.RLock()
+
+
+def _page(number: int, image: Image.Image, reading: Reading, method: str, preview: bool) -> Page:
+    if reading.turned:
+        image = image.transpose(_TURN[reading.turned])
+    return Page(number, reading.text, method, image.width, image.height, reading.tokens,
+                reading.confidence, _render_png(image) if preview else None, reading.turned)
 
 
 def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE,
@@ -365,6 +495,8 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
                 page = pdf[index]
                 try:
                     text, tokens = _pdf_text_layer(page)
+                    has_layer = len(text.strip()) >= MIN_TEXT_LAYER_CHARS
+                    scan = has_layer and _is_scan(page)
                     bitmap = page.render(scale=dpi / 72)
                     # Copy into a PIL-owned buffer so nothing references pdfium memory
                     # once the lock is released.
@@ -372,15 +504,18 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
                     bitmap.close()
                 finally:
                     page.close()
-            if len(text.strip()) >= MIN_TEXT_LAYER_CHARS:
-                method, conf = "text_layer", None
+            reading = None
+            if not has_layer:
+                reading = read_image(image, language=language, timeout=timeout)
+            elif scan and _looks_turned(image, dpi, timeout):
+                reading = read_image(image, language=language, timeout=timeout)
+                if not _contradicts(reading, text):
+                    reading = None
+            if reading is None:
+                reading, method = Reading(text, tokens, None), "text_layer"
             else:
-                text, tokens, conf = ocr_image(image, language=language, timeout=timeout)
                 method = "ocr"
-            pages.append(
-                Page(index + 1, text, method, image.width, image.height, tokens, conf,
-                     _render_png(image) if render_previews else None)
-            )
+            pages.append(_page(index + 1, image, reading, method, render_previews))
     finally:
         with PDFIUM_LOCK:
             pdf.close()
@@ -396,12 +531,10 @@ def extract_image(data: bytes, *, language: str = DEFAULT_LANGUAGE, timeout: int
     pages: list[Page] = []
     for frame in range(getattr(img, "n_frames", 1)):
         img.seek(frame)
-        image = img.convert("RGB")
-        text, tokens, conf = ocr_image(image, language=language, timeout=timeout)
-        pages.append(
-            Page(frame + 1, text, "ocr", image.width, image.height, tokens, conf,
-                 _render_png(image) if render_previews else None)
-        )
+        # Apply a photo's rotation tag here, so the preview shows the page the boxes belong to.
+        image = ImageOps.exif_transpose(img).convert("RGB")
+        reading = read_image(image, language=language, timeout=timeout)
+        pages.append(_page(frame + 1, image, reading, "ocr", render_previews))
     return pages
 
 

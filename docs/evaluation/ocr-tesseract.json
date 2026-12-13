@@ -708,15 +708,15 @@
       },
       {
         "value": 40.0,
-        "cer": 0.9982,
+        "cer": 0.998,
         "wer": 1.0,
-        "mean_confidence": 0.2618
+        "mean_confidence": 0.2862
       },
       {
         "value": 60.0,
-        "cer": 0.9953,
+        "cer": 0.9951,
         "wer": 0.9997,
-        "mean_confidence": 0.2573
+        "mean_confidence": 0.2694
       }
     ],
     "JPEG quality": [
@@ -818,7 +818,7 @@
     "confident_pages_with_cer_over_10pct": 3
   },
   "extraction": {
-    "extractor_version": "rules-1.5.0",
+    "extractor_version": "rules-1.7.0",
     "true_text": {
       "micro": {
         "precision": 1.0,

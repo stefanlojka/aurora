@@ -20,7 +20,7 @@ The obvious home for a daily job was the existing beat `scheduler` and the `main
 
 - Retention is enforced without operator action. A deployment that must keep documents longer sets `AURORA_RETENTION_DAYS`; one that must not delete automatically sets it to 0.
 - One more container (0.5 CPU, 512 MB limit) and one more secret in `.env` (`AURORA_MAINTENANCE_S3_SECRET_KEY`).
-- The maintenance worker still receives the whole `.env` and connects as the database owner, like the inference worker; it needs to delete rows across modules.
+- The maintenance worker has its own database role, `aurora_maintenance`, and only its own credentials (since 2026-12-13, [ADR 0013](0013-deployment-hardening-and-supply-chain.md)). It can delete page text, predictions, fields and approved results, and redact review decisions. Before that it connected as the database owner.
 - Objects deleted before a failed commit are gone while the document row remains; the next run deletes the row and records the deletion then.
 - Restoring a backup brings back documents purged after it was taken; the next run deletes them again if they are still past retention.
 

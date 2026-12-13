@@ -74,7 +74,7 @@ The operations guide is in [operations/runbook.md](operations/runbook.md). It co
   - a one-shot `init` job (migrations, buckets, demo users, bootstrap models)
   - optionally `mlflow` (`--profile mlops`)
 
-  PostgreSQL, Redis, MinIO and the API have compose health checks, and `make up` waits for them. Workers are monitored through heartbeat metrics and the `AuroraWorkerHeartbeatStale` alert instead.
+  PostgreSQL, Redis, MinIO, the API, the workers and the scheduler have compose health checks, and `make up` waits for them. Workers are also monitored through heartbeat metrics and the `AuroraWorkerHeartbeatStale` alert instead.
 - **Configuration (§2).**
   - `.env.example` holds placeholders only, and `make env` generates random secrets.
   - Settings are validated at startup.

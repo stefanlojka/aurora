@@ -87,7 +87,7 @@ Everything else is clean, the production configuration is used, and the layout i
 | skew (degrees) | 0.0: 0.54% | 1.0: 0.49% | 2.0: 0.60% | 3.0: 6.27% | 5.0: 16.32% |
 | blur radius (px) | 0.0: 0.54% | 0.8: 0.67% | 1.2: 0.66% | 1.6: 0.72% | 2.0: 2.51% |
 | resolution (x 200 dpi) | 1.0: 0.54% | 0.75: 0.63% | 0.5: 1.07% | 0.4: 0.61% | 0.3: 0.82% |
-| sensor noise (sigma) | 0.0: 0.54% | 10.0: 0.60% | 20.0: 0.62% | 40.0: 99.82% | 60.0: 99.53% |
+| sensor noise (sigma) | 0.0: 0.54% | 10.0: 0.60% | 20.0: 0.62% | 40.0: 99.80% | 60.0: 99.51% |
 | JPEG quality | None: 0.54% | 70: 0.58% | 40: 0.52% | 20: 0.64% | 10: 0.63% |
 | text gray level (0 = black) | 20: 0.54% | 80: 0.52% | 140: 0.53% | 180: 0.53% | 210: 0.53% |
 
@@ -108,7 +108,7 @@ Of the 202 pages with confidence of at least 0.9, 3 had a CER above 10%. The con
 
 ## What OCR errors cost the field extractor
 
-Field extraction (rules `rules-1.5.0`) run on the OCR text, with the true document type given, compared with the same extractor on the exact text. Micro-F1 over all fields; the page confidences are passed on, as in the pipeline.
+Field extraction (rules `rules-1.7.0`) run on the OCR text, with the true document type given, compared with the same extractor on the exact text. Micro-F1 over all fields; the page confidences are passed on, as in the pipeline.
 
 | Text | Micro precision | Micro recall | Micro-F1 |
 |---|---|---|---|

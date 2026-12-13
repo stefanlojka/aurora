@@ -148,15 +148,15 @@ def reconcile(_: argparse.Namespace) -> int:
 
 def ensure_db_roles(_: argparse.Namespace) -> int:
     from app.core.db import get_engine
-    from app.core.db_roles import ensure_ocr_role
+    from app.core.db_roles import ensure_role, service_roles
 
-    settings = get_settings()
-    if not settings.ocr_db_password:
-        print("AURORA_OCR_DB_PASSWORD not set: the OCR worker connects as the owner role")
-        return 0
     with get_engine().begin() as conn:
-        ensure_ocr_role(conn, settings.ocr_db_role, settings.ocr_db_password)
-    print(f"database role {settings.ocr_db_role} is ready")
+        for role, password, grants in service_roles(get_settings()):
+            if not password:
+                print(f"no password set for {role}: its worker connects as the owner role")
+                continue
+            ensure_role(conn, role, password, grants)
+            print(f"database role {role} is ready")
     return 0
 
 

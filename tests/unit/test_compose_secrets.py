@@ -1,8 +1,7 @@
 """Which credentials each container gets (docker-compose.yml, infrastructure/minio/).
 
-The OCR worker parses untrusted files, so it gets an explicit environment: every
-non-secret setting by name, its own least-privilege credentials, and no other secret.
-The other services keep .env but use their own object-storage user, not the root key.
+Every service gets the non-secret settings by name plus the credentials it uses. Only the
+one-shot `init` job gets the whole .env.
 """
 
 from __future__ import annotations
@@ -21,65 +20,91 @@ COMPOSE = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
 SERVICES = COMPOSE["services"]
 POLICIES = ROOT / "infrastructure" / "minio" / "policies"
 
-# Settings the OCR worker gets with a value of its own in docker-compose.yml.
-OCR_EXPLICIT = {"service_name", "database_url", "redis_url", "s3_endpoint_url", "s3_access_key",
-                "s3_secret_key"}
-# Settings it must not get: secrets, and seeding (which would demand the demo password).
-OCR_WITHHELD = {"ocr_db_password", "demo_password", "seed_demo_users", "jwt_secret"}
-# .env entries that are secrets but not Settings fields.
-OTHER_SECRETS = {"POSTGRES_PASSWORD", "GRAFANA_ADMIN_PASSWORD", "REDIS_PASSWORD",
-                 "AURORA_API_S3_SECRET_KEY", "AURORA_INFERENCE_S3_SECRET_KEY",
-                 "AURORA_MAINTENANCE_S3_SECRET_KEY"}
+# Settings that each service gets with a value of its own in docker-compose.yml, if at all.
+EXPLICIT = {"service_name", "database_url", "redis_url", "s3_endpoint_url", "s3_access_key",
+            "s3_secret_key", "jwt_secret"}
+# Settings only `init` gets: the roles' passwords, and seeding (which demands the demo password).
+INIT_ONLY = {"ocr_db_password", "inference_db_password", "maintenance_db_password",
+             "demo_password", "seed_demo_users"}
+WORKERS = {"worker-ocr": "ocr", "worker-inference": "inference", "worker-maintenance": "maintenance"}
+# Every credential in .env -> the services that may hold it.
+HOLDERS = {
+    "POSTGRES_PASSWORD": {"postgres", "init", "api"},
+    "AURORA_OCR_DB_PASSWORD": {"init", "worker-ocr"},
+    "AURORA_INFERENCE_DB_PASSWORD": {"init", "worker-inference"},
+    "AURORA_MAINTENANCE_DB_PASSWORD": {"init", "worker-maintenance"},
+    "REDIS_PASSWORD": {"redis", "init", "api", "scheduler", *WORKERS},
+    "AURORA_REDIS_URL": {"init"},  # the host's URL; the others get their own
+    "AURORA_S3_SECRET_KEY": {"minio", "storage-users", "init"},
+    "AURORA_API_S3_SECRET_KEY": {"storage-users", "init", "api"},
+    "AURORA_OCR_S3_SECRET_KEY": {"storage-users", "init", "worker-ocr"},
+    "AURORA_INFERENCE_S3_SECRET_KEY": {"storage-users", "init", "worker-inference"},
+    "AURORA_MAINTENANCE_S3_SECRET_KEY": {"storage-users", "init", "worker-maintenance"},
+    "AURORA_JWT_SECRET": {"init", "api"},
+    "AURORA_DEMO_PASSWORD": {"init"},
+    "GRAFANA_ADMIN_PASSWORD": {"init", "grafana"},
+}
 
 
 def env_name(field: str) -> str:
     return f"AURORA_{field.upper()}"
 
 
-def test_the_ocr_worker_gets_no_env_file():
-    assert "env_file" not in SERVICES["worker-ocr"]
+def test_every_credential_reaches_only_the_services_that_use_it():
+    example = (ROOT / ".env.example").read_text()
+    credentials = set(re.findall(r"^([A-Z0-9_]+)=.*CHANGE-ME", example, re.M))
+    assert credentials == set(HOLDERS), "a new credential needs its holders listed here"
+    for secret, expected in HOLDERS.items():
+        holders = set()
+        for name, service in SERVICES.items():
+            text = json.dumps([service.get("environment") or {}, service.get("command") or []])
+            if "env_file" in service or "${" + secret + "}" in text or "${" + secret + ":" in text:
+                holders.add(name)
+        assert holders == expected, secret
 
 
-def test_the_ocr_worker_gets_every_non_secret_setting_and_no_secret():
-    env = SERVICES["worker-ocr"]["environment"]
+def test_only_init_gets_the_whole_env_file():
+    assert {name for name, service in SERVICES.items() if "env_file" in service} == {"init"}
+
+
+@pytest.mark.parametrize("service", ["api", "scheduler", *WORKERS])
+def test_each_service_gets_every_non_secret_setting_by_name(service):
+    env = SERVICES[service]["environment"]
     passed = {name for name, value in env.items() if value is None}
-    expected = {env_name(f) for f in Settings.model_fields} - {
-        env_name(f) for f in OCR_EXPLICIT | OCR_WITHHELD}
-    # AURORA_OCR_CONCURRENCY is read by workers/start-prefork.sh, not by Settings.
-    assert passed == expected | {"AURORA_OCR_CONCURRENCY"}, (
-        "a new setting must be passed to the OCR worker by name, or listed in OCR_WITHHELD")
-    for name in {env_name(f) for f in OCR_WITHHELD} | OTHER_SECRETS:
-        assert name not in env
+    # The concurrency settings are read by workers/start-prefork.sh, not by Settings.
+    passed -= {"AURORA_OCR_CONCURRENCY", "AURORA_INFERENCE_CONCURRENCY"}
+    assert passed == {env_name(f) for f in Settings.model_fields} - {
+        env_name(f) for f in EXPLICIT | INIT_ONLY}, (
+        "a new setting must be added to x-settings, or listed as explicit or init-only here")
+    assert not {env_name(f) for f in INIT_ONLY} & env.keys()
 
 
-def test_the_ocr_worker_uses_its_own_credentials():
-    env = SERVICES["worker-ocr"]["environment"]
-    assert env["AURORA_DATABASE_URL"].startswith("postgresql+psycopg://aurora_ocr:${AURORA_OCR_DB_PASSWORD")
-    assert "POSTGRES_PASSWORD" not in env["AURORA_DATABASE_URL"]
-    assert env["AURORA_S3_ACCESS_KEY"] == "aurora-ocr"
-    assert env["AURORA_S3_SECRET_KEY"].startswith("${AURORA_OCR_S3_SECRET_KEY")
+def test_only_the_api_can_sign_tokens():
+    assert {s for s in SERVICES if "AURORA_JWT_SECRET" in (SERVICES[s].get("environment") or {})} == {"api"}
+
+
+@pytest.mark.parametrize(("service", "name"), WORKERS.items())
+def test_each_worker_connects_as_its_own_database_role(service, name):
+    url = SERVICES[service]["environment"]["AURORA_DATABASE_URL"]
+    assert url.startswith(f"postgresql+psycopg://aurora_{name}:${{AURORA_{name.upper()}_DB_PASSWORD")
+    assert Settings.model_fields[f"{name}_db_role"].default == f"aurora_{name}"
+
+
+def test_the_scheduler_gets_no_database_or_storage_credentials():
+    env = SERVICES["scheduler"]["environment"]
+    assert not {"AURORA_DATABASE_URL", "AURORA_S3_ACCESS_KEY", "AURORA_S3_SECRET_KEY"} & env.keys()
 
 
 @pytest.mark.parametrize("service, user, secret", [
     ("api", "aurora-api", "AURORA_API_S3_SECRET_KEY"),
+    ("worker-ocr", "aurora-ocr", "AURORA_OCR_S3_SECRET_KEY"),
     ("worker-inference", "aurora-inference", "AURORA_INFERENCE_S3_SECRET_KEY"),
-    ("scheduler", "aurora-inference", "AURORA_INFERENCE_S3_SECRET_KEY"),
     ("worker-maintenance", "aurora-maintenance", "AURORA_MAINTENANCE_S3_SECRET_KEY"),
 ])
 def test_services_use_their_own_storage_user_not_the_root_key(service, user, secret):
     env = SERVICES[service]["environment"]
     assert env["AURORA_S3_ACCESS_KEY"] == user
     assert env["AURORA_S3_SECRET_KEY"].startswith("${" + secret)
-
-
-def test_only_minio_init_and_storage_users_hold_the_root_key():
-    holders = set()
-    for name, service in SERVICES.items():
-        text = json.dumps(service.get("environment") or {})
-        own_key = (service.get("environment") or {}).get("AURORA_S3_SECRET_KEY")
-        if "${AURORA_S3_SECRET_KEY" in text or ("env_file" in service and own_key is None):
-            holders.add(name)
-    assert holders == {"minio", "init", "storage-users"}
 
 
 def _grants() -> dict[tuple[str, str], set[str]]:

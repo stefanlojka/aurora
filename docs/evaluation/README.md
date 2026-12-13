@@ -555,7 +555,7 @@ The invoice check found nothing wrong: the rules never took the order's number f
 
 - For two thirds of the contracts, wording was the problem. The date rules also don't read two-digit years (`05/28/20`), so wording alone wouldn't have found a date.
 - For `Contract #`, **layout is the problem**: the PDF's text lists the labels first and the values later, so the number doesn't follow its label. All 19 numbers are in the text.
-- At least two of the 78 are scanned upside down, and their text is noise. This is a reading problem that could affect any document type, so it is a separate item in the [todo](../todo.md).
+- At least two of the 78 are scanned upside down, and their text is noise. This is a reading problem that could affect any document type, so it was fixed separately on 2026-12-13 ([ADR 0004](../adr/0004-ocr-engine.md)); the results in this file were measured before that.
 - The prototype matches nothing in CUAD's 408 training contracts. It read one start date as 2042, from an OCR error in the year.
 
 *Step 1, wording, text only:*
