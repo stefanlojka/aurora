@@ -38,6 +38,13 @@ class InvalidState(AuroraError):
     code = "invalid_state"
 
 
+class UnknownPosition(AuroraError):
+    """A client's place in a list of changes that this database never handed out."""
+
+    status_code = 409
+    code = "unknown_position"
+
+
 class ValidationFailed(AuroraError):
     status_code = 422
     code = "validation_failed"

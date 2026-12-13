@@ -20,6 +20,7 @@ PROTECTED = [
     ("get", "/api/v1/admin/users"),
     ("get", "/api/v1/admin/audit-events"),
     ("get", "/api/v1/integration/v1/results"),
+    ("get", "/api/v1/integration/v1/changes"),
     ("get", "/api/v1/overview"),
     ("post", "/api/v1/auth/logout"),
 ]

@@ -22,7 +22,11 @@ from app.identity.policy import Permission, Principal
 
 def scope(stmt: Select, principal: Principal) -> Select:
     """Restrict a statement selecting from `documents` to what the principal may see."""
-    stmt = stmt.where(Document.deleted_at.is_(None))
+    return scope_with_deleted(stmt.where(Document.deleted_at.is_(None)), principal)
+
+
+def scope_with_deleted(stmt: Select, principal: Principal) -> Select:
+    """Like `scope`, but keeps deleted documents: only for telling a client that one is gone."""
     if principal.is_admin:
         return stmt
     if not principal.access_groups:

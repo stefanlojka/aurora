@@ -1,6 +1,6 @@
 # Plan: tell connected systems about withdrawn results
 
-**Status: accepted (2026-12-13); step 1 is built.** Connected systems notice nothing new until step 2. What clients get today is in the [API overview](README.md#integration-api-versioned-apiv1integrationv1).
+**Status: accepted; steps 1 and 2 are built (2026-12-13).** Connected systems can poll the list. Step 3, the documentation and the reject dialog, is open. What clients get today is in the [API overview](README.md#integration-api-versioned-apiv1integrationv1).
 
 ## Goal
 
@@ -24,20 +24,20 @@ In all three the result disappears from the list without a word. A payment syste
 
 A new list of changes that clients poll, next to the existing endpoints:
 
-`GET /api/v1/integration/v1/changes?after=<number>&limit=100`
+`GET /api/v1/integration/v1/changes?after=<number>&limit=100` (`limit` up to 500)
 
 ```json
 {
   "items": [
-    {"change": 41, "type": "approved", "document_id": "…", "changed_at": "…", "result": {"…": "as in /results"}},
-    {"change": 42, "type": "withdrawn", "document_id": "…", "changed_at": "…", "reason": "rejected"}
+    {"change": 41, "type": "approved", "document_id": "…", "changed_at": "…", "reason": null, "result": {"…": "as in /results"}},
+    {"change": 42, "type": "withdrawn", "document_id": "…", "changed_at": "…", "reason": "rejected", "result": null}
   ],
   "next_after": 42,
   "has_more": false
 }
 ```
 
-**The client's rule is simple.** Go through the changes in order. For `approved`, store the result in place of any earlier copy. For `withdrawn`, stop using the copy; ignore it if there is none. Then remember `next_after`.
+**The client's rule is simple.** Go through the changes in order. For `approved`, store the result in place of any earlier copy. For `withdrawn`, stop using the copy; ignore it if there is none. Then remember `next_after`, and ask again at once while `has_more` is true.
 
 | Question | Choice | Why |
 |---|---|---|
@@ -62,7 +62,7 @@ A new list of changes that clients poll, next to the existing endpoints:
 - **Database:** a table `result_changes` with one row per document: the change number, the type, the reason and the time. The migration adds the results published today as `approved`. Withdrawals from before then aren't listed.
 - **Recording:** in the same transaction as the approval, rejection or deletion, so neither can happen without the other. A short database lock, taken after all slow work, keeps the numbers in the order of saving. Approval times are then set under the same lock, which closes the gap in `/results` too.
 - **Database accounts:** the API, the inference worker (automatic approval) and the maintenance worker (retention) may write to this table and nothing else new.
-- **Audit:** each read is recorded as `results.export`, with the first and last change number. That shows which client was given which withdrawal, and when.
+- **Audit:** each read is recorded as `results.export`, with the position before and after it and the number of withdrawals. The number of each withdrawal is in its `results.withdraw` event, so it can be shown which client was given it, and when.
 - **Reject dialog:** it says today that systems keep their copy. It would say that they are told at their next poll.
 
 ## Risks
@@ -71,7 +71,7 @@ A new list of changes that clients poll, next to the existing endpoints:
 |---|---|
 | A client keeps using `/results` and never hears of withdrawals | The API overview recommends `/changes`. AURORA can't force it |
 | A client reads the withdrawal and ignores it | Outside AURORA. The audit trail shows that it was told |
-| After a restore from a backup, the numbers start again at an older point | A position higher than the newest number gets a clear error that asks the client to start over. The runbook says to restart all clients after a restore, because numbers used since then wouldn't be noticed |
+| After a restore from a backup, the numbers start again at an older point | A position higher than the newest number gets a clear error (409 `unknown_position`) that asks the client to start over. The runbook says to restart all clients after a restore, because numbers used since then wouldn't be noticed |
 | A client is given another access group later | It starts again from 0 to get that group's older results. Starting over is always safe |
 | The lock slows approvals down | It is held only while saving. Measured on a laptop (2026-12-13, 40 approvals each, two rounds): one at a time 20 and 21 ms with recording, 22 and 19 ms without; eight at once 106 and 112 ms with, 93 and 69 ms without |
 | During the update that brings the new table, the old API still runs for a few seconds. A result approved in that moment is published but not in the list | Update when nobody is approving. Processing the document again and approving it adds it |
@@ -79,7 +79,7 @@ A new list of changes that clients poll, next to the existing endpoints:
 ## Steps
 
 1. **Record the changes (done):** table, migration, account rights, and recording in all three places. Tests: every way a result can appear or disappear, overlapping approvals, and a failed save that leaves no entry.
-2. **The endpoint:** the list, access groups, position errors and audit. Tests include a small client that polls while documents are approved, rejected, deleted and approved again, and must end up with exactly the published results.
+2. **The endpoint (done):** the list, access groups, position errors and audit. Tests include a small client that polls while documents are approved, rejected, deleted and approved again, and must end up with exactly the published results.
 3. **Documentation and screen:** API overview, [ADR 0007](../adr/0007-human-review-and-confidence-routing.md), runbook and reject dialog.
 
 ## Not included

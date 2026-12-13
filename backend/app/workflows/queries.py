@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.audit.models import AuditEvent
 from app.core.db import utcnow
-from app.core.errors import NotFound
+from app.core.errors import NotFound, UnknownPosition
 from app.documents import access
 from app.documents.models import Document
 from app.documents.models import DocumentStatus as S
@@ -21,6 +21,7 @@ from app.workflows.models import (
     DocumentPage,
     ExtractedField,
     ProcessingRun,
+    ResultChange,
     ReviewDecision,
     StageExecution,
     ValidationResult,
@@ -354,6 +355,30 @@ def approved_results(
         stmt = stmt.where(ApprovedResult.created_at > since)
     stmt = stmt.order_by(ApprovedResult.created_at).limit(min(limit, 500))
     return [(r, d) for r, d in session.execute(stmt)]
+
+
+def result_changes(
+    session: Session, principal: Principal, *, after: int = 0, limit: int = 100
+) -> tuple[list[tuple[ResultChange, Document, ApprovedResult | None]], bool]:
+    """What happened to published results after change number `after`, in order, and whether
+    there is more. The approved result comes with it, unless it was withdrawn."""
+    access.require(principal, Permission.RESULTS_READ)
+    newest = session.scalar(select(func.max(ResultChange.change))) or 0
+    if after > newest:
+        raise UnknownPosition(
+            "This position is newer than anything AURORA has recorded, probably because it was "
+            "restored from a backup. Start over with after=0."
+        )
+    stmt = access.scope_with_deleted(
+        select(ResultChange, Document, ApprovedResult)
+        .join(Document, Document.id == ResultChange.document_id)
+        .outerjoin(ApprovedResult, and_(ApprovedResult.document_id == ResultChange.document_id,
+                                        ApprovedResult.superseded_at.is_(None)))
+        .where(ResultChange.change > after),
+        principal,
+    )
+    rows = session.execute(stmt.order_by(ResultChange.change).limit(limit + 1)).all()
+    return [(c, d, r) for c, d, r in rows[:limit]], len(rows) > limit
 
 
 def approved_result(

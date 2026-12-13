@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -338,6 +338,22 @@ class IntegrationResult(BaseModel):
 class IntegrationResultList(BaseModel):
     items: list[IntegrationResult]
     next_since: datetime | None
+
+
+class IntegrationChange(BaseModel):
+    change: int
+    type: Literal["approved", "withdrawn"]
+    document_id: uuid.UUID
+    changed_at: datetime
+    reason: Literal["rejected", "deleted", "retention"] | None = Field(
+        default=None, description="Why the result was withdrawn")
+    result: IntegrationResult | None = Field(default=None, description="The approved result")
+
+
+class IntegrationChangeList(BaseModel):
+    items: list[IntegrationChange]
+    next_after: int
+    has_more: bool
 
 
 class FailedRunOut(BaseModel):

@@ -38,17 +38,17 @@ def in_review(client, auth, dispatcher, production_model):
     return make
 
 
-def decide_fields(client, auth, doc_id):
-    fields = client.get(f"/api/v1/documents/{doc_id}/results", headers=auth("finance")).json()["fields"]
+def decide_fields(client, auth, doc_id, who="finance"):
+    fields = client.get(f"/api/v1/documents/{doc_id}/results", headers=auth(who)).json()["fields"]
     for f in fields:
         if f["status"] == "pending" and f["review_reasons"]:
-            r = client.post(f"/api/v1/documents/{doc_id}/review/fields/{f['id']}", headers=auth("finance"),
+            r = client.post(f"/api/v1/documents/{doc_id}/review/fields/{f['id']}", headers=auth(who),
                             json={"action": "confirm" if f["value"] else "reject"})
             assert r.status_code == 200, r.text
 
 
-def decide(client, auth, doc_id, decision, **body):
-    r = client.post(f"/api/v1/documents/{doc_id}/review/{decision}", headers=auth("finance"), json=body)
+def decide(client, auth, doc_id, decision, who="finance", **body):
+    r = client.post(f"/api/v1/documents/{doc_id}/review/{decision}", headers=auth(who), json=body)
     assert r.status_code == 200, r.text
 
 
