@@ -107,7 +107,7 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 | ML (software tests) | `tests/ml` | dataset determinism and leakage checks, metrics, parsers and extractor regressions, PDFium concurrency |
 | Integration | `tests/integration` | API and database, object storage, dispatch after commit, OCR to inference through the real stage functions, audit persistence, review and integration API, model registry |
 | End to end | `frontend/web-app/e2e` | upload, processing, review, IBAN correction, approval, audit history; cross-group visibility; reprocessing and rejecting an approved document; page widths on a laptop and a tablet; pages that are missing or not allowed |
-| Failures | `tests/failures` | the OCR worker is killed, frozen or out of time while it reads a document, on a disposable copy of the whole stack. Run with `make failure-test`; `make test` leaves it out, and it isn't in CI yet ([plan](operations/failure-tests.md)) |
+| Failures | `tests/failures` | while a document is read, the OCR worker is killed, frozen or out of time, or the database, the queue or object storage goes down. On a disposable copy of the whole stack. Run with `make failure-test`; `make test` leaves it out, and it isn't in CI yet ([plan](operations/failure-tests.md)) |
 | ML evaluation | `ml/evaluation`, `docs/evaluation` | kept separate from tests; reproducibility checked in CI. The OCR harness (`ml/evaluation/ocr_eval.py`, `make ocr-eval`) has its own regression tests in `tests/ml/test_ocr_eval.py`, which run in CI. The external-data evaluation (`ml/evaluation/external_eval.py`, `make external-eval`) is tested with synthetic fixtures in `tests/ml/test_external_data.py` and `tests/ml/test_fatura.py`: gold derivation, checksum-pinned download, split handling, the OCR cache and the metrics |
 
 **Reliability tests (§4)**, all in `tests/integration/test_pipeline.py` unless noted:
@@ -118,6 +118,7 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 | Duplicate delivery | `test_duplicate_delivery_is_skipped` |
 | Worker crash or concurrent claim | `test_concurrent_claim_is_prevented_by_lease`, `test_stale_worker_result_is_discarded`, `test_stale_inference_result_is_discarded`, `test_stale_failure_report_is_discarded`, `test_lease_renewal_is_fenced`, `test_a_crash_on_the_last_attempt_fails_the_document` |
 | A real worker killed, frozen or too slow | `tests/failures/test_worker_failures.py` (`make failure-test`) |
+| PostgreSQL, Redis or MinIO killed while a document is read | `tests/failures/test_service_outages.py` (`make failure-test`) |
 | Broker outage or queue delay | `test_broker_outage_does_not_lose_the_upload`, `test_a_lost_inference_message_is_sent_again`, `test_inference_waits_for_ocr` |
 | Storage or database unreachable | `tests/integration/test_outages.py`: a refused connection, a database session that is cut off, waiting and its end, uploads |
 | OCR or model failure, timeouts | `test_permanent_failure_is_not_retried`, `test_inference_without_production_model_is_retryable`, `test_worker_records_failure_and_schedules_retry`, `test_lease_renewer_stops_at_max_runtime` |
@@ -126,6 +127,5 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 
 **Gaps:**
 
-- **Outages** are tested with refused connections, inside one process. No test stops MinIO, PostgreSQL or Redis mid-run yet ([plan](operations/failure-tests.md)).
-- Worker failures are tested by `make failure-test`, which has to be run by hand: CI doesn't run it yet.
+- Worker failures and service outages are tested by `make failure-test`, which has to be run by hand: CI doesn't run it yet ([plan](operations/failure-tests.md)).
 - The weekly run rebuilds images from the current base images, so a newly published fixable vulnerability fails CI within a week even without a push. GitHub disables scheduled workflows after 60 days without repository activity. Base images are pinned by tag, not digest (except MinIO); Dependabot proposes their updates.

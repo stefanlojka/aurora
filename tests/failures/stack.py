@@ -97,10 +97,13 @@ class Stack:
                             headers={"Authorization": f"Bearer {r.json()['access_token']}"})
 
     # -- documents -----------------------------------------------------------
+    def try_upload(self, client: httpx.Client, data: bytes) -> httpx.Response:
+        return client.post("/documents", data={"access_group": "finance"},
+                           files={"file": ("failure-test.pdf", data, "application/pdf")})
+
     def upload(self, data: bytes) -> str:
         with self.client() as c:
-            r = c.post("/documents", data={"access_group": "finance"},
-                       files={"file": ("failure-test.pdf", data, "application/pdf")})
+            r = self.try_upload(c, data)
         assert r.status_code == 202, r.text
         return r.json()["document"]["id"]
 
@@ -157,6 +160,17 @@ class Stack:
     def assert_hit(self, document_id: str) -> None:
         """The fault interrupted the first attempt. Otherwise the test would prove nothing."""
         assert self.ocr(document_id) == Stage("running", 1), "the fault came too late"
+
+    @contextmanager
+    def outage(self, service: str, seconds: float = 30) -> Iterator[None]:
+        """Kill a service for this long, then start it and wait until it is healthy."""
+        compose("kill", service)
+        killed = time.monotonic()
+        try:
+            yield
+            time.sleep(max(0.0, seconds - (time.monotonic() - killed)))
+        finally:
+            compose("up", "--detach", "--no-deps", "--wait", service)
 
     @contextmanager
     def ocr_time_limit(self, seconds: int) -> Iterator[None]:

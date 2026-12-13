@@ -64,7 +64,7 @@ lint: ## Ruff, architecture boundaries, indentation (4 spaces, no tabs)
 test: ## Unit, ML and integration tests (needs `make infra`)
 	AURORA_REQUIRE_INTEGRATION=1 .venv/bin/pytest -q
 
-failure-test: ## Kill and freeze workers on a disposable second stack and check the recovery (about 7 min)
+failure-test: ## Kill and freeze workers and stop services on a disposable second stack, and check the recovery (about 11 min)
 	@trap './scripts/check-stack.sh stop' EXIT; \
 	./scripts/check-stack.sh start AURORA_STAGE_LEASE_SECONDS=15 AURORA_STUCK_RUN_MINUTES=1 && \
 	$(PY) -m pytest tests/failures -v --durations 0

@@ -1,6 +1,6 @@
 # Plan: automated failure tests
 
-**Status: steps 1 and 2 are done (2026-12-13): `make failure-test` runs scenarios 1 to 5. The outages (step 3) and the CI job (step 4) are not started.** The trial run below describes the system before step 1. [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
+**Status: steps 1 to 3 are done (2026-12-13): `make failure-test` runs all eight scenarios. The CI job (step 4) is not started.** The trial run below describes the system before step 1. [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
 
 ## Goal
 
@@ -55,7 +55,7 @@ For A, only "storage can't be reached" may wait. A missing file or a refused log
 | 5 | Task limit too short | `FAILED` after 3 attempts with the reason; reprocessing works |
 | 6 | Database down 30 s | ready for review; an upload meanwhile gets a 503 and leaves no document behind |
 | 7 | Queue down 30 s | ready for review; an upload meanwhile is accepted and processed |
-| 8 | Storage down 30 s | ready for review. An upload meanwhile gets a 503 |
+| 8 | Storage down 60 s (planned: 30 s) | ready for review after more than three attempts. An upload meanwhile gets a 503 and leaves no document behind |
 
 After **every** scenario, the same checks run:
 
@@ -72,13 +72,13 @@ After **every** scenario, the same checks run:
 - **No automatic retries in CI.** A test that fails now and then is either a bug in the test or in AURORA.
 - **CI:** a separate job next to the end-to-end job, so neither slows the other. On failure it prints the service logs.
 
-**Cost (estimate):** about 10 min for the scenarios plus 3 min to start the stack. CI would take about 19 min instead of 13, and use about 13 more runner minutes per push.
+**Cost:** about 10 min for the scenarios, measured locally. In CI, starting the stack is estimated at 3 min more, so CI would take about 19 min instead of 13 and use about 13 more runner minutes per push.
 
 ## Steps
 
 1. **Fix what the trial found** (done 2026-12-13, [result](#result-of-step-1)): the storage decision above, and a 503 when the database is unreachable. With unit and integration tests, and updates to ADR 0002 and the runbook. The Celery crash gets a runbook entry; scenario 7 watches it.
 2. **The separate stack and scenarios 1 to 5** (worker faults; done 2026-12-13, [result](#result-of-step-2)).
-3. **Scenarios 6 to 8** (outages).
+3. **Scenarios 6 to 8** (outages; done 2026-12-13, [result](#result-of-step-3)).
 4. **The CI job,** then update the runbook, [testing](../05-testing-quality.md), the case study's claim that this was only tried by hand, and the to-do list.
 
 Each step is its own commit.
@@ -103,6 +103,20 @@ Each step is its own commit.
 
 - The containers of the normal stack were the same before and after. The first run downloaded `postgres:17-alpine`, whose tag was missing on that machine. The two stacks share such third-party images, and `stop` removes only AURORA's own `:check` images.
 - The very first run failed in scenarios 4 and 5 because of the tests themselves: the test suite's bucket names reached the restarted worker through the environment. The script now ignores the caller's settings.
+
+### Result of step 3
+
+- All 8 scenarios passed 5 times in a row on one machine (2026-12-13), in 9.6 to 10.1 min per run.
+- Each of these changes, made on purpose in the separate stack, was caught:
+
+  | Change | Scenarios run | Failed |
+  |---|---|---|
+  | No waiting for storage | 8 | 8: the document failed |
+  | A database outage gives a 500 again | 6 | 6: 500 instead of 503 |
+  | No reconciler | 6, 7 | both: the document was never recovered |
+
+- Storage is down for 60 s instead of 30 s. The three ordinary attempts are over about 15 s after the OCR is done, so on a slow machine a 30 s outage could end before the fourth attempt, and the test wouldn't show the waiting.
+- The OCR worker's crash in Celery when the queue comes back was seen again, once. Docker restarted the worker and nothing was lost. The test doesn't require the crash, so it will keep passing if Celery fixes it.
 
 ## Done when
 

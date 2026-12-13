@@ -135,9 +135,8 @@ Details in the [threat model](security/threat-model.md).
 
 ## Testing gaps
 
-- [ ] No test stops the database or object storage mid-run.
-- [ ] The worker-failure tests (`make failure-test`: crashes, freezes and time limits) don't run in CI yet.
-- [ ] **[Plan for automated failure tests](operations/failure-tests.md)** (2026-12-13) for the items above. Steps 1 and 2 are done: documents now wait up to an hour for storage instead of failing after 15 s, inference no longer skips checks when storage is down, and a database outage gives a 503 instead of a 500. `make failure-test` covers the worker failures. The outage scenarios and the CI job are still to be built.
+- [ ] The failure tests (`make failure-test`: worker crashes, freezes, time limits and service outages) don't run in CI yet.
+- [ ] **[Plan for automated failure tests](operations/failure-tests.md)** (2026-12-13) for the item above. Steps 1 to 3 are done: documents now wait up to an hour for storage instead of failing after 15 s, inference no longer skips checks when storage is down, and a database outage gives a 503 instead of a 500. `make failure-test` covers all eight scenarios. The CI job is still to be built.
 - [ ] The MLflow logging code (`ml/training/train_classifier.py`) has never been exercised.
 
 ## Not built
