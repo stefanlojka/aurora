@@ -138,8 +138,13 @@ def renew_lease(session: Session, ticket: StageTicket, settings: Settings) -> bo
 
 
 def fenced_stage(session: Session, ticket: StageTicket) -> StageExecution | None:
+    """The locked stage, or None when this attempt's result must not be stored: another attempt
+    took over, or the document was deleted meanwhile. Locks the document before looking, as a
+    deletion does, so neither can overlook the other."""
     row = _lock_stage(session, ticket.run_id, ticket.stage)
-    if row is None or row.status != "running" or row.attempts != ticket.attempt:
+    document = session.get(Document, ticket.document_id, with_for_update=True, populate_existing=True)
+    if (row is None or row.status != "running" or row.attempts != ticket.attempt
+            or document is None or document.deleted_at is not None):
         log.warning(
             "stale stage result discarded",
             extra={"run_id": str(ticket.run_id), "stage": ticket.stage, "attempt": ticket.attempt},

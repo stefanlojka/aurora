@@ -6,15 +6,16 @@ import uuid
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.audit.models import AuditEvent
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.db import utcnow
 from app.core.queue import TASK_INFERENCE, TASK_OCR
 from app.documents.models import Document
 from app.workflows import processing
 from app.workflows.models import (
+    ApprovedResult,
     ClassificationPrediction,
     DocumentPage,
     ExtractedField,
@@ -22,6 +23,8 @@ from app.workflows.models import (
     StageExecution,
 )
 from tests.integration.helpers import process, run_ocr, sample, upload
+from workers.inference import tasks as inference_tasks
+from workers.ocr import tasks as ocr_tasks
 
 pytestmark = pytest.mark.integration
 
@@ -317,6 +320,39 @@ def test_a_message_for_a_deleted_document_is_skipped(client, auth, session):
     stage = _stage(session, r["run_id"], "ocr")
     assert (stage.status, stage.attempts) == ("pending", 0)
     assert processing.begin_stage(session, uuid.uuid4(), "ocr", get_settings()) is None  # unknown run
+
+
+@pytest.mark.parametrize("stage", ["ocr", "inference"])
+@pytest.mark.parametrize("outcome", ["result", "failure"])
+def test_a_document_deleted_during_a_stage_gets_nothing_back(
+        client, auth, dispatcher, production_model, session, monkeypatch, stage, outcome):
+    """A worker finishes after the deletion: its text and values must not be stored again."""
+    monkeypatch.setenv("AURORA_AUTO_APPROVE_STRAIGHT_THROUGH", "true")
+    settings = Settings(profile="test")
+    r = upload(client, auth("finance"), "invoice-digital.pdf").json()
+    doc_id, run_id = r["document"]["id"], r["run_id"]
+    if stage == "inference":
+        run_ocr(run_id, dispatcher)
+    ticket = processing.begin_stage(session, uuid.UUID(run_id), stage, settings)
+    output = (ocr_tasks.extract_text if stage == "ocr" else inference_tasks.predict)(ticket)
+    sent = len(dispatcher.sent)
+    r = client.request("DELETE", f"/api/v1/documents/{doc_id}", headers=auth("admin"), params={"reason": "test"})
+    assert r.status_code < 300, r.text
+    session.expire_all()
+    status = session.get(Document, uuid.UUID(doc_id)).status
+    session.rollback()
+
+    if outcome == "failure":
+        assert processing.fail_stage(session, ticket, "storage timeout", retryable=True) is None
+    elif stage == "ocr":
+        assert not processing.complete_ocr(session, dispatcher, ticket, output)
+    else:
+        assert not processing.complete_inference(session, settings, ticket, output)
+    assert _status(session, doc_id) == status
+    for model in (DocumentPage, ClassificationPrediction, ExtractedField, ApprovedResult):
+        assert session.scalar(select(func.count()).select_from(model)) == 0, model.__name__
+    assert len(dispatcher.sent) == sent
+    assert session.scalar(select(AuditEvent.action).order_by(AuditEvent.id.desc())) == "document.deleted"
 
 
 def test_retryable_failures_back_off_then_dead_letter(client, auth, session):
