@@ -115,11 +115,11 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 |---|---|
 | Malformed or unsupported files | `test_invalid_uploads_are_rejected_and_audited`, `tests/unit/test_file_validation.py` |
 | Duplicate delivery | `test_duplicate_delivery_is_skipped` |
-| Worker crash or concurrent claim | `test_concurrent_claim_is_prevented_by_lease`, `test_stale_worker_result_is_discarded`, `test_lease_renewal_is_fenced` |
-| Broker outage or queue delay | `test_broker_outage_does_not_lose_the_upload`, `test_inference_waits_for_ocr` |
+| Worker crash or concurrent claim | `test_concurrent_claim_is_prevented_by_lease`, `test_stale_worker_result_is_discarded`, `test_stale_inference_result_is_discarded`, `test_stale_failure_report_is_discarded`, `test_lease_renewal_is_fenced`, `test_a_crash_on_the_last_attempt_fails_the_document` |
+| Broker outage or queue delay | `test_broker_outage_does_not_lose_the_upload`, `test_a_lost_inference_message_is_sent_again`, `test_inference_waits_for_ocr` |
 | OCR or model failure, timeouts | `test_permanent_failure_is_not_retried`, `test_inference_without_production_model_is_retryable`, `test_worker_records_failure_and_schedules_retry`, `test_lease_renewer_stops_at_max_runtime` |
 | Retry exhaustion and terminal state | `test_retryable_failures_back_off_then_dead_letter`, `test_failed_runs_are_visible_to_admins_and_reprocessable` |
-| Partial processing and recovery | `test_reprocess_supersedes_inflight_run` |
+| Reprocessing or deleting while work is queued | `test_a_document_being_processed_cannot_be_reprocessed`, `test_a_message_for_a_deleted_document_is_skipped` |
 
 **Gaps:**
 

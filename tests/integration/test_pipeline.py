@@ -89,6 +89,21 @@ def test_broker_outage_does_not_lose_the_upload(client, auth, dispatcher, sessio
     assert dispatcher.sent == [(TASK_OCR, run_id, None)]
 
 
+def test_a_lost_inference_message_is_sent_again(client, auth, dispatcher, session):
+    """The broker fails between the stages: the OCR result is kept, inference is sent again."""
+    run_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["run_id"]
+    dispatcher.fail = True
+    assert run_ocr(run_id, dispatcher) is not None
+    dispatcher.fail = False
+    dispatcher.sent.clear()
+    assert run_ocr(run_id, dispatcher) is None  # OCR isn't repeated if its message comes twice
+    session.execute(update(StageExecution).values(updated_at=utcnow() - timedelta(hours=1)))
+    session.commit()
+    counts = pipeline.reconcile(session, dispatcher, get_settings())
+    assert counts == {"expired_leases": 0, "stale_pending": 1, "failed": 0}
+    assert dispatcher.sent == [(TASK_INFERENCE, run_id, None)]
+
+
 # ---------------------------------------------------------------------------
 # Processing
 # ---------------------------------------------------------------------------
@@ -123,6 +138,20 @@ def test_born_digital_invoice_is_processed_end_to_end(client, auth, dispatcher, 
     actions = [e["action"] for e in history["events"]]
     for expected in ("document.upload", "ocr.completed", "prediction.recorded", "routing.decided"):
         assert expected in actions
+
+
+def test_audit_events_of_a_run_are_written_in_order(client, auth, dispatcher, session, production_model):
+    r = upload(client, auth("finance"), "invoice-digital.pdf").json()
+    process(r["run_id"], dispatcher)
+    events = session.scalars(select(AuditEvent).where(
+        AuditEvent.resource_id == r["document"]["id"]).order_by(AuditEvent.id)).all()
+    shown = [e.details["to"] if e.action == "document.status_changed" else e.action for e in events]
+    assert shown == [
+        "document.upload", "QUEUED",
+        "OCR_RUNNING", "OCR_COMPLETED", "ocr.completed",
+        "INFERENCE_RUNNING", "prediction.recorded", "validation.completed", "routing.decided",
+        "IN_REVIEW",
+    ]
 
 
 @pytest.mark.ocr
@@ -223,6 +252,73 @@ def test_stale_worker_result_is_discarded(client, auth, dispatcher, session):
     assert pipeline.complete_ocr(session, dispatcher, fresh, output) is True
 
 
+def _take_over(session, dispatcher, run_id, stage):
+    """One worker loses its lease and another takes the stage. Returns both tickets."""
+    stale = pipeline.begin_stage(session, uuid.UUID(run_id), stage, get_settings())
+    _expire_lease(session, run_id, stage)
+    pipeline.reconcile(session, dispatcher, get_settings())
+    return stale, pipeline.begin_stage(session, uuid.UUID(run_id), stage, get_settings())
+
+
+def _expire_lease(session, run_id, stage) -> None:
+    _stage(session, run_id, stage).locked_until = utcnow() - timedelta(seconds=1)
+    session.commit()
+
+
+def test_stale_inference_result_is_discarded(client, auth, dispatcher, session, production_model):
+    from workers.inference.tasks import predict
+
+    r = upload(client, auth("finance"), "invoice-digital.pdf").json()
+    assert run_ocr(r["run_id"], dispatcher) is not None
+    stale, fresh = _take_over(session, dispatcher, r["run_id"], "inference")
+    output = predict(stale)
+    assert pipeline.complete_inference(session, get_settings(), stale, output) is False
+    assert session.scalar(select(ClassificationPrediction)) is None
+    assert session.scalar(select(ExtractedField)) is None
+    assert _status(session, r["document"]["id"]) == "INFERENCE_RUNNING"
+
+    assert pipeline.complete_inference(session, get_settings(), fresh, output) is True
+    assert len(session.scalars(select(ClassificationPrediction)).all()) == 1
+    assert _status(session, r["document"]["id"]) == "IN_REVIEW"
+
+
+def test_stale_failure_report_is_discarded(client, auth, dispatcher, session):
+    """A worker that lost its lease can't fail the attempt that replaced it."""
+    r = upload(client, auth("finance"), "invoice-digital.pdf").json()
+    stale, fresh = _take_over(session, dispatcher, r["run_id"], "ocr")
+    for retryable in (True, False):
+        assert pipeline.fail_stage(session, stale, "late error", retryable=retryable) is None
+    stage = _stage(session, r["run_id"], "ocr")
+    assert (stage.status, stage.attempts, stage.last_error) == ("running", fresh.attempt, None)
+    assert _status(session, r["document"]["id"]) == "OCR_RUNNING"
+
+
+def test_a_crash_on_the_last_attempt_fails_the_document(client, auth, session):
+    """The message is delivered again before the reconciler has seen the expired lease."""
+    r = upload(client, auth("finance"), "invoice-digital.pdf").json()
+    run_id = uuid.UUID(r["run_id"])
+    for _ in range(get_settings().stage_max_attempts):
+        assert pipeline.begin_stage(session, run_id, "ocr", get_settings()) is not None
+        _expire_lease(session, run_id, "ocr")
+    assert pipeline.begin_stage(session, run_id, "ocr", get_settings()) is None
+    assert _status(session, r["document"]["id"]) == "FAILED"
+    run = session.get(ProcessingRun, run_id)
+    assert run.status == "failed" and "lease expired after final attempt" in run.error
+    assert _stage(session, run_id, "ocr").locked_until is None
+
+
+def test_a_message_for_a_deleted_document_is_skipped(client, auth, session):
+    r = upload(client, auth("finance"), "invoice-digital.pdf").json()
+    doc_id = r["document"]["id"]
+    deleted = client.request("DELETE", f"/api/v1/documents/{doc_id}", headers=auth("admin"),
+                             params={"reason": "test"})
+    assert deleted.status_code < 300, deleted.text
+    assert pipeline.begin_stage(session, uuid.UUID(r["run_id"]), "ocr", get_settings()) is None
+    stage = _stage(session, r["run_id"], "ocr")
+    assert (stage.status, stage.attempts) == ("pending", 0)
+    assert pipeline.begin_stage(session, uuid.uuid4(), "ocr", get_settings()) is None  # unknown run
+
+
 def test_retryable_failures_back_off_then_dead_letter(client, auth, session):
     doc_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["document"]["id"]
     run_id = session.get(Document, uuid.UUID(doc_id)).current_run_id
@@ -259,7 +355,7 @@ def test_failed_runs_are_visible_to_admins_and_reprocessable(client, auth, sessi
     assert session.get(ProcessingRun, run_id).status == "failed"  # history is kept
 
 
-def test_reprocess_supersedes_inflight_run(client, auth, session, dispatcher, production_model):
+def test_a_document_being_processed_cannot_be_reprocessed(client, auth, session, dispatcher, production_model):
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
     process(r["run_id"], dispatcher)
     new_run = client.post(f"/api/v1/documents/{r['document']['id']}/reprocess",
