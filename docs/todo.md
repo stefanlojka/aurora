@@ -70,7 +70,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
       - [x] Pages scanned upside down were read as noise, also where the PDF brought its own bad text layer. They are now turned upright, and so are sideways ones (2026-12-13, [ADR 0004](adr/0004-ocr-engine.md)). Documents processed earlier need reprocessing; the stored test texts weren't read again.
       - [x] **Bug, photos:** the preview ignored a photo's rotation tag, so the review screen showed it sideways with highlights in the wrong place. Fixed (2026-12-13).
       - [x] 1.2.0's vocabulary held real people's names from CUAD (5 full names found); withdrawn. 1.2.1 keeps name-like third-party terms out of the vocabulary, and the same check finds none ([ADR 0011](adr/0011-external-data-sources.md)).
-      - [x] **Pretrained 1.2.1 published** as the GitHub release `model-document-classifier-1.2.1` (commit 27ff305), archive SHA-256 as pinned in `ml/releases.py`. `make fetch-model` downloads and verifies it.
+      - [x] **Pretrained 1.2.1 published** as the GitHub release `model-document-classifier-1.2.1` (commit 14cf87f), archive SHA-256 as pinned in `ml/releases.py`. `make fetch-model` downloads and verifies it.
   - [x] **Contract party rules returned wrong names with high confidence on real contracts** (the "between X and Y" rule matched boilerplate such as "the entire agreement between the parties ..."). Fixed in extractor `rules-1.2.0` (parties from the preamble only), developed on CUAD's training split and released as model 1.1.0. On the CUAD test split, measured once: party_a 38 → 75 and party_b 6 → 53 of 102 correct; wrong unflagged values 45 → 8 and 59 → 5. Still open: party_b is found in only 52% of real contracts (missing values are flagged for review), and three-party preambles keep only the first two.
 - [x] **OCR accuracy (CER/WER) is measured** on synthetic, machine-rendered pages: `make ocr-eval`, [report](evaluation/ocr-tesseract.md), [ADR 0004](adr/0004-ocr-engine.md). The harness found and fixed two defects in the OCR path (a contrast stretch that destroyed noisy sparse pages, and a page-segmentation mode that failed on columns and skew).
 - [x] **Transformer classifier compared** with TF-IDF (2026-12-12, pre-registered): neither bge-small nor multilingual DistilBERT met the criterion ([result](evaluation/README.md#transformer-comparison-pre-registered)). The [calibration follow-up](evaluation/README.md#follow-up-a-calibration-that-cant-collapse-bge-small-training-data-only) for bge-small failed too, so this is closed.
@@ -138,6 +138,7 @@ Details in the [threat model](security/threat-model.md).
 - [ ] The soft-limit and hard-kill experiments for the OCR worker were run by hand. Automate them, or at least script them.
 - [ ] No test stops the database or object storage mid-run.
 - [ ] Worker-crash recovery was exercised manually, not in CI.
+- [ ] **[Plan for automated failure tests](operations/failure-tests.md)** (2026-12-13) for the three items above. Trying it out showed that a storage outage of 30 s fails every document being processed, and that an upload during a database outage gets a 500 instead of a 503.
 - [ ] The MLflow logging code (`ml/training/train_classifier.py`) has never been exercised.
 
 ## Not built

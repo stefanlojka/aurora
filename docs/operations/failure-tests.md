@@ -1,0 +1,96 @@
+# Plan: automated failure tests
+
+**Status: accepted (2026-12-13); nothing is built yet.** [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
+
+## Goal
+
+The recovery rules ([runbook](runbook.md#failure-handling-how-the-pipeline-recovers-by-itself), [ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md)) are tested inside one process, where a "crash" is a changed database row. Nothing in CI stops a real worker, database, queue or file store while a document is being processed. These tests will do that on the full Docker Compose stack.
+
+They close three items in [todo](../todo.md#testing-gaps): worker crashes, database and storage outages, and the OCR time limits.
+
+## What a trial run showed
+
+Every fault was tried by hand on 2026-12-13, on a temporary copy of the stack, with a 12-page scan (about 10 s of OCR). Two waiting times were shortened: the lease to 15 s (normally 300 s) and the stuck-run limit to 1 min (normally 10 min). Each case was tried once, so the times are a guide and not a guarantee.
+
+| Fault during OCR | Result | Ready after the fault |
+|---|---|---|
+| Child process killed | recovered, attempt 2 | 28 s |
+| Whole worker killed, started again after 5 s | recovered, attempt 2 | 57 s |
+| Worker frozen for 100 s, then woken | recovered, attempt 2; the late result was discarded | 113 s |
+| Child process frozen, 20 s limit | recovered, attempt 2; the frozen process was killed at 80 s | 64 s |
+| Task limit of 2 s | `FAILED` after 3 attempts, with the reason; reprocessing worked | 21 s |
+| Database down 60 s | recovered, attempt 2 | 101 s |
+| Queue down 60 s | recovered; an upload made meanwhile was accepted and processed | 109 s |
+| Storage down 8 s | recovered on the last attempt | 25 s |
+| **Storage down 30 s and 60 s** | **`FAILED`; someone has to reprocess the document** | - |
+
+In the four cases where a worker or child process was killed or frozen, the document ended with one run, one prediction, 12 pages and one prediction event in the audit log: nothing was lost or stored twice.
+
+The trial found three things the existing tests couldn't show:
+
+1. **A short storage outage fails documents for good.** The three attempts are spent about 15 s after the first error (waits of 5 s and 10 s). Every document a worker picks up during the outage is affected, and documents can only be reprocessed one at a time.
+2. **An upload during a database outage gets a 500** (`internal_error`), where a storage outage gives a 503 (`storage_unavailable`). A client can't tell that trying again later makes sense.
+3. **When the queue came back, the OCR worker crashed inside Celery** (`Unrecoverable error: AttributeError`). It only recovered because Docker restarts it. The other workers reconnected by themselves.
+
+## Decision: storage outages
+
+The project owner chose option A on 2026-12-13.
+
+| Option | Effect | Cost |
+|---|---|---|
+| **A. Wait for storage (chosen)** | While storage can't be reached, the stage is tried again after 5 s, 10 s and so on up to every 5 min, for at most 1 hour after the run started. Then it fails as today. | A small change in `stages.py` and `storage.py`, and an ADR 0002 update |
+| B. Keep it and document it | The test expects `FAILED` with a clear reason, and that reprocessing works. | None now; manual work after each outage |
+
+For A, only "storage can't be reached" may wait. A missing file or a refused login must still fail after three attempts, because waiting doesn't fix them. Attempt numbers must keep rising, since they protect against late results, so an outage raises the limit of that stage instead of not counting the attempt.
+
+## Scenarios
+
+| # | Fault | Passes when |
+|---|---|---|
+| 1 | Child process killed during OCR | ready for review on attempt 2 |
+| 2 | Whole OCR worker killed, then started | ready for review on attempt 2 |
+| 3 | OCR worker frozen until its lease has passed, then woken | ready for review; the late result is discarded |
+| 4 | Child process frozen, with a 20 s limit | ready for review; the frozen process is killed |
+| 5 | Task limit too short | `FAILED` after 3 attempts with the reason; reprocessing works |
+| 6 | Database down 30 s | ready for review; an upload meanwhile gets a 503 and leaves no document behind |
+| 7 | Queue down 30 s | ready for review; an upload meanwhile is accepted and processed |
+| 8 | Storage down 30 s | ready for review. An upload meanwhile gets a 503 |
+
+After **every** scenario, the same checks run:
+
+- the document has the expected number of runs (one, or two if it was reprocessed), one prediction and one `prediction.recorded` event;
+- each page is stored once;
+- no stage is left `running` or `pending` in a run that is finished, apart from the stage after a failed one;
+- a new document is processed normally within 60 s, so the system itself has recovered.
+
+## Design
+
+- **Where:** `tests/failures/`, written in pytest. They use the HTTP API, `docker compose`, and read-only database queries for the checks. `make test` doesn't run them.
+- **Never on a real stack.** The tests kill services. `scripts/check-stack.sh` starts a separate stack (project `aurora-check`, own ports, volumes, image tags and generated secrets) and removes it afterwards. The tests refuse any other project name. `make failure-test` does all of it.
+- **Hit the right moment.** The test waits until OCR is running, then injects the fault, and repeats the attempt until a busy process was really hit. One trial run missed because it struck between two pages. A test whose fault didn't hit must fail, not pass.
+- **No automatic retries in CI.** A test that fails now and then is either a bug in the test or in AURORA.
+- **CI:** a separate job next to the end-to-end job, so neither slows the other. On failure it prints the service logs.
+
+**Cost (estimate):** about 10 min for the scenarios plus 3 min to start the stack. CI would take about 19 min instead of 13, and use about 13 more runner minutes per push.
+
+## Steps
+
+1. **Fix what the trial found:** the storage decision above, and a 503 when the database is unreachable. With unit and integration tests, and updates to ADR 0002 and the runbook. The Celery crash gets a runbook entry; scenario 7 watches it.
+2. **The separate stack and scenarios 1 to 5** (worker faults).
+3. **Scenarios 6 to 8** (outages).
+4. **The CI job,** then update the runbook, [testing](../05-testing-quality.md), the case study's claim that this was only tried by hand, and the to-do list.
+
+Each step is its own commit.
+
+## Done when
+
+- All scenarios pass 5 times in a row locally, and then in CI.
+- The tests notice broken recovery. Each of these changes, made on purpose, fails at least one scenario: no reconciler, no check for late results, no retry after an error.
+- The user's own stack is untouched by `make failure-test`: same containers and images before and after.
+
+## Not included
+
+- **Losing data** (a deleted volume, a full disk): that is what [backups](runbook.md#backup-and-restore) are for.
+- **Faults during inference.** It takes milliseconds, so it can't be hit reliably, and it uses the same recovery code. The existing integration tests cover it.
+- **Network faults** such as slow or broken connections between services: they need an extra tool. Stopping a service covers the more common case.
+- **The normal waiting times.** The tests use a 15 s lease and a 1 min stuck-run limit; the real values are 300 s and 10 min. The logic is the same, the waiting isn't.
