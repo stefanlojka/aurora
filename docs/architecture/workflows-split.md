@@ -1,6 +1,6 @@
 # Plan: split the `workflows` module
 
-- **Status:** proposed (2026-12-13), not started.
+- **Status:** accepted (2026-12-13). Step 1 is done; steps 2 and 3 are not started.
 - **Goal:** each file does one job, and CI stops the parts from growing back together. Nothing a user, an integration client or an operator sees changes.
 
 ## The problem
@@ -68,12 +68,13 @@ Three import-linter contracts join the existing four:
 
 Every commit leaves the tests passing.
 
-1. **Close the test gaps first.** The tests cover 94% of `pipeline.py`. Three paths, all about recovery, never run in a test:
+1. **Close the test gaps first** (done 2026-12-13; `pipeline.py` is now covered to 99%, and no bug was found). The tests covered 94% of `pipeline.py`. These paths, all about recovery, never ran in a test:
    - claiming a stage whose last allowed attempt already expired;
    - a late inference result, and a late failure report, from a worker that lost its lease (only the OCR result is tested);
-   - recovery of a run waiting for inference.
+   - recovery of a run waiting for inference;
+   - a message for a deleted document, for an unknown run, or for OCR that is already done.
 
-   One untested branch can't be reached at all: `start_run` supersedes an unfinished run, but a document can only be reprocessed once its run has finished (otherwise the API answers 409). The branch is removed here, in its own commit, and `test_reprocess_supersedes_inflight_run` gets a name that says what it checks.
+   One untested branch couldn't be reached at all: `start_run` superseded an unfinished run, but a document can only be reprocessed once its run has finished (otherwise the API answers 409). The branch is removed, and the test once called `test_reprocess_supersedes_inflight_run` now has a name that says what it checks.
 
    One more test fixes the order of the audit events that `complete_inference` writes, for step 3. If a new test finds a bug, the fix is its own commit.
 2. **Move the code.** Only moves, import changes and dropping the underscore from the three helpers that other files now use. This step also includes:

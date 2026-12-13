@@ -36,7 +36,7 @@ class ProcessingRun(TimestampMixin, Base):
     )
     run_number: Mapped[int] = mapped_column(Integer, nullable=False)
     trigger: Mapped[str] = mapped_column(String(20), nullable=False)  # upload|reprocess
-    # queued | running | succeeded | failed | superseded
+    # queued | running | succeeded | failed | superseded (its document was deleted)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
     pipeline_version: Mapped[str] = mapped_column(String(20), default=PIPELINE_VERSION)
     routing: Mapped[dict | None] = mapped_column(JSONB)

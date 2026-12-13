@@ -138,11 +138,6 @@ def submit_document(
 def start_run(
     session: Session, document: Document, trigger: str, actor: Actor, settings: Settings
 ) -> ProcessingRun:
-    if document.current_run_id:
-        previous = session.get(ProcessingRun, document.current_run_id)
-        if previous and previous.status in {"queued", "running"}:
-            previous.status = "superseded"
-            previous.finished_at = utcnow()
     number = (
         session.scalar(
             select(func.max(ProcessingRun.run_number)).where(
