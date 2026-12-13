@@ -794,6 +794,49 @@ The prototype without the names' own words would fail the first of these. Word b
 - **What follows is what the plan says.** The model isn't released, `rules-1.7.0` stays, and the idea is closed for this data. FATURA's and VRDU's test splits weren't read, and neither were the 22 check invoices.
 - The counts are in [`vendor-model-left-out.json`](vendor-model-left-out.json). The code stays in `ml/training` as the record; nothing in production uses it.
 
+## Warn about likely misses (planned)
+
+**Written on 2026-12-13, before any of it was built.** It follows from [the VRDU result](#vrdu-result): when AURORA doesn't find an end date, a contract value or a due date, the reviewer sees "not found" without a warning, because these fields are optional. Nothing tells them apart from a document that has no such date.
+
+*The idea.* If an optional field is empty, but the document shows the field's label with a fitting value close behind it ("End Date" and then a date), the field gets a warning: "The document mentions an end date, but no value could be read. Enter it, or reject the field if the document has none." AURORA doesn't propose the value: if the rules could read it reliably, they would have.
+
+*What it changes for the reviewer.* Like every other warning, it has to be resolved before approval, with a corrected value or one click on "Reject (field not present)". A document with such a warning is never approved automatically.
+
+*Fields:* `due_date`, `end_date` and `contract_value`. Required fields are flagged already when they are missing. `iban`, `reference_number` and `subject` stay as they are: only synthetic documents have known values for them, so a warning couldn't be judged.
+
+*What development showed.* A throwaway prototype was run on training documents only. `rules-1.5.0` stands in for a layout nobody wrote rules for: it finds none of these values on VRDU's contracts. "Near" is a fitting value within 40 characters after the label.
+
+| | missed values that get a warning | warned although no value is labelled |
+|---|---|---|
+| VRDU, 78 contracts, `rules-1.5.0`: `end_date` | 49 of 50 | 18 of 28, see below |
+| VRDU, 78 contracts, `rules-1.5.0`: `contract_value` | 76 of 78 | – |
+| the same, with general wording only: `end_date` | 43 of 50 | 3 of 28 |
+| the same, with general wording only: `contract_value` | **19 of 78** | – |
+| FATURA, 800 invoices, `rules-1.7.0`: `due_date` | 2 of 7 | 5 of 360 |
+| CUAD, 408 contracts, `rules-1.7.0`: `end_date` | 1 of 1 | 6 of 387 |
+| CUAD, 408 contracts, `rules-1.7.0`: `contract_value` | not labelled | 3 of 408 |
+
+- **The label alone isn't enough.** It would warn on 91 of CUAD's 387 contracts and 56 of FATURA's 360 invoices. Many contracts describe the end in words ("five years after ..."), and there is no date to enter.
+- **The wording decides.** The first two rows use words known from VRDU ("Flight", "Totals"). With general words only, end dates are still caught, but three quarters of the contract values aren't. On a new kind of document, expect the lower numbers.
+- **On layouts AURORA knows, the gain is small.** `rules-1.7.0` misses 19 values in these documents, and 11 of them would get a warning. The warning is for the layouts still to come.
+- VRDU's 28 contracts without a usable label aren't false alarms as such: for 20 of them the label is only incomplete or unreadable.
+
+*Step 1, the rule.* In the extractor, for an empty optional field: one list of labels per field, and a fitting value (date or amount) after it. How far to look, between 40 and 120 characters, is chosen on the training documents. The place of the label is stored, so the review screen can highlight it. Nothing else changes: no value, confidence or other warning, and not the classifier. It becomes `rules-1.8.0`.
+
+*Data.* Developed on VRDU's 78 contracts, CUAD's and FATURA's training documents and the synthetic training split. The check is VRDU's 38 validation contracts, with `rules-1.5.0`'s values, scored once when the rule is fixed. They have been a check before, and they use the same kind of wording as the 78, so they show that the rule is stable, not that it works on new wording.
+
+*Step 1 passes if all of these hold:*
+1. On the 38 check contracts, at least 80% of the end dates and of the contract values that `rules-1.5.0` misses get a warning. With general wording only, it is at least 60% of the end dates. The general result for contract values is reported without a limit, because development shows it is low.
+2. On CUAD's and FATURA's training documents, at most 3% of the documents without a labelled value get a warning, for each field.
+3. On every training document and all synthetic data, all values, confidences and other warnings are the same as with `rules-1.7.0`.
+4. On synthetic data, every quality gate passes, and no document whose optional values are all right, or rightly empty, gets the warning. So the share that needs no review doesn't drop.
+
+If it fails, the rule isn't released, and the result is recorded here.
+
+*Step 2, release and test splits.* If it passes, it becomes model 1.1.6, with 1.1.5's classifier, the message on the review screen and a screen test. CUAD's and FATURA's test splits are then measured once: how many missed values get the warning, and how many documents get it without a labelled value. These are new layouts, so this is the result that counts, and it is recorded whatever it is. VRDU's test split isn't used a third time, and the 182 documents in reserve stay unread.
+
+*What it can't do:* warn when the label isn't printed, is worded in a way the list doesn't know, or was misread. The labels are English only. An empty field without a warning therefore still doesn't prove that the document has no such value.
+
 ## Data: synthetic, and what that means
 
 The training data of 1.1.1 is synthetic; 1.2.1 adds third-party training splits for invoices and contracts (see above). There is no personal or medical data in the project (CLAUDE.md). The deterministic generator `ml/datasets/synthetic.py` produces five document types:
