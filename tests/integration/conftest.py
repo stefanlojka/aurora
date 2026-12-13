@@ -14,14 +14,16 @@ from sqlalchemy import text
 
 from app.api.deps import dispatcher_dep
 from app.audit.service import SYSTEM
+from app.core import db_roles
 from app.core.config import get_settings
-from app.core.db import Base, get_engine, get_session_factory
+from app.core.db import Base, get_db, get_engine, get_session_factory
 from app.core.storage import get_storage
 from app.identity import service as identity
 from app.identity.models import Role
 from app.main import create_app
 from app.mlops import service as registry
 from app.mlops.models import ModelVersion
+from tests.integration.helpers import connected_as
 
 ROOT = Path(__file__).resolve().parents[2]
 PASSWORD = "Test-password-2026"
@@ -102,9 +104,24 @@ def dispatcher() -> FakeDispatcher:
     return FakeDispatcher()
 
 
+@pytest.fixture(scope="session")
+def api_sessions(database):
+    """Sessions of the API's restricted role, under a name of its own: a local deployment's role
+    on the same server keeps its password."""
+    with connected_as(database, "aurora_api_test", db_roles.API_GRANTS) as factory:
+        yield factory
+
+
 @pytest.fixture
-def client(database, storage, dispatcher):
+def client(storage, dispatcher, api_sessions):
+    """The API, connected to the database as its restricted role. The tests' own `session` is the
+    owner's."""
+    def restricted_db():
+        with api_sessions() as s:  # rolls back what wasn't committed, like get_db
+            yield s
+
     app = create_app()
+    app.dependency_overrides[get_db] = restricted_db
     app.dependency_overrides[dispatcher_dep] = lambda: dispatcher
     with TestClient(app) as c:
         yield c

@@ -2,16 +2,38 @@
 
 from __future__ import annotations
 
+import secrets
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.core import db_roles
 from app.core.config import get_settings
-from app.core.db import get_session_factory
+from app.core.db import get_engine, get_session_factory
 from app.workflows import processing
 from workers.inference import tasks as inference_tasks
 from workers.ocr import tasks as ocr_tasks
 
 SAMPLES = Path(__file__).resolve().parents[2] / "samples"
+
+
+@contextmanager
+def connected_as(database: str, role: str, grants: db_roles.Grants):
+    """A session factory connected as `role` with exactly `grants`."""
+    password = secrets.token_urlsafe(24)
+    with get_engine().begin() as conn:
+        db_roles.ensure_role(conn, role, password, grants)
+    parts = urlsplit(database)
+    netloc = f"{role}:{password}@{parts.hostname}" + (f":{parts.port}" if parts.port else "")
+    engine = create_engine(urlunsplit(parts._replace(netloc=netloc)))
+    try:
+        yield sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
+    finally:
+        engine.dispose()
 
 
 def sample(name: str) -> bytes:

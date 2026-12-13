@@ -42,8 +42,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://aurora:aurora@localhost:5432/aurora"
     db_pool_size: int = 10
     db_statement_timeout_ms: int = 15_000
-    # The workers' least-privilege database roles (app/core/db_roles.py). Without its
-    # password `ensure-db-roles` skips a role, and the worker uses database_url as given.
+    # The services' least-privilege database roles (app/core/db_roles.py). Without its
+    # password `ensure-db-roles` skips a role, and the service uses database_url as given.
+    api_db_role: str = "aurora_api"
+    api_db_password: str | None = None
     ocr_db_role: str = "aurora_ocr"
     ocr_db_password: str | None = None
     inference_db_role: str = "aurora_inference"
@@ -166,6 +168,7 @@ class Settings(BaseSettings):
                 ("AURORA_S3_SECRET_KEY", self.s3_secret_key),
                 ("AURORA_DEMO_PASSWORD", self.demo_password or ""),
                 ("REDIS_PASSWORD", urlsplit(self.redis_url).password or ""),
+                ("AURORA_API_DB_PASSWORD", self.api_db_password or ""),
                 ("AURORA_OCR_DB_PASSWORD", self.ocr_db_password or ""),
                 ("AURORA_INFERENCE_DB_PASSWORD", self.inference_db_password or ""),
                 ("AURORA_MAINTENANCE_DB_PASSWORD", self.maintenance_db_password or ""),

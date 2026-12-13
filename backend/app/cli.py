@@ -153,7 +153,7 @@ def ensure_db_roles(_: argparse.Namespace) -> int:
     with get_engine().begin() as conn:
         for role, password, grants in service_roles(get_settings()):
             if not password:
-                print(f"no password set for {role}: its worker connects as the owner role")
+                print(f"no password set for {role}: its service connects as the owner role")
                 continue
             ensure_role(conn, role, password, grants)
             print(f"database role {role} is ready")

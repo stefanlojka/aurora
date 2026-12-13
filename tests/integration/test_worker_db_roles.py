@@ -9,15 +9,13 @@ from __future__ import annotations
 
 import secrets
 import uuid
-from contextlib import contextmanager
 from datetime import timedelta
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 import psycopg
 import pytest
-from sqlalchemy import create_engine, func, select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import ProgrammingError
-from sqlalchemy.orm import sessionmaker
 
 from app.core import db_roles
 from app.core.config import Settings, get_settings
@@ -32,26 +30,11 @@ from app.workflows.models import (
     ReviewDecision,
     StageExecution,
 )
-from tests.integration.helpers import process, run_ocr, upload
+from tests.integration.helpers import connected_as, process, run_ocr, upload
 from workers.inference import tasks as inference_tasks
 from workers.ocr import tasks as ocr_tasks
 
 ROLE = "aurora_ocr_test"
-
-
-@contextmanager
-def connected_as(database: str, role: str, grants: db_roles.Grants):
-    """A session factory connected as `role` with exactly `grants`."""
-    password = secrets.token_urlsafe(24)
-    with get_engine().begin() as conn:
-        ensure_role(conn, role, password, grants)
-    parts = urlsplit(database)
-    netloc = f"{role}:{password}@{parts.hostname}" + (f":{parts.port}" if parts.port else "")
-    engine = create_engine(urlunsplit(parts._replace(netloc=netloc)))
-    try:
-        yield sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
-    finally:
-        engine.dispose()
 
 
 @pytest.fixture

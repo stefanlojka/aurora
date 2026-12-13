@@ -1,10 +1,15 @@
-"""Least-privilege PostgreSQL roles for the workers (ADR 0013).
+"""Least-privilege PostgreSQL roles for the workers and the API (ADR 0013).
 
 Each worker connects as its own role that can touch only what its stage needs. The OCR
 worker parses untrusted files with native code (pdfium, Tesseract), so it is the service
 most likely to be compromised; the inference worker handles the text of those files, and
 the maintenance worker deletes expired documents. None of them can read users or API keys,
-and none can change or delete audit events. Only the API and `init` use the owner role.
+and none can change or delete audit events.
+
+The API's role uses every table, but changes only the columns its code changes, and it can't
+touch the schema, past audit events or a model's recorded evidence. The integration tests use
+it already; the deployment still connects the API as the owner role, which is a superuser
+(docs/security/api-database-role.md).
 
 `ensure_role` is idempotent and runs on every deployment (scripts/bootstrap.sh) after
 the migrations: it revokes everything first, so a privilege removed here is removed
@@ -67,13 +72,39 @@ MAINTENANCE_GRANTS: Grants = {
     "review_decisions": ("SELECT", "UPDATE (before, after, comment)"),
 }
 
+# The integration tests run the API as this role, so a feature that needs more fails there.
+# Passwords, emails and a model's checksum, metrics and gates are missing on purpose: no
+# endpoint changes them.
+API_GRANTS: Grants = {
+    "users": ("SELECT", "INSERT", "UPDATE (role, access_groups, is_active, token_version)"),
+    "api_keys": ("SELECT", "INSERT", "UPDATE (last_used_at)"),
+    "login_throttle": ("SELECT", "INSERT", "DELETE", "UPDATE (window_started_at, failures, locked_until)"),
+    "documents": ("SELECT", "INSERT",
+                  "UPDATE (status, document_type, failure_reason, current_run_id, filename, deleted_at, "
+                  "updated_at)"),
+    "processing_runs": ("SELECT", "INSERT", "UPDATE (status)"),
+    "stage_executions": ("SELECT", "INSERT"),
+    # DELETE removes a deleted document's content.
+    "document_pages": ("SELECT", "DELETE"),
+    "classification_predictions": ("SELECT", "DELETE"),
+    "extracted_fields": ("SELECT", "INSERT", "DELETE",
+                         "UPDATE (status, final_value, reviewed_by, reviewed_at)"),
+    "validation_results": ("SELECT", "INSERT"),
+    # UPDATE redacts a deleted document's decisions.
+    "review_decisions": ("SELECT", "INSERT", "UPDATE (before, after, comment)"),
+    "approved_results": ("SELECT", "INSERT", "DELETE", "UPDATE (superseded_at)"),
+    "model_versions": ("SELECT", "UPDATE (stage, promoted_at, promoted_by)"),
+    "audit_events": ("SELECT", "INSERT"),
+}
+
 _ROLE_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
 
 def service_roles(settings: Settings) -> list[tuple[str, str | None, Grants]]:
-    """(role, password, grants) of every worker. A password is None when it isn't set."""
+    """(role, password, grants) of every service. A password is None when it isn't set."""
     inference = INFERENCE_GRANTS | (AUTO_APPROVE_GRANTS if settings.auto_approve_straight_through else {})
     return [
+        (settings.api_db_role, settings.api_db_password, API_GRANTS),
         (settings.ocr_db_role, settings.ocr_db_password, OCR_GRANTS),
         (settings.inference_db_role, settings.inference_db_password, inference),
         (settings.maintenance_db_role, settings.maintenance_db_password, MAINTENANCE_GRANTS),

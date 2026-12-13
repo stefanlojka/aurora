@@ -1,6 +1,6 @@
 # Plan: a restricted database account for the API
 
-**Status: accepted (2026-12-13). Step 1, the missing tests, is done; the account itself isn't built yet.**
+**Status: accepted (2026-12-13). Steps 1 and 2 are done: the account's rights are defined and the integration tests call the API through them. The deployment still uses the owner account until step 3.**
 
 ## Goal
 
@@ -69,8 +69,16 @@ Every statement the API ran during the integration tests was recorded, by table 
 Each step is its own commit.
 
 1. **Tests for the admin paths that have none** (done 2026-12-13), still with the owner account: create a user and sign in with it, change role and access groups, issue an API key and use it, delete a reviewed document.
-2. **The account and its rights,** with the integration suite using it, and tests for what it must be refused: the rows marked "no" above, plus reading or changing `alembic_version`.
+2. **The account and its rights** (done 2026-12-13, [result](#result-of-step-2)), with the integration suite using it, and tests for what it must be refused: the rows marked "no" above, plus reading or changing `alembic_version`.
 3. **Switch the deployment:** `docker-compose.yml`, `.env.example`, the settings and the test that lists who holds which credential. Try an upgrade from the current version and a restore of an older backup on the disposable stack (`scripts/check-stack.sh`), then run the browser and failure tests there. Update ADR 0013 (the rejected alternative and why that changed), the [threat model](threat-model.md), the [runbook](../operations/runbook.md) and the [to-do list](../todo.md).
+
+### Result of step 2
+
+- The API's own code didn't change. `API_GRANTS` holds the table above.
+- All integration tests call the API as an account with these rights, under the test-only name `aurora_api_test`.
+- 37 statements the API must not run are each tried and refused for lack of rights, not by the audit trigger (`tests/integration/test_api_db_role.py`). They cover every "no" in the first table.
+- **The list holds nothing unneeded.** Each of its 57 single rights (a column counts as one) was removed in turn. Every time, at least one integration test failed with "permission denied".
+- A new table needs an entry in `API_GRANTS`, or a test fails.
 
 ## Done when
 

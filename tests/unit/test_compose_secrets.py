@@ -24,7 +24,7 @@ POLICIES = ROOT / "infrastructure" / "minio" / "policies"
 EXPLICIT = {"service_name", "database_url", "redis_url", "s3_endpoint_url", "s3_access_key",
             "s3_secret_key", "jwt_secret"}
 # Settings only `init` gets: the roles' passwords, and seeding (which demands the demo password).
-INIT_ONLY = {"ocr_db_password", "inference_db_password", "maintenance_db_password",
+INIT_ONLY = {"api_db_password", "ocr_db_password", "inference_db_password", "maintenance_db_password",
              "demo_password", "seed_demo_users"}
 WORKERS = {"worker-ocr": "ocr", "worker-inference": "inference", "worker-maintenance": "maintenance"}
 # Every credential in .env -> the services that may hold it.
