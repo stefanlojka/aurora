@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-REPOSITORY = "stefanlojka/aurora-public"
+REPOSITORY = "stefanlojka/aurora"
 PACKAGE_FILES = ("model.joblib", "metadata.json", "evaluation.json", "evaluation_report.md",
                  "NOTICE.md")
 
