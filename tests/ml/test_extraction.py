@@ -1,10 +1,11 @@
 import random
+import time
 
 import pytest
 
 from ml.datasets.synthetic import LABELS, Values, generate_corpus
-from ml.extraction import parsers
-from ml.extraction.extractor import DATE_ORDER_UNKNOWN, RuleBasedExtractor
+from ml.extraction import missed, parsers
+from ml.extraction.extractor import DATE_ORDER_UNKNOWN, LIKELY_MISSED, RuleBasedExtractor
 
 
 @pytest.mark.parametrize(("raw", "iso"), [
@@ -535,3 +536,66 @@ def test_a_page_without_boxes_is_read_as_text_and_ocr_confidence_still_counts():
     assert _contract_number((page[0], None)).value is None
     assert _contract_number(("no words", None), page).page_number == 2
     assert _contract_number(page, conf=0.6).confidence < _contract_number(page).confidence
+
+
+# --- likely misses (rules-1.8.0): an empty optional field whose label and value are printed ---
+
+def _field(doc_type, name, *pages):
+    return next(e for e in RuleBasedExtractor().extract(doc_type, list(pages), [None] * len(pages))
+                if e.name == name)
+
+
+@pytest.mark.parametrize(("doc_type", "name", "text", "label"), [
+    ("contract", "end_date", "Order 17\nFlight\nWeekly\n04/06/26 to 05/03/26\n", "Flight"),
+    ("contract", "end_date", "Station copy\nEnd Date  Buyer  Office\n05/03/26  Team 4  North\n", "End Date"),
+    ("contract", "contract_value", "Spots and totals\nweek 1\n1,250.00\n", "totals"),
+    ("contract", "contract_value", "Grand Total: 24 spots\n", "Grand Total"),
+    ("invoice", "due_date", "INVOICE 7\nPay before\nthe bank closes on\n2026-05-03\n", "Pay before"),
+])
+def test_a_label_with_a_value_after_it_marks_an_empty_field_as_likely_missed(doc_type, name, text, label):
+    e = _field(doc_type, name, "Cover page", text)
+    assert e.review_hints == (LIKELY_MISSED,)
+    assert e.page_number == 2 and text[e.span_start:e.span_end] == label
+    # The value isn't proposed.
+    assert e.value is None and e.raw_value is None and e.confidence == 0.0
+
+
+@pytest.mark.parametrize(("doc_type", "name", "text"), [
+    # No label, or a label that says the end in words.
+    ("contract", "end_date", "Signed in Lund on 04/06/26\n"),
+    ("contract", "end_date", "The expiration date is five years after the start.\n"),
+    # Not an amount: a clause, a percentage, a number of days.
+    ("contract", "contract_value", "Deductions from the contract price (9) are excluded.\n"),
+    ("contract", "contract_value", "A fee of the contract price, 15 % at most, applies.\n"),
+    ("contract", "contract_value", "The contract price is payable within 30 days.\n"),
+    # After a blank line something else begins.
+    ("contract", "end_date", "as of the termination date.\n\n12\nFiled 04/06/26\n"),
+    # Part of a longer number, and too far away.
+    ("contract", "end_date", "End Date\nRef 104/06/2611\n"),
+    ("contract", "end_date", "End Date " + "x" * 80 + " 04/06/26\n"),
+])
+def test_a_label_without_a_fitting_value_close_behind_it_adds_no_hint(doc_type, name, text):
+    e = _field(doc_type, name, text)
+    assert (e.value, e.review_hints, e.page_number, e.span_start) == (None, (), None, None)
+
+
+def test_the_value_of_another_field_is_not_a_missed_one():
+    text = "INVOICE\nTotal payment due in 14 days.\nInvoice Date: 2026-05-03\n"
+    assert _field("invoice", "invoice_date", text).value == "2026-05-03"
+    assert _field("invoice", "due_date", text).review_hints == ()
+
+
+def test_a_field_with_a_value_and_other_empty_fields_get_no_missed_hint():
+    text = "INVOICE\nDue date: 2026-05-03\nPay before\n2026-05-04\nIBAN\nOur reference\n"
+    results = RuleBasedExtractor().extract("invoice", [text], [None])
+    assert next(e for e in results if e.name == "due_date").value == "2026-05-03"
+    assert not any(LIKELY_MISSED in e.review_hints for e in results)
+
+
+def test_searching_for_missed_values_stays_quick_on_a_long_page():
+    # Without a limit on each search, a page like this takes minutes (12,000 labels) or, at this
+    # size, over ten seconds.
+    page = "grand total (9) " * 4_000
+    start = time.perf_counter()
+    assert missed.find_label("contract_value", [page], ()) is None
+    assert time.perf_counter() - start < 3

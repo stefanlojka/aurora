@@ -36,8 +36,8 @@ USES = {"external-vrdu": (1, ("1.1.3", "1.2.1")), "external-vrdu-1.1.4": (2, ("1
 MODEL_ROOT = ROOT / "artifacts" / "models" / "document-classifier"
 REPORTS = ROOT / "docs" / "evaluation"
 # The last commit with each earlier extractor that a measured model was released with.
-EXTRACTOR_COMMITS = {"rules-1.3.0": "d4da988", "rules-1.5.0": "ae1d173",
-                     "rules-1.6.0": "1d22c20"}
+EXTRACTOR_COMMITS = {"rules-1.3.0": "1ffe387", "rules-1.5.0": "24c576a",
+                     "rules-1.6.0": "7e35a43", "rules-1.7.0": "94fdf05"}
 DESCRIPTIONS = {"test": "the test documents of VRDU's unseen-layout split",
                 "train": "VRDU's training documents, on which rules are developed",
                 "validation": "VRDU's validation documents, the check for rules"}

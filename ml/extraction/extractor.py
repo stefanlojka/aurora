@@ -16,6 +16,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
+from ml.extraction import missed
 from ml.extraction import parsers as p
 from ml.extraction.parties import find_labelled, find_parties
 from ml.extraction.positions import Boxes, contract_numbers
@@ -41,7 +42,10 @@ from ml.extraction.positions import Boxes, contract_numbers
 # customer; "REMIT TO" before a name isn't part of it; and a vendor read without a label always
 # gets a review hint. From FATURA's training sample and VRDU's development invoices. It only
 # removes or flags what 1.6.0 returned.
-EXTRACTOR_VERSION = "rules-1.7.0"
+# 1.8.0: an optional date or amount that wasn't found gets a review hint when the document shows
+# its label with a fitting value close behind it (ml/extraction/missed.py). Values, confidences
+# and the other hints are 1.7.0's.
+EXTRACTOR_VERSION = "rules-1.8.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -155,6 +159,9 @@ VENDOR_UNLABELLED = "vendor_unlabelled"
 NAME_IMPLAUSIBLE = "name_implausible"
 # "03/04/2025" with nothing on the document saying whether the day or the month is first.
 DATE_ORDER_UNKNOWN = "date_order_unknown"
+# An empty field whose label is on the document with a fitting value after it. The place is the
+# label's, and there is no value.
+LIKELY_MISSED = "likely_missed"
 # A name the form's box was too narrow for, wrapped onto the next line ("Amira Fal" / "k, MD",
 # "Dr. Anna" / "Hedlund"): the rest of the line is empty and the next line is only a fragment.
 _CONTINUES = re.compile(r"[ \t]*\n[ \t]*(?:[a-zåäöéü]+|[A-ZÅÄÖÉÜ][a-zåäöéü]+)(?:,[ \t]*[A-Z.]{2,5})?[ \t]*$",
@@ -478,7 +485,7 @@ def date_order(pages: list[str]) -> str | None:
 
 # A contract's period as a range: "Contract Dates 05/28/20 - 06/01/20". The PDF's text may put
 # other columns' headings between this label and the range.
-_SHORT_DATE = r"\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})"
+_SHORT_DATE = p.SHORT_DATE_PATTERN
 _RANGE = rf"(?<![\d/])(?P<a>{_SHORT_DATE})[ \t]*-[ \t]*(?P<b>{_SHORT_DATE})(?![\d/])"
 _PERIODS = (
     (re.compile(rf"\b(?:contract|schedule|flight) dates[ \t]*:?\s*{_RANGE}", re.IGNORECASE), 0.95),
@@ -551,6 +558,7 @@ class RuleBasedExtractor:
                     lowest = _lowest_word_confidence(words, e.span_start, e.span_end)
                     if lowest is not None and lowest < LOW_WORD_CONFIDENCE:
                         e.review_hints = (*e.review_hints, OCR_LOW_CONFIDENCE)
+        self._likely_missed(pages, results)
         return [results[f.name] for f in FIELDS.get(doc_type, ()) if f.name in results]
 
     def _extract_field(
@@ -680,6 +688,14 @@ class RuleBasedExtractor:
                         results[name] = Extraction(name, m[g], value, confidence, page_index + 1,
                                                    m.start(g), m.end(g), hints)
                     return
+
+    def _likely_missed(self, pages: list[str], results: dict[str, Extraction]) -> None:
+        read = {(e.page_number, e.span_start) for e in results.values() if e.value}
+        for name in missed.LABELS.keys() & results.keys():
+            if not results[name].value and (label := missed.find_label(name, pages, read)):
+                results[name] = replace(results[name], page_number=label.page_number, span_start=label.start,
+                                        span_end=label.end,
+                                        review_hints=(*results[name].review_hints, LIKELY_MISSED))
 
     def _currency(
         self, pages: list[str], confs: list[float | None], total: Extraction | None

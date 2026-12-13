@@ -31,6 +31,8 @@ DATE_PATTERN = (
     r"|\d{1,2}[./]\d{1,2}[./]\d{4})"
 )
 DATE_RE = re.compile(DATE_PATTERN, re.IGNORECASE)
+# With a two-digit year or dashes ("05/28/20"); see expand_short_year.
+SHORT_DATE_PATTERN = r"\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})"
 
 CURRENCY_CODES = ["SEK", "EUR", "USD", "GBP", "NOK", "DKK", "CHF"]
 CURRENCY_SYMBOLS = {"€": "EUR", "$": "USD", "£": "GBP", "kr": "SEK"}

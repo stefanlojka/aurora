@@ -833,7 +833,29 @@ The prototype without the names' own words would fail the first of these. Word b
 
 If it fails, the rule isn't released, and the result is recorded here.
 
-*Step 2, release and test splits.* If it passes, it becomes model 1.1.6, with 1.1.5's classifier, the message on the review screen and a screen test. CUAD's and FATURA's test splits are then measured once: how many missed values get the warning, and how many documents get it without a labelled value. These are new layouts, so this is the result that counts, and it is recorded whatever it is. VRDU's test split isn't used a third time, and the 182 documents in reserve stay unread.
+*Step 1: result (2026-12-13). It passes.* The rule (`ml/extraction/missed.py`) was fixed on the training documents and then scored once on the 38 check contracts.
+
+| Criterion | Limit | Result |
+|---|---|---|
+| 1. Check contracts, missed `end_date` with a warning | at least 80% | **22 of 22** |
+| 1. Check contracts, missed `contract_value` with a warning | at least 80% | **37 of 37** |
+| 1. The same, general wording only: `end_date` | at least 60% | **22 of 22** |
+| 1. The same, general wording only: `contract_value` | reported only | 11 of 37 (30%) |
+| 2. CUAD training, no labelled value: `end_date` | at most 3% | 8 of 387 (2.1%) |
+| 2. CUAD training, no labelled value: `contract_value` | at most 3% | 4 of 408 (1.0%) |
+| 2. FATURA training, no labelled value: `due_date` | at most 3% | 0 of 360 |
+| 3. Values, confidences and other warnings that differ from `rules-1.7.0` | none | none (1,286 training and 15,600 synthetic documents) |
+| 4. Quality gates on synthetic data | all pass | all pass, and 1.1.5's published numbers are reproduced |
+| 4. Warnings on synthetic fields that are rightly empty | none | none |
+
+- **The distance is 80 characters.** 40 missed two due dates and one end date that 80 finds. Longer distances only added false alarms.
+- **Two limits came out of development.** A value that another field was read from doesn't count ("payment due in 14 days. Date: 3 May 2026" is the invoice date). And the search ends at a blank line, because something else begins there. The general wording also got more phrases than the prototype had, such as "valid until" and "order total".
+- **Amounts stay the weak point on new wording,** as the plan expected: with general words only, 11 of 37 are caught.
+- **Most of CUAD's eight end-date warnings show a real date** after "Expiration Date" or "Termination Date", which the annotation doesn't count. They are counted as false alarms all the same.
+- **A known gap, found after the check:** a range printed without spaces ("Flight 04/06/26-05/03/26") gets no warning, because the rule skips dates that touch a hyphen. This is so on 14 of the 78 development contracts. VRDU has no usable value for them, so criterion 1 doesn't count them and the check couldn't show it.
+- The warning has no effect yet: the routing ignores warnings on empty fields until step 2. Until then, a worker built from this code stores the label's place, and the review screen highlights it without a message.
+
+*Step 2, release and test splits.* If it passes, it becomes model 1.1.6, with 1.1.5's classifier, the message on the review screen and a screen test. CUAD's and FATURA's test splits are then measured once: how many missed values get the warning, and how many documents get it without a labelled value. These are new layouts, so this is the result that counts, and it is recorded whatever it is. VRDU's test split isn't used a third time, and the 182 documents in reserve stay unread. Step 2 also has to decide what an approved result says about the source of such a field: it names the page and place of every field, and here that would be the label's place, not a value's.
 
 *What it can't do:* warn when the label isn't printed, is worded in a way the list doesn't know, or was misread. The labels are English only. An empty field without a warning therefore still doesn't prove that the document has no such value.
 
@@ -880,13 +902,13 @@ Dataset versions are content-addressed (`synthetic-<generator>-s<seed>-<hash>`),
 
 All share the same algorithm: TF-IDF (word 1–2-grams + character 3–5-grams), then logistic regression, then sigmoid calibration on the validation split. All numbers in this table are on the synthetic test split.
 
-- 0.9.0 and 1.0.0 differ only in their training layouts. The bootstrap retrains 0.9.0 with the current extractor, so a fresh deployment's 0.9.0 runs `rules-1.7.0`; its classification, and the gate it fails, don't depend on the extractor. The published report was exported with `rules-1.2.0` and isn't re-checked.
+- 0.9.0 and 1.0.0 differ only in their training layouts. The bootstrap retrains 0.9.0 with the current extractor, so a fresh deployment's 0.9.0 runs `rules-1.8.0`; its classification, and the gate it fails, don't depend on the extractor. The published report was exported with `rules-1.2.0` and isn't re-checked.
 - 1.0.0 and 1.1.0 to 1.1.5 have the same classifier configuration and data, so every classification number is identical. The synthetic test numbers of 1.1.3 to 1.1.5 are also identical to 1.1.2's in extraction: `rules-1.5.0` and `rules-1.6.0` change nothing on the synthetic splits, and `rules-1.7.0` only adds review flags, which these numbers don't count. They differ in the extractor, and therefore possibly in the field threshold, which is re-selected on validation for the extractor it will run with. A new extractor means a new model version even when the threshold doesn't move, because the package records the extractor it was evaluated with.
 - 1.2.1 differs from 1.1.1 in its training data and in keeping name-like third-party terms out of its vocabulary. 1.2.0, the same without that filter, is withdrawn (see [Training on third-party data](#training-on-third-party-data-slice-4)); [its report](document-classifier-1.2.0.md) is kept.
 - 1.3.0 adds the filled forms' training splits and fails a source gate: it calls every held-out application a medical certificate ([1.3.0](#training-on-third-party-data-slice-4)). Its report is kept; it isn't released, and it can't be rebuilt from the current code (the application training split has grown).
 - 1.4.0 adds five application training forms and holds out an application family in validation. It passes every external gate and fails `test_min_class_recall` on synthetic applications in held-out layouts ([1.4.0](#training-on-third-party-data-slice-4)). Its report is kept; it isn't released.
 - 1.0.0 and 1.1.0 to 1.1.4 can't be reproduced from the current code. Their reports are kept as released, as the record of what ran in production.
-- The extractor runs from the code, not from the package: an inference worker built from the current code runs `rules-1.7.0` with any model, while 1.1.4's report shows `rules-1.6.0` and 1.2.1's `rules-1.3.0`.
+- The extractor runs from the code, not from the package: an inference worker built from the current code runs `rules-1.8.0` with any model, while 1.1.5's report shows `rules-1.7.0`, 1.1.4's `rules-1.6.0` and 1.2.1's `rules-1.3.0`. `rules-1.8.0` isn't released with a model yet ([step 2](#warn-about-likely-misses-planned)); its values are `rules-1.7.0`'s.
 
 ## How 1.0.0 came about: read this before quoting its numbers
 
