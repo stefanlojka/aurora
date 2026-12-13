@@ -1,6 +1,6 @@
 # Plan: automated failure tests
 
-**Status: all four steps are built (2026-12-13): `make failure-test` runs all eight scenarios, and CI has a job for it. That job hasn't run on GitHub yet.** The trial run below describes the system before step 1. [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
+**Status: all four steps are built (2026-12-13): `make failure-test` runs all eight scenarios, and CI runs them on every push.** The trial run below describes the system before step 1. [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
 
 ## Goal
 
@@ -72,7 +72,7 @@ After **every** scenario, the same checks run:
 - **No automatic retries in CI.** A test that fails now and then is either a bug in the test or in AURORA.
 - **CI:** a separate job next to the end-to-end job, so neither slows the other. On failure it prints the service logs, which `make failure-test` saves to `artifacts/failure-test.log` before it removes the stack.
 
-**Cost:** about 10 min for the scenarios, measured locally. In CI, starting the stack is estimated at 3 min more, so CI would take about 19 min instead of 13 and use about 13 more runner minutes per push.
+**Cost:** about 10 min for the scenarios. In the first CI run (2026-12-13, commit `1d618af`) all eight passed in 9 min 51 s and the whole job took 13.1 min. CI took 22 min in total; without this job it would have been done after about 13.
 
 ## Steps
 
@@ -116,6 +116,7 @@ Each step is its own commit.
   | No reconciler | 6, 7 | both: the document was never recovered |
 
 - Storage is down for 60 s instead of 30 s. The three ordinary attempts are over about 15 s after the OCR is done, so on a slow machine a 30 s outage could end before the fourth attempt, and the test wouldn't show the waiting.
+- **A slow machine broke the database test, not AURORA.** With the OCR worker limited to half a CPU, scenario 6 failed once: the OCR of 12 pages outlasted the outage, so the worker never needed the database while it was down. The three outage tests now use 6 pages. They then passed 3 times in a row at half speed and once at normal speed.
 - The OCR worker's crash in Celery when the queue comes back was seen again, once. Docker restarted the worker and nothing was lost. The test doesn't require the crash, so it will keep passing if Celery fixes it.
 
 ## Done when

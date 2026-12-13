@@ -136,7 +136,7 @@ Details in the [threat model](security/threat-model.md).
 
 ## Testing gaps
 
-- [ ] **[Plan for automated failure tests](operations/failure-tests.md)** (2026-12-13) for worker crashes, time limits and service outages. All four steps are built: documents now wait up to an hour for storage instead of failing after 15 s, inference no longer skips checks when storage is down, and a database outage gives a 503 instead of a 500. `make failure-test` covers all eight scenarios and is a CI job. Still open: the job's first run on GitHub, and how long it takes there.
+- [ ] **[Plan for automated failure tests](operations/failure-tests.md)** (2026-12-13) for worker crashes, time limits and service outages. All four steps are built: documents now wait up to an hour for storage instead of failing after 15 s, inference no longer skips checks when storage is down, and a database outage gives a 503 instead of a 500. `make failure-test` covers all eight scenarios and is a CI job. The job's first run on GitHub passed in 13 min, which makes CI about 22 min long.
 - [ ] The MLflow logging code (`ml/training/train_classifier.py`) has never been exercised.
 
 ## Not built
