@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.audit.models import AuditEvent
@@ -253,3 +253,25 @@ def test_document_deletion_removes_content_but_keeps_audit(client, auth, invoice
     deleted = session.scalar(select(AuditEvent).where(AuditEvent.action == "document.deleted",
                                                       AuditEvent.resource_id == str(uuid.UUID(doc_id))))
     assert deleted is not None
+
+
+def test_deleting_a_reviewed_document_keeps_who_decided_but_not_what(client, auth, invoice_in_review, session):
+    doc_id = invoice_in_review
+    _resolve_flags(client, auth, doc_id, corrections={"iban": "SE45 5000 0000 0583 9825 7466"})
+    r = client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("finance"),
+                    json={"comment": "checked with Someone"})
+    assert r.status_code == 200, r.text
+    before = {d.id: (d.action, d.target, d.reviewer_label)
+              for d in session.scalars(select(ReviewDecision)).all()}
+    assert session.scalar(select(func.count()).select_from(ApprovedResult)) == 1
+    session.rollback()
+
+    r = client.delete(f"/api/v1/documents/{doc_id}?reason=data subject request", headers=auth("admin"))
+    assert r.status_code == 200, r.text
+    decisions = session.scalars(select(ReviewDecision)).all()
+    assert {d.id: (d.action, d.target, d.reviewer_label) for d in decisions} == before
+    assert {"correct_field", "approve"} <= {d.action for d in decisions}
+    assert all(d.comment is None and d.before in (None, {"redacted": True})
+               and d.after in (None, {"redacted": True}) for d in decisions)
+    assert session.scalar(select(func.count()).select_from(ApprovedResult)) == 0
+    assert client.get("/api/v1/integration/v1/results", headers=auth("integration")).json()["items"] == []

@@ -1,6 +1,6 @@
 # Plan: a restricted database account for the API
 
-**Status: proposed (2026-12-13); nothing is built yet.**
+**Status: accepted (2026-12-13). Step 1, the missing tests, is done; the account itself isn't built yet.**
 
 ## Goal
 
@@ -27,7 +27,7 @@ The last two rows stay open. An attacker who controls the whole API process also
 
 ## What the account may do
 
-Every statement the API ran during the 149 integration tests was recorded, by table and column, and compared with the code. Anything not listed is refused.
+Every statement the API ran during the integration tests was recorded, by table and column, and compared with the code. Anything not listed is refused.
 
 | Table | Read | Add | Delete | Change only these columns |
 |---|---|---|---|---|
@@ -46,7 +46,7 @@ Every statement the API ran during the 149 integration tests was recorded, by ta
 | `model_versions` | yes | | | `stage`, `promoted_at`, `promoted_by` |
 | `audit_events` | yes | yes | | |
 
-**The recording alone isn't enough.** No integration test creates a user, changes a role or access groups, issues an API key over HTTP, or deletes a document that has review decisions. Those rights come from reading the code, and these gaps are closed first (step 1).
+**The first recording wasn't enough.** No integration test created a user, changed a role or access groups, issued an API key over HTTP, or deleted a document that had review decisions, so those rights came from reading the code. Step 1 added these tests. With them, the recording matches this table exactly.
 
 ## Design
 
@@ -68,7 +68,7 @@ Every statement the API ran during the 149 integration tests was recorded, by ta
 
 Each step is its own commit.
 
-1. **Tests for the admin paths that have none,** still with the owner account: create a user and sign in with it, change role and access groups, issue an API key and use it, delete a reviewed document.
+1. **Tests for the admin paths that have none** (done 2026-12-13), still with the owner account: create a user and sign in with it, change role and access groups, issue an API key and use it, delete a reviewed document.
 2. **The account and its rights,** with the integration suite using it, and tests for what it must be refused: the rows marked "no" above, plus reading or changing `alembic_version`.
 3. **Switch the deployment:** `docker-compose.yml`, `.env.example`, the settings and the test that lists who holds which credential. Try an upgrade from the current version and a restore of an older backup on the disposable stack (`scripts/check-stack.sh`), then run the browser and failure tests there. Update ADR 0013 (the rejected alternative and why that changed), the [threat model](threat-model.md), the [runbook](../operations/runbook.md) and the [to-do list](../todo.md).
 
