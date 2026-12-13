@@ -34,7 +34,12 @@ HOLDERS = {
     "AURORA_OCR_DB_PASSWORD": {"init", "worker-ocr"},
     "AURORA_INFERENCE_DB_PASSWORD": {"init", "worker-inference"},
     "AURORA_MAINTENANCE_DB_PASSWORD": {"init", "worker-maintenance"},
-    "REDIS_PASSWORD": {"redis", "init", "api", "scheduler", *WORKERS},
+    "REDIS_PASSWORD": {"redis", "init"},
+    "AURORA_API_REDIS_PASSWORD": {"redis", "init", "api"},
+    "AURORA_OCR_REDIS_PASSWORD": {"redis", "init", "worker-ocr"},
+    "AURORA_INFERENCE_REDIS_PASSWORD": {"redis", "init", "worker-inference"},
+    "AURORA_MAINTENANCE_REDIS_PASSWORD": {"redis", "init", "worker-maintenance"},
+    "AURORA_SCHEDULER_REDIS_PASSWORD": {"redis", "init", "scheduler"},
     "AURORA_REDIS_URL": {"init"},  # the host's URL; the others get their own
     "AURORA_S3_SECRET_KEY": {"minio", "storage-users", "init"},
     "AURORA_API_S3_SECRET_KEY": {"storage-users", "init", "api"},
@@ -106,6 +111,32 @@ def test_services_use_their_own_storage_user_not_the_root_key(service, user, sec
     env = SERVICES[service]["environment"]
     assert env["AURORA_S3_ACCESS_KEY"] == user
     assert env["AURORA_S3_SECRET_KEY"].startswith("${" + secret)
+
+
+@pytest.mark.parametrize(("service", "name"), [("api", "api"), ("scheduler", "scheduler"), *WORKERS.items()])
+def test_each_service_connects_as_its_own_redis_user(service, name):
+    url = SERVICES[service]["environment"]["AURORA_REDIS_URL"]
+    assert url == f"redis://aurora-{name}:${{AURORA_{name.upper()}_REDIS_PASSWORD}}@redis:6379/0"
+    assert f"--user aurora-{name} on '>${{AURORA_{name.upper()}_REDIS_PASSWORD:?" in SERVICES["redis"]["command"]
+
+
+def test_compose_passes_the_whole_redis_command():
+    """Compose ends a command without an error at an unquoted | > < & or ;."""
+    command = SERVICES["redis"]["command"]
+    assert not re.search(r"[|<>&;]", re.sub(r"'[^']*'", "", command))
+
+
+@pytest.mark.parametrize(("service", "name"), WORKERS.items())
+def test_a_worker_keeps_its_open_messages_where_only_its_redis_user_can_reach_them(service, name, monkeypatch):
+    from app.core import queue
+
+    own = SERVICES[service]["environment"]["AURORA_SERVICE_NAME"]
+    monkeypatch.setattr(queue, "get_settings", lambda: Settings(_env_file=None, profile="test", service_name=own))
+    options = queue.get_celery.__wrapped__().conf.broker_transport_options
+    keys = {value for key, value in options.items() if key.startswith("unacked_")}
+    assert keys == {f"{own}.unacked", f"{own}.unacked_index", f"{own}.unacked_mutex"}
+    users = re.split(r"--user ", SERVICES["redis"]["command"])[1:]
+    assert [user.split()[0] for user in users if f"~{own}.*" in user] == [f"aurora-{name}"]
 
 
 def _grants() -> dict[tuple[str, str], set[str]]:

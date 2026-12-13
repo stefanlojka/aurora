@@ -155,7 +155,7 @@ def test_retention_days_cannot_be_negative():
 
 
 def test_workers_take_no_commands_from_redis():
-    """Anyone with the Redis password could use them (tests/failures/test_remote_commands.py)."""
+    """Anyone with the Redis password could use them (tests/failures/test_redis_access.py)."""
     from app.core.queue import get_celery
 
     assert get_celery().conf.worker_enable_remote_control is False

@@ -180,6 +180,9 @@ jobs:
           npx playwright install --with-deps chromium
           export AURORA_DEMO_PASSWORD="$(grep '^AURORA_DEMO_PASSWORD=' ../../.env | cut -d= -f2-)"
           npx playwright test
+      # After the browser tests, so that it also sees whether Redis refused a service a command.
+      - name: Each service's Redis user can do only what its queues need
+        run: ./scripts/check-redis-users.sh
       - name: Service logs on failure
         if: failure()
         run: docker compose logs --tail 200 storage-users api worker-ocr worker-inference worker-maintenance scheduler

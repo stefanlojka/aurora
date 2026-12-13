@@ -164,6 +164,8 @@ class Stack:
     @contextmanager
     def outage(self, service: str, seconds: float = 30) -> Iterator[None]:
         """Kill a service for this long, then start it and wait until it is healthy."""
+        if service == "redis":
+            self.assert_nothing_refused()  # the restart empties its log
         compose("kill", service)
         killed = time.monotonic()
         try:
@@ -186,6 +188,11 @@ class Stack:
             ENV_FILE.write_text(settings)
             compose(*restart)
 
+    def assert_nothing_refused(self) -> None:
+        """Every service had the Redis rights it needs. A missing one gives no visible error."""
+        entries = json.loads(compose("exec", "-T", "redis", "redis-cli", "--json", "acl", "log"))
+        assert not [f"{e['username']}: {e['object']}" for e in entries if e["reason"] != "auth"]
+
     def log_entries(self, service: str, message: str, document_id: str | None = None) -> int:
         """Log lines of a service with this message, optionally only about one document's runs."""
         runs = [""] if document_id is None else [run for [run] in query(
@@ -196,6 +203,7 @@ class Stack:
     # -- what must hold after every fault ------------------------------------
     def assert_consistent(self, document_id: str, *, pages: int, runs: int = 1) -> None:
         """Nothing lost, nothing stored twice, nothing left behind, and the system still works."""
+        self.assert_nothing_refused()
         [counts] = query("""
             select (select count(*) from processing_runs where document_id = :'document'),
                 (select count(*) from classification_predictions where document_id = :'document'),

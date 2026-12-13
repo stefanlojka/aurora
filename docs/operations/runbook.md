@@ -65,10 +65,12 @@ done
 
 On the next `make up`, `init` creates the `aurora_ocr` role and `storage-users` creates the MinIO users. Both reset the passwords from `.env` on every start, so rotating one is an edit to `.env` and a `make up`. The same upgrade signs everyone out once: tokens issued before it carry no version (ADR 0008).
 
-**Upgrading a `.env` made before 2026-12-13.** The API and the inference and maintenance workers now have database roles too. Add the passwords that are missing:
+**Upgrading a `.env` made before 2026-12-13.** The API and the inference and maintenance workers now have database roles too, and every service has its own Redis user. Add the passwords that are missing:
 
 ```bash
-for k in AURORA_API_DB_PASSWORD AURORA_INFERENCE_DB_PASSWORD AURORA_MAINTENANCE_DB_PASSWORD; do
+for k in AURORA_API_DB_PASSWORD AURORA_INFERENCE_DB_PASSWORD AURORA_MAINTENANCE_DB_PASSWORD \
+    AURORA_API_REDIS_PASSWORD AURORA_OCR_REDIS_PASSWORD AURORA_INFERENCE_REDIS_PASSWORD \
+    AURORA_MAINTENANCE_REDIS_PASSWORD AURORA_SCHEDULER_REDIS_PASSWORD; do
     grep -q "^$k=" .env || printf '%s=%s\n' "$k" "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)" >> .env
 done
 ```
@@ -84,6 +86,8 @@ Turning `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on or off needs a `make up`, not 
 ```bash
 docker compose exec redis redis-cli del celery
 ```
+
+**Redis users.** The API, each worker and the scheduler sign in to Redis as their own user, limited to their queues (`redis` in `docker-compose.yml`). Only Redis itself, `init` and tools on the host use `REDIS_PASSWORD`, which may do everything. `make up` recreates Redis when a right or a password changes; the queues are kept. A missing right gives no visible error: documents stop, and the logs say `dispatch failed` at most. After changing a queue or updating Celery, run `scripts/check-redis-users.sh`. It tries what each user may and may not do, and lists the commands Redis has refused since it started.
 
 **Object-storage users.** Only MinIO, `init` and the one-shot `storage-users` job hold the root key. The API, the OCR worker, the inference worker and the maintenance worker each have a MinIO user limited by `infrastructure/minio/policies/`. The maintenance worker's may list and delete, but not read or write: it deletes a document's files by prefix. A new feature that touches a bucket in a new way fails with `AccessDenied` until its policy allows it. `scripts/check-storage-users.sh` tries what each user may and may not do against the running stack; CI runs it. The policies name the default buckets, so renaming a bucket means editing them too.
 
@@ -137,7 +141,7 @@ The API runs as a **single uvicorn process** on purpose: Prometheus client count
 | `AuroraTargetDown` | a scrape target is down for 2 min | `docker compose ps`; logs of that service |
 | `AuroraWorkerHeartbeatStale` | no heartbeat for over 120 s | the worker is hung or dead: `docker compose restart worker-…`. Leases make this safe (see below). |
 | `AuroraQueueBacklog` | a queue holds more than 50 messages for 10 min | check the worker is consuming; scale with `docker compose up -d --scale worker-ocr=2` |
-| `AuroraStuckProcessing` | the oldest pending job is over 15 min old | the reconciler should recover it; check the `scheduler` and `worker-maintenance` logs and *Admin → Failed runs* |
+| `AuroraStuckProcessing` | the oldest pending job is over 15 min old | the reconciler should recover it; check the `scheduler` and `worker-maintenance` logs and *Admin → Failed runs*. If both are fine, `scripts/check-redis-users.sh` shows whether a service lacks a right in Redis |
 | `AuroraStageFailures` | more than 3 failed stages in 15 min | *Admin → Failed runs* shows the stage error; fix the cause, then reprocess |
 | `AuroraHighServerErrorRate` | over 5% of requests return 5xx for 5 min | API logs, filtered by `level=ERROR`; `request_id` links to client reports |
 | `AuroraReviewRateShift` | over 60% of documents need review over 6 h | possible drift or a bad promotion: compare `aurora_predictions_total` by `model_version`; roll back under *Models* |
@@ -229,9 +233,9 @@ Backups contain personal data. Store them encrypted, restrict access, and includ
 - **Single host.** PostgreSQL, Redis and MinIO each run as one container without replication, so the RPO is the backup interval. No Kubernetes manifests: there is no concrete scaling need yet.
 - **Infrastructure security.**
   - TLS at the edge is optional ([HTTPS](#https)); inside the compose network everything is plaintext.
-  - Redis has a password (`REDIS_PASSWORD`) but no TLS: traffic inside the compose network is plaintext.
+  - Redis requires a password but has no TLS: traffic inside the compose network is plaintext.
   - Signing out ends all of a user's sessions, not only the current one (there is no session table).
-  - Per-service credentials (ADR 0013): only the one-shot `init` job gets the whole `.env`. All services share one Redis password.
+  - Per-service credentials (ADR 0013): only the one-shot `init` job gets the whole `.env`.
 - **Operations gaps.**
   - Alerts have no notification channel.
 - **Processing limits.**

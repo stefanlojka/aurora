@@ -1,6 +1,6 @@
 # Plan: a Redis account per service
 
-**Status: accepted (2026-12-13). Step 1 is done: the workers ignore remote commands. The accounts (step 2) aren't built yet,** so all services still share one password. A prototype was tried on the disposable stack ([below](#the-prototype)).
+**Status: both steps are built (2026-12-13).** The workers ignore remote commands, and each service has its own Redis user ([result](#result-of-step-2)). The sections up to the prototype describe the system before step 1.
 
 ## Goal
 
@@ -73,14 +73,31 @@ It also went wrong twice, and both belong in the real version:
 Each step is its own commit.
 
 1. **Switch off the remote control, the status messages and the cleanup job** (done 2026-12-13, [result](#result-of-step-1)). With a test that the workers ignore remote commands and that only AURORA's two scheduled jobs exist.
-2. **A user per service:** a start script for Redis that writes the users from `.env`, the new passwords in `docker-compose.yml` and `.env.example`, and the test that lists who holds which credential. A script tries what each user may and may not do, like `scripts/check-storage-users.sh`, and CI runs it. Then an upgrade on the disposable stack, the browser and failure tests with an empty `ACL LOG`, and updates to ADR 0002 and 0013, the [threat model](threat-model.md) (T6), the [runbook](../operations/runbook.md) and the [to-do list](../todo.md).
+2. **A user per service** (done 2026-12-13, [result](#result-of-step-2)): a start script for Redis that writes the users from `.env`, the new passwords in `docker-compose.yml` and `.env.example`, and the test that lists who holds which credential. A script tries what each user may and may not do, like `scripts/check-storage-users.sh`, and CI runs it. Then an upgrade on the disposable stack, the browser and failure tests with an empty `ACL LOG`, and updates to ADR 0002 and 0013, the [threat model](threat-model.md) (T6), the [runbook](../operations/runbook.md) and the [to-do list](../todo.md).
 
 ### Result of step 1
 
 - Only settings and start options changed (`app/core/queue.py`, `workers/start-prefork.sh`). There are no new passwords.
-- `tests/failures/test_remote_commands.py` sends the commands from the OCR worker of the disposable stack. No worker answers or restarts, and a new document is processed. With the old code the test fails, because the workers shut down.
+- `tests/failures/test_redis_access.py` sends the commands from the OCR worker of the disposable stack. No worker answers or restarts, and a new document is processed. With the old code the test fails, because the workers shut down.
 - All 9 failure tests passed, in 10 min 37 s.
-- The first two rows of the table above are closed. The others stay open until step 2.
+- The first two rows of the table above are closed. The others stayed open until step 2.
+
+### Result of step 2
+
+Built as planned, with three differences:
+
+- **No start script.** The users are part of the Redis command in `docker-compose.yml`. `make up` recreates Redis when that command changes. It wouldn't notice a change in a mounted script, so a new right would be missing without an error. It also removes the file that broke the prototype's restart. One trap: Compose ends the command at an unquoted `|`, without an error, so a unit test checks the quoting.
+- **Fewer rights than the prototype.** A right now applies only to the keys it is for, so a worker can't delete its own queue, for example.
+- **A worker's open messages are named after its service,** such as `aurora-worker-ocr.unacked`, so one rule covers all three lists.
+
+Measured on the disposable stack (2026-12-13):
+
+- **Rights:** `scripts/check-redis-users.sh` passed its 83 checks on a fresh stack, after the upgrade, after the browser tests and after the failure tests. From inside the OCR worker, 19 forbidden commands were refused (`tests/failures/test_redis_access.py`).
+- **Nothing missing:** Redis refused none of the services' own commands. The log is now read after every failure test, and before the outage that empties it.
+- **Nothing to spare:** each of the OCR worker's 25 rights was taken away in turn. Either documents stopped or a test failed, with four exceptions. Redis only logs the client's name with `client|setinfo`. `script|load` and `unwatch` are needed after a Redis restart and after a collision. `discard` was never used and is gone.
+- **Found on the way:** no test covered a worker that puts unfinished messages back on its queue, so a missing right there would have gone unnoticed. There is one now.
+- **Upgrade:** Compose refuses to start without the new passwords and names the first missing one. With the runbook's command the upgrade worked, and three documents uploaded just before it were processed.
+- **Tests:** all 11 failure tests (10 min 57 s) and all 7 browser tests passed. The browser tests and the 83 checks ran just before the unused right was removed.
 
 ## Done when
 

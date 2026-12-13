@@ -78,7 +78,7 @@ CI (`.github/workflows/ci.yml`) runs six jobs, on every push and pull request an
 2. **model**: retrains the synthetic-only release configuration (1.1.5), checks the gates, and verifies the published evaluation numbers. A model trained on third-party data (1.2.1) can't be retrained in CI; `make evaluation-check-external` verifies it by hand where the data has been fetched ([ADR 0011](adr/0011-external-data-sources.md)).
 3. **frontend**: build and type check.
 4. **images**: builds all five images and smoke-tests their imports. It checks the web image's HTTP and HTTPS modes (`scripts/check-web-tls.sh`), and scans every image with Trivy for HIGH and CRITICAL vulnerabilities that have a fix (`scripts/scan-images.sh`, accepted findings in `.trivyignore`).
-5. **e2e**: Playwright against the full compose stack, then `scripts/check-storage-users.sh`, which tries what each service's object-storage user may and may not do (34 checks).
+5. **e2e**: Playwright against the full compose stack, then `scripts/check-storage-users.sh`, which tries what each service's object-storage user may and may not do (34 checks). `scripts/check-redis-users.sh` does the same for the Redis users, and checks that Redis refused none of the services' commands during the tests.
 6. **failures**: `make failure-test`, beside e2e. It prints the service logs when a test fails. Failed tests aren't repeated automatically.
 
 A second workflow (`.github/workflows/audit.yml`) checks the locked dependencies for known vulnerabilities, on every push and pull request and every Monday, since a new advisory needs no code change:

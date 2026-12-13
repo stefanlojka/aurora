@@ -160,14 +160,14 @@ class Settings(BaseSettings):
             redis_password = urlsplit(self.redis_url).password or ""
             if len(redis_password) < 16:
                 problems.append("AURORA_REDIS_URL must carry a Redis password of >= 16 characters "
-                                "(redis://:<password>@host:6379/0; set REDIS_PASSWORD in .env)")
+                                "(redis://<user>:<password>@host:6379/0; see .env.example)")
             if self.seed_demo_users and not self.demo_password:
                 problems.append("AURORA_DEMO_PASSWORD is required when seeding demo users")
             placeholders = [name for name, value in (
                 ("AURORA_JWT_SECRET", self.jwt_secret),
                 ("AURORA_S3_SECRET_KEY", self.s3_secret_key),
                 ("AURORA_DEMO_PASSWORD", self.demo_password or ""),
-                ("REDIS_PASSWORD", urlsplit(self.redis_url).password or ""),
+                ("the password in AURORA_REDIS_URL", urlsplit(self.redis_url).password or ""),
                 ("AURORA_API_DB_PASSWORD", self.api_db_password or ""),
                 ("AURORA_OCR_DB_PASSWORD", self.ocr_db_password or ""),
                 ("AURORA_INFERENCE_DB_PASSWORD", self.inference_db_password or ""),

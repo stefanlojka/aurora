@@ -52,7 +52,14 @@ def get_celery() -> Celery:
         task_reject_on_worker_lost=True,
         worker_prefetch_multiplier=1,
         broker_connection_retry_on_startup=True,
-        broker_transport_options={"visibility_timeout": 3600},
+        broker_transport_options={
+            "visibility_timeout": 3600,
+            # Where a worker keeps the messages it is working on. Each service has its own place,
+            # so that its Redis user can't reach another's (docker-compose.yml).
+            "unacked_key": f"{settings.service_name}.unacked",
+            "unacked_index_key": f"{settings.service_name}.unacked_index",
+            "unacked_mutex_key": f"{settings.service_name}.unacked_mutex",
+        },
         # Celery's remote control obeys anyone who can sign in to Redis: it can stop workers, or
         # make them stop taking work while they still look healthy. AURORA doesn't use it.
         # workers/start-prefork.sh switches off the status messages between workers too.

@@ -100,7 +100,7 @@ Details in the [threat model](security/threat-model.md).
   - [x] **Bug found on the way:** with `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on, every document that needed no review failed. The setting is off by default and had no test. Fixed and tested.
 - [x] **The API has its own restricted database account** (2026-12-13, [plan and results](security/api-database-role.md)). Before, it connected as the owner role, a superuser. An existing `.env` needs `AURORA_API_DB_PASSWORD` ([runbook](operations/runbook.md#start-stop-upgrade)).
 - [x] **Workers ignore commands sent through Redis** (2026-12-13): Celery's remote control let any service stop the others. Its scheduler also no longer adds a useless message a day to a queue nobody reads.
-- [ ] All services share one Redis password. **[Plan for an account per service](security/redis-accounts.md)** (2026-12-13): step 1 is done, the accounts (step 2) are still open.
+- [x] **Each service has its own Redis user** (2026-12-13, [plan and results](security/redis-accounts.md)), limited to its queues. Before, all shared one password with full rights. An existing `.env` needs five new passwords ([runbook](operations/runbook.md#start-stop-upgrade)).
 - [x] **The workers and the scheduler have health checks** (2026-12-13, `workers/healthcheck.py`), so `make up` fails when one can't start.
 - [x] **A hard-killed OCR task takes Tesseract with it** (2026-12-11): `setpriv --pdeathsig KILL`, tested on Linux.
 - [x] **Dependency vulnerability scanning** (2026-12-11): `pip-audit` on `constraints.txt` and `npm audit` on `package-lock.json`, on every push and every Monday (`.github/workflows/audit.yml`). Both clean when added.
