@@ -1,0 +1,81 @@
+# Plan: encrypted, automatic backups
+
+**Status: proposed (2026-12-13); nothing is built yet.** Today's manual way is in the [runbook](runbook.md#backup-and-restore).
+
+## Goal
+
+AURORA backs itself up every day without anyone thinking of it. A copy that falls into the wrong hands is useless, and a restore is known to work, also on an empty machine.
+
+## Why
+
+- **Backups only happen when someone runs `make backup`.** On 2026-12-13 the only recent one was deleted to free disk space, and nothing pointed out that none was left.
+- **They aren't encrypted.** A backup holds every document, the extracted values, the audit trail and the password hashes. It can't be put on a shared drive or in cloud storage as it is.
+- **They are on the same disk as AURORA,** so a broken disk takes both.
+- **The script uses the root accounts** of the database and the object storage.
+- **It copies too much.** It takes every bucket, including the ones the automated tests leave behind: the same deployment's backup was 484 MB with them and 29 MB without.
+
+## Recommendation
+
+A small `backup` service in `docker-compose.yml` that writes one encrypted file per day.
+
+| Question | Choice | Why |
+|---|---|---|
+| Encryption | [age](https://age-encryption.org) with a key pair | The service holds only the public key. It can make backups but can't read one, and neither can anyone who takes it over. The private key is needed only for a restore |
+| When | Every hour it checks whether the newest backup is older than 24 h | A fixed time is missed whenever the computer is off or asleep |
+| Content | The database and AURORA's three buckets | No test buckets, and not `.env`: a restore works with a new one |
+| Accounts | `aurora_backup`, read-only in the database and in the object storage | No root credentials in a service that runs all the time |
+| Where | `AURORA_BACKUP_DIR`, by default `backups/` | Point it to another disk or a synced folder; encryption makes that acceptable |
+| How long | 7 daily and 4 weekly backups; never the newest one | A deleted document is gone from the backups too after about five weeks |
+| Noticing failures | The service turns unhealthy, and an alert fires, when the newest backup is over 36 h old | A backup that silently stopped is worse than none |
+
+**The private key is the critical part.** `make backup-key` creates the pair once, writes the public key to `.env` and shows the private key once, to be kept in a password manager. **Without it no backup can be restored, and nobody can recover it.** If the public key is missing, the service doesn't write an unencrypted backup: it stops with an error.
+
+## Checked so far
+
+- **A read-only account is enough** (2026-12-13, in a throwaway container without network). With PostgreSQL's built-in role `pg_read_all_data`, `pg_dump` took 0.08 s. The restored copy was identical to the original, and deleting a document was refused.
+- **No download from unknown sources:** Debian 13, which the images already use, packages both `age` (1.2.1) and the PostgreSQL 17 client.
+- **Not tried yet:** `age` itself, the read-only storage user, and a restore on an empty machine.
+
+## Risks
+
+| Risk | Handling |
+|---|---|
+| The private key is lost | `make backup-key` says so clearly and asks for confirmation. The runbook advises a second copy on paper |
+| Backups look fine but can't be restored | A test restores one into an empty stack and compares documents, files and audit events |
+| Two backups get mixed up, or one is cut off | The file gets its final name only when it is complete. `age` detects any change or missing end while decrypting |
+| Someone replaces a backup with one of their own. The public key isn't secret, so `age` can't detect that | A restore is started by hand, from a folder only the owner can write to. Not covered beyond that |
+| The disk fills up | Old backups are removed only after a new one succeeded. A failed one leaves no partial file |
+| The container can't write to the folder (another user on Linux, a disk that Colima doesn't share) | The service checks this when it starts and stops with a clear error |
+| A restore brings back documents that were deleted | As today: the next retention run deletes expired ones again; others must be deleted again by hand |
+
+## Steps
+
+Each step is its own commit.
+
+1. **The encrypted backup and its restore.** The read-only accounts, `make backup-key`, a command that writes one encrypted file, and `scripts/restore.sh` for the new files. The old folders can still be restored. With a test that makes a backup on the disposable stack, empties it, restores and compares.
+2. **The daily service:** the schedule, removing old backups, the health check, the metric and the alert. With tests for a missed day, a failed backup and a full or read-only folder.
+3. **Switch the deployment:** create the key, set the folder, make the first backup and try to restore it on the disposable stack. Then delete the unencrypted ones, if the owner agrees.
+
+## Done when
+
+- A backup made by the service restores into an empty stack, and all documents, files and audit events match.
+- The service's own credentials can't change any data or open any backup. A test tries both.
+- A missed or failed backup shows up as unhealthy within 36 h.
+- No service needs the root accounts for backups.
+
+## Alternatives
+
+- **restic.** It encrypts, removes old backups and stores only what changed. But the service would hold the password that opens all earlier backups, and they would need its own storage format. At 29 MB per backup the saved space doesn't matter. It becomes the better choice at many gigabytes.
+- **A scheduled job on the Mac** (launchd). It needs no new service, but works only on this computer and needs the root accounts.
+- **Only rely on disk encryption.** FileVault protects this disk, not a copy anywhere else.
+
+## Not included
+
+- **Continuous backup** (point-in-time recovery). Up to a day of work can be lost, or more while the computer is off.
+- **Uploading to a cloud provider.** A synced folder does that without credentials in AURORA.
+- **A message when the alert fires.** Alerts don't reach anyone yet, which is its own item on the [to-do list](../todo.md).
+
+## To decide
+
+- **Where the backups go.** A folder on another disk or a synced folder protects against a broken disk; the default doesn't.
+- **How long they are kept.** Five weeks is a suggestion. Longer also means that deleted documents survive longer in the backups.

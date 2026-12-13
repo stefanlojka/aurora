@@ -60,7 +60,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
       - [x] Each source holds one document type, so a source shortcut couldn't be ruled out by these test splits. Slice 3's forms measured it: 1.2.1 calls US government forms contracts (above).
       - [ ] Application, medical certificate and correspondence still have synthetic training data only.
     - [x] Slice 5: VRDU's real contracts and invoices, evaluation only, [pre-registered and measured once](evaluation/README.md#real-broadcast-documents-vrdu-pre-registered). No wrong type auto-accepted by 1.1.3 or 1.2.1. The rules find none of the 160 labelled contract values.
-      - [ ] Contract rules for these layouts (`rules-1.6.0`), [planned with pass criteria](evaluation/README.md#contract-rules-for-vrdus-layouts-rules-160-planned).
+      - [x] Contract rules for these layouts (`rules-1.6.0`), [with pass criteria](evaluation/README.md#contract-rules-for-vrdus-layouts-rules-160-planned).
         - [x] Step 1, wording and two-digit years: passes its check on 38 contracts (number correct in 21, value in 34 of 37, dates in 20 of 22; one wrong and unflagged).
         - [x] Step 2, the position of words, for contracts that print "Contract #" away from its value, [planned with pass criteria](evaluation/README.md#step-2-the-position-of-words-planned): passes its check (number correct in 34 of 38, nothing wrong).
           - [x] **Bug, any document type:** word boxes were wrong on PDF pages with a rotation setting or a crop box, so the review screen highlighted the wrong place. Fixed ([ADR 0004](adr/0004-ocr-engine.md)); documents processed earlier need reprocessing.
@@ -114,7 +114,7 @@ Details in the [threat model](security/threat-model.md).
 - [x] **Retention is scheduled** (2026-12-11): daily at 03:00 UTC on a maintenance worker that may only list and delete stored files (ADR 0014). CI also runs weekly, rescanning freshly built images.
 - [ ] Single host: no replication, so the recovery point is the backup interval.
 - [ ] No Kubernetes setup (`infrastructure/kubernetes/` is empty on purpose, see its README).
-- [ ] Backups are unencrypted and contain personal data.
+- [ ] Backups are unencrypted, contain personal data and are only made by hand. **[Plan for encrypted, automatic backups](operations/backups.md)** (2026-12-13), not started.
 
 ## Architecture and code
 
@@ -137,7 +137,7 @@ Details in the [threat model](security/threat-model.md).
 
 ## Testing gaps
 
-- [ ] **[Plan for automated failure tests](operations/failure-tests.md)** (2026-12-13) for worker crashes, time limits and service outages. All four steps are built: documents now wait up to an hour for storage instead of failing after 15 s, inference no longer skips checks when storage is down, and a database outage gives a 503 instead of a 500. `make failure-test` covers all eight scenarios and is a CI job. The job's first run on GitHub passed in 13 min, which makes CI about 22 min long.
+- [x] **[Automated failure tests](operations/failure-tests.md)** (2026-12-13) for worker crashes, time limits and service outages. All four steps are built: documents now wait up to an hour for storage instead of failing after 15 s, inference no longer skips checks when storage is down, and a database outage gives a 503 instead of a 500. `make failure-test` covers all eight scenarios and is a CI job. The job's first run on GitHub passed in 13 min, which makes CI about 22 min long.
 - [ ] The MLflow logging code (`ml/training/train_classifier.py`) has never been exercised.
 
 ## Not built
