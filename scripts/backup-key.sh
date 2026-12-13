@@ -10,8 +10,8 @@ if grep -q '^AURORA_BACKUP_PUBLIC_KEY=.' .env && [ "${1:-}" != "--replace" ]; th
     echo "can still only be opened with the old one, so keep both." >&2
     exit 1
 fi
-mkdir -p -m 700 backups
-export AURORA_BACKUP_DIR=$PWD/backups  # not used here, but the service can't start without a folder
+AURORA_BACKUP_DIR=$(./scripts/backup-folder.sh)
+export AURORA_BACKUP_DIR
 age_keygen() { docker compose run --rm --no-deps -T --entrypoint age-keygen backup "$@" 2>/dev/null; }
 docker compose build --quiet backup >/dev/null
 private=$(age_keygen </dev/null | grep '^AGE-SECRET-KEY-') || { echo "can't create a key" >&2; exit 1; }
@@ -44,5 +44,7 @@ random() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40 || true; }
 for name in AURORA_BACKUP_DB_PASSWORD AURORA_BACKUP_S3_SECRET_KEY; do  # missing in an older .env
     grep -q "^$name=." .env || set_value "$name" "$(random)"
 done
+set_value AURORA_BACKUP_USER "$(id -u):$(id -g)"  # who may write to the folder and read the backups
 set_value AURORA_BACKUP_PUBLIC_KEY "$public"
-echo "The public key is in .env. Run \`make up\` once, which creates the read-only accounts, then \`make backup\`."
+echo "The public key is in .env. Run \`make up\`: it creates the read-only accounts and makes the first"
+echo "backup, then one follows every day in $AURORA_BACKUP_DIR."

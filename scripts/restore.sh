@@ -52,11 +52,18 @@ source_dir=$(cd "$source_dir" && pwd)
 APP_SERVICES="api worker-ocr worker-inference worker-maintenance scheduler web"
 # `up` also runs `init` again, which migrates an older backup and gives the services' database
 # roles their rights back: the restore replaced the tables together with their access rights.
-restart() { echo "[restore] starting application services"; docker compose up -d --wait $APP_SERVICES >/dev/null; }
+restart() {
+    echo "[restore] starting application services"
+    docker compose up -d --wait $APP_SERVICES >/dev/null
+    # A problem with the backups must not look like a failed restore.
+    docker compose up -d --no-deps backup >/dev/null ||
+        echo "[restore] the backup service didn't start: see docker compose logs backup" >&2
+}
 
 echo "[restore] stopping application services"
 stopped=1
-docker compose stop $APP_SERVICES >/dev/null 2>&1
+# The backup service too: it would back up a half-restored system.
+docker compose stop $APP_SERVICES backup >/dev/null 2>&1
 
 echo "[restore] database"
 # Everything is dropped first, also tables the backup doesn't know because it is older than the

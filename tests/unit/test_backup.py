@@ -13,6 +13,7 @@ import pytest
 
 from app.core.storage import Buckets, StorageError, StorageUnreachable
 from workers.backup import create as backup
+from workers.backup import folder
 
 KEY = "age1" + "q" * 58
 CAT = ("sh", "-c", "cat")  # ignores the key, which follows as $0
@@ -47,6 +48,17 @@ def files_in(path) -> dict[str, bytes]:
         return {m.name: tar.extractfile(m).read() for m in tar if m.isfile()}
 
 
+@pytest.fixture
+def tmp_path(tmp_path):
+    """A prepared backup folder (scripts/backup-folder.sh)."""
+    (tmp_path / folder.MARKER).touch()
+    return tmp_path
+
+
+def written(target) -> list:
+    return [path for path in target.iterdir() if path.name != folder.MARKER]
+
+
 def make(tmp_path, storage, **options):
     return backup.create(tmp_path, options.pop("key", KEY), storage,
                          **{"dump": dump_of(b"database"), "encrypt": CAT, **options})
@@ -56,7 +68,7 @@ def test_a_backup_holds_the_dump_every_object_and_their_checksums(tmp_path, monk
     monkeypatch.setattr(backup, "PART_BYTES", 3)
     objects = {"originals/documents/1/original/a": b"pdf", "derived/documents/1/ocr.json": b"", "models/m/1.joblib": b"model"}
     path, count = make(tmp_path, FakeStorage(dict(objects)))
-    assert (count, list(tmp_path.iterdir())) == (3, [path])
+    assert (count, written(tmp_path)) == (3, [path])
     assert path.name.startswith("aurora-") and path.name.endswith("Z.tar.age")
     assert path.stat().st_mode & 0o777 == 0o600
     files = files_in(path)
@@ -94,14 +106,14 @@ def test_a_failed_backup_leaves_nothing_behind(tmp_path, failure):
     storage = FakeStorage({"originals/big": b"x" * 2_000_000} | failure.pop("storage", {}))
     with pytest.raises((backup.BackupError, StorageError)):
         make(tmp_path, storage, **failure)
-    assert list(tmp_path.iterdir()) == []
+    assert written(tmp_path) == []
 
 
 @pytest.mark.parametrize("key", ["", "age1short", "AGE-SECRET-KEY-1" + "Q" * 58, f"{KEY}\n", f"-o/x {KEY}"])
 def test_nothing_is_written_without_a_valid_public_key(tmp_path, key):
     with pytest.raises(backup.BackupError, match="make backup-key"):
         make(tmp_path, FakeStorage({}), key=key)
-    assert list(tmp_path.iterdir()) == []
+    assert written(tmp_path) == []
 
 
 def test_an_unfinished_backup_is_never_taken_for_a_complete_one(tmp_path):
@@ -109,14 +121,26 @@ def test_an_unfinished_backup_is_never_taken_for_a_complete_one(tmp_path):
 
     class Watching(FakeStorage):
         def get(self, bucket, key):
-            seen.extend(p.name for p in tmp_path.iterdir())
+            seen.extend(p.name for p in written(tmp_path))
             return super().get(bucket, key)
 
     make(tmp_path, Watching({"originals/a": b"x"}))
     assert len(seen) == 1 and seen[0].startswith(".") and seen[0].endswith(".partial")
 
 
-def test_a_folder_it_cannot_write_to_is_named_as_the_cause(tmp_path):
-    with pytest.raises(backup.BackupError, match="backup folder"):
-        make(tmp_path / "missing", FakeStorage({}))
+def test_a_read_only_folder_is_named_as_the_cause(tmp_path):
+    tmp_path.chmod(0o500)
+    try:
+        with pytest.raises(backup.BackupError, match="can't write to the backup folder: Permission denied"):
+            make(tmp_path, FakeStorage({}))
+    finally:
+        tmp_path.chmod(0o700)
+
+
+def test_a_folder_without_its_marker_is_not_used(tmp_path):
+    """What the container sees when the disk isn't connected: an empty folder it can write to."""
+    (tmp_path / folder.MARKER).unlink()
+    with pytest.raises(backup.BackupError, match="Is the disk connected"):
+        make(tmp_path, FakeStorage({}))
+    assert list(tmp_path.iterdir()) == []
 

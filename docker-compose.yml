@@ -5,7 +5,6 @@
 #
 # Optional profiles:
 #   --profile mlops    MLflow tracking server (experiment tracking)
-#   --profile backup   run by scripts/backup.sh, not started with the rest
 #
 # Deployables (see docs/02-architecture.md):
 #   api               modular monolith (FastAPI)
@@ -13,6 +12,7 @@
 #   worker-inference  ML inference worker (queues: inference, maintenance)
 #   scheduler         periodic reconciliation trigger (Celery beat)
 #   web               React SPA served by nginx, proxies /api to the API
+#   backup            one encrypted backup a day, once `make backup-key` has run
 #   init              one-shot: migrations, buckets, demo users, bootstrap model
 
 name: aurora
@@ -354,18 +354,22 @@ services:
     restart: unless-stopped
 
   backup:
-    # Writes one encrypted backup and exits (scripts/backup.sh). It holds read-only accounts and
-    # the public key, so it can neither change data nor open a backup.
-    <<: *hardening
-    profiles: ["backup"]
+    # One encrypted backup a day (workers/backup/service.py); idle until `make backup-key` has
+    # run. It holds read-only accounts and the public key, so it can neither change data nor open
+    # a backup. Unhealthy, and an alert, when the newest backup is over 36 h old.
+    <<: *app-base
     build: { context: ., dockerfile: infrastructure/docker/backup.Dockerfile }
     image: aurora/backup:local
+    user: ${AURORA_BACKUP_USER:-10001:10001}  # the folder's owner; `make backup-key` sets it
     environment:
+      AURORA_LOG_LEVEL:
+      WORKER_METRICS_PORT: "9104"
       AURORA_BACKUP_PUBLIC_KEY: ${AURORA_BACKUP_PUBLIC_KEY:-}
       PGHOST: postgres
       PGDATABASE: ${POSTGRES_DB:-aurora}
       PGUSER: ${AURORA_BACKUP_DB_ROLE:-aurora_backup}
       PGPASSWORD: ${AURORA_BACKUP_DB_PASSWORD:-}
+      PGCONNECT_TIMEOUT: "10"
       AURORA_S3_REGION:
       AURORA_S3_BUCKET_ORIGINALS:
       AURORA_S3_BUCKET_DERIVED:
@@ -374,7 +378,15 @@ services:
       AURORA_S3_ACCESS_KEY: aurora-backup
       AURORA_S3_SECRET_KEY: ${AURORA_BACKUP_S3_SECRET_KEY:-}
     volumes: ["${AURORA_BACKUP_DIR:-./backups}:/backups"]
-    restart: "no"
+    healthcheck:
+      <<: *worker-health
+      test: ["CMD", "python", "-m", "workers.backup.healthcheck"]
+      interval: 30s
+      start_interval: 3s
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio: { condition: service_healthy }
+      init: { condition: service_completed_successfully }
     deploy:
       resources:
         limits: { cpus: "1.0", memory: 512M }
@@ -382,7 +394,10 @@ services:
   # ----------------------------------------------------------------- observability
   prometheus:
     image: prom/prometheus:v3.16.0
-    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    # auto-reload: `make up` doesn't restart a container when only a mounted file has changed, so
+    # changed alert rules would never take effect.
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d",
+              "--config.auto-reload"]
     volumes:
       - ./infrastructure/monitoring/prometheus:/etc/prometheus:ro
       - prometheus-data:/prometheus

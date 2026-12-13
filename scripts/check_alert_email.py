@@ -2,7 +2,7 @@
 """Check that an alert in Prometheus ends up as an email, and its end as another one.
 
 Starts Prometheus and Grafana as docker-compose.yml does, in a project of their own without
-published ports, with a small mail server that also plays the four services Prometheus watches.
+published ports, with a small mail server that also plays the five services Prometheus watches.
 One of them is "down" first. The configuration is a copy of infrastructure/monitoring in which
 only the waiting times are shorter. The mail server demands encryption and a login; nothing is
 sent anywhere else.
@@ -55,7 +55,7 @@ services:
     volumes: ["{work}:/check:ro"]
     networks:
       default:
-        aliases: [mail.aurora.test, api, worker-ocr, worker-inference, worker-maintenance]
+        aliases: [mail.aurora.test, api, worker-ocr, worker-inference, worker-maintenance, backup]
 """
 
 # Prints one JSON line per email. Port 9103 (the maintenance worker) answers once /tmp/up exists.
@@ -110,7 +110,7 @@ class Mail(socketserver.StreamRequestHandler):
             else:
                 self.say("250 ok")
 
-for port in (8000, 9101, 9102, 9103):
+for port in (8000, 9101, 9102, 9103, 9104):
     threading.Thread(target=http.server.ThreadingHTTPServer(("", port), Metrics).serve_forever).start()
 socketserver.ThreadingTCPServer(("", 2525), Mail).serve_forever()
 '''

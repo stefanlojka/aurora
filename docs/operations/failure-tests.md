@@ -57,7 +57,7 @@ For A, only "storage can't be reached" may wait. A missing file or a refused log
 | 7 | Queue down 30 s | ready for review; an upload meanwhile is accepted and processed |
 | 8 | Storage down 60 s (planned: 30 s) | ready for review after more than three attempts. An upload meanwhile gets a 503 and leaves no document behind |
 
-`test_restore.py` (added 2026-12-13) restores a backup made before an update, with the real scripts.
+`test_restore.py` (added 2026-12-13) tests the backups with the real scripts: the daily service after two missed days, a read-only folder, a full disk, and [the restores](runbook.md#backup-and-restore).
 
 After **every** scenario, the same checks run:
 

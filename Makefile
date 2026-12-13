@@ -20,6 +20,7 @@ up: ## Build and start the full stack; waits until healthy (first run trains the
 	@echo "Web UI:      http://localhost:8080   (demo users: see README; password: grep DEMO_PASSWORD .env)"
 	@echo "API docs:    http://localhost:8000/api/v1/docs"
 	@echo "Grafana:     http://localhost:3000   Prometheus: http://localhost:9090"
+	@grep -q "^AURORA_BACKUP_PUBLIC_KEY=." .env || echo "Backups:     off; switch them on with: make backup-key"
 
 down: ## Stop the stack (data volumes are kept)
 	$(COMPOSE) down
@@ -31,7 +32,7 @@ ps: ## Service status
 	$(COMPOSE) ps
 
 logs: ## Follow application logs (JSON)
-	$(COMPOSE) logs -f --tail 50 api worker-ocr worker-inference worker-maintenance scheduler
+	$(COMPOSE) logs -f --tail 50 api worker-ocr worker-inference worker-maintenance scheduler backup
 
 demo: ## Upload all sample documents through the API (stack must be running)
 	$(PY) scripts/demo_upload.py
@@ -39,7 +40,7 @@ demo: ## Upload all sample documents through the API (stack must be running)
 backup-key: ## Create the key for encrypted backups; shows the private key once
 	@./scripts/backup-key.sh
 
-backup: ## Encrypted online backup of the database and the object storage into backups/
+backup: ## Make an encrypted backup now, besides the daily one
 	./scripts/backup.sh
 
 # ---------------------------------------------------------------- development

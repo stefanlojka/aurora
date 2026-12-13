@@ -15,4 +15,4 @@ COPY ml ./ml
 COPY workers ./workers
 RUN pip install -c constraints.txt ".[backup]"
 USER aurora
-CMD ["python", "-m", "workers.backup.create"]
+CMD ["python", "-m", "workers.backup.service"]

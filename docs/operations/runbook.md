@@ -93,7 +93,7 @@ docker compose exec redis redis-cli del celery
 
 **Object-storage users.** Only MinIO, `init` and the one-shot `storage-users` job hold the root key. The API, the OCR worker, the inference worker and the maintenance worker each have a MinIO user limited by `infrastructure/minio/policies/`. The maintenance worker's may list and delete, but not read or write: it deletes a document's files by prefix. A new feature that touches a bucket in a new way fails with `AccessDenied` until its policy allows it. `scripts/check-storage-users.sh` tries what each user may and may not do against the running stack; CI runs it. The policies name the default buckets, so renaming a bucket means editing them too.
 
-**Hardened containers.** Our containers (api, workers, scheduler, init, web) run read-only with no Linux capabilities and `no-new-privileges`; only `/tmp` (256 MB, in memory) is writable. Something that must write elsewhere fails with "Read-only file system": give it a path under `/tmp`, or another `tmpfs` entry in `docker-compose.yml`.
+**Hardened containers.** Our containers (api, workers, scheduler, backup, init, web) run read-only with no Linux capabilities and `no-new-privileges`; only `/tmp` (256 MB, in memory) is writable. Something that must write elsewhere fails with "Read-only file system": give it a path under `/tmp`, or another `tmpfs` entry in `docker-compose.yml`.
 
 ## HTTPS
 
@@ -112,7 +112,7 @@ The web container serves HTTPS on port 8443 when `infrastructure/tls/` holds `ce
 | `GET :8000/health/live` | process is up |
 | `GET :8000/health/ready` | database, broker and object storage reachable (used by the compose health check) |
 | Worker heartbeat metric | each worker updates `aurora_worker_last_heartbeat_timestamp` every 15 s, independent of traffic |
-| Container health of the workers and the scheduler | a worker is healthy once Celery is ready and while its heartbeat is under 120 s old; the scheduler while it has ticked in the last 120 s (`workers/healthcheck.py`). `make up` waits for both and fails if one can't start. Docker doesn't restart an unhealthy container. See why one is unhealthy with `docker inspect --format '{{json .State.Health}}' aurora-worker-ocr-1` |
+| Container health of the workers, the scheduler and the backup service | a worker is healthy once Celery is ready and while its heartbeat is under 120 s old; the scheduler while it has ticked in the last 120 s; the backup service while the newest backup is under 36 h old, one is being written, or there is no key (`workers/healthcheck.py`, `workers/backup/healthcheck.py`). `make up` waits for all and fails if one can't start. Docker doesn't restart an unhealthy container. See why one is unhealthy with `docker inspect --format '{{json .State.Health}}' aurora-worker-ocr-1` |
 
 ## Logs
 
@@ -122,7 +122,7 @@ Document text is never logged. Emails, IBAN-like strings, personal identity numb
 
 ## Metrics, dashboard, alerts
 
-Prometheus (`:9090`) scrapes the API (`/metrics`, internal only) and the three workers (`:9101` to `:9103`). The OCR worker's endpoint aggregates the counters of its pool processes (prometheus_client multiprocess mode). Grafana (`:3000`) provisions the *AURORA operations* dashboard.
+Prometheus (`:9090`) scrapes the API (`/metrics`, internal only), the three workers (`:9101` to `:9103`) and the backup service (`:9104`). It notices a changed configuration or alert rule by itself within 30 seconds. The OCR worker's endpoint aggregates the counters of its pool processes (prometheus_client multiprocess mode). Grafana (`:3000`) provisions the *AURORA operations* dashboard.
 
 | Metric | Covers |
 |---|---|
@@ -135,6 +135,7 @@ Prometheus (`:9090`) scrapes the API (`/metrics`, internal only) and the three w
 | `aurora_routing_total{decision}`, `aurora_review_actions_total{action}` | review volume (a model-monitoring proxy) |
 | `aurora_documents_by_status{status}` | pipeline state |
 | `aurora_worker_last_heartbeat_timestamp{worker}` | worker liveness |
+| `aurora_backup_last_success_timestamp_seconds`, `aurora_backup_enabled` | when the newest backup was made, by the service or by hand (0: none), and whether there is a key |
 
 The API runs as a **single uvicorn process** on purpose: Prometheus client counters are per process, and several workers would each report partial counts ([ADR 0001](../adr/0001-modular-monolith-and-workers.md)). To scale out, run more containers behind a load balancer and let Prometheus scrape each one.
 
@@ -147,6 +148,8 @@ The API runs as a **single uvicorn process** on purpose: Prometheus client count
 | `AuroraStageFailures` | more than 3 failed stages in 15 min | *Admin → Failed runs* shows the stage error; fix the cause, then reprocess |
 | `AuroraHighServerErrorRate` | over 5% of requests return 5xx for 5 min | API logs, filtered by `level=ERROR`; `request_id` links to client reports |
 | `AuroraReviewRateShift` | over 60% of documents need review over 6 h | possible drift or a bad promotion: compare `aurora_predictions_total` by `model_version`; roll back under *Models* |
+| `AuroraBackupOverdue` | the newest backup is over 36 h old, or there is none, for 30 min | `docker compose logs backup` has the reason: a full disk, a folder that isn't connected or writable, or the database or storage not reachable. It tries again every 10 minutes |
+| `AuroraBackupsOff` | there is no backup key for 1 h | `make backup-key`, then `make up` ([backups](#backup-and-restore)) |
 
 Prometheus evaluates the alerts and shows them on its *Alerts* page.
 
@@ -210,14 +213,20 @@ All model operations are audited. Promotion and rollback are immediate: workers 
 ## Backup and restore
 
 ```bash
-make backup-key   # once: creates the key and shows the private half, then run `make up`
-make backup       # writes backups/aurora-<UTC timestamp>.tar.age
+make backup-key   # once: creates the key and shows the private half. Then run `make up`: daily backups start
+make backup       # one more now, for example before an update
 scripts/restore.sh backups/aurora-<timestamp>.tar.age --yes   # DESTRUCTIVE, asks for the private key
 ```
 
 **The key.** Backups are encrypted with [age](https://age-encryption.org). `.env` holds only the public key, which can make backups but not open them. The private key is shown once, by `make backup-key`, which asks for it back before it changes anything. Keep it in a password manager, and best also on paper. **Without it no backup can be restored, and nobody can recover it.** `scripts/backup-key.sh --replace` creates a new pair; backups made before still need the old key.
 
-**Backup** runs online and writes one file:
+**Every day.** The service `backup` looks every 10 minutes whether the newest backup is 24 hours old, and then makes one. So a backup missed while the computer was off follows soon after it starts, and a failed one is tried again at the next look. Without a key the service is idle and the alert `AuroraBackupsOff` says so; nothing is ever written unencrypted.
+
+**How long they are kept.** Every backup for a week, then the newest of each calendar week until it is five weeks old. The newest seven always stay, so after a long break, or on a new machine that isn't restored yet, a first backup doesn't cost all the old ones. Nothing is removed while new backups fail. Other files in the folder aren't touched.
+
+**Is it working?** `docker compose ps backup` shows `unhealthy`, and the alert `AuroraBackupOverdue` fires, when the newest backup is over 36 hours old. `docker compose logs backup` has the reason. `make up` also waits for this check, so it reports a failure when no backup can be made; the other services run anyway.
+
+**A backup** runs online and writes one file, `aurora-<UTC timestamp>.tar.age`:
 
 - the database (`pg_dump`, a consistent snapshot, including the audit log), then AURORA's three buckets, then the SHA-256 of everything;
 - encrypted while it is written, so nothing readable reaches the disk. The file gets its final name only when it is complete;
@@ -225,19 +234,24 @@ scripts/restore.sh backups/aurora-<timestamp>.tar.age --yes   # DESTRUCTIVE, ask
 
 The files are copied after the database. One written in between has no database row and is ignored, so this is harmless. `.env` isn't included: a restore works with a new one.
 
-**Another folder:** set `AURORA_BACKUP_DIR` in `.env` to the full path of an existing folder, for example on another disk. It must be shared with Docker (Colima shares only the home folder by default); `make backup` fails if the file doesn't arrive there.
+**Another folder:** set `AURORA_BACKUP_DIR` in `.env` to the full path of an existing folder, for example on another disk. Run `make backup` once while the disk is connected, which prepares the folder, then `make up`.
+
+- The folder must be shared with Docker (Colima shares only the home folder by default). Otherwise, or while the disk isn't connected, the container sees an empty folder. It recognises the right one by the file `.aurora-backup-folder`, which `make backup` puts there, and refuses to write without it.
+- The service runs as `AURORA_BACKUP_USER` (`<user id>:<group id>`), which `make backup-key` sets to whoever runs it. On Linux that user must be able to write to the folder.
 
 **Restore** proceeds as follows:
 
 1. Decrypt the backup into a private folder inside `backups/`, then verify the checksums. With a wrong key or a damaged file it ends here, before anything is stopped. The readable copy is removed at the end; only if the computer stops in the middle, delete `backups/.restore.*` by hand.
-2. Stop the application services.
+2. Stop the application services and the backup service.
 3. Replace the whole database in one transaction. If anything fails, for example because the backup is cut off, the database stays as it was. A backup from before an update works too, and so does one of the unencrypted folders made until 2026-12-13.
 4. Copy every file of the backup back, then remove the objects that aren't in it.
 5. Restart the application services. This step runs even if an earlier step failed. `init` runs again first: it migrates an older backup and resets the rights of the services' database roles, which a backup doesn't contain.
 
-**Tested on every push** (`tests/failures/test_restore.py`, with the real scripts): a backup is restored into an emptied system, and every table and every file is the same as before; a backup from before an update is restored; and a wrong key, a changed byte or a missing end changes nothing.
+**Tested on every push** (`tests/failures/test_restore.py`, with the real scripts): a backup the daily service made is restored into an emptied system, and every table and every file is the same as before; a backup from before an update is restored; a wrong key, a changed byte or a missing end changes nothing; and a folder the service can't write to turns it unhealthy and raises the alert until a backup works again.
 
 Backups contain personal data, also when encrypted: include them in the retention policy. The folders made until 2026-12-13 aren't encrypted.
+
+**On a new machine:** `make env` and `make up`, restore, and only then `make backup-key` and `make up` again. With a key from the start, the service backs up the empty system first, and that file is then the newest in the folder.
 
 **After a restore:**
 

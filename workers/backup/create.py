@@ -8,7 +8,7 @@ can't open one or change any data.
 The database comes first. An object stored after that has no row in the backup, which is
 harmless; one deleted after it is missing, like after a deletion.
 
-Usage: python -m workers.backup.create     (scripts/backup.sh runs it)
+Usage: python -m workers.backup.create     (scripts/backup.sh runs it; workers.backup.service daily)
 """
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from app.core.storage import ObjectStorage, StorageError, StorageUnreachable, get_storage
+from workers.backup import folder
 
-TARGET = Path("/backups")
 PUBLIC_KEY = re.compile(r"age1[02-9ac-hj-np-z]{58}")
 # The database connection comes from PGHOST, PGUSER, PGPASSWORD and PGDATABASE.
 DUMP = ("pg_dump", "--format=custom")
@@ -98,8 +98,11 @@ def create(target: Path, public_key: str, storage: ObjectStorage, *,
     if not PUBLIC_KEY.fullmatch(public_key):
         raise BackupError("AURORA_BACKUP_PUBLIC_KEY is missing or not an age public key: run "
                           "`make backup-key`. Nothing is ever backed up unencrypted.")
-    final = target / f"aurora-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.tar.age"
-    partial = target / f".{final.name}.partial"
+    if not folder.is_connected(target):
+        raise BackupError("the container doesn't see the prepared backup folder. Is the disk connected, and "
+                          "is the folder shared with Docker? `make backup` prepares a new folder")
+    final = target / folder.name_for(datetime.now(UTC))
+    partial = target / folder.partial_for(final.name)
     try:
         out = open(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb")  # noqa: SIM115
     except OSError as exc:
@@ -132,7 +135,7 @@ def create(target: Path, public_key: str, storage: ObjectStorage, *,
 def main() -> int:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that `docker stop` cleans up too
     try:
-        path, objects = create(TARGET, os.environ.get("AURORA_BACKUP_PUBLIC_KEY", ""), get_storage())
+        path, objects = create(folder.TARGET, os.environ.get("AURORA_BACKUP_PUBLIC_KEY", ""), get_storage())
     except (BackupError, StorageError) as exc:
         print(f"[backup] no backup was made: {exc}", file=sys.stderr)
         return 1

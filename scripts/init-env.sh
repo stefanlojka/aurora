@@ -28,4 +28,5 @@ while IFS= read -r line; do
         *) printf '%s\n' "$line" ;;
     esac
 done < .env.example > .env
+mkdir -p -m 700 backups  # otherwise Docker creates it for the backup service, owned by root
 echo "created .env with generated secrets"

@@ -52,3 +52,16 @@ groups:
         labels:
           severity: info
           summary: "More than 60% of recent documents needed review; check for drift"
+      - alert: AuroraBackupOverdue
+        # 36 hours, as in the container's health check (workers/backup/folder.py).
+        expr: time() - aurora_backup_last_success_timestamp_seconds > 36 * 3600
+        for: 30m
+        labels:
+          severity: critical
+          summary: "The newest backup is more than 36 hours old, or there is none"
+      - alert: AuroraBackupsOff
+        expr: aurora_backup_enabled == 0
+        for: 1h
+        labels:
+          severity: warning
+          summary: "Backups are off because no key has been created"

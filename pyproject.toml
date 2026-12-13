@@ -58,7 +58,7 @@ train = [
   "pypdfium2>=4.30",
 ]
 # Only workers.backup and the storage client (app.core.storage).
-backup = ["boto3>=1.35"]
+backup = ["boto3>=1.35", "prometheus-client>=0.21"]
 # One-shot operations (the compose `init` job and admin CLI): migrations, user
 # administration and reproducible model training/registration.
 ops = ["aurora[api]", "aurora[inference]", "aurora[train]"]

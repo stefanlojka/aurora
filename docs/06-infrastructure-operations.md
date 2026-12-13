@@ -68,13 +68,13 @@ for the deployment scenario.
 The operations guide is in [operations/runbook.md](operations/runbook.md). It covers every topic in §6, including **Known limitations**.
 
 - **Compose (§1).** The stack consists of:
-  - `api`, `web`, `worker-ocr`, `worker-inference`, `worker-maintenance`, `scheduler`
+  - `api`, `web`, `worker-ocr`, `worker-inference`, `worker-maintenance`, `scheduler`, `backup`
   - `postgres`, `redis`, `minio`
   - `prometheus`, `grafana`
   - a one-shot `init` job (migrations, buckets, demo users, bootstrap models)
   - optionally `mlflow` (`--profile mlops`)
 
-  PostgreSQL, Redis, MinIO, the API, the workers and the scheduler have compose health checks, and `make up` waits for them. Workers are also monitored through heartbeat metrics and the `AuroraWorkerHeartbeatStale` alert instead.
+  PostgreSQL, Redis, MinIO, the API, the workers, the scheduler and the backup service have compose health checks, and `make up` waits for them. Workers are also monitored through heartbeat metrics and the `AuroraWorkerHeartbeatStale` alert instead.
 - **Configuration (§2).**
   - `.env.example` holds placeholders only, and `make env` generates random secrets.
   - Settings are validated at startup.
@@ -82,13 +82,13 @@ The operations guide is in [operations/runbook.md](operations/runbook.md). It co
 - **Observability (§3).**
   - Every metric listed is exported: see the runbook's metric table.
   - A Grafana dashboard is provisioned.
-  - Seven Prometheus alert rules are defined. Grafana emails them once a mail server is set in `.env` ([runbook](operations/runbook.md#alert-emails)); nothing outside the host notices when the host itself stops.
+  - Nine Prometheus alert rules are defined. Grafana emails them once a mail server is set in `.env` ([runbook](operations/runbook.md#alert-emails)); nothing outside the host notices when the host itself stops.
 - **Reliability (§4)** is covered by [ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md):
   - leases, fencing, bounded backoff, a dead-letter state with reprocessing, a reconciler, and live/ready endpoints;
   - recovery from a real worker hang was observed in practice.
   - **Timeouts (§4) are enforced.** Both workers run the prefork pool, where Celery enforces task time limits. Tesseract has a per-page timeout (`AURORA_OCR_TIMEOUT_SECONDS`, 120 s). A whole OCR task has a soft limit (`AURORA_OCR_TASK_TIMEOUT_SECONDS`, 600 s) and an inference task one too (`AURORA_INFERENCE_TIMEOUT_SECONDS`, 60 s); a task that does not react is killed 60 s later. A killed attempt's lease lapses and the reconciler retries it ([ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md#consequences)). Storage and broker clients have connection timeouts.
 - **Storage and recovery (§5).**
   - Originals and derived artifacts are kept in separate buckets.
-  - Backup and restore are scripted (`make backup`, `scripts/restore.sh`). Backups are encrypted, and CI restores one into an empty system.
+  - Backup and restore are scripted (`make backup`, `scripts/restore.sh`). Backups are encrypted and made daily once a key exists, and CI restores one into an empty system.
   - Retention runs daily at 03:00 UTC on the maintenance worker (`AURORA_RETENTION_DAYS`, default 365; 0 turns it off; [ADR 0014](adr/0014-scheduled-retention-and-maintenance-worker.md)). Page images of replaced runs are deleted after `AURORA_OLD_RUN_FILES_DAYS` (default 30).
 - **Kubernetes (§7).** Not implemented, and `infrastructure/kubernetes/` is empty on purpose. The demo runs on one host, and no scaling or availability requirement yet justifies an orchestrator. Workers already scale horizontally (`--scale`), and the services hold no local state, so moving to Kubernetes would be a packaging change rather than an architectural one.

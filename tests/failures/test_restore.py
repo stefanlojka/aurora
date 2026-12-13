@@ -1,15 +1,20 @@
-"""A backup is restored (scripts/backup.sh and scripts/restore.sh), run with `make failure-test`."""
+"""Backups are made, by hand and by the daily service, and restored. Run with `make failure-test`."""
 
 from __future__ import annotations
 
 import json
 import re
 import subprocess
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from tests.failures.stack import DIR, ENV_FILE, SCRIPT, compose, query, run_script, small_document
+
+BACKUPS = DIR / "backups"
 
 
 def answer_key_script(answer: str | None) -> tuple[int, str]:
@@ -36,11 +41,13 @@ def private_key(stack) -> str:
     assert code == 0 and private != shown
     added = ENV_FILE.read_text().removeprefix(older)
     assert re.fullmatch(r"AURORA_BACKUP_DB_PASSWORD=\w{40}\nAURORA_BACKUP_S3_SECRET_KEY=\w{40}\n"
-                        r"AURORA_BACKUP_PUBLIC_KEY=age1\w{58}\n", added)
+                        r"AURORA_BACKUP_USER=\d+:\d+\nAURORA_BACKUP_PUBLIC_KEY=age1\w{58}\n", added)
     assert ENV_FILE.stat().st_mode & 0o777 == 0o600
     with pytest.raises(AssertionError, match="There is a key already"):
         run_script("backup-key.sh")
+    assert list(BACKUPS.glob("aurora-*")) == []
     compose("up", "--detach", "--wait")  # creates the read-only accounts
+    wait_for("the first backup", lambda: list(BACKUPS.glob("aurora-*")))
     return private
 
 
@@ -75,6 +82,31 @@ def make_backup() -> str:
     path = Path(run_script("backup.sh").split("[backup] done: ")[1].strip())
     assert path.read_bytes().startswith(b"age-encryption.org/v1")
     return f"backups/{path.name}"
+
+
+def miss_two_days() -> set[Path]:
+    """Make every backup two days older, as after a weekend with the computer off."""
+    older = set()
+    for path in sorted(BACKUPS.glob("aurora-*.tar.age")):
+        made = datetime.strptime(path.name, "aurora-%Y%m%dT%H%M%SZ.tar.age").replace(tzinfo=UTC)
+        older.add(path.rename(path.with_name(f"aurora-{made - timedelta(days=2):%Y%m%dT%H%M%SZ}.tar.age")))
+    return older
+
+
+def wait_for(what: str, condition: Callable[[], object], seconds: float = 90):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if found := condition():
+            return found
+        time.sleep(1)
+    raise AssertionError(f"{what}: not within {seconds} s\n{compose('logs', '--tail', '20', 'backup')}")
+
+
+def daily_backup(older: set[Path]) -> str:
+    """Start the service, as the computer does, and wait for the backup it makes on its own."""
+    compose("restart", "backup")
+    new = wait_for("a new backup", lambda: set(BACKUPS.glob("aurora-*.tar.age")) - older)
+    return f"backups/{new.pop().name}"
 
 
 def snapshot(document: str) -> dict:
@@ -118,11 +150,11 @@ def test_a_backup_from_before_an_update_can_be_restored(stack, private_key):
 
 
 def test_a_backup_restores_into_an_empty_system(stack, private_key):
-    """Everything is lost, as on a new machine: the database, the files and the services' accounts."""
+    """With a backup the daily service made. Everything is lost, as on a new machine: the database, the files and the services' accounts."""
     document = stack.upload(small_document())
     assert stack.finish(document, 60)["status"] == "IN_REVIEW"
     approve(stack, document)
-    backup = make_backup()
+    backup = daily_backup(miss_two_days())
     before = snapshot(document)
     # The models too: the fresh installation below trains its own, with other content.
     assert any(name.endswith("/model.joblib") for name, _, _ in before["files"])
@@ -143,7 +175,7 @@ def test_a_wrong_key_or_a_damaged_backup_changes_nothing(stack, private_key):
     document = stack.upload(small_document())
     stack.finish(document, 60)
     intact = DIR / make_backup()
-    damaged, cut_off = DIR / "backups" / "damaged.tar.age", DIR / "backups" / "cut-off.tar.age"
+    damaged, cut_off = BACKUPS / "damaged.tar.age", BACKUPS / "cut-off.tar.age"
     data = bytearray(intact.read_bytes())
     cut_off.write_bytes(data[:len(data) // 2])
     data[len(data) // 2] ^= 1
@@ -156,7 +188,7 @@ def test_a_wrong_key_or_a_damaged_backup_changes_nothing(stack, private_key):
             run_script("restore.sh", str(backup), "--yes", stdin=key)
     assert snapshot(document) == before
     assert compose("ps", "--format", "{{.Name}} {{.ID}}") == started
-    assert list((DIR / "backups").glob(".restore*")) == []  # nothing decrypted is left behind
+    assert list(BACKUPS.glob(".restore*")) == []  # nothing decrypted is left behind
 
 
 def test_the_backup_service_cannot_open_its_own_backups_or_change_data(stack, private_key):
@@ -170,7 +202,7 @@ def test_the_backup_service_cannot_open_its_own_backups_or_change_data(stack, pr
 
 
 def test_no_backup_is_made_without_a_key(stack, private_key):
-    existing = sorted((DIR / "backups").iterdir())
+    existing = sorted(BACKUPS.iterdir())
     settings = ENV_FILE.read_text()
     try:
         ENV_FILE.write_text(f"{settings}AURORA_BACKUP_PUBLIC_KEY=\n")
@@ -178,4 +210,50 @@ def test_no_backup_is_made_without_a_key(stack, private_key):
             run_script("backup.sh")
     finally:
         ENV_FILE.write_text(settings)
-    assert sorted((DIR / "backups").iterdir()) == existing
+    assert sorted(BACKUPS.iterdir()) == existing
+
+
+def health() -> str:
+    """What the container's health check says now; Docker itself asks only every 30 s."""
+    return compose("exec", "-T", "backup", "sh", "-c", "python -m workers.backup.healthcheck || true").strip()
+
+
+def overdue_alert() -> bool:
+    answer = compose("exec", "-T", "prometheus", "wget", "-qO-", "http://localhost:9090/api/v1/alerts")
+    return any(a["labels"]["alertname"] == "AuroraBackupOverdue" for a in json.loads(answer)["data"]["alerts"])
+
+
+def test_a_read_only_folder_is_reported_until_a_backup_works_again(stack, private_key):
+    older = miss_two_days()
+    BACKUPS.chmod(0o500)
+    try:
+        compose("restart", "backup")
+        wait_for("the reason in the log", lambda: "can't write to the backup folder" in compose(
+            "logs", "--since", "1m", "backup"))
+        assert re.fullmatch(r"the newest backup is \d+ h old", health())
+        wait_for("the alert", overdue_alert)
+        assert set(BACKUPS.glob("aurora-*")) == older  # nothing new, and nothing removed
+    finally:
+        BACKUPS.chmod(0o700)
+    daily_backup(older)
+    assert health() == "healthy"
+    wait_for("the end of the alert", lambda: not overdue_alert())
+
+
+def test_a_full_disk_leaves_no_half_backup(stack, private_key):
+    """The container's own /tmp (256 MB, in memory) is the full disk."""
+    out = compose("run", "--rm", "--no-deps", "-T", "backup", "sh", "-c", """
+        touch /tmp/.aurora-backup-folder; head -c 254M /dev/zero > /tmp/other-files
+        python - <<'END'
+from pathlib import Path
+import os
+from app.core.storage import get_storage
+from workers.backup.create import BackupError, create
+try:
+    create(Path("/tmp"), os.environ["AURORA_BACKUP_PUBLIC_KEY"], get_storage())
+except BackupError as exc:
+    print("refused:", exc)
+print(sorted(os.listdir("/tmp")))
+END""")
+    assert "refused: " in out
+    assert out.strip().endswith("['.aurora-backup-folder', 'other-files']")

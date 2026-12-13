@@ -36,6 +36,7 @@ flowchart TB
         inf[worker-inference<br/>Celery, queue: inference<br/>scikit-learn + rules]
         mnt[worker-maintenance<br/>Celery, queue: maintenance<br/>reconcile, retention purge,<br/>files of replaced runs]
         beat[scheduler<br/>Celery beat: reconcile every 60 s,<br/>purge daily 03:00 UTC,<br/>old run files 03:30 UTC]
+        bak[backup<br/>one encrypted file a day,<br/>read-only accounts]
         init[init, one-shot<br/>migrations, buckets, demo users,<br/>train + register bootstrap model]
         pg[(PostgreSQL 17<br/>state, audit, full-text index)]
         redis[(Redis 8<br/>broker, AOF on)]
@@ -44,8 +45,12 @@ flowchart TB
         graf[Grafana dashboard]
     end
     erp[[Integration client]]
+    files[(Backup folder<br/>on the host)]
 
     spa -- HTTPS/JSON --> web
+    bak -- pg_dump --> pg
+    bak -- "read every object" --> minio
+    bak -- "age, public key only" --> files
     web -- "/api/*" --> api
     erp -- "X-API-Key" --> api
     api -- SQL --> pg
@@ -254,6 +259,7 @@ flowchart TB
             winf[worker-inference<br/>prefork x2, metrics :9102]
             wmnt[worker-maintenance<br/>prefork x2, metrics :9103]
             sched[scheduler]
+            bak[backup<br/>metrics :9104]
             init[init, exits 0]
             pg[(postgres :5432)]
             rd[(redis :6379)]
@@ -265,11 +271,13 @@ flowchart TB
         v2[(volume redis-data)]
         v3[(volume minio-data)]
         v4[(volumes prometheus-data, grafana-data)]
+        dir[(folder backups/<br/>or AURORA_BACKUP_DIR)]
     end
     pg --- v1
     rd --- v2
     mn --- v3
     prom --- v4
+    bak --- dir
 ```
 
 | Image | Base | Runs as | Notes |
@@ -278,6 +286,7 @@ flowchart TB
 | `aurora/worker-ocr` | python:3.12-slim + tesseract-ocr-eng, tesseract-ocr-swe | uid 10001 | `.[ocr]` |
 | `aurora/worker-inference` (target `worker`) | python:3.12-slim | uid 10001 | `.[inference]`; also used by the maintenance worker and the scheduler |
 | `aurora/ops` (target `ops`) | worker + `.[ops]` | uid 10001 | one-shot `init`; contains training code and the bootstrap script |
+| `aurora/backup` | python:3.12-slim + age, postgresql-client-17 | the folder's owner (`AURORA_BACKUP_USER`) | `.[backup]` |
 | `aurora/web` | nginx:1.30-alpine, own `nginx.conf` for a non-root user | nginx, uid 101 | static build; CSP and security headers; proxies only `/api/` |
 
 The API's `/metrics` and `/health/*` are not exposed through `web`. Prometheus scrapes them inside the network.
@@ -286,7 +295,7 @@ Health checks:
 
 - api: `/health/ready` checks the database, broker and object storage.
 - postgres, redis and minio have native health checks.
-- The three workers: Celery is ready and the heartbeat is recent. The scheduler: it has ticked recently (`workers/healthcheck.py`).
+- The three workers: Celery is ready and the heartbeat is recent. The scheduler: it has ticked recently. The backup service: the newest backup is under 36 h old, or there is no key (`workers/healthcheck.py`, `workers/backup/healthcheck.py`).
 
 `docker compose up --wait` blocks until all of them pass.
 

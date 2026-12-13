@@ -156,7 +156,7 @@ jobs:
           docker run --rm --entrypoint python aurora/worker-ocr:ci -c "import workers.ocr.app"
           docker run --rm --entrypoint python aurora/worker-inference:ci -c "import workers.inference.app, workers.maintenance.app"
           docker run --rm --entrypoint python aurora/ops:ci -c "import app.cli, ml.training.train_classifier"
-          docker run --rm --entrypoint python aurora/backup:ci -c "import workers.backup.create"
+          docker run --rm --entrypoint python aurora/backup:ci -c "import workers.backup.service"
           docker run --rm --entrypoint sh aurora/backup:ci -c "age --version && pg_dump --version"
           docker run --rm --entrypoint tesseract aurora/worker-ocr:ci --version
           # The default AURORA_OCR_LANGUAGE is eng+swe; osd finds turned pages (ADR 0004).
@@ -200,7 +200,7 @@ jobs:
         run: python3 scripts/check_alert_email.py
       - name: Service logs on failure
         if: failure()
-        run: docker compose logs --tail 200 storage-users api worker-ocr worker-inference worker-maintenance scheduler
+        run: docker compose logs --tail 200 storage-users api worker-ocr worker-inference worker-maintenance scheduler backup
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: failure()
         with:

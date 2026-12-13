@@ -114,7 +114,8 @@ def test_a_deployment_without_a_backup_key_still_starts():
     text = (ROOT / "docker-compose.yml").read_text()
     assert set(re.findall(r"\$\{(AURORA_BACKUP_[A-Z0-9_]+)(:?[-?])", text)) == {
         (name, ":-") for name in ("AURORA_BACKUP_PUBLIC_KEY", "AURORA_BACKUP_DB_ROLE", "AURORA_BACKUP_DB_PASSWORD",
-                                  "AURORA_BACKUP_S3_SECRET_KEY", "AURORA_BACKUP_DIR")}
+                                  "AURORA_BACKUP_S3_SECRET_KEY", "AURORA_BACKUP_DIR", "AURORA_BACKUP_USER")}
+    assert "profiles" not in SERVICES["backup"]
 
 
 def test_the_scheduler_gets_no_database_or_storage_credentials():
