@@ -28,7 +28,7 @@ def _error_headers(exc: AuroraError) -> dict[str, str] | None:
     if exc.status_code == 401:
         return {"WWW-Authenticate": "Bearer"}
     retry_after = exc.details.get("retry_after_seconds")
-    if exc.status_code == 429 and isinstance(retry_after, int):
+    if exc.status_code in {429, 503} and isinstance(retry_after, int):
         return {"Retry-After": str(retry_after)}
     return None
 

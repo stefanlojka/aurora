@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_principal
+from app.api.deps import current_principal, get_db
 from app.api.schemas import (
     Approve,
     ApprovedOut,
@@ -17,7 +17,6 @@ from app.api.schemas import (
     ReviewQueue,
     ReviewQueueItem,
 )
-from app.core.db import get_db
 from app.identity.policy import Principal
 from app.workflows import queries, review
 

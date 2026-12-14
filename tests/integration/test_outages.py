@@ -11,9 +11,10 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_db
 from app.audit.models import AuditEvent
 from app.core.config import get_settings
-from app.core.db import get_db, is_unreachable, utcnow
+from app.core.db import is_unreachable, utcnow
 from app.core.queue import TASK_INFERENCE, TASK_OCR
 from app.core.storage import ObjectStorage, StorageError, StorageUnreachable
 from app.documents.models import Document

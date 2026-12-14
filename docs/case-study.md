@@ -127,7 +127,7 @@ This is reasoning from the design; only the API has been measured under load.
 
 1. **People become the bottleneck first.** Every flagged document needs attention, so a better-calibrated confidence is worth more than a faster worker.
 2. **OCR is next.** It takes seconds per page where classification takes about a millisecond. More OCR workers can be started without a code change.
-3. **Then the database and storage.** They would need replication, a tuned connection pool and a limit on old processing runs, which are currently kept for as long as their document.
+3. **Then the database and storage.** They would need replication and a limit on old processing runs, which are currently kept for as long as their document.
 4. **The API** runs as one process on one core by default. A setting gives it more of both; with two each, it listed documents about 1.7 times as fast.
 
 OCR would be the first candidate for a service of its own, since it already has its own image, permissions and scaling. The rest shares transactions, and splitting it would buy little.

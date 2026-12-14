@@ -7,7 +7,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_principal, dispatcher_dep, settings_dep, storage_dep
+from app.api.deps import current_principal, dispatcher_dep, get_db, settings_dep, storage_dep
 from app.api.schemas import (
     DeleteRequest,
     DocumentDetail,
@@ -27,7 +27,6 @@ from app.api.schemas import (
     UploadResponse,
 )
 from app.core.config import Settings
-from app.core.db import get_db
 from app.core.errors import FileTooLarge, NotFound
 from app.core.queue import Dispatcher
 from app.core.storage import ObjectStorage, StorageError
@@ -38,19 +37,16 @@ from app.workflows import processing, queries, retention
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 
-async def _read_limited(upload: UploadFile, limit: int) -> bytes:
+def _read_limited(upload: UploadFile, limit: int) -> bytes:
     """Read the upload without buffering more than the configured limit."""
-    chunks, size = [], 0
-    while chunk := await upload.read(1024 * 1024):
-        size += len(chunk)
-        if size > limit:
-            raise FileTooLarge(f"The file exceeds the {limit // (1024 * 1024)} MiB limit")
-        chunks.append(chunk)
-    return b"".join(chunks)
+    data = upload.file.read(limit + 1)
+    if len(data) > limit:
+        raise FileTooLarge(f"The file exceeds the {limit // (1024 * 1024)} MiB limit")
+    return data
 
 
 @router.post("", response_model=UploadResponse, status_code=202)
-async def upload_document(
+def upload_document(
     file: UploadFile = File(...),
     access_group: str | None = Form(default=None),
     principal: Principal = Depends(current_principal),
@@ -60,7 +56,7 @@ async def upload_document(
     settings: Settings = Depends(settings_dep),
 ) -> UploadResponse:
     """Upload a PDF or image. Processing is asynchronous: poll the status URL."""
-    data = await _read_limited(file, settings.max_upload_bytes)
+    data = _read_limited(file, settings.max_upload_bytes)
     document, run = processing.submit_document(
         session,
         storage,

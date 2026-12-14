@@ -23,6 +23,10 @@ NAMING_CONVENTION = {
     "pk": "pk_%(table_name)s",
 }
 
+# On top of the pool, for the API's health check and metrics: they don't wait for a turn
+# (app/api/deps.py).
+SPARE_CONNECTIONS = 5
+
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
@@ -48,6 +52,7 @@ def get_engine() -> Engine:
     engine = create_engine(
         settings.database_url,
         pool_size=settings.db_pool_size,
+        max_overflow=SPARE_CONNECTIONS,
         pool_pre_ping=True,
         future=True,
         # Errors are logged, and the values can be search texts, page texts or field values.
@@ -73,18 +78,6 @@ def is_unreachable(exc: OperationalError) -> bool:
     one statement (a timeout, a deadlock)."""
     state = getattr(exc.orig, "sqlstate", None)  # unset when there was no answer at all
     return state is None or state.startswith(("08", "57P"))
-
-
-def get_db() -> Iterator[Session]:
-    """FastAPI dependency: one session per request, rolled back on error."""
-    session = get_session_factory()()
-    try:
-        yield session
-    except Exception:
-        session.rollback()
-        raise
-    finally:
-        session.close()
 
 
 @contextmanager

@@ -50,6 +50,7 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 | 409 | `unknown_position` | `after` is higher than the newest change ([start over](#polling-for-changes)) |
 | 409 | `conflict` / `invalid_state` | duplicate upload (`details.existing_document_id`); approval with unresolved flagged fields or another action not allowed in the document's current state |
 | 413 / 415 / 422 | `file_too_large` / `unsupported_file` / `validation_failed` | upload rejected; `details.reason` gives the cause (for example `encrypted_pdf`, `malformed_pdf`, `too_many_pages`) |
+| 503 | `overloaded` / `database_unavailable` | too many requests at once (wait as long as `Retry-After` says), or the database can't be reached |
 
 ## Main resources
 

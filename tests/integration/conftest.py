@@ -12,11 +12,11 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.api.deps import dispatcher_dep
+from app.api.deps import dispatcher_dep, get_db, unqueued_db
 from app.audit.service import SYSTEM
 from app.core import db_roles
 from app.core.config import get_settings
-from app.core.db import Base, get_db, get_engine, get_session_factory
+from app.core.db import Base, get_engine, get_session_factory
 from app.core.storage import get_storage
 from app.identity import service as identity
 from app.identity.models import Role
@@ -129,6 +129,7 @@ def client(storage, dispatcher, api_sessions):
 
     app = create_app()
     app.dependency_overrides[get_db] = restricted_db
+    app.dependency_overrides[unqueued_db] = restricted_db
     app.dependency_overrides[dispatcher_dep] = lambda: dispatcher
     with TestClient(app) as c:
         yield c

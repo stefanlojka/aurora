@@ -12,10 +12,9 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_principal
+from app.api.deps import current_principal, get_db
 from app.api.schemas import IntegrationChange, IntegrationChangeList, IntegrationResult, IntegrationResultList
 from app.audit import service as audit
-from app.core.db import get_db
 from app.identity.policy import Principal
 from app.workflows import queries
 

@@ -5,9 +5,8 @@ import uuid
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api.deps import requires
+from app.api.deps import get_db, requires
 from app.api.schemas import ModelVersionDetail, ModelVersionOut
-from app.core.db import get_db
 from app.identity.policy import Permission, Principal
 from app.mlops import service as registry
 

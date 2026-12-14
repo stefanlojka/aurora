@@ -16,8 +16,8 @@ import redis
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from app.api.deps import unqueued_db
 from app.api.routers import system
-from app.core.db import get_db
 from app.core.storage import ObjectStorage
 from app.documents.models import DocumentStatus
 from tests.integration.helpers import upload
@@ -72,7 +72,7 @@ def test_the_counters_are_served_while_the_database_is_down(client, monkeypatch)
     monkeypatch.setattr(system, "queue_depths", lambda: {"ocr": 3})
     client.get("/health/live")
     engine = create_engine("postgresql+psycopg://nobody:x@127.0.0.1:1/none")
-    client.app.dependency_overrides[get_db] = lambda: Session(engine)
+    client.app.dependency_overrides[unqueued_db] = lambda: Session(engine)
     found = scrape(client)
     assert (found[up("database")], found[up("queue")]) == (0, 1)
     assert found['aurora_queue_depth{queue="ocr"}'] == 3

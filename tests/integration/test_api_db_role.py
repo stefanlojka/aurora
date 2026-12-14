@@ -10,9 +10,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from app.api.deps import get_db
 from app.core import db_roles
 from app.core.config import Settings
-from app.core.db import Base, get_db
+from app.core.db import Base
 
 pytestmark = pytest.mark.integration
 

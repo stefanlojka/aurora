@@ -152,7 +152,17 @@ Prometheus (`:9090`) scrapes the API (`/metrics`, internal only), the three work
 | 2 | 2 | 320–322 | 251 MB |
 | 2 | 4 | 322–330 | 445–447 MB |
 
-Each process opens up to 20 database connections (`AURORA_DB_POOL_SIZE` plus 10), and PostgreSQL allows 100 for everything. The container's memory limit is 768 MB.
+Each process opens up to 15 database connections: `AURORA_DB_POOL_SIZE` (default 10), plus 5 for the health check and the metrics. PostgreSQL allows 100 for everything. The container's memory limit is 768 MB.
+
+**Too many requests at once.** Each process works on as many requests as `AURORA_DB_POOL_SIZE`; the others wait their turn. After 10 s of waiting the answer is 503 `overloaded`. Before this limit (2026-12-14), many requests at once locked each other up: some held a connection and waited for a thread, while every thread waited for a connection. Lists per second with one process on one core:
+
+| Clients at once | Before | Now, 10 connections | 20 | 40 |
+|---|---|---|---|---|
+| 64 | 103 | 133 | 152 | 129 |
+| 128 | 3, and 37% failed | 124 | 145 | 139 |
+| 256 | not measured | 145 | 143 | 129 |
+
+A larger pool isn't clearly faster, because the processor is the limit; the differences are within what repeated runs vary by.
 
 | Alert (`infrastructure/monitoring/prometheus/alerts.yml`) | Fires when | First response |
 |---|---|---|

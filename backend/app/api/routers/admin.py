@@ -6,7 +6,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_principal, requires, settings_dep
+from app.api.deps import current_principal, get_db, requires, settings_dep
 from app.api.schemas import (
     ApiKeyCreate,
     ApiKeyOut,
@@ -21,7 +21,6 @@ from app.api.schemas import (
 )
 from app.audit import service as audit
 from app.core.config import Settings
-from app.core.db import get_db
 from app.core.errors import ValidationFailed
 from app.identity import service as identity
 from app.identity.models import Role

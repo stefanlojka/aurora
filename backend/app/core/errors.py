@@ -67,6 +67,13 @@ class DatabaseUnavailable(AuroraError):
     code = "database_unavailable"
 
 
+class Overloaded(AuroraError):
+    """Too many requests at once; `retry_after_seconds` becomes the Retry-After header."""
+
+    status_code = 503
+    code = "overloaded"
+
+
 class FileTooLarge(AuroraError):
     status_code = 413
     code = "file_too_large"

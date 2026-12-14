@@ -3,10 +3,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_principal, settings_dep
+from app.api.deps import current_principal, get_db, settings_dep
 from app.api.schemas import MeOut, TokenRequest, TokenResponse
 from app.core.config import Settings
-from app.core.db import get_db
 from app.identity import service as identity
 from app.identity.models import User
 from app.identity.policy import ROLE_PERMISSIONS, Principal

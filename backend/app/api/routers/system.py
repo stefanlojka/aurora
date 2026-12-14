@@ -11,9 +11,9 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_principal
+from app.api.deps import current_principal, get_db, unqueued_db
 from app.core import metrics
-from app.core.db import get_db, get_engine, utcnow
+from app.core.db import get_engine, utcnow
 from app.core.queue import ping_broker, queue_depths
 from app.core.storage import get_storage
 from app.documents.models import Document, DocumentStatus
@@ -52,7 +52,7 @@ def ready(response: Response) -> dict:
 
 
 @router.get("/metrics", include_in_schema=False)
-def prometheus_metrics(session: Session = Depends(get_db)) -> Response:
+def prometheus_metrics(session: Session = Depends(unqueued_db)) -> Response:
     state = CollectorRegistry()
     state.register(_State(session))
     text_format = generate_latest(metrics.registry()) + generate_latest(state)
