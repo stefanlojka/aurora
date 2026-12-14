@@ -66,3 +66,5 @@ class InferenceOutput(BaseModel):
     fields: list[FieldOutput]
     extractor_version: str
     field_threshold: float
+    # Something on the document puts the month first. AURORA_DATE_ORDER doesn't apply to it.
+    shows_month_first: bool = False

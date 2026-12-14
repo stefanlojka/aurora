@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import io
 import uuid
 from datetime import timedelta
 
 import pytest
+from reportlab.pdfgen import canvas
 from sqlalchemy import func, select, update
 
 from app.audit.models import AuditEvent
@@ -482,3 +484,39 @@ def test_overview_counts_processed_documents(client, auth, dispatcher, productio
     assert response.status_code == 200
     routing = response.json()["routing"]
     assert sum(routing.values()) == 1 and set(routing) <= {"straight_through", "review_required"}
+
+
+@pytest.mark.parametrize(("setting", "printed", "read_as", "flagged", "settled"), [
+    ("unknown", "", "2026-04-03", True, []),
+    ("day-first", "", "2026-04-03", False, ["letter_date"]),
+    # The document shows both orders: the setting doesn't apply to it.
+    ("day-first", "Valid from 30/09/2026 to 10/29/2026", "2026-04-03", True, []),
+    # It shows month first only: its dates are read that way, whatever the setting says.
+    ("day-first", "Printed 10/29/2026", "2026-03-04", False, []),
+])
+def test_the_operators_date_order_settles_unclear_dates(
+        client, auth, dispatcher, production_model, session, monkeypatch,
+        setting, printed, read_as, flagged, settled):
+    monkeypatch.setattr(get_settings(), "date_order", setting)
+    pdf = io.BytesIO()
+    page = canvas.Canvas(pdf)
+    lines = ("From: Lakeside County", "To: Nora Wikström", "Date: 03/04/2026", "Subject: Your request",
+             "Dear Nora Wikström,", "Thank you for your letter. We have received your request and will",
+             "answer it as soon as possible.", printed, "Kind regards,", "Lakeside County")
+    for i, line in enumerate(lines):
+        page.drawString(60, 780 - 22 * i, line)
+    page.save()
+    r = upload(client, auth("social"), "letter.pdf", "social-services", pdf.getvalue())
+    assert r.status_code == 202, r.text
+    doc_id, run_id = r.json()["document"]["id"], r.json()["run_id"]
+    process(run_id, dispatcher)
+
+    results = client.get(f"/api/v1/documents/{doc_id}/results", headers=auth("social")).json()
+    field = next(f for f in results["fields"] if f["name"] == "letter_date")
+    assert field["value"] == read_as
+    assert any("month-first" in r["message"] for r in field["review_reasons"]) is flagged
+    run = session.get(ProcessingRun, uuid.UUID(run_id))
+    assert run.routing["dates_settled_by_setting"] == settled
+    event = session.scalar(select(AuditEvent).where(AuditEvent.action == "routing.decided"))
+    assert event.details["dates_settled_by_setting"] == settled
+    assert client.get("/api/v1/admin/config", headers=auth("admin")).json()["date_order"] == setting

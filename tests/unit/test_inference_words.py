@@ -78,3 +78,14 @@ def test_word_boxes_find_a_contract_number_the_text_separates_from_its_label():
                 FakeStorage({"pages": [{"page_number": 1, "tokens": tokens}]}), "doc", "run")
     field = next(f for f in out.fields if f.name == "contract_number")
     assert [field.bboxes[0].x0, field.bboxes[0].y1] == [0.39, 0.046]
+
+
+def test_the_worker_reports_a_month_first_date_on_any_page():
+    model = LoadedModel("id", "m", "1", "d", 0.9, 0.5, FakeClassifier())
+
+    def shown(*pages):
+        numbered = [(i, text, 0.9) for i, text in enumerate(pages, start=1)]
+        return infer(model, numbered, FakeStorage(None), "doc", "run").shows_month_first
+
+    assert shown(TEXT, "Invoice date 03/04/2026") is False
+    assert shown(TEXT, "Invoice date 03/04/2026", "Printed 04/18/2026") is True

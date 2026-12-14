@@ -21,6 +21,8 @@ Automated results go into decisions about invoices, contracts and social-insuran
 
 **Thresholds are selected on the validation split, not by hand.** The rule is: the lowest threshold whose accepted predictions reach ≥ 99% accuracy (classification) or ≥ 97% precision (fields). The thresholds ship inside the model package and are reported on test. Environment overrides exist for operations.
 
+**An operator can settle unclear dates** (added 2026-12-14). With `AURORA_DATE_ORDER=day-first`, the hint `date_order_unknown` no longer sends a field to review, unless something on the document puts the month first. It's off by default, because only the operator knows where the documents come from, and it's wrong for installations that receive American documents. The routing lists the dates it settled. Values don't change: unclear dates are read day first either way. [Evidence](../evaluation/unnecessary-reviews.md#step-2-now-a-setting-for-the-operator-built-2026-12-14).
+
 **Straight-through documents still need one human approval by default** (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH=false`). Turning on auto-approval is a business decision, not a technical default.
 
 **Review mechanics:**

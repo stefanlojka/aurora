@@ -98,6 +98,7 @@ def complete_inference(
     routing = route(
         cls, output.fields, outcomes, classification_threshold=cls_threshold,
         field_threshold=fld_threshold,
+        dates_are_day_first=settings.date_order == "day-first" and not output.shows_month_first,
     )
 
     _store_prediction(session, run, cls, cls_threshold)
@@ -215,6 +216,7 @@ def _record_decision(
             "decision": decision,
             "document_reasons": [r["code"] for r in routing.document_reasons],
             "fields_flagged": sorted(routing.field_reasons),
+            "dates_settled_by_setting": sorted(routing.dates_settled_by_setting),
         },
     }
     for action, details in events.items():

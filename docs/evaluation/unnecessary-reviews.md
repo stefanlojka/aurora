@@ -1,6 +1,6 @@
 # Fewer unnecessary reviews (planned)
 
-**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting is proposed in its place. Steps 3 and 4 aren't started. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
+**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Steps 3 and 4 aren't started. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
 
 A review is *unnecessary* here when a document is flagged although its type and every field are right. By default a person approves every document anyway (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH=false`). What can be saved is confirming flagged fields that are right, not opening the document.
 
@@ -61,12 +61,24 @@ Other signs on the page don't help either:
 - **A euro sign or `EUR`** also appears on month-first documents (2 CUAD contracts; 6 filled US forms, as the OCR read them).
 - **A valid IBAN** appears on none of the third-party training documents, so there is no evidence about it. On validation it would save nothing.
 
-**Proposed instead: a setting for the operator** (the former open decision; not decided yet). `AURORA_DATE_ORDER=day-first` says that this installation's documents are day first. It would be off by default.
+### Step 2, now: a setting for the operator (built 2026-12-14)
 
-- A document that shows a month-first order itself still wins.
-- Unclear dates are already read as day first, so only the warning changes. That can be decided in the routing, without a new model version.
-- **What it would save,** simulated on validation: unnecessary reviews fall from 123 to 59, and unflagged errors rise from 30 to 32. In both extra documents another field is wrong, not the date. Together with step 3: at best 1, with up to 38 unflagged errors.
-- **Risk:** a month-first document that doesn't show its order is read wrongly without a warning. The setting only suits operators who don't receive any.
+`AURORA_DATE_ORDER=day-first` says that no month-first documents arrive at this installation. It's `unknown`, so off, by default.
+
+- **It only ends the warning.** Unclear dates are read day first with or without it, so it needs no new model version. Other warnings on the same date stay.
+- **The document comes first.** If it shows a month-first order and nothing else, its dates are read that way, as before. If it shows both orders, the warning stays. `March 4, 2026` counts as month first here.
+- **It leaves a trace:** the routing record and the audit event `routing.decided` list the dates it settled.
+
+Measured on validation, where every document is day first ([report](review-load-1.1.6.md)):
+
+| | Off | On |
+|---|---|---|
+| Flagged, nothing wrong | 123 | **67** |
+| Not flagged, something wrong | 30 | 32 |
+
+In both extra documents another field is wrong, not the date. An earlier simulation gave 59 instead of 67: it didn't count `March 4, 2026` as a reason to keep the warning.
+
+**The risk, measured on the third-party training splits.** On the US forms, 34 unclear dates have the warning, and all 34 are read wrongly. With the setting on, **27 of them would have no warning**, because nothing else on those forms shows the order. The setting is therefore only for operators who receive no American documents.
 
 ### Step 3: suppliers a person has already confirmed
 
@@ -76,7 +88,7 @@ The vendor warning is right to exist: on VRDU's real invoices, unlabelled names 
 - The document page says why there is no warning ("Known supplier: confirmed on 2 earlier invoices"), and the routing record stores it.
 - **Security:** the inference worker can't read approved results today and shouldn't get all of them. It gets one database function that takes a name and an IBAN and returns a count. ADR 0007 and the role tests are updated.
 - **Passes if** tests cover: first and second invoice, new IBAN, invalid IBAN, corrected vendor, automatic approval, withdrawn and deleted results.
-- **Its benefit can't be measured here.** Synthetic suppliers are random, so none repeats in a realistic way. At most, this step alone brings the 123 down to 72.
+- **Its benefit can't be measured here.** Synthetic suppliers are random, so none repeats in a realistic way. At most, this step alone brings the 123 down to 72, and together with the setting to 10.
 - **Its cost:** in the simulation with every vendor warning gone, unflagged errors rise from 30 to 36. In five of the six another field is wrong, which a reviewer might have noticed while checking the vendor. In one the vendor itself is wrong. (Corrected on 2026-12-14: this said another field in all six.)
 
 ### Step 4: how many examples a new layout needs (experiment)

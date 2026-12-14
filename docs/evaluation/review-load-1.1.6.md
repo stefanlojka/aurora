@@ -11,8 +11,11 @@ Written by `scripts/measure_reviews.py`. It runs the 600 synthetic **validation*
 | All documents | 600 | 123 | 94 | 353 | 30 |
 | Clean | 448 | 109 | 17 | 322 | 0 |
 | With simulated OCR noise | 152 | 14 | 77 | 31 | 30 |
+| All, with `AURORA_DATE_ORDER=day-first` | 600 | 67 | 92 | 409 | 32 |
 
 "Something wrong" means a wrong document type, or a field whose value is wrong, missing or found although the document has none.
+
+The last row is what the setting would change on these documents, which are all day first. It is off by default, and all other numbers here are without it.
 
 ## Why documents were flagged although nothing was wrong
 

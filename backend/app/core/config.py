@@ -142,6 +142,10 @@ class Settings(BaseSettings):
     # model version) are used. Setting these overrides the model defaults.
     classification_threshold_override: float | None = None
     field_threshold_override: float | None = None
+    # What the operator knows about the documents: "day-first" ends the question whether 03/04/2026
+    # is in March or April, except on a document that shows a month-first date. Only for
+    # installations that receive no month-first documents: those would be read wrongly, unflagged.
+    date_order: Literal["unknown", "day-first"] = "unknown"
     # AI governance: approval always requires a human by default. Enabling this
     # lets results with no review reasons be approved by the system actor.
     auto_approve_straight_through: bool = False

@@ -1,5 +1,6 @@
 import pytest
 
+from app.core.config import Settings
 from app.workflows.contracts import ClassificationOutput, FieldOutput
 from app.workflows.processing.routing import route
 from app.workflows.validation import RuleOutcome
@@ -122,3 +123,36 @@ def test_every_extractor_hint_has_a_reviewer_message(hint, words):
     r = route(classification(0.99), fs, [], classification_threshold=0.9, field_threshold=0.5)
     reason = r.field_reasons["sender"][0]
     assert reason["code"] == "extraction_uncertain" and words in reason["message"]
+
+
+def route_dates(hints: list[str], confidence: float = 0.99, **options):
+    fs = fields(confidence)
+    fs[1] = fs[1].model_copy(update={"review_hints": hints})
+    return route(classification(0.99), fs, [], classification_threshold=0.9, field_threshold=0.5, **options)
+
+
+def test_the_operators_date_order_answers_the_question_and_is_recorded():
+    asked = route_dates(["date_order_unknown"])
+    assert asked.review_required and asked.as_dict()["dates_settled_by_setting"] == []
+    settled = route_dates(["date_order_unknown"], dates_are_day_first=True)
+    assert not settled.review_required
+    assert settled.as_dict()["dates_settled_by_setting"] == ["letter_date"]
+
+
+def test_the_operators_date_order_answers_nothing_else():
+    r = route_dates(["date_order_unknown", "ocr_low_confidence"], confidence=0.4, dates_are_day_first=True)
+    assert [x["code"] for x in r.field_reasons["letter_date"]] == ["extraction_uncertain", "field_low_confidence"]
+    assert "low confidence" in r.field_reasons["letter_date"][0]["message"]
+    assert route_dates([], dates_are_day_first=True).dates_settled_by_setting == []
+
+
+def test_the_date_order_is_unknown_unless_the_operator_says_day_first(monkeypatch):
+    monkeypatch.delenv("AURORA_DATE_ORDER", raising=False)
+    assert Settings(_env_file=None, profile="test").date_order == "unknown"
+    monkeypatch.setenv("AURORA_DATE_ORDER", "")  # a line without a value in .env
+    assert Settings(_env_file=None, profile="test").date_order == "unknown"
+    monkeypatch.setenv("AURORA_DATE_ORDER", "day-first")
+    assert Settings(_env_file=None, profile="test").date_order == "day-first"
+    monkeypatch.setenv("AURORA_DATE_ORDER", "month-first")  # dates aren't read that way
+    with pytest.raises(ValueError, match="day-first"):
+        Settings(_env_file=None, profile="test")

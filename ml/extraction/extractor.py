@@ -468,9 +468,7 @@ _DMY_HINT = re.compile(r"\bdd[\s/|il1.\-]{0,2}mm[\s/|il1.\-]{0,2}yy(?:yy)?\b|"
 _NUMERIC_DATE = re.compile(r"(?<!\d)(\d{1,2})[./](\d{1,2})[./]\d{4}(?!\d)")
 
 
-def date_order(pages: list[str]) -> str | None:
-    """The document's numeric date order, "mdy" or "dmy", or None when nothing on it says, or
-    it says both."""
+def _order_votes(pages: list[str]) -> dict[str, bool]:
     text = "\n".join(pages)
     votes = {"mdy": bool(_MDY_HINT.search(text)), "dmy": bool(_DMY_HINT.search(text))}
     for m in _NUMERIC_DATE.finditer(text):
@@ -479,7 +477,13 @@ def date_order(pages: list[str]) -> str | None:
             votes["dmy"] = True
         elif 12 < b <= 31 and 1 <= a <= 12:
             votes["mdy"] = True
-    found = [k for k, v in votes.items() if v]
+    return votes
+
+
+def date_order(pages: list[str]) -> str | None:
+    """The document's numeric date order, "mdy" or "dmy", or None when nothing on it says, or
+    it says both."""
+    found = [k for k, v in _order_votes(pages).items() if v]
     return found[0] if len(found) == 1 else None
 
 
@@ -494,10 +498,25 @@ _PERIODS = (
 )
 
 
+def _with_long_years(pages: list[str]) -> list[str]:
+    short = re.compile(rf"(?<![\d/-]){_SHORT_DATE}(?![\d/-])")
+    return [short.sub(lambda m: p.expand_short_year(m[0]) or m[0], t) for t in pages]
+
+
 def _short_date_order(pages: list[str]) -> str | None:
     """date_order, with two-digit years as evidence too: "05/28/20" has its month first."""
-    short = re.compile(rf"(?<![\d/-]){_SHORT_DATE}(?![\d/-])")
-    return date_order([short.sub(lambda m: p.expand_short_year(m[0]) or m[0], t) for t in pages])
+    return date_order(_with_long_years(pages))
+
+
+_WRITTEN_MONTH_FIRST = re.compile(rf"\b(?:{p.MONTH_ALT})\.?\s+\d{{1,2}},\s*\d{{4}}\b", re.IGNORECASE)
+
+
+def shows_month_first(pages: list[str]) -> bool:
+    """Whether anything on the document puts the month first, also when something else puts the
+    day first: a numeric date or a printed format, with two-digit years too, or "March 4, 2026".
+    Not used to read a date. It keeps `date_order_unknown` where an operator's setting would
+    otherwise answer it (backend/app/workflows/processing/routing.py)."""
+    return _order_votes(_with_long_years(pages))["mdy"] or any(_WRITTEN_MONTH_FIRST.search(t) for t in pages)
 
 
 def _ocr_factor(page_confidence: float | None) -> float:

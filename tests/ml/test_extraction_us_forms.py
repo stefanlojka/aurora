@@ -10,6 +10,7 @@ from ml.extraction.extractor import (
     NAME_ROLE_UNCLEAR,
     RuleBasedExtractor,
     date_order,
+    shows_month_first,
 )
 
 ex = RuleBasedExtractor()
@@ -33,6 +34,23 @@ def _get(doc_type: str, text: str, name: str):
 ])
 def test_the_documents_date_order_comes_from_the_document(pages, expected):
     assert date_order(pages) == expected
+
+
+@pytest.mark.parametrize("pages,expected", [
+    (["Date: 03/04/2025"], False),
+    (["Datum 30.09.2023", "Date: 03/04/2025"], False),
+    (["4 March 2025, then 03/04/2025"], False),
+    (["Ref 98/07/1987"], False),                            # misread: no evidence
+    (["Expires 09/30/2023"], True),
+    (["04.18.2018"], True),                                 # full stops too (a CUAD contract)
+    (["Signed 04/03/2025 (mm/dd/yyyy)"], True),
+    (["Date: 03/04/2025", "Flight 05/28/20"], True),        # on another page, with a short year
+    (["from 30/09/2023 to 10/29/2023"], True),              # also when something is day first
+    (["March 4, 2025"], True),
+    (["Sept. 4, 2025"], True),
+])
+def test_anything_month_first_on_the_document_is_noticed(pages, expected):
+    assert shows_month_first(pages) is expected
 
 
 def test_a_numeric_date_is_read_in_the_order_given_or_the_only_valid_one():

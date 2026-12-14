@@ -21,6 +21,8 @@ class Routing:
     field_reasons: dict[str, list[dict]] = field(default_factory=dict)
     classification_threshold: float = 0.0
     field_threshold: float = 0.0
+    # Dates that were left unflagged only because the operator set AURORA_DATE_ORDER.
+    dates_settled_by_setting: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {
@@ -30,8 +32,12 @@ class Routing:
             "field_reasons": self.field_reasons,
             "classification_threshold": self.classification_threshold,
             "field_threshold": self.field_threshold,
+            "dates_settled_by_setting": self.dates_settled_by_setting,
         }
 
+
+# The extractor's hint for a date it read day first although it could be month first.
+DATE_ORDER_UNKNOWN = "date_order_unknown"
 
 REVIEW_HINT_MESSAGES = {
     "possibly_truncated": "The value ends at a line break without a terminator and may be incomplete",
@@ -54,7 +60,7 @@ REVIEW_HINT_MESSAGES = {
         "No label such as \"Vendor:\" names this company; check that it issued the invoice and isn't "
         "the customer"
     ),
-    "date_order_unknown": (
+    DATE_ORDER_UNKNOWN: (
         "The date could be day-first or month-first and the document does not show which; check it"
     ),
 }
@@ -79,7 +85,10 @@ def route(
     *,
     classification_threshold: float,
     field_threshold: float,
+    dates_are_day_first: bool = False,
 ) -> Routing:
+    """`dates_are_day_first`: unclear dates need no review, because the operator says so and the
+    document shows nothing else. The extractor reads them day first already."""
     routing = Routing(
         review_required=False,
         classification_threshold=classification_threshold,
@@ -110,6 +119,9 @@ def route(
                 add(spec.name, "field_likely_missed", _likely_missed_message(spec.label))
             continue
         for hint in out.review_hints:
+            if hint == DATE_ORDER_UNKNOWN and dates_are_day_first:
+                routing.dates_settled_by_setting.append(spec.name)
+                continue
             add(spec.name, "extraction_uncertain", REVIEW_HINT_MESSAGES.get(hint, hint))
         if out.confidence is not None and out.confidence < field_threshold:
             add(

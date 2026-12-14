@@ -23,6 +23,10 @@ All configuration is in environment variables, prefixed `AURORA_`. It is read by
 - The effective, secret-free configuration is visible to admins at `GET /api/v1/admin/config`.
 - Notable settings:
   - Thresholds: `AURORA_CLASSIFICATION_THRESHOLD_OVERRIDE` and `AURORA_FIELD_THRESHOLD_OVERRIDE`. By default, the model's validated thresholds apply.
+  - `AURORA_DATE_ORDER` (default `unknown`). `day-first` says that no month-first (American) documents arrive here, and ends the question whether `03/04/2026` is in March or April. It takes effect with `make up`, for documents processed from then on.
+    - AURORA still asks when a document shows a month-first date as well, and reads the dates as month first when it shows nothing else.
+    - **Don't use it if American documents can arrive.** On American forms in the training data it would have silenced 27 of 34 correct warnings ([measurement](../evaluation/unnecessary-reviews.md#step-2-now-a-setting-for-the-operator-built-2026-12-14)).
+    - Each run records which dates the setting settled (`dates_settled_by_setting` in its routing and in the audit event `routing.decided`).
   - `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` (default off).
   - `AURORA_STAGE_MAX_ATTEMPTS`, `AURORA_STAGE_LEASE_SECONDS` and `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
   - `AURORA_OCR_TIMEOUT_SECONDS` (one Tesseract call) and `AURORA_OCR_TASK_TIMEOUT_SECONDS` (a whole OCR task; it plus 60 s must stay below `AURORA_STAGE_MAX_RUNTIME_SECONDS`, which startup validation enforces). `AURORA_INFERENCE_TIMEOUT_SECONDS` is the same budget for an inference task (default 60 s, same rule). `AURORA_OCR_CONCURRENCY` and `AURORA_INFERENCE_CONCURRENCY` set the number of worker processes per container (default 2 each).

@@ -45,6 +45,16 @@ def test_a_warning_on_a_right_value_is_an_unnecessary_review():
     assert judged["flagged"] and not judged["faulty"]
 
 
+def test_the_day_first_setting_is_measured_as_the_worker_applies_it():
+    assert not R.judge(model(), letter(date="03/04/2026"), "day-first")["flagged"]
+    both_orders = letter(date="03/04/2026")
+    both_orders.pages.append("Printed 04/18/2026, valid until 30/09/2026")
+    assert R.judge(model(), both_orders, "day-first")["flagged"]
+    result = R.measure(model(), {"extractor_version": "rules-x"}, [letter(date="03/04/2026")])
+    assert result["groups"]["all"]["flagged"]["nothing_wrong"] == 1
+    assert result["with_day_first_setting"]["flagged"]["nothing_wrong"] == 0
+
+
 def test_a_warning_on_a_wrong_value_is_a_needed_review():
     judged = R.judge(model(), letter(date="03/04/2026", letter_date="2026-03-04"))
     assert judged["wrong"] == {"letter_date"} and judged["flagged"] and judged["faulty"]
@@ -136,6 +146,8 @@ def test_the_check_wants_a_report_whose_text_matches_its_numbers(small_run):
     (("groups", "all", "flagged", "nothing_wrong"), -3, 1),
     (("groups", "all", "unnecessary_by_reasons", "a new reason"), 2, 0),
     (("groups", "all", "unnecessary_by_reasons", "a new reason"), 3, 1),
+    (("with_day_first_setting", "flagged", "nothing_wrong"), 2, 0),
+    (("with_day_first_setting", "flagged", "nothing_wrong"), 3, 1),
     (("thresholds", "field"), 0.1, 1),
 ])
 def test_the_check_tolerates_two_documents_and_nothing_else(path, change, problems):

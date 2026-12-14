@@ -93,8 +93,9 @@ def wrong_fields(expected: dict[str, str | None], found: dict[str, str | None]) 
             and not (expected.get(name) and found.get(name) and _eq(expected[name], found[name]))}
 
 
-def judge(model: LoadedModel, document: SyntheticDocument) -> dict:
-    """One document through extraction, validation and routing, compared with the truth."""
+def judge(model: LoadedModel, document: SyntheticDocument, date_order: str = "unknown") -> dict:
+    """One document through extraction, validation and routing, compared with the truth.
+    `date_order`: the operator's setting AURORA_DATE_ORDER."""
     pages = [(i, text, None) for i, text in enumerate(document.pages, start=1)]
     output = infer(model, pages, NoOcrArtifact(), document.doc_id, "measured")
     label = output.classification.label
@@ -102,7 +103,8 @@ def judge(model: LoadedModel, document: SyntheticDocument) -> dict:
     values = {spec.name: by_name.get(spec.name) for spec in fields_for(label)}
     routing = route(output.classification, output.fields, validation.validate(label, values, TODAY),
                     classification_threshold=model.classification_threshold,
-                    field_threshold=model.field_threshold)
+                    field_threshold=model.field_threshold,
+                    dates_are_day_first=date_order == "day-first" and not output.shows_month_first)
     wrong = wrong_fields(document.fields, values)
     return {"flagged": routing.review_required, "reasons": reasons(routing), "wrong": wrong,
             "faulty": bool(wrong) or label != document.label}
@@ -146,6 +148,7 @@ def measure(model: LoadedModel, metadata: dict, documents: list[SyntheticDocumen
         "today": TODAY.isoformat(),
         "groups": {key: summarize([j for d, j in judged if chosen(d)])
                    for key, (_, chosen) in GROUPS.items()},
+        "with_day_first_setting": summarize([judge(model, d, "day-first") for d in documents]),
     }
 
 
@@ -161,7 +164,7 @@ def differences(published: dict, measured: dict) -> list[str]:
     old, new = counts(published), counts(measured)
     found = []
     for path in sorted(old.keys() | new.keys()):
-        is_count = path.startswith("/groups/")
+        is_count = path.startswith(("/groups/", "/with_day_first_setting/"))
         a, b = (x.get(path, 0 if is_count else None) for x in (old, new))
         if abs(a - b) > TOLERATED_DOCUMENTS if is_count else a != b:
             found.append(f"{path}: published {a}, measured {b}")
@@ -208,10 +211,17 @@ def render(result: dict) -> str:
         lines.append(f"| {title} | {g['documents']} | {g['flagged']['nothing_wrong']} | "
                      f"{g['flagged']['something_wrong']} | {g['not_flagged']['nothing_wrong']} | "
                      f"{g['not_flagged']['something_wrong']} |")
+    g = result["with_day_first_setting"]
     lines += [
+        f"| All, with `AURORA_DATE_ORDER=day-first` | {g['documents']} | {g['flagged']['nothing_wrong']} | "
+        f"{g['flagged']['something_wrong']} | {g['not_flagged']['nothing_wrong']} | "
+        f"{g['not_flagged']['something_wrong']} |",
         "",
         "\"Something wrong\" means a wrong document type, or a field whose value is wrong, missing or "
         "found although the document has none.",
+        "",
+        "The last row is what the setting would change on these documents, which are all day first. It is "
+        "off by default, and all other numbers here are without it.",
         "",
         "## Why documents were flagged although nothing was wrong",
         "",
