@@ -1,6 +1,6 @@
 # Fewer unnecessary reviews (planned)
 
-**Status:** planned on 2026-12-14. Step 1 is done, steps 2 to 4 aren't started. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
+**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting is proposed in its place. Steps 3 and 4 aren't started. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
 
 A review is *unnecessary* here when a document is flagged although its type and every field are right. By default a person approves every document anyway (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH=false`). What can be saved is confirming flagged fields that are right, not opening the document.
 
@@ -28,7 +28,7 @@ The reasons behind the 123:
 
 ## Why not recalibrate
 
-The 28.1% are 225 of 800 test documents, and 225 test documents use layouts the model never saw. The report doesn't say whether they are the same documents; the next release's will (step 2). The evidence from training data points the same way:
+The 28.1% are 225 of 800 test documents, and 225 test documents use layouts the model never saw. The report doesn't say whether they are the same documents; the next release's will. The evidence from training data points the same way:
 
 | | Flagged because of the type |
 |---|---|
@@ -48,15 +48,25 @@ Each step is a separate change, with tests, and is committed only after approval
 - `scripts/measure_reviews.py` (`make review-load`) runs a model package through the inference worker's own code, the validation rules and the routing, and writes [`review-load-1.1.6.md`](review-load-1.1.6.md) and `.json`: the tables above, for all documents, clean ones and noisy ones, and how often each warning was right. It lives in `scripts/` because `ml` may not import the application.
 - It reads the validation split only. CI runs it again after training and fails if the published report isn't what the code measures.
 - The sentences that named recalibration as the next step are corrected.
-- **Moved to step 2:** the review rate of known and unseen layouts on the test split. CI compares the training report with the published one, so adding the number now would have meant measuring the test split outside a release.
+- **Left for the next model release:** the review rate of known and unseen layouts on the test split. CI compares the training report with the published one, so adding the number now would have meant measuring the test split outside a release.
 
-### Step 2: dates with full stops are day first (`rules-1.9.0`, model 1.1.7)
+### Step 2: dates with full stops are day first (stopped 2026-12-14, not built)
 
-`03.04.2026` is a day-first notation, so it needs no warning. `03/04/2026` can be either and keeps it. A document that shows month-first order elsewhere still wins.
+The idea was that `03.04.2026` is always a day-first notation and needs no warning. The plan required a check of the third-party training splits first, and ruled the rule out if any date with full stops had its month first.
 
-- **Check first, on training splits only** (US forms, FATURA, CUAD, VRDU): does any date with full stops have its month first? An OCR that reads `/` as `.` would produce one. If one is found, the rule isn't built this way.
-- **Passes if,** on validation, unnecessary reviews fall from 123 to at most 89 (the number a simulation gave), unflagged errors stay at 30 and no extracted value changes.
-- **Release:** the training report also gets the review rate of known and unseen layouts on the test split. All existing gates, with the synthetic test split measured once as for every version. Third-party test splits aren't read.
+**The check found some.** One of CUAD's 408 training contracts carries a footer stamp such as `04.18.2018` on 21 pages. On such a document, a date like `04.05.2018` could be read wrongly without a warning. FATURA's and the US forms' training splits have no dates with full stops, and VRDU's has two that could be either. No code was changed.
+
+Other signs on the page don't help either:
+
+- **A euro sign or `EUR`** also appears on month-first documents (2 CUAD contracts; 6 filled US forms, as the OCR read them).
+- **A valid IBAN** appears on none of the third-party training documents, so there is no evidence about it. On validation it would save nothing.
+
+**Proposed instead: a setting for the operator** (the former open decision; not decided yet). `AURORA_DATE_ORDER=day-first` says that this installation's documents are day first. It would be off by default.
+
+- A document that shows a month-first order itself still wins.
+- Unclear dates are already read as day first, so only the warning changes. That can be decided in the routing, without a new model version.
+- **What it would save,** simulated on validation: unnecessary reviews fall from 123 to 59, and unflagged errors rise from 30 to 32. In both extra documents another field is wrong, not the date. Together with step 3: at best 1, with up to 38 unflagged errors.
+- **Risk:** a month-first document that doesn't show its order is read wrongly without a warning. The setting only suits operators who don't receive any.
 
 ### Step 3: suppliers a person has already confirmed
 
@@ -66,8 +76,8 @@ The vendor warning is right to exist: on VRDU's real invoices, unlabelled names 
 - The document page says why there is no warning ("Known supplier: confirmed on 2 earlier invoices"), and the routing record stores it.
 - **Security:** the inference worker can't read approved results today and shouldn't get all of them. It gets one database function that takes a name and an IBAN and returns a count. ADR 0007 and the role tests are updated.
 - **Passes if** tests cover: first and second invoice, new IBAN, invalid IBAN, corrected vendor, automatic approval, withdrawn and deleted results.
-- **Its benefit can't be measured here.** Synthetic suppliers are random, so none repeats in a realistic way. At most, steps 2 and 3 together bring the 123 down to 37.
-- **Its cost:** in the simulation with every vendor warning gone, unflagged errors rise from 30 to 36. Those six documents have an error in another field, which a reviewer might have noticed while checking the vendor.
+- **Its benefit can't be measured here.** Synthetic suppliers are random, so none repeats in a realistic way. At most, this step alone brings the 123 down to 72.
+- **Its cost:** in the simulation with every vendor warning gone, unflagged errors rise from 30 to 36. In five of the six another field is wrong, which a reviewer might have noticed while checking the vendor. In one the vendor itself is wrong. (Corrected on 2026-12-14: this said another field in all six.)
 
 ### Step 4: how many examples a new layout needs (experiment)
 
@@ -75,10 +85,6 @@ Approved documents can already be used for training (`--feedback`). How many it 
 
 - Leave out each of the 12 training layouts, add back 5, 20 or 50 of its documents, and measure the rest: how many are flagged because of the type, and how many wrong types are accepted.
 - Training data only, no release. The result goes into the runbook as advice on when to retrain. If any wrong type is accepted, the advice says so.
-
-## Open decision: dates with slashes
-
-After steps 2 and 3, the 37 that remain are the invalid IBAN and 36 documents with slash dates. An operator who knows that every document comes from day-first countries could say so in a setting, `AURORA_DATE_ORDER=day-first`, which would end that warning. The risk is a wrong date without a flag when an American document does arrive. It isn't part of the steps. If it's wanted, it would be off by default.
 
 ## Limits
 

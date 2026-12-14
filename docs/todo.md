@@ -20,10 +20,11 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - Version 1.1.6 (like 1.0.0 and 1.1.0 to 1.1.5) sends 28% of the synthetic test documents to review because of their type, although all types were right. Recalibrating isn't the remedy ([why](evaluation/unnecessary-reviews.md#why-not-recalibrate)).
   - [ ] **Fewer unnecessary reviews** ([plan](evaluation/unnecessary-reviews.md)): on 123 of 600 synthetic validation documents, nothing is wrong and a person is asked anyway.
     - [x] Step 1: measure every reason for a review ([report](evaluation/review-load-1.1.6.md), checked in CI).
-    - [ ] Step 2: dates with full stops are day first (`rules-1.9.0`, model 1.1.7).
+    - [x] Step 2: dates with full stops are day first. **Not built:** a training contract writes `04.18.2018`, so full stops prove nothing ([result](evaluation/unnecessary-reviews.md#step-2-dates-with-full-stops-are-day-first-stopped-2026-12-14-not-built)).
+    - [ ] Decide: a setting for operators whose documents are all day first, in place of step 2.
     - [ ] Step 3: no vendor warning for suppliers that people have confirmed.
     - [ ] Step 4: measure how many examples a new layout needs.
-    - [ ] Decide: a setting for operators whose documents are all day first.
+    - [ ] At the next model release: report the review rate of known and unseen layouts on the test split.
   - Fix in progress ([ADR 0011](adr/0011-external-data-sources.md)), in slices:
     - [x] Slice 1: pinned third-party data pipeline and CUAD contracts ([report](evaluation/external-cuad.md)). 1.0.0 recognises 97.1% of the 102 test contracts but auto-accepts none; party extraction is mostly wrong (party_a 38, party_b 6 of 102 correct) and 45 / 59 of the wrong values carry no review flag.
     - [x] Slice 2: FATURA invoices (CC BY 4.0): FATURA's own held-out split, 2,000 images of 10 unseen layouts, read by the production OCR ([report](evaluation/external-fatura.md)). 1.1.0 recognises 98.0% but auto-accepts none. Dates and vendor names are never found (flagged), and 228 wrong invoice numbers and 175 wrong totals would be shown unflagged.
