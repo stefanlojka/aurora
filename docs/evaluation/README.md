@@ -1031,7 +1031,7 @@ Results on the training splits, as measured ("correct" and "wrong" count unflagg
 
 For 1.2.1 the classification threshold is selected on the combined validation split. The field threshold is selected on synthetic validation only: third-party documents carry gold values for some fields only, so their unscored predictions would distort precision.
 
-The 28% classification review rate is the cost of the underconfident calibration described above. A reviewer confirms these documents with one click, but it is avoidable work. Recalibrating (for example temperature scaling or isotonic regression on a larger validation set), measured against the same gates, is the next improvement.
+The 28% classification review rate is the cost of the underconfident calibration described above. A reviewer confirms these documents with one click, but it is avoidable work. Recalibrating (for example temperature scaling or isotonic regression on a larger validation set), measured against the same gates, was planned as the next improvement. **Measurements on 2026-12-14 point elsewhere:** on known layouts the document type causes almost no reviews, and unseen layouts should go to a person. The unnecessary reviews come from two field warnings ([plan](unnecessary-reviews.md)).
 
 Field-level review also covers what thresholds can't: missing required fields, failed validation rules (date formats, date order such as due date after invoice date, positive amounts, IBAN checksum) and extractor hints.
 
