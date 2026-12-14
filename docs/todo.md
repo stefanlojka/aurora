@@ -27,7 +27,8 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
     - [x] With 1.1.7: the review rate of known and unseen layouts on the test split (0 of 575 and 225 of 225).
   - [ ] **Learn from approved documents, and catch misread names** ([plan](evaluation/approved-documents-and-names.md)):
     - [x] Part A (2026-12-14): names are kept out of the words of a model trained on approved documents, and its report shows whether the training helped. With 20 documents of a new layout, 9.5% still go to review (8.5% without the name filter).
-    - [ ] Part B, step 1: an experiment, whether a second, enlarged reading finds misread names. Step 2, the warning, only if it passes.
+    - [x] Part B, step 1 (2026-12-14, **passes**): reading a page again with Swedish only shows 56 of 62 misread names and warns on 1 of 584 right ones ([result](evaluation/approved-documents-and-names.md#result-of-step-1-2026-12-14)).
+    - [ ] Part B, step 2: the warning on the review screen. First measure whether Swedish only could replace today's reading.
   - Fix in progress ([ADR 0011](adr/0011-external-data-sources.md)), in slices:
     - [x] Slice 1: pinned third-party data pipeline and CUAD contracts ([report](evaluation/external-cuad.md)). 1.0.0 recognises 97.1% of the 102 test contracts but auto-accepts none; party extraction is mostly wrong (party_a 38, party_b 6 of 102 correct) and 45 / 59 of the wrong values carry no review flag.
     - [x] Slice 2: FATURA invoices (CC BY 4.0): FATURA's own held-out split, 2,000 images of 10 unseen layouts, read by the production OCR ([report](evaluation/external-fatura.md)). 1.1.0 recognises 98.0% but auto-accepts none. Dates and vendor names are never found (flagged), and 228 wrong invoice numbers and 175 wrong totals would be shown unflagged.

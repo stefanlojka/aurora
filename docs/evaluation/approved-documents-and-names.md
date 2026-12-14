@@ -1,6 +1,6 @@
 # Plan: learn from approved documents, and catch misread names
 
-Status: planned on 2026-12-14. Part A is built and passes ([result](#result-2026-12-14)); part B hasn't started. Two independent parts. Each is built, checked and committed on its own.
+Status: planned on 2026-12-14. Part A is built and passes ([result](#result-2026-12-14)); step 1 of part B passes ([result](#result-of-step-1-2026-12-14)), and step 2 isn't built. Two independent parts. Each is built, checked and committed on its own.
 
 | Part | What | Why |
 |---|---|---|
@@ -81,12 +81,39 @@ The variant is chosen on half of the training forms and judged once on the other
 
 **It may well fail:** the same OCR engine can make the same mistake twice. The alternative would be a second engine such as PaddleOCR. That is a separate decision and a download that needs approval.
 
-### Step 2: only if step 1 passes
+### Result of step 1 (2026-12-14)
+
+**Passes.** Reading the page again at the same size with Swedish only, instead of English and Swedish, shows most misread names. Enlarging doesn't help. Full counts: [second-reading.json](second-reading.json).
+
+| Swedish only | First half (choice) | Second half (judged once) | Limit |
+|---|---|---|---|
+| Wrong names that get a warning | 14 of 15 | **56 of 62 (90.3%)** | at least 50% |
+| of those, only an accent wrong | 11 of 11 | 55 of 61 | |
+| Right names that get a warning | 2 of 329 | **1 of 584 (0.2%)** | at most 5% |
+| Wrong names that the second reading has right | 14 of 15 | 48 of 62 | |
+
+The other variants on the first half:
+
+| Variant | Right names warned | Wrong names caught |
+|---|---|---|
+| 2 times as large, both languages | 71 of 329 | 5 of 15 |
+| 3 times as large, both languages | 72 of 329 | 4 of 15 |
+| 2 times as large, Swedish only | 41 of 329 | 13 of 15 |
+| 3 times as large, Swedish only | 40 of 329 | 14 of 15 |
+
+- **The comparison was corrected after the first half was seen, and before the second was.** It also took the printed label above a name whose parts are on different lines. The control, the same reading compared with itself, differed on 40 of 329 right names, all on one form. As first written, no variant was within the limit, and part B would have stopped. The correction doesn't depend on the variant, and the limits are unchanged.
+- **The control isn't perfect:** on the second half it differs on 1 of the 62 wrong names, so one of the 56 may come from the comparison. Without it the share is 88.7%.
+- **Time:** a median of 3.8 seconds per page, after 2.8 for the first reading (five pages at a time on the development machine). So the OCR time is more than doubled.
+- **Nearly all of it is `Ö` read as `O`.** There are only 5 names wrong in another way (4 of them caught), too few to say anything about other misreadings.
+- **The names are invented and largely Swedish, and the forms are filled by a program.** On real scans, and on names from other languages, both numbers can be worse.
+
+### Step 2: possible now, not started
 
 - The OCR worker does the second reading of scanned pages and stores which words differ. The worker that finds the names has no OCR, so the whole page is read again, not only the area around a name. No new service is needed.
 - A name with such a word gets a warning that shows both readings. The value itself isn't replaced.
 - PDFs with their own text aren't read a second time.
-- It costs time: up to about twice the OCR time per scanned page. Step 1 measures it.
+- It costs time: the second reading takes about 1.3 times as long as the first (step 1). Scans and photos only.
+- **To measure first:** whether Swedish only could simply replace today's reading. On these names it would be right more often, without a second reading. Nothing is known about the other fields, the document type or English documents.
 - It needs a new model version only if the extractor changes; otherwise it is an ordinary update.
 
 ### Limits
