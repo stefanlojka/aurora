@@ -106,3 +106,55 @@ audit history. - Retrieve approved results through an authenticated API.
 
 The system must also handle unsupported files, duplicate jobs,
 processing failures and low-confidence predictions explicitly.
+
+## Implementation notes
+
+As of 2026-12-14. The sections above are the original requirements; this one says how the system relates to them. All "must have" requirements are built. Of the stretch goals, two are partly built and four are not. Open points are on the [to-do list](todo.md).
+
+- **Document types (§2).** Five are recognised: invoice, contract, application, medical certificate and correspondence. **"Supporting documentation" isn't a type of its own.** Each type has a fixed list of 4 to 7 fields (`backend/app/workflows/schemas.py`).
+- **Uploads (§3).** PDF, PNG, JPEG and TIFF, by default up to 15 MB and 30 PDF pages. The content is checked, not the file name.
+- **Every document needs a person's approval (§3, step 7).** Uncertain or invalid results are flagged. The document can't be approved until each flag has a decision and every value passes its checks. The others can be approved in one step. Approval without a person exists as a setting (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH`) and is off by default ([ADR 0007](adr/0007-human-review-and-confidence-routing.md)).
+- **Corrections as training data (§3, step 10).** They can be exported into a new dataset version by command. Nothing retrains by itself ([03](03-ai-ml.md#implementation-notes)).
+- **Roles (§4).** The four roles exist, and document access is also limited by access groups. Administrators give roles to users; **what a role may do is fixed in the code** (`backend/app/identity/policy.py`). System configuration is set in `.env`, not by an administrator in the app.
+- **Application areas (§6).** All five exist, and work on a phone too ([phone layout](architecture/phone-layout.md)). What differs:
+
+  | Area | Not in the app | Where it is instead |
+  |---|---|---|
+  | Overview | Queue lengths and alerts | Grafana and Prometheus ([runbook](operations/runbook.md)) |
+  | ML management | Training runs | Only the result is shown: versions, evaluation reports, gates, promotion and rollback. Training runs on the command line, optionally logged in MLflow |
+  | Administration | The configuration and the permissions of each role | `GET /api/v1/admin/config` and the [API overview](api/README.md#authorization) |
+
+**Stretch goals (§5)**
+
+| Goal | State |
+|---|---|
+| Semantic search using embeddings | Not built. Search is PostgreSQL full-text search over the recognised text |
+| RAG assistant with citations | Not built |
+| Drift monitoring | Partly: an alert when the share of documents needing review rises above 60%, and prediction metrics per model version |
+| Retraining from corrections | Partly: export and training by command, no workflow |
+| Kubernetes | Not built, on purpose ([06](06-infrastructure-operations.md#implementation-notes)) |
+| Advanced multi-tenant administration | Not built. Access groups separate documents within one organisation |
+
+**Acceptance criteria (§7)**
+
+Each criterion is covered by automated tests that run in CI. "Browser" means `frontend/web-app/e2e` against the complete system, "screen" means `frontend/web-app/tests` with a simulated API, and the rest is in `tests/integration`.
+
+| A user can | Tested in |
+|---|---|
+| Upload a sample document | browser; `test_pipeline.py` |
+| See its status and history | browser; `test_pipeline.py` |
+| Inspect the recognised text and the page it came from | screen; `test_pipeline.py` |
+| See the predicted type and the fields | browser; `test_pipeline.py` |
+| See which fields need review, and why | browser; `test_review_and_integration.py` |
+| Correct or approve a prediction | browser, also at a phone's size; `test_review_and_integration.py` |
+| See the correction in the audit history | browser; `test_review_and_integration.py` |
+| Retrieve approved results through the API | `test_review_and_integration.py`, `test_changes_api.py` |
+
+| The system handles | How | Tested in |
+|---|---|---|
+| Unsupported files | Refused with a reason, and recorded in the audit history | `test_pipeline.py` |
+| Duplicate jobs | The same file is accepted once per access group; a job delivered twice runs once | `test_pipeline.py` |
+| Processing failures | Retried with growing pauses, then shown as failed with the reason; can be reprocessed | `test_pipeline.py`, `test_outages.py`, and the [failure tests](operations/failure-tests.md) |
+| Low-confidence predictions | Sent to review with the reason | `test_review_and_integration.py` |
+
+**What this doesn't show.** The criteria say that the workflow works, not that the predictions are right on an organisation's own documents. The models are measured on synthetic and openly licensed documents only ([evaluation](evaluation/README.md)). No load test has been run, and AURORA hasn't been used by a real organisation.

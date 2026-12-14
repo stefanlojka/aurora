@@ -170,4 +170,4 @@ Details in the [threat model](security/threat-model.md).
 
 ## Housekeeping
 
-- [ ] `docs/01-product-requirements.md` and `docs/07-roadmap.md` have no implementation notes.
+- [x] The [product requirements](01-product-requirements.md#implementation-notes) and the [roadmap](07-roadmap.md#implementation-notes) say what was built, what differs and what is missing (2026-12-14).
