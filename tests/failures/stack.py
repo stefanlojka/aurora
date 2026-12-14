@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "check-stack.sh"
 DIR = ROOT / "artifacts" / "check-stack"
 ENV_FILE = DIR / ".env"
+LOGS = ROOT / "artifacts" / "failure-logs"
 API = "http://localhost:18080/api/v1"
 FINAL = ("IN_REVIEW", "FAILED", "APPROVED")
 
@@ -54,6 +55,29 @@ def compose(*args: str, stdin: str = "", timeout: float = 300) -> str:
 def run_script(name: str, *args: str, stdin: str = "") -> str:
     """Run the stack's own copy of a script; it finds relative paths inside that copy."""
     return check_stack("script", name, *args, stdin=stdin)
+
+
+def save_logs(name: str) -> None:
+    """Keep what explains a failure. Later tests recreate containers, and their logs go with them."""
+    LOGS.mkdir(parents=True, exist_ok=True)
+    parts = {
+        "containers": ("ps", "--all"),
+        "unfinished stages": ("exec", "-T", "postgres", "psql", "-U", "aurora", "-d", "aurora", "-c", """
+            select r.document_id, s.run_id, s.stage, s.status, s.attempts, s.locked_until, s.updated_at, now()
+            from stage_executions s join processing_runs r on r.id = s.run_id
+            where r.status in ('queued', 'running') order by s.updated_at"""),
+        "waiting ocr jobs": ("exec", "-T", "redis", "redis-cli", "llen", "ocr"),
+        "waiting inference jobs": ("exec", "-T", "redis", "redis-cli", "llen", "inference"),
+        "redis connections": ("exec", "-T", "redis", "redis-cli", "client", "list"),
+        "logs": ("logs", "--timestamps"),
+    }
+    with (LOGS / f"{name}.log").open("w") as out:
+        for title, command in parts.items():
+            try:
+                text = compose(*command)
+            except (AssertionError, subprocess.TimeoutExpired) as exc:  # the service may be the one that is down
+                text = f"not available: {exc}"
+            out.write(f"== {title}\n{text}\n")
 
 
 def wait_until(condition: Callable[[], object], seconds: float, what: str):
@@ -194,6 +218,9 @@ class Stack:
             assert compose("exec", "-T", "worker-ocr", "printenv",
                            "AURORA_OCR_TASK_TIMEOUT_SECONDS").strip() == str(seconds)
             yield
+        except BaseException:
+            save_logs("before-ocr-restart")  # the restart below removes the container
+            raise
         finally:
             ENV_FILE.write_text(settings)
             compose(*restart)
