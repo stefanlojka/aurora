@@ -150,7 +150,7 @@ Details in the [threat model](security/threat-model.md).
   - A page image that failed late hid the image of the page opened next.
   - A double click created two API keys and showed only one, or sent a rejection twice.
   - A search for one character showed the previous search's matches.
-- [ ] Phones: the menu takes 220 px of the screen, so the pages are only usable from tablet width (1024 px) up.
+- [ ] Phones: the menu takes 220 px of the screen, so the pages are only usable from tablet width (1024 px) up. [Plan](architecture/phone-layout.md), not started.
 - [ ] The Models table scrolls sideways inside its frame on a tablet.
 - [ ] No ESLint: its TypeScript support doesn't work with TypeScript 7.
 - [ ] A single 850 kB bundle, with no code splitting.

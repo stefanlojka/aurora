@@ -1,0 +1,87 @@
+# Plan: the web pages on a phone
+
+**Status: planned (2026-12-14).** Nothing is built yet. Decided the same day: documents can be approved on a phone, so step 3 is part of the work.
+
+## Goal
+
+A reviewer can do the whole job on a phone: find a document, check the uncertain values against the page, correct them, and approve or reject. Every other page is readable, without the page itself scrolling sideways.
+
+## The problem
+
+The menu always takes 220 px. I measured the 11 views behind the sign-in on 2026-12-14 in the screen tests' browser, with invented data, at 390 × 800 px (a common phone size):
+
+| | Today | Menu hidden, smaller margins |
+|---|---|---|
+| Width left for the content | **122 px** | 358 px |
+| Views wider than the window (of 11) | 9, by up to 305 px | 5, by up to 77 px |
+| Width of the document list, and how much of it is visible | 738 px, 120 visible | 738 px, 356 visible |
+
+So hiding the menu helps most, but isn't enough. Three problems remain:
+
+1. **The review page separates the value from its evidence.** The page image ends 727 px from the top, and the first uncertain field in the test begins at 1306 px. They are never on the screen together. On a wide screen the image stays beside the fields and marks the one under the mouse; a phone has neither.
+2. **The page image is too small to read.** An A4 page shrunk to 356 px shows 10-point text about 6 px high.
+3. **The lists hide what matters.** In the review queue, "Why review?" is outside the visible part. The buttons to confirm, correct and reject a value are 36 px or less, close together, and have only an icon; the explanation appears under a mouse.
+
+The first one is more than inconvenient: **it invites approving a value without looking at the page**, and the human check is the point of the review.
+
+## Recommendation
+
+**One app and one set of pages that adapt to the width.** Below 900 px (the `md` step of the component library) the layout changes; from 900 px up everything stays as it is.
+
+| Part | Below 900 px |
+|---|---|
+| Menu | Hidden behind a menu button in the header. It opens over the page and closes after a choice, with Escape, or with a tap beside it |
+| Header | The menu button, "AURORA", the role and "sign out". The name and groups move into the menu |
+| Document list, search and review queue | The same tables with fewer columns. The file name and status stay, in the queue also the reasons for the review. The rest goes on a small second line under the file name, so nothing is lost |
+| Review page | Each field shows **a cut-out of the page** with its value (below) |
+| Buttons for a field | Below the value, with words ("Confirm", "Correct", "Reject") and at least 44 px high |
+| Other tables (models, administration, history) | Scroll sideways inside their frame, as on a tablet today |
+
+**The cut-out.** AURORA already stores where on the page it found each value, and the page image is already loaded. The field's card shows that part of the image, enlarged to about half the page's width, so 10-point text is about 12 px high, with the value marked and the lines around it visible.
+
+- It shows at once for uncertain fields, and after a tap for the others.
+- A tap on the cut-out goes to the whole page image with the value marked. Zooming with two fingers keeps working.
+- A field that wasn't found, or a page without an image, has no cut-out. The card says so and offers "Show page".
+
+No change to the API, the database, the permissions or the rules for approving. No new package.
+
+## Risks
+
+| Risk | Handling |
+|---|---|
+| A cut-out shows too little, and the reviewer approves a value from the wrong place, for example the subtotal | It includes the lines above and below, and the whole page is one tap away. If the value is wider than half the page, the cut-out widens |
+| The marked place is itself wrong | As today: the reviewer sees what is written there, next to the value |
+| Desktop changes by accident | All changes apply below 900 px only. The existing 45 screen tests stay, and run at desktop width |
+| A column hidden on a phone holds something needed | It moves to the second line, and a test checks that it's there |
+| A phone's browser behaves differently from the test browser | See "Not included" |
+
+## Steps
+
+Each step is its own commit, with tests. After each one the app is complete and usable.
+
+1. **The frame:** the menu, the header, smaller margins, and the five views that are still too wide: the overview's tables, the document page's buttons (which counts for its three tabs) and the audit filter. Also the sign-in page, whose form is always 380 px wide. Test: no view is wider than the window at 360, 390 and 768 px; the menu opens, closes, and shows each role only its own pages.
+2. **The lists:** documents, search results and the review queue. Test: at 360 px neither list scrolls sideways, and the reasons for the review are visible.
+3. **The review page:** the cut-out and the buttons. Test: an uncertain field, its cut-out and its buttons fit on the screen together; the cut-out shows the right place, also for a value on page 2 or across two lines; the fields without one say so; the whole review works by touch.
+
+Step 1 alone already makes the app usable for reading. Step 3 is the largest, and the one that makes reviewing on a phone responsible.
+
+## Done when
+
+- All 11 views and the sign-in page pass the width test at 360, 390 and 768 px, in the screen tests that run in CI.
+- A test completes a review by touch at 390 px: confirm, correct, approve.
+- The pages at 1024 and 1280 px look as before.
+- [05](../05-testing-quality.md) and the [to-do list](../todo.md) match.
+
+## Alternatives
+
+- **Only hide the menu.** Little work, but reviewing would look possible on a phone while the evidence is off the screen.
+- **Reading only on phones, with reviewing blocked.** Safe and smaller: steps 1 and 2, and a notice instead of step 3. Ruled out, because people should be able to approve on a phone.
+- **Keep the page image fixed at the top while the fields scroll.** Simple, but it takes over half the screen, and the text stays too small to read.
+- **A separate phone app or separate pages.** Everything would exist twice.
+
+## Not included
+
+- **Reaching AURORA from a phone.** The web port only listens on this computer (`127.0.0.1`), on purpose. Opening it to a network needs a real certificate and a decision of its own ([HTTPS](../operations/runbook.md#https)).
+- **A test on a real phone,** because of the point above. The tests use Chromium with a phone's screen size and touch. Safari's engine would be an extra download for the tests.
+- **Taking a photo of a document with the phone.** Photos are harder to read than scans, and AURORA has no measurements for them.
+- **The Models table on a tablet,** which is a separate point on the to-do list.
