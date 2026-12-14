@@ -79,6 +79,7 @@ def test_every_table_has_an_entry():
     "UPDATE approved_results SET fields = '{}'",
     "DELETE FROM result_changes",
     "UPDATE pending_uploads SET created_at = now()",
+    "UPDATE ended_sessions SET expires_at = now()",
     "UPDATE stage_executions SET status = 'x'",
 ])
 def test_the_api_is_refused_what_its_code_never_does(api_sessions, statement):

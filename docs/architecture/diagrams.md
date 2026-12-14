@@ -235,10 +235,11 @@ erDiagram
     model_versions { text name; text version; text stage; text artifact_sha256; text dataset_version; jsonb metrics; jsonb quality_gates }
     result_changes { bigint change; text kind; text reason; timestamptz changed_at }
     pending_uploads { uuid document_id; timestamptz created_at }
+    ended_sessions { text token_id; timestamptz expires_at }
     audit_events { bigint id; timestamptz occurred_at; text actor_label; text action; text outcome; jsonb details }
 ```
 
-`pending_uploads` has no relation on purpose: a row stands for a stored file whose document isn't saved (yet).
+`pending_uploads` has no relation on purpose: a row stands for a stored file whose document isn't saved (yet). Neither has `ended_sessions`: it holds only the ids of tokens that are refused.
 
 The migrations are in `backend/migrations/versions/`. CI checks that they upgrade and downgrade cleanly and have no drift (`alembic check`).
 

@@ -29,8 +29,18 @@ def login(
 
 @router.post("/logout", status_code=204)
 def logout(principal: Principal = Depends(current_principal), session: Session = Depends(get_db)) -> Response:
-    """End every session of the signed-in user (all their access tokens)."""
+    """End this session (this access token). The user's other sessions go on."""
     identity.sign_out(session, principal)
+    session.commit()
+    return Response(status_code=204)
+
+
+@router.post("/logout-everywhere", status_code=204)
+def logout_everywhere(
+    principal: Principal = Depends(current_principal), session: Session = Depends(get_db)
+) -> Response:
+    """End every session of the signed-in user (all their access tokens)."""
+    identity.sign_out_everywhere(session, principal)
     session.commit()
     return Response(status_code=204)
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import enum
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from app.audit.service import Actor
 from app.identity.models import Role
@@ -56,6 +57,16 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
 
 
 @dataclass(frozen=True)
+class AccessToken:
+    """One session of a signed-in user. Here, because the workers load this module but not `security`."""
+
+    id: str
+    user_id: uuid.UUID
+    version: int
+    refused_after: datetime  # its expiry, plus the tolerance for clocks
+
+
+@dataclass(frozen=True)
 class Principal:
     id: uuid.UUID
     email: str
@@ -63,6 +74,7 @@ class Principal:
     role: Role
     access_groups: tuple[str, ...] = field(default_factory=tuple)
     auth_method: str = "password"  # password | api_key
+    token: AccessToken | None = None  # the session of a signed-in user
 
     @property
     def is_admin(self) -> bool:

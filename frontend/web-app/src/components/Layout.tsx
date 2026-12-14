@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import {
-    AppBar, Box, Chip, CircularProgress, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Tooltip, Typography,
+    AppBar, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Tooltip, Typography,
 } from "@mui/material";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import DescriptionIcon from "@mui/icons-material/Description";
@@ -11,16 +12,18 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
 import { NavLink, Outlet } from "react-router";
 import { useAuth } from "../auth/AuthContext";
-import { useWide } from "./common";
+import { ErrorAlert, useWide } from "./common";
 
 const WIDTH = 220;
 
 export function Layout() {
-    const { me, logout, can } = useAuth();
+    const { me, logout, logoutEverywhere, can } = useAuth();
     // On a narrow window the menu opens over the page instead of standing beside it.
     const wide = useWide();
     const [menuOpen, setMenuOpen] = useState(false);
     useEffect(() => { if (wide) setMenuOpen(false); }, [wide]);
+    const [everywhereOpen, setEverywhereOpen] = useState(false);
+    const everywhere = useMutation({ mutationFn: logoutEverywhere });
     const items = [
         { to: "/", label: "Overview", icon: <DashboardIcon />, show: can("overview:read") },
         { to: "/documents", label: "Documents", icon: <DescriptionIcon />, show: can("documents:read") },
@@ -61,8 +64,24 @@ export function Layout() {
                         Groups: {me?.access_groups.join(", ") || "none"}
                         <br />Synthetic demo data only.
                     </Typography>
+                    <Button size="small" sx={{ mt: 1, ml: -0.5, textAlign: "left" }} onClick={() => { setMenuOpen(false); everywhere.reset(); setEverywhereOpen(true); }}>
+                        Sign out on all devices
+                    </Button>
                 </Box>
             </Drawer>
+            <Dialog open={everywhereOpen} onClose={() => setEverywhereOpen(false)}>
+                <DialogTitle>Sign out on all devices?</DialogTitle>
+                <DialogContent>
+                    <Typography variant="body2">
+                        This ends all your sessions, here and on every other device, for example after losing a phone. Entries that aren't saved there are lost.
+                    </Typography>
+                    <ErrorAlert error={everywhere.error} />
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setEverywhereOpen(false)}>Cancel</Button>
+                    <Button color="error" disabled={everywhere.isPending} onClick={() => everywhere.mutate()}>Sign out everywhere</Button>
+                </DialogActions>
+            </Dialog>
             <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, md: 3 }, minWidth: 0 }}>
                 <Toolbar />
                 <Suspense fallback={<Box sx={{ p: 4, textAlign: "center" }}><CircularProgress aria-label="loading the page" /></Box>}>

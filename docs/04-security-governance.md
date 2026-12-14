@@ -76,7 +76,7 @@ The threat model is in [security/threat-model.md](security/threat-model.md); the
 - **Identity.**
   - Implemented: RBAC with the four roles named in §1 (admin, reviewer, reader, integration), document-level access groups, and authorization in the data-access layer for every endpoint, list and search query. Invisible documents return 404.
   - Authentication is **local**: Argon2id passwords, JWT, API keys for integrations. **OIDC is not integrated**; the reason and the migration path are in ADR 0008.
-  - Failed sign-ins lock the account or client address for a while, and signing out ends the user's sessions on the server (ADR 0008). No MFA: it comes with an OIDC provider.
+  - Failed sign-ins lock the account or client address for a while, and signing out ends the user's sessions in that browser, or on all devices, on the server (ADR 0008). No MFA: it comes with an OIDC provider.
   - Multi-tenancy is not implemented. Access groups provide the isolation, and it is tested at the data-access layer.
 - **Data protection.**
   - Sample data is synthetic.

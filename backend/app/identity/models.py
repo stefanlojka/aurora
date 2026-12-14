@@ -31,8 +31,20 @@ class User(TimestampMixin, Base):
     access_groups: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # Carried in every access token as `ver`. Raising it ends all of the user's sessions
-    # (sign-out, an administrator's revocation, deactivation).
+    # (signing out on all devices, an administrator's revocation, deactivation).
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+
+
+class EndedSession(Base):
+    """An access token whose user signed out before it expired. It is refused from then on.
+
+    A row is needed until `expires_at`; after that the token is refused as expired.
+    """
+
+    __tablename__ = "ended_sessions"
+
+    token_id: Mapped[str] = mapped_column(String(32), primary_key=True)  # the token's `jti`
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class LoginThrottle(Base):

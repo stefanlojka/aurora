@@ -100,7 +100,8 @@ Details in the [threat model](security/threat-model.md).
 - [x] **A new sign-in is no longer refused when the server's clock is set back slightly** (2026-12-14, [ADR 0008](adr/0008-authentication-and-document-authorization.md)). A failure test found it; a difference of up to 10 seconds is now accepted.
 - [x] **Search text ended up in logs** (found and fixed 2026-12-14, step 1 of the [search plan](architecture/search.md)): nginx logged it with the address, and the API logged it when the database refused a search. Such database errors could also hold page texts and field values.
 - [ ] No SSO (OIDC) and no MFA: deferred to an OIDC provider (decided 2026-12-11, ADR 0008).
-- [ ] Signing out ends all of a user's sessions, not just one (no session table). The token stays in `sessionStorage` (ADR 0008's trade-off, with a strict CSP).
+- [x] **Signing out ends only this browser's sessions** (2026-12-14, [plan](security/sign-out.md)). Before, it ended all of the user's sessions; *Sign out on all devices* still does.
+- [ ] The token stays in `sessionStorage` (ADR 0008's trade-off, with a strict CSP).
 - [x] **The OCR worker has its own database role** (2026-12-11): `aurora_ocr`, five tables, insert-only audit; our containers drop all capabilities and run read-only with `no-new-privileges`.
 - [x] **Credentials per service** (2026-12-11): a MinIO user per service, limited by a policy; the OCR worker gets no `.env` and no JWT secret (ADR 0013).
 - [x] **Only `init` gets the whole `.env`** (2026-12-13, [ADR 0013](adr/0013-deployment-hardening-and-supply-chain.md)): the inference and maintenance workers have their own database roles, only the API gets the JWT secret, and the scheduler gets only Redis.

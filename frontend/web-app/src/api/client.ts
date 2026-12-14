@@ -56,8 +56,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<Respons
 
 export const api = {
     get: async <T>(path: string) => (await request<T>(path)).json() as Promise<T>,
-    post: async <T>(path: string, body?: unknown) =>
-        (await request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) })).json() as Promise<T>,
+    post: async <T>(path: string, body?: unknown) => {
+        const res = await request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+        return (res.status === 204 ? undefined : await res.json()) as T; // 204: done, without an answer
+    },
     patch: async <T>(path: string, body: unknown) =>
         (await request<T>(path, { method: "PATCH", body: JSON.stringify(body) })).json() as Promise<T>,
     upload: async <T>(path: string, form: FormData) => (await request<T>(path, { method: "POST", body: form })).json() as Promise<T>,

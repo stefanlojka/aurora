@@ -110,7 +110,7 @@ test("the menu closes without a choice, and stands beside the page in a wide win
     await button.tap();
     await page.setViewportSize({ width: 1024, height: 768 });
     // An open menu hides the header from the search by role, so this waits for the turned window.
-    await expect(page.getByRole("button", { name: "sign out" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "sign out", exact: true })).toBeVisible();
     await expect(menu).toBeVisible();
     await expect(button).toHaveCount(0);
     await page.setViewportSize({ width: 768, height: 1024 });

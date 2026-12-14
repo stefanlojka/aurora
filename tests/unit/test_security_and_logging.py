@@ -27,7 +27,10 @@ def test_token_roundtrip_and_tamper_detection():
     s = settings()
     uid = uuid.uuid4()
     token, _ = security.create_access_token(s, uid, "reviewer", 3)
-    assert security.decode_access_token(s, token) == (uid, 3)
+    decoded = security.decode_access_token(s, token)
+    assert (decoded.user_id, decoded.version) == (uid, 3)
+    again, _ = security.create_access_token(s, uid, "reviewer", 3)
+    assert security.decode_access_token(s, again).id != decoded.id  # each sign-in is its own session
     with pytest.raises(Unauthenticated):
         # Change a signature character that carries all 6 bits (the last one carries 4).
         security.decode_access_token(s, token[:-2] + ("A" if token[-2] != "A" else "B") + token[-1])
@@ -49,20 +52,21 @@ def test_a_small_clock_difference_doesnt_refuse_a_token(monkeypatch, issued, acc
     uid = uuid.uuid4()
     token, _ = security.create_access_token(s, uid, "reviewer", 0)
     if accepted:
-        assert security.decode_access_token(s, token) == (uid, 0)
+        assert security.decode_access_token(s, token).user_id == uid
     else:
         with pytest.raises(Unauthenticated):
             security.decode_access_token(s, token)
 
 
-def test_a_token_without_a_version_is_refused():
-    """Tokens issued before versions existed can't be ended by sign-out, so they're refused."""
+def test_a_token_that_signing_out_cannot_end_is_refused():
+    """Ending one session needs the token's id; ending all of a user's needs the version."""
     import jwt
 
     s = settings()
     token, _ = security.create_access_token(s, uuid.uuid4(), "reviewer", 0)
     claims = jwt.decode(token, s.jwt_secret, algorithms=["HS256"], audience=s.jwt_audience)
-    for bad in ({k: v for k, v in claims.items() if k != "ver"}, {**claims, "ver": "0"}):
+    for bad in ({k: v for k, v in claims.items() if k != "ver"}, {**claims, "ver": "0"},
+                {k: v for k, v in claims.items() if k != "jti"}, {**claims, "jti": 7}):
         with pytest.raises(Unauthenticated):
             security.decode_access_token(s, jwt.encode(bad, s.jwt_secret, algorithm="HS256"))
 

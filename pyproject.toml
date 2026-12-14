@@ -152,6 +152,12 @@ type = "independence"
 modules = ["workers.ocr", "workers.inference", "workers.maintenance", "workers.backup"]
 
 [[tool.importlinter.contracts]]
+name = "The workers don't load the API or the sign-in code, whose packages only the API installs"
+type = "forbidden"
+source_modules = ["workers"]
+forbidden_modules = ["app.api", "app.main", "app.identity.security"]
+
+[[tool.importlinter.contracts]]
 name = "Business modules only talk through their public service layer"
 type = "layers"
 layers = [

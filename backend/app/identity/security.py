@@ -6,7 +6,7 @@ import hashlib
 import hmac
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import jwt
 from argon2 import PasswordHasher
@@ -15,6 +15,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from app.core.config import Settings
 from app.core.db import utcnow
 from app.core.errors import Unauthenticated
+from app.identity.policy import AccessToken
 
 _hasher = PasswordHasher()
 # Used to equalise timing when the user does not exist.
@@ -50,14 +51,15 @@ def create_access_token(
         "aud": settings.jwt_audience,
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(seconds=ttl)).timestamp()),
+        # Names this session, so that it can be ended alone.
         "jti": secrets.token_hex(8),
-        # The user's token_version when issued: raising it ends this session.
+        # The user's token_version when issued: raising it ends all sessions of the user.
         "ver": version,
     }
     return jwt.encode(claims, settings.signing_secret(), algorithm="HS256"), ttl
 
 
-def decode_access_token(settings: Settings, token: str) -> tuple[uuid.UUID, int]:
+def decode_access_token(settings: Settings, token: str) -> AccessToken:
     try:
         claims = jwt.decode(
             token,
@@ -66,11 +68,14 @@ def decode_access_token(settings: Settings, token: str) -> tuple[uuid.UUID, int]
             audience=settings.jwt_audience,
             issuer=settings.jwt_issuer,
             leeway=CLOCK_TOLERANCE,
-            options={"require": ["exp", "iat", "sub", "iss", "aud", "ver"]},
+            options={"require": ["exp", "iat", "sub", "iss", "aud", "jti", "ver"]},
         )
         if not isinstance(claims["ver"], int):
             raise ValueError("token version is not an integer")
-        return uuid.UUID(claims["sub"]), claims["ver"]
+        return AccessToken(
+            id=claims["jti"], user_id=uuid.UUID(claims["sub"]), version=claims["ver"],
+            refused_after=datetime.fromtimestamp(claims["exp"], UTC) + CLOCK_TOLERANCE,
+        )
     except (jwt.PyJWTError, ValueError) as exc:
         raise Unauthenticated("Invalid or expired token") from exc
 

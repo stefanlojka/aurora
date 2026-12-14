@@ -44,6 +44,7 @@ export class MockApi {
         // The page may be gone by the time a slow answer is ready.
         await route.fulfill(reply.picture
             ? { contentType: "image/svg+xml", body: PICTURE }
+            : reply.status === 204 ? { status: 204 }
             : { status: reply.status ?? 200, json: reply.body ?? {} }).catch(() => {});
     }
 }

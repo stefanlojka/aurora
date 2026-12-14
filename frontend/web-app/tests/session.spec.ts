@@ -60,7 +60,77 @@ test("signing out works in this tab even when the server doesn't answer", async 
     await signIn("reader");
     api.on("GET /documents", empty).on("POST /auth/logout", problem(503, "Unavailable"));
     await page.goto("/documents");
-    await page.getByRole("button", { name: "sign out" }).click();
+    await page.getByRole("button", { name: "sign out", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+});
+
+test("signing out here signs the user's other tabs out, also one that was asleep", async ({ context, page, api, signIn }) => {
+    await signIn("reader");
+    api.on("GET /documents", empty).on("POST /auth/logout", { status: 204 });
+    const awake = await context.newPage();
+    const asleep = await context.newPage();
+    for (const tab of [awake, asleep]) {
+        await tab.route("**/api/**", (route) => api.handle(route));
+        await tab.addInitScript(() => { sessionStorage.setItem("aurora.token", "other-tab"); });
+    }
+    // This one misses the message between tabs, as a discarded tab does.
+    await asleep.addInitScript(() => window.addEventListener("storage", (event) => event.stopImmediatePropagation()));
+    for (const tab of [page, awake, asleep]) {
+        await tab.goto("/documents");
+        await expect(tab.getByRole("heading", { name: "Documents" })).toBeVisible();
+    }
+    await page.getByRole("button", { name: "sign out", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(awake.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect(await awake.evaluate(() => sessionStorage.length)).toBe(0);
+    expect(api.sent("POST /auth/logout")).toHaveLength(2);
+
+    await expect(asleep.getByRole("heading", { name: "Documents" })).toBeVisible();
+    await asleep.evaluate(() => window.document.dispatchEvent(new Event("visibilitychange")));
+    await expect(asleep.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect(api.sent("POST /auth/logout")).toHaveLength(3);
+});
+
+test("a tab that is loaded again after the sign-out shows nothing", async ({ page, api, signIn }) => {
+    await signIn("reader");
+    await page.addInitScript(() => localStorage.setItem("aurora.signed-out.user-reader", "since this tab signed in"));
+    api.on("POST /auth/logout", { status: 204 });
+    await page.goto("/documents");
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect(api.calls.map((c) => c.path)).toEqual(["/auth/me", "/auth/logout"]);
+});
+
+test("another user's sign-out, or an earlier one, ends nothing", async ({ page, api }) => {
+    await page.addInitScript(() => localStorage.setItem("aurora.signed-out.user-reader", "before"));
+    api.on("POST /auth/token", ok({ access_token: "new-token" })).on("GET /auth/me", ok(user("reader"))).on("GET /documents", empty);
+    await page.goto("/documents");
+    await page.getByLabel("Email").fill("reader@aurora.example");
+    await page.getByLabel("Password").fill("right");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    const heading = page.getByRole("heading", { name: "Documents" });
+    await expect(heading).toBeVisible();
+    await page.evaluate(() => {
+        localStorage.setItem("aurora.signed-out.user-admin", "now");
+        window.dispatchEvent(new StorageEvent("storage"));
+    });
+    await page.reload();
+    await expect(heading).toBeVisible();
+    expect(api.sent("POST /auth/logout")).toEqual([]);
+});
+
+test("signing out on all devices says when it failed", async ({ page, api, signIn }) => {
+    await signIn("reader");
+    api.on("GET /documents", empty).on("POST /auth/logout-everywhere", problem(503, "The database is unavailable"));
+    await page.goto("/documents");
+    await page.getByRole("button", { name: "Sign out on all devices" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Sign out everywhere" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("The database is unavailable");
+    expect(await page.evaluate(() => sessionStorage.length)).toBe(1); // still signed in, like the other devices
+
+    api.on("POST /auth/logout-everywhere", { status: 204 });
+    await dialog.getByRole("button", { name: "Sign out everywhere" }).click();
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
     expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
 });

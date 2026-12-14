@@ -144,18 +144,33 @@ test("the documents list shows the true total and pages through it", async ({ pa
     }
 });
 
-test("signing out ends the session on the server, not only in the tab", async ({ page, request }) => {
-    // reader@ is used by no other test here: signing out ends all of a user's sessions.
+test("signing out ends this device's session on the server; signing out everywhere ends all", async ({ page, browser, request }) => {
+    // reader@ is used by no other test here: the last step ends all of a user's sessions.
+    const signedIn = page.getByRole("button", { name: "sign out", exact: true });
+    const tokenOf = async (device: Page) => (await device.evaluate(() => sessionStorage.getItem("aurora.token")))!;
+    const status = async (token: string) =>
+        (await request.get("/api/v1/auth/me", { headers: { Authorization: `Bearer ${token}` } })).status();
+    const context = await browser.newContext(); // another device: it shares no storage
+    const phone = await context.newPage();
     await signIn(page, "reader@aurora.example");
-    const token = await page.evaluate(() => sessionStorage.getItem("aurora.token"));
-    expect(token).toBeTruthy();
-    const me = () => request.get("/api/v1/auth/me", { headers: { Authorization: `Bearer ${token}` } });
-    expect((await me()).status()).toBe(200);
+    await signIn(phone, "reader@aurora.example");
+    const [onComputer, onPhone] = [await tokenOf(page), await tokenOf(phone)];
+    expect([await status(onComputer), await status(onPhone)]).toEqual([200, 200]);
 
-    await page.getByRole("button", { name: "sign out" }).click();
+    await phone.getByRole("button", { name: "sign out", exact: true }).click();
+    await expect(phone.getByRole("button", { name: "Sign in" })).toBeVisible();
+    // The copied token no longer works either, and the other device stays signed in.
+    expect([await status(onPhone), await status(onComputer)]).toEqual([401, 200]);
+    await page.reload();
+    await expect(signedIn).toBeVisible();
+
+    await signIn(phone, "reader@aurora.example");
+    const again = await tokenOf(phone);
+    await page.getByRole("button", { name: "Sign out on all devices" }).click();
+    await page.getByRole("button", { name: "Sign out everywhere" }).click();
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
-    // The copied token no longer works either.
-    expect((await me()).status()).toBe(401);
+    expect([await status(onComputer), await status(again)]).toEqual([401, 401]);
+    await context.close();
 });
 
 test("a reprocessed document shows its earlier approval, and rejecting withdraws it", async ({ page, request }) => {

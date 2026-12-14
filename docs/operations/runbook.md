@@ -285,7 +285,7 @@ Backups contain personal data, also when encrypted: include them in the retentio
 - **Infrastructure security.**
   - TLS at the edge is optional ([HTTPS](#https)); inside the compose network everything is plaintext.
   - Redis requires a password but has no TLS: traffic inside the compose network is plaintext.
-  - Signing out ends all of a user's sessions, not only the current one (there is no session table).
+  - Users can't see where they are signed in. *Sign out on all devices* ends every session, but not a chosen one.
   - Per-service credentials (ADR 0013): only the one-shot `init` job gets the whole `.env`.
 - **Operations gaps.**
   - Alert emails come from the same host: if the host, Docker or Grafana stops, nobody is told.

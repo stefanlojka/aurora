@@ -6,7 +6,8 @@ import logging
 import re
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
@@ -15,15 +16,17 @@ from app.core.config import Settings
 from app.core.db import utcnow
 from app.core.errors import Conflict, NotFound, TooManyRequests, Unauthenticated, ValidationFailed
 from app.identity import security, throttle
-from app.identity.models import ApiKey, Role, User
-from app.identity.policy import Principal
+from app.identity.models import ApiKey, EndedSession, Role, User
+from app.identity.policy import AccessToken, Principal
 
 log = logging.getLogger(__name__)
 
 GROUP_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 
 
-def to_principal(user: User, auth_method: str = "password") -> Principal:
+def to_principal(
+    user: User, auth_method: str = "password", token: AccessToken | None = None
+) -> Principal:
     return Principal(
         id=user.id,
         email=user.email,
@@ -31,6 +34,7 @@ def to_principal(user: User, auth_method: str = "password") -> Principal:
         role=Role(user.role),
         access_groups=tuple(user.access_groups or ()),
         auth_method=auth_method,
+        token=token,
     )
 
 
@@ -72,14 +76,14 @@ def authenticate_password(
     return user, token, ttl
 
 
-def principal_from_token(session: Session, settings: Settings, token: str) -> Principal:
-    user_id, version = security.decode_access_token(settings, token)
-    user = session.get(User, user_id)
+def principal_from_token(session: Session, settings: Settings, encoded: str) -> Principal:
+    token = security.decode_access_token(settings, encoded)
+    user = session.get(User, token.user_id)
     if not user or not user.is_active:
         raise Unauthenticated("Account disabled or unknown")
-    if version != user.token_version:
+    if token.version != user.token_version or session.get(EndedSession, token.id):
         raise Unauthenticated("Session ended")
-    return to_principal(user)
+    return to_principal(user, token=token)
 
 
 def end_sessions(session: Session, actor: Actor, user: User, action: str) -> None:
@@ -88,11 +92,25 @@ def end_sessions(session: Session, actor: Actor, user: User, action: str) -> Non
     audit.record(session, actor, action, "user", user.id)
 
 
-def sign_out(session: Session, principal: Principal) -> None:
-    if principal.auth_method != "password":
+def _own_session(principal: Principal) -> AccessToken:
+    if not principal.token:
         raise ValidationFailed("Only a signed-in user can sign out; API keys are revoked by an administrator")
-    user = session.get(User, principal.id)
-    end_sessions(session, principal.actor, user, "auth.logout")
+    return principal.token
+
+
+def sign_out(session: Session, principal: Principal) -> None:
+    """End the session this request came with; the user's other sessions go on."""
+    token = _own_session(principal)
+    session.execute(delete(EndedSession).where(EndedSession.expires_at < utcnow()))
+    # Two sign-outs at the same time (a double click) are one.
+    session.execute(insert(EndedSession).values(token_id=token.id, expires_at=token.refused_after)
+                    .on_conflict_do_nothing())
+    audit.record(session, principal.actor, "auth.logout", "user", principal.id)
+
+
+def sign_out_everywhere(session: Session, principal: Principal) -> None:
+    _own_session(principal)
+    end_sessions(session, principal.actor, session.get(User, principal.id), "auth.logout_everywhere")
 
 
 def revoke_sessions(session: Session, actor: Actor, user_id: uuid.UUID) -> User:

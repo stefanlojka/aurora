@@ -33,6 +33,7 @@ Every statement the API ran during the integration tests was recorded, by table 
 |---|---|---|---|---|
 | `users` | yes | yes | | `role`, `access_groups`, `is_active`, `token_version` |
 | `api_keys` | yes | yes | | `last_used_at` |
+| `ended_sessions` (added with migration 0007) | yes | yes | yes | |
 | `login_throttle` | yes | yes | yes | `window_started_at`, `failures`, `locked_until` |
 | `documents` | yes | yes | | `status`, `document_type`, `failure_reason`, `current_run_id`, `filename`, `deleted_at`, `updated_at` |
 | `processing_runs` | yes | yes | | `status` |

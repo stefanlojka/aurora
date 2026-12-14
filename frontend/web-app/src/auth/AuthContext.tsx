@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useQueryClient } from "@tanstack/react-query";
 import { api, setUnauthorizedHandler, tokenStore } from "../api/client";
 import type { Me } from "../api/types";
+import { otherTabs } from "./otherTabs";
 
 interface AuthState {
     me: Me | null;
@@ -10,7 +11,10 @@ interface AuthState {
     error: unknown;
     retry: () => void;
     login: (email: string, password: string) => Promise<void>;
+    /** Ends the user's sessions in this browser, even when the server can't be reached. */
     logout: () => void;
+    /** Ends all sessions of the user. Fails when the server can't be reached: the others would go on. */
+    logoutEverywhere: () => Promise<void>;
     can: (permission: string) => boolean;
 }
 
@@ -25,16 +29,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Forget the session in this tab (the server already refused the token).
     const clearSession = useCallback(() => {
         tokenStore.clear();
+        otherTabs.forget();
         setMe(null);
         setError(null);
         queryClient.clear();
     }, [queryClient]);
 
-    // Signing out ends the session on the server too: every token of this user stops working.
-    const logout = useCallback(() => {
-        if (tokenStore.get()) api.post("/auth/logout").catch(() => {}).finally(clearSession);
-        else clearSession();
+    // Ends this tab's session on the server too: its token stops working.
+    const endSession = useCallback(() => {
+        const token = tokenStore.get();
+        if (!token) return clearSession();
+        api.post("/auth/logout").catch(() => {}).finally(() => {
+            // Somebody may have signed in again while the server was slow.
+            if (tokenStore.get() === token) clearSession();
+        });
     }, [clearSession]);
+
+    const logout = useCallback(() => {
+        if (me) otherTabs.tell(me.id);
+        endSession();
+    }, [me, endSession]);
+
+    const logoutEverywhere = useCallback(async () => {
+        await api.post("/auth/logout-everywhere");
+        if (me) otherTabs.tell(me.id);
+        clearSession();
+    }, [me, clearSession]);
+
+    // The user signed out in another tab: at once, or when this tab wakes up.
+    useEffect(() => {
+        if (!me) return;
+        const check = () => { if (otherTabs.signedOut(me.id)) endSession(); };
+        window.addEventListener("storage", check);
+        window.addEventListener("pageshow", check);
+        document.addEventListener("visibilitychange", check);
+        return () => {
+            window.removeEventListener("storage", check);
+            window.removeEventListener("pageshow", check);
+            document.removeEventListener("visibilitychange", check);
+        };
+    }, [me, endSession]);
 
     // A refused token (401) reaches the handler above. Any other failure says nothing about the
     // session, so it is kept.
@@ -44,10 +78,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setError(null);
         api
             .get<Me>("/auth/me")
-            .then(setMe)
+            .then((user) => { if (otherTabs.signedOut(user.id)) endSession(); else setMe(user); })
             .catch((err) => { if (tokenStore.get()) setError(err); })
             .finally(() => setLoading(false));
-    }, []);
+    }, [endSession]);
 
     useEffect(() => {
         setUnauthorizedHandler(clearSession);
@@ -57,12 +91,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const login = useCallback(async (email: string, password: string) => {
         const res = await api.post<{ access_token: string }>("/auth/token", { email, password });
         tokenStore.set(res.access_token);
-        setMe(await api.get<Me>("/auth/me"));
+        const user = await api.get<Me>("/auth/me");
+        otherTabs.signedIn(user.id);
+        setMe(user);
     }, []);
 
     const value = useMemo<AuthState>(
-        () => ({ me, loading, error, retry: restore, login, logout, can: (p: string) => Boolean(me?.permissions.includes(p)) }),
-        [me, loading, error, restore, login, logout],
+        () => ({ me, loading, error, retry: restore, login, logout, logoutEverywhere, can: (p: string) => Boolean(me?.permissions.includes(p)) }),
+        [me, loading, error, restore, login, logout, logoutEverywhere],
     );
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

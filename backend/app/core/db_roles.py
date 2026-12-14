@@ -84,6 +84,7 @@ MAINTENANCE_GRANTS: Grants = {
 API_GRANTS: Grants = {
     "users": ("SELECT", "INSERT", "UPDATE (role, access_groups, is_active, token_version)"),
     "api_keys": ("SELECT", "INSERT", "UPDATE (last_used_at)"),
+    "ended_sessions": ("SELECT", "INSERT", "DELETE"),
     "login_throttle": ("SELECT", "INSERT", "DELETE", "UPDATE (window_started_at, failures, locked_until)"),
     "documents": ("SELECT", "INSERT",
                   "UPDATE (status, document_type, failure_reason, current_run_id, filename, deleted_at, "
