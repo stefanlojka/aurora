@@ -307,7 +307,7 @@ def approve_internal(
     errors = validation.blocking_errors(outcomes)
     if errors:
         raise InvalidState(
-            "Validation errors must be corrected before approval",
+            "Correct these values before approval, or reject the fields that are optional",
             errors=[{"rule": e.rule_id, "field": e.field_name, "message": e.message} for e in errors],
         )
 

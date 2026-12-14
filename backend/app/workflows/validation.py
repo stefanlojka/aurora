@@ -82,6 +82,14 @@ def required_fields(doc_type: str, values: Values, _today: date) -> list[RuleOut
     return out
 
 
+# What a reviewer can do about it: approval stays blocked even when the document shows this value.
+INVALID_IBAN = (
+    "This isn't a valid IBAN, so it can't be approved, even if the document shows it. Either get the "
+    "right one from the supplier, through a contact you already know, and enter it with Correct, or "
+    "reject this field to approve the document without an IBAN."
+)
+
+
 def typed_values(doc_type: str, values: Values, today: date) -> list[RuleOutcome]:
     out = []
     for spec in fields_for(doc_type):
@@ -132,7 +140,7 @@ def typed_values(doc_type: str, values: Values, today: date) -> list[RuleOutcome
                     "iban_checksum",
                     ok,
                     "error",
-                    "IBAN checksum is valid" if ok else "IBAN checksum is invalid",
+                    "IBAN checksum is valid" if ok else INVALID_IBAN,
                     spec.name,
                 )
             )

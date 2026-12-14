@@ -1,5 +1,6 @@
 from datetime import date
 
+from app.workflows.schemas import field_spec
 from app.workflows.validation import blocking_errors, iban_is_valid, validate
 
 TODAY = date(2026, 6, 1)
@@ -38,7 +39,10 @@ def test_iban_checksum():
 
 def test_invalid_iban_is_a_blocking_error():
     errors = blocking_errors(validate("invoice", valid_invoice(iban="SE4650000000058398257466"), TODAY))
-    assert any(e.field_name == "iban" for e in errors)
+    [iban] = [e for e in errors if e.field_name == "iban"]
+    # Reviewers asked what to do when the document itself shows the invalid number.
+    assert "even if the document shows it" in iban.message and "reject this field" in iban.message
+    assert not field_spec("invoice", "iban").required  # so the field can be rejected
 
 
 def test_missing_required_field_blocks():

@@ -129,7 +129,15 @@ def test_approval_is_blocked_until_flags_and_validation_errors_are_resolved(
     _resolve_flags(client, auth, doc_id, corrections={})
     r = client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("finance"), json={})
     assert r.status_code == 409
-    assert any(e["field"] == "iban" for e in r.json()["details"]["errors"])
+    [error] = [e for e in r.json()["details"]["errors"] if e["field"] == "iban"]
+    assert "reject this field" in error["message"] and "reject" in r.json()["message"]
+
+    # The way out that the message names: approve without an IBAN.
+    iban = _field(_results(client, auth, doc_id), "iban")
+    assert _review(client, auth, doc_id, iban["id"], action="reject").status_code == 200
+    r = client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("finance"), json={})
+    assert r.status_code == 200, r.text
+    assert r.json()["fields"]["iban"] is None
 
 
 def test_correct_approve_and_export(client, auth, invoice_in_review, session):
