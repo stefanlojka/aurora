@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Box, CircularProgress, Typography } from "@mui/material";
+import { Box, ButtonBase, CircularProgress, Typography } from "@mui/material";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
-import type { BBox } from "../api/types";
+import type { BBox, Page } from "../api/types";
 
 export interface Highlight { boxes: BBox[]; color: string; label?: string; active?: boolean }
 
@@ -21,52 +22,103 @@ function joinWords(boxes: BBox[]): BBox[] {
     return lines;
 }
 
+// One object URL per image, however many components show it.
+const urls = new Map<Blob, { url: string; users: number }>();
+
 /**
- * Renders a stored page image with field bounding boxes on top. Boxes are page-
- * relative (0..1) so they scale with the image. The image is fetched with the
- * user's token (an <img src> cannot carry it) and shown via an object URL.
+ * A stored page image. It is fetched with the user's token (an <img src> cannot carry it) and
+ * shown via an object URL. Both are dropped when nothing shows the image any more.
  */
-export function PageViewer({ documentId, page, highlights }: { documentId: string; page: number; highlights: Highlight[] }) {
+function usePageImage(documentId: string, page: number): { url: string | null; failed: boolean } {
+    const image = useQuery({
+        queryKey: ["page-image", documentId, page], queryFn: () => api.blob(`/documents/${documentId}/pages/${page}/image`),
+        staleTime: Infinity, gcTime: 0, retry: false,
+    });
+    const blob = image.data;
     const [url, setUrl] = useState<string | null>(null);
-    const [error, setError] = useState(false);
-
     useEffect(() => {
-        let revoked = false;
-        let objectUrl: string | null = null;
-        setUrl(null);
-        setError(false);
-        api.blob(`/documents/${documentId}/pages/${page}/image`)
-            .then((blob) => {
-                if (revoked) return;
-                objectUrl = URL.createObjectURL(blob);
-                setUrl(objectUrl);
-            })
-            .catch(() => { if (!revoked) setError(true); });
+        if (!blob) return;
+        const entry = urls.get(blob) ?? { url: URL.createObjectURL(blob), users: 0 };
+        entry.users += 1;
+        urls.set(blob, entry);
+        setUrl(entry.url);
         return () => {
-            revoked = true;
-            if (objectUrl) URL.revokeObjectURL(objectUrl);
+            setUrl(null);
+            entry.users -= 1;
+            if (entry.users === 0) {
+                urls.delete(blob);
+                URL.revokeObjectURL(entry.url);
+            }
         };
-    }, [documentId, page]);
+    }, [blob]);
+    return { url: blob ? url : null, failed: image.isError };
+}
 
-    if (error) return <Typography color="text.secondary">No page image available.</Typography>;
+/** Boxes are page-relative (0..1), so they scale with the image. */
+function Marks({ highlights }: { highlights: Highlight[] }) {
+    return highlights.flatMap((h, i) => joinWords(h.boxes).map((b, j) => (
+        <Box
+            key={`${i}-${j}`}
+            title={h.label}
+            sx={{
+                position: "absolute",
+                left: `${b.x0 * 100}%`, top: `${b.y0 * 100}%`,
+                width: `${(b.x1 - b.x0) * 100}%`, height: `${(b.y1 - b.y0) * 100}%`,
+                // Drawn outside the box, which ends exactly where the letters do.
+                outline: `${h.active ? 2 : 1}px solid ${h.color}`, outlineOffset: "2px", bgcolor: h.active ? `${h.color}33` : `${h.color}14`,
+                pointerEvents: "none", transition: "all .15s",
+            }}
+        />
+    )));
+}
+
+/** A whole page with the places of the fields marked. */
+export function PageViewer({ documentId, page, highlights }: { documentId: string; page: number; highlights: Highlight[] }) {
+    const { url, failed } = usePageImage(documentId, page);
+    if (failed) return <Typography color="text.secondary">No page image available.</Typography>;
     if (!url) return <Box sx={{ p: 4, textAlign: "center" }}><CircularProgress size={24} /></Box>;
     return (
         <Box sx={{ position: "relative", width: "100%", lineHeight: 0, border: 1, borderColor: "divider", bgcolor: "white" }}>
             <img src={url} alt={`Page ${page}`} style={{ width: "100%", height: "auto" }} />
-            {highlights.flatMap((h, i) => joinWords(h.boxes).map((b, j) => (
-                <Box
-                    key={`${i}-${j}`}
-                    title={h.label}
-                    sx={{
-                        position: "absolute",
-                        left: `${b.x0 * 100}%`, top: `${b.y0 * 100}%`,
-                        width: `${(b.x1 - b.x0) * 100}%`, height: `${(b.y1 - b.y0) * 100}%`,
-                        // Drawn outside the box, which ends exactly where the letters do.
-                        outline: `${h.active ? 2 : 1}px solid ${h.color}`, outlineOffset: "2px", bgcolor: h.active ? `${h.color}33` : `${h.color}14`,
-                        pointerEvents: "none", transition: "all .15s",
-                    }}
-                />
-            )))}
+            <Marks highlights={highlights} />
+        </Box>
+    );
+}
+
+/** The part of a page around some boxes: half the page's width, or more if the boxes are wider. */
+export function cutout(boxes: BBox[]): { x: number; y: number; width: number; height: number } {
+    const left = Math.min(...boxes.map((b) => b.x0)), right = Math.max(...boxes.map((b) => b.x1));
+    const top = Math.min(...boxes.map((b) => b.y0)), bottom = Math.max(...boxes.map((b) => b.y1));
+    const fit = (start: number, size: number) => Math.min(Math.max(start, 0), 1 - size);
+    const width = Math.min(1, Math.max(0.5, right - left + 0.06));
+    // About two lines above and below. A value that fills the page is cut off, so that its buttons stay in view.
+    const height = Math.min(0.3, bottom - top + 0.08);
+    return { x: fit((left + right - width) / 2, width), y: fit(top - 0.04, height), width, height };
+}
+
+/** An enlarged cut-out of the page around one field. A tap opens the whole page. */
+export function PageCutout({ documentId, page, highlight, onOpen }: { documentId: string; page: Page; highlight: Highlight; onOpen: () => void }) {
+    const { url, failed } = usePageImage(documentId, page.page_number);
+    if (failed || !page.width || !page.height) return <Typography variant="body2" color="text.secondary">No page image available.</Typography>;
+    const part = cutout(highlight.boxes);
+    return (
+        // The border is on the outside: inside, it would count towards the proportions.
+        <Box sx={{ border: 1, borderColor: "divider", bgcolor: "white" }}>
+            <ButtonBase
+                onClick={onOpen} aria-label={`show ${highlight.label} on page ${page.page_number}`}
+                sx={{
+                    display: "block", position: "relative", overflow: "hidden", width: "100%",
+                    aspectRatio: `${part.width * page.width} / ${part.height * page.height}`,
+                }}
+            >
+                <Box sx={{
+                    position: "absolute", lineHeight: 0, width: `${100 / part.width}%`, height: `${100 / part.height}%`,
+                    left: `${(-100 * part.x) / part.width}%`, top: `${(-100 * part.y) / part.height}%`,
+                }}>
+                    {url && <img src={url} alt="" style={{ width: "100%", height: "100%" }} />}
+                    <Marks highlights={[highlight]} />
+                </Box>
+            </ButtonBase>
         </Box>
     );
 }

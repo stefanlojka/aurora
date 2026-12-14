@@ -1,5 +1,8 @@
-import { expect, problem, test } from "./mock-api";
-import type { Role } from "../src/api/types";
+import { expect, ok, problem, test, type MockApi } from "./mock-api";
+import type { Page } from "@playwright/test";
+import type { Field, Role } from "../src/api/types";
+import { cutout } from "../src/components/PageViewer";
+import { document, field, page as documentPage, prediction, reason, results, run } from "./data";
 import { hiddenPart, openView, showEverything, tooWide, VIEWS } from "./views";
 
 test.use({ viewport: { width: 390, height: 800 }, hasTouch: true });
@@ -111,4 +114,146 @@ test("the menu closes without a choice, and stands beside the page in a wide win
     await page.setViewportSize({ width: 768, height: 1024 });
     await expect(button).toBeVisible();
     await expect(menu).toHaveCount(0);
+});
+
+const low = [reason("low_confidence", "Below the threshold")];
+const word = (x0: number, y0: number, width = 0.1) => ({ x0, y0, x1: x0 + width, y1: y0 + 0.02 });
+const A4 = { width: 1654, height: 2339 };
+
+async function openReview(page: Page, api: MockApi, fields: () => Field[]) {
+    showEverything(api);
+    api.on("GET /documents/doc-1/results", () => ok(results({ fields: fields() })))
+        .on("GET /documents/doc-1/pages", ok([documentPage(1, A4), documentPage(2, A4), documentPage(3, { has_image: false, text: "Only text" })]));
+    await page.goto("/review/doc-1");
+    await expect(page.getByRole("heading", { name: /^Review: / })).toBeVisible();
+}
+
+test("an uncertain value, its place on the page and its buttons fit on a phone's screen together", async ({ page, api, signIn }) => {
+    await signIn("reviewer");
+    await openReview(page, api, () => [
+        field("iban", { page_number: 2, value: "SE4550000000058398257466", review_reasons: low, bboxes: [word(0.7, 0.8)] }),
+        field("address", { page_number: 2, review_reasons: low, bboxes: [word(0.1, 0.5), word(0.1, 0.53)] }), // on two lines
+    ]);
+    const card = page.getByTestId("field-iban");
+    const place = card.getByRole("button", { name: "show iban on page 2" });
+    const actions = ["confirm", "correct", "reject"].map((a) => card.getByRole("button", { name: `${a} iban` }));
+    await card.evaluate((e) => e.scrollIntoView());
+    await expect(place.locator("img")).toBeVisible();
+    for (const size of [{ width: 360, height: 640 }, { width: 390, height: 800 }]) {
+        await page.setViewportSize(size);
+        await card.evaluate((e) => e.scrollIntoView());
+        for (const part of [place, card.getByText("SE4550000000058398257466"), card.getByText("Below the threshold"), ...actions]) {
+            await expect(part).toBeInViewport({ ratio: 1 });
+        }
+    }
+    for (const button of actions) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    // The mark lies on the value's place in the image, inside the cut-out, at twice the size of the whole page.
+    const frame = (await place.boundingBox())!, mark = (await place.getByTitle("iban").boundingBox())!, picture = (await place.locator("img").boundingBox())!;
+    expect((mark.x - picture.x) / picture.width).toBeCloseTo(0.7, 2);
+    expect((mark.y - picture.y) / picture.height).toBeCloseTo(0.8, 2);
+    expect(picture.width / frame.width).toBeCloseTo(2, 1);
+    expect(picture.height / picture.width).toBeCloseTo(A4.height / A4.width, 2);
+    expect(mark.x > frame.x && mark.x + mark.width < frame.x + frame.width).toBe(true);
+    expect(mark.y > frame.y && mark.y + mark.height < frame.y + frame.height).toBe(true);
+
+    await expect(page.getByRole("button", { name: "show address on page 2" }).getByTitle("address")).toHaveCount(2);
+    // Two cut-outs of page 2 and the whole page 1: each image is loaded once.
+    expect(api.calls.map((c) => c.path).filter((path) => path.endsWith("/image")).sort()).toEqual(["/documents/doc-1/pages/1/image", "/documents/doc-1/pages/2/image"]);
+});
+
+test("a cut-out stays on the page and shows the start of a long value", () => {
+    const part = (...boxes: ReturnType<typeof word>[]) => cutout(boxes);
+    expect(part(word(0, 0))).toEqual({ x: 0, y: 0, width: 0.5, height: expect.closeTo(0.1) });
+    const corner = part(word(0.9, 0.98));
+    expect([corner.x + corner.width, corner.y + corner.height]).toEqual([expect.closeTo(1), expect.closeTo(1)]);
+    expect(part(word(0.1, 0.5, 0.7)).width).toBeCloseTo(0.76); // wider than half the page
+    expect(part(word(0, 0.5, 1))).toMatchObject({ x: 0, width: 1 });
+    const long = part(word(0.1, 0.2), word(0.1, 0.9));
+    expect([long.y, long.height]).toEqual([expect.closeTo(0.16), 0.3]);
+});
+
+test("a tap on the cut-out opens the whole page, and a button leads back", async ({ page, api, signIn }) => {
+    await signIn("reviewer");
+    await openReview(page, api, () => [
+        ...["a", "b", "c"].map((name) => field(name)), field("iban", { page_number: 2, review_reasons: low, bboxes: [word(0.7, 0.8)] }),
+        ...["d", "e", "f"].map((name) => field(name)),
+    ]);
+    await page.getByRole("button", { name: "show iban on page 2" }).tap();
+    const whole = page.getByAltText("Page 2");
+    await expect(whole).toBeInViewport({ ratio: 0.9 });
+    await expect(whole.locator("..").getByTitle("iban")).toBeInViewport();
+    await page.getByRole("button", { name: "Back to iban" }).tap();
+    await expect(page.getByRole("button", { name: "confirm iban" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Back to iban" })).toHaveCount(0);
+
+    // Another page at the top must not release the image that the cut-out still shows.
+    await page.getByRole("tab", { name: "Page 1" }).tap();
+    await expect(page.getByAltText("Page 1")).toBeVisible();
+    const usable = await page.locator("img[src^=blob]").evaluateAll((images) =>
+        Promise.all(images.map((i) => fetch((i as HTMLImageElement).src).then(() => true, () => false))));
+    expect(usable).toEqual([true, true]);
+});
+
+test("a certain value shows its place on request, and a field without one says so", async ({ page, api, signIn }) => {
+    await signIn("reviewer");
+    await openReview(page, api, () => [
+        field("vendor", { bboxes: [word(0.1, 0.1)] }),
+        field("due_date", { value: null, page_number: null, review_reasons: low }),
+        field("note", { page_number: 3, bboxes: [word(0.1, 0.1)] }), // this page has no image
+    ]);
+    const place = page.getByRole("button", { name: "show vendor on page 1" });
+    await expect(place).toHaveCount(0);
+    await page.getByRole("button", { name: "show place of vendor" }).tap();
+    await expect(place.locator("img")).toBeVisible();
+
+    await expect(page.getByTestId("field-due_date")).toContainText("No place on the page is marked for this field.");
+    await page.getByRole("button", { name: "show page for note" }).tap();
+    await expect(page.getByText("Only text")).toBeInViewport();
+});
+
+test("a page image that can't be loaded is reported in the field", async ({ page, api, signIn }) => {
+    await signIn("reviewer");
+    showEverything(api);
+    api.on("GET /documents/doc-1/pages/2/image", problem(503, "Storage unavailable"));
+    api.on("GET /documents/doc-1/results", ok(results({ fields: [field("iban", { page_number: 2, review_reasons: low, bboxes: [word(0.7, 0.8)] })] })))
+        .on("GET /documents/doc-1/pages", ok([documentPage(1, A4), documentPage(2, A4)]));
+    await page.goto("/review/doc-1");
+    await expect(page.getByTestId("field-iban")).toContainText("No page image available.");
+});
+
+test("a whole review works by touch", async ({ page, api, signIn }) => {
+    await signIn("reviewer");
+    let fields = [
+        field("iban", { value: "SE00", review_reasons: low, bboxes: [word(0.1, 0.5)] }), field("total", { value: "100.00", review_reasons: low, bboxes: [word(0.1, 0.6)] }),
+        field("due_date", { value: "2026-12-30", review_reasons: low, bboxes: [word(0.1, 0.7)] }),
+    ];
+    const decide = (name: string, change: Partial<Field>) => () => { fields = fields.map((f) => (f.name === name ? { ...f, ...change } : f)); return ok(); };
+    await openReview(page, api, () => fields);
+    api.on("POST /documents/doc-1/review/fields/field-iban", decide("iban", { status: "corrected", final_value: "SE11" }))
+        .on("POST /documents/doc-1/review/fields/field-total", decide("total", { status: "confirmed", final_value: "100.00" }))
+        .on("POST /documents/doc-1/review/fields/field-due_date", decide("due_date", { status: "rejected" }))
+        .on("POST /documents/doc-1/review/approve", ok())
+        .on("GET /documents/doc-1", ok({ document: document({ status: "APPROVED" }), run: run(), stages: [], prediction }));
+
+    await page.getByRole("button", { name: "correct iban" }).tap();
+    await expect(page.getByRole("button", { name: "show iban on page 1" })).toBeInViewport({ ratio: 1 }); // while typing
+    await page.getByLabel("iban value").fill("SE11");
+    await page.getByRole("button", { name: "Save" }).tap();
+    await expect(page.getByTestId("field-iban")).toContainText("predicted: SE00");
+
+    // A decision must not move the next field's buttons under the finger.
+    const next = page.getByRole("button", { name: "confirm due_date" });
+    await page.getByTestId("field-total").evaluate((e) => e.scrollIntoView());
+    const before = (await next.boundingBox())!.y;
+    await page.getByRole("button", { name: "confirm total" }).tap();
+    await expect(page.getByTestId("field-total")).toContainText("confirmed");
+    expect((await next.boundingBox())!.y).toBeCloseTo(before, 0);
+
+    await page.getByRole("button", { name: "reject due_date" }).tap();
+    await page.getByRole("button", { name: "Approve" }).tap();
+    await expect(page).toHaveURL(/\/documents\/doc-1$/);
+    expect(api.calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([
+        { action: "correct", value: "SE11" }, { action: "confirm" }, { action: "reject" }, { comment: null },
+    ]);
 });

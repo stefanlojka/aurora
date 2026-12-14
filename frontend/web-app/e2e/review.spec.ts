@@ -187,6 +187,50 @@ test("a reprocessed document shows its earlier approval, and rejecting withdraws
     expect((await (await request.get(`${url}/results`, { headers })).json()).approved).toBeNull();
 });
 
+test("a reviewer corrects a flagged IBAN on a phone, with its place on the page in view", async ({ browser, request }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true });
+    const page = await context.newPage();
+    await signIn(page, "reviewer@aurora.example");
+    const token = await page.evaluate(() => sessionStorage.getItem("aurora.token"));
+    const headers = { Authorization: `Bearer ${token}` };
+    const tag = `${Date.now()}`;
+    const upload = await request.post("/api/v1/documents", {
+        headers,
+        multipart: {
+            access_group: "finance",
+            file: { name: `e2e-${tag}-phone.pdf`, mimeType: "application/pdf", buffer: uniqueSample("invoice-invalid-iban.pdf", tag) },
+        },
+    });
+    expect(upload.status()).toBe(202);
+    const id = (await upload.json()).document.id as string;
+    const status = async () => (await (await request.get(`/api/v1/documents/${id}`, { headers })).json()).document.status as string;
+    await expect.poll(status, { timeout: 60_000 }).toBe("IN_REVIEW");
+
+    await page.goto(`/review/${id}`);
+    const iban = page.getByTestId("field-iban");
+    await iban.evaluate((e) => e.scrollIntoView());
+    const place = iban.getByRole("button", { name: "show iban on page 1" });
+    await expect(place.locator("img")).toBeVisible();
+    for (const part of [place, place.getByTitle("iban"), iban.getByRole("button", { name: "correct iban" })]) {
+        await expect(part).toBeInViewport({ ratio: 1 });
+    }
+    await iban.getByRole("button", { name: "correct iban" }).tap();
+    await iban.getByLabel("iban value").fill("SE45 5000 0000 0583 9825 7466");
+    await iban.getByRole("button", { name: "Save" }).tap();
+    await expect(iban).toContainText("SE4550000000058398257466");
+
+    // Whatever else the model flagged.
+    const approve = page.getByRole("button", { name: "Approve" });
+    const fields = (await (await request.get(`/api/v1/documents/${id}/results`, { headers })).json()).fields as { name: string; status: string; review_reasons: unknown[] }[];
+    for (const f of fields.filter((x) => x.review_reasons.length && x.status === "pending")) {
+        await page.getByRole("button", { name: `confirm ${f.name}` }).tap();
+        await expect(page.getByTestId(`field-${f.name}`)).toContainText("confirmed");
+    }
+    await approve.tap();
+    await expect.poll(status).toBe("APPROVED");
+    await context.close();
+});
+
 test("pages fit the window on a laptop, a tablet and a phone", async ({ page }) => {
     await signIn(page, "admin@aurora.example");
     for (const width of [1280, 1024, 390]) {

@@ -151,7 +151,8 @@ Details in the [threat model](security/threat-model.md).
   - A page image that failed late hid the image of the page opened next.
   - A double click created two API keys and showed only one, or sent a rejection twice.
   - A search for one character showed the previous search's matches.
-- [ ] **Phones** ([plan](architecture/phone-layout.md)): the menu hides, every page fits and the lists show everything without scrolling sideways since 2026-12-14 (steps 1 and 2). Open: a cut-out of the page next to each uncertain value (step 3). Until then, reviewing on a phone means scrolling between the value and the page.
+- [x] **Phones** ([plan](architecture/phone-layout.md), 2026-12-14): every page fits, the lists show everything without scrolling sideways, and on the review page each uncertain value has a cut-out of the page and large buttons. Not tried on a real phone, because AURORA can only be reached from this computer.
+- [ ] **Reviewing on a tablet held sideways** (900 to 1199 px wide): the page image is above the fields, so a value and its place are rarely in view together. The phone's cut-out would solve it.
 - [ ] The Models table scrolls sideways inside its frame on a tablet.
 - [ ] No ESLint: its TypeScript support doesn't work with TypeScript 7.
 - [ ] A single 850 kB bundle, with no code splitting.

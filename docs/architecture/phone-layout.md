@@ -1,6 +1,6 @@
 # Plan: the web pages on a phone
 
-**Status: steps 1 and 2 done (2026-12-14), step 3 open.** "Today" below means before step 1. Decided the same day: documents can be approved on a phone, so step 3 is part of the work.
+**Status: done (2026-12-14).** "Today" below means before step 1. Decided the same day: documents can be approved on a phone, so step 3 is part of the work.
 
 ## Goal
 
@@ -65,9 +65,16 @@ Each step is its own commit, with tests. After each one the app is complete and 
 2. **The lists (done 2026-12-14):** documents, search results and the review queue. Test: at 360 px neither list scrolls sideways, and the reasons for the review are visible.
    - **The queue and the search results have one column on a phone:** the reasons and the matching text stand below the file name, where they have the full width.
    - The page controls below a list leave out the words "Rows per page", which screen readers still get.
-3. **The review page:** the cut-out and the buttons. Test: an uncertain field, its cut-out and its buttons fit on the screen together; the cut-out shows the right place, also for a value on page 2 or across two lines; the fields without one say so; the whole review works by touch.
+3. **The review page (done 2026-12-14):** the cut-out and the buttons. Test: an uncertain field, its cut-out and its buttons fit on the screen together; the cut-out shows the right place, also for a value on page 2 or across two lines; the fields without one say so; the whole review works by touch.
+   - **The text in the cut-out is slightly smaller than planned:** 10-point text is about 11 px high at 390 px, because the card has its own margins.
+   - The explanation of each review reason is written out, because a phone has no mouse to show it with.
+   - From the whole page, a button leads back to the field.
+   - **Touching a field no longer changes the page at the top.** It is out of sight on a phone, and loading another page there would move the fields under the finger. For the same reason a field keeps its cut-out and its reasons after the decision.
+   - A value that covers more than about a quarter of the page's height is cut off in the cut-out, so that its buttons stay in view. The whole page shows all of it.
+   - Each page image is loaded once, however many cut-outs show it.
+   - **The desktop didn't change:** the same 36 screenshots as after step 2 were identical.
 
-Step 1 alone already makes the app usable for reading. Step 3 is the largest, and the one that makes reviewing on a phone responsible.
+Step 1 alone already made the app usable for reading. Step 3 was the largest, and the one that makes reviewing on a phone responsible.
 
 ## Done when
 
@@ -88,4 +95,5 @@ Step 1 alone already makes the app usable for reading. Step 3 is the largest, an
 - **Reaching AURORA from a phone.** The web port only listens on this computer (`127.0.0.1`), on purpose. Opening it to a network needs a real certificate and a decision of its own ([HTTPS](../operations/runbook.md#https)).
 - **A test on a real phone,** because of the point above. The tests use Chromium with a phone's screen size and touch. Safari's engine would be an extra download for the tests.
 - **Taking a photo of a document with the phone.** Photos are harder to read than scans, and AURORA has no measurements for them.
+- **The cut-out on a tablet held sideways.** From 900 to 1199 px the page image isn't beside the fields either: it is above them, as before. The plan changes nothing from 900 px up.
 - **The Models table on a tablet,** which is a separate point on the to-do list.

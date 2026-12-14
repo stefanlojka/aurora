@@ -45,7 +45,9 @@ export function Confidence({ value, threshold }: { value: number | null; thresho
     );
 }
 
-export function ReasonChips({ reasons }: { reasons: Reason[] }) {
+/** With `explain`, a narrow window also shows the explanations: a phone has no mouse for the tooltips. */
+export function ReasonChips({ reasons, explain = false }: { reasons: Reason[]; explain?: boolean }) {
+    const wide = useWide();
     return (
         <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
             {reasons.map((r, i) => (
@@ -53,6 +55,7 @@ export function ReasonChips({ reasons }: { reasons: Reason[] }) {
                     <Chip size="small" variant="outlined" color={r.code.includes("error") || r.code.includes("missing") ? "error" : "warning"} label={r.code.replaceAll("_", " ")} />
                 </Tooltip>
             ))}
+            {explain && !wide && reasons.map((r, i) => <Typography key={i} variant="caption" sx={{ width: "100%" }}>{r.message}</Typography>)}
         </Box>
     );
 }

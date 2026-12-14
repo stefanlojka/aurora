@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
     Alert, Box, Button, ButtonGroup, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Paper,
     Tab, Tabs, TextField, Tooltip, Typography,
@@ -10,54 +10,85 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, isNotFound } from "../api/client";
 import type { Field, FieldSpec, Page, Results } from "../api/types";
-import { Confidence, ErrorAlert, PageTitle, ReasonChips } from "../components/common";
-import { PageViewer, type Highlight } from "../components/PageViewer";
+import { Confidence, ErrorAlert, PageTitle, ReasonChips, useWide } from "../components/common";
+import { PageCutout, PageViewer, type Highlight } from "../components/PageViewer";
 import { DocumentNotFoundPage } from "./MessagePages";
 
 const COLORS = { flagged: "#d97706", ok: "#2563eb", done: "#16a34a" };
+/** Large enough for a finger. */
+const TOUCH = { minHeight: { xs: 44, md: 0 } };
 
-function FieldRow({ field, active, onFocus, onAction, busy }: {
-    field: Field; active: boolean; busy: boolean;
+const markColor = (f: Field) => f.status !== "pending" ? COLORS.done : f.review_reasons.length ? COLORS.flagged : COLORS.ok;
+
+function FieldRow({ field, active, onFocus, onAction, busy, evidence }: {
+    field: Field; active: boolean; busy: boolean; evidence: ReactNode;
     onFocus: () => void; onAction: (action: string, value?: string) => Promise<unknown>;
 }) {
+    const wide = useWide();
     const [editing, setEditing] = useState(false);
     const [value, setValue] = useState(field.final_value ?? field.value ?? "");
     const flagged = field.review_reasons.length > 0 && field.status === "pending";
     const done = field.status !== "pending";
+    const confirm = () => { onAction("confirm").catch(() => {}); };
+    const reject = () => { onAction("reject").catch(() => {}); };
+
+    const caption = (
+        <Typography variant="caption" color="text.secondary">
+            {field.name}{field.required ? (wide ? " *" : " · required") : ""} · {field.data_type}{field.page_number ? ` · page ${field.page_number}` : ""} · {field.status}
+        </Typography>
+    );
+    const form = (
+        <Box component="form" sx={{ display: "flex", gap: 1, mt: 0.5, flexWrap: { xs: "wrap", md: "nowrap" } }}
+            onSubmit={(e) => { e.preventDefault(); onAction("correct", value).then(() => setEditing(false), () => {}); }}>
+            <TextField size="small" fullWidth autoFocus value={value} onChange={(e) => setValue(e.target.value)}
+                placeholder={field.data_type === "date" ? "YYYY-MM-DD or DD.MM.YYYY" : undefined} slotProps={{ htmlInput: { "aria-label": `${field.name} value` } }} />
+            <Button type="submit" size="small" variant="contained" disabled={busy} sx={TOUCH}>Save</Button>
+            <Button size="small" onClick={() => setEditing(false)} sx={TOUCH}>Cancel</Button>
+        </Box>
+    );
+    const shownValue = (
+        <Typography sx={{ fontFamily: "monospace", wordBreak: "break-all" }}>
+            {field.status === "rejected" ? <i>rejected</i> : (field.final_value ?? field.value ?? <i>not found</i>)}
+        </Typography>
+    );
+    const predicted = field.status === "corrected" && <Typography variant="caption" color="text.secondary">predicted: {field.value ?? "none"}</Typography>;
+    const confidence = <Confidence value={field.confidence} threshold={field.threshold} />;
+    const look = { p: 1.5, mb: 1, borderLeft: 4, borderLeftColor: done ? COLORS.done : flagged ? COLORS.flagged : "divider", bgcolor: active ? "action.hover" : undefined };
+
+    if (!wide) {
+        // On a phone the page isn't beside the fields, so each one brings its own evidence.
+        return (
+            <Paper id={`field-${field.name}`} onFocus={onFocus} data-testid={`field-${field.name}`} sx={{ ...look, scrollMarginTop: 72 }}>
+                <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, mb: 1 }}>{caption}{confidence}</Box>
+                {evidence}
+                <Box sx={{ my: 1 }}>{editing ? form : shownValue}{predicted}</Box>
+                {/* They stay after the decision: the next field's buttons must not move under the finger. */}
+                {field.review_reasons.length > 0 && <ReasonChips reasons={field.review_reasons} explain />}
+                {!editing && (
+                    <Box sx={{ display: "flex", gap: 1, mt: 1, "& button": { ...TOUCH, flex: 1 } }}>
+                        <Button variant="outlined" aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={confirm}>Confirm</Button>
+                        <Button variant="outlined" aria-label={`correct ${field.name}`} disabled={busy} onClick={() => setEditing(true)}>Correct</Button>
+                        <Button variant="outlined" color="error" aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}>Reject</Button>
+                    </Box>
+                )}
+            </Paper>
+        );
+    }
     return (
-        <Paper
-            onMouseEnter={onFocus}
-            onFocus={onFocus}
-            data-testid={`field-${field.name}`}
-            sx={{ p: 1.5, mb: 1, borderLeft: 4, borderLeftColor: done ? COLORS.done : flagged ? COLORS.flagged : "divider", bgcolor: active ? "action.hover" : undefined }}
-        >
+        <Paper onMouseEnter={onFocus} onFocus={onFocus} data-testid={`field-${field.name}`} sx={look}>
             <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
                 <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-                    <Typography variant="caption" color="text.secondary">
-                        {field.name}{field.required ? " *" : ""} · {field.data_type}{field.page_number ? ` · page ${field.page_number}` : ""} · {field.status}
-                    </Typography>
-                    {editing ? (
-                        <Box component="form" sx={{ display: "flex", gap: 1, mt: 0.5 }}
-                            onSubmit={(e) => { e.preventDefault(); onAction("correct", value).then(() => setEditing(false), () => {}); }}>
-                            <TextField size="small" fullWidth autoFocus value={value} onChange={(e) => setValue(e.target.value)}
-                                placeholder={field.data_type === "date" ? "YYYY-MM-DD or DD.MM.YYYY" : undefined} slotProps={{ htmlInput: { "aria-label": `${field.name} value` } }} />
-                            <Button type="submit" size="small" variant="contained" disabled={busy}>Save</Button>
-                            <Button size="small" onClick={() => setEditing(false)}>Cancel</Button>
-                        </Box>
-                    ) : (
-                        <Typography sx={{ fontFamily: "monospace", wordBreak: "break-all" }}>
-                            {field.status === "rejected" ? <i>rejected</i> : (field.final_value ?? field.value ?? <i>not found</i>)}
-                        </Typography>
-                    )}
-                    {field.status === "corrected" && <Typography variant="caption" color="text.secondary">predicted: {field.value ?? "none"}</Typography>}
+                    {caption}
+                    {editing ? form : shownValue}
+                    {predicted}
                     {flagged && <Box sx={{ mt: 0.5 }}><ReasonChips reasons={field.review_reasons} /></Box>}
                 </Box>
-                <Confidence value={field.confidence} threshold={field.threshold} />
+                {confidence}
                 {!editing && (
                     <ButtonGroup size="small" variant="text">
-                        <Tooltip title="Confirm predicted value"><span><IconButton aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={() => { onAction("confirm").catch(() => {}); }}><CheckCircleIcon fontSize="small" /></IconButton></span></Tooltip>
+                        <Tooltip title="Confirm predicted value"><span><IconButton aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={confirm}><CheckCircleIcon fontSize="small" /></IconButton></span></Tooltip>
                         <Tooltip title="Correct value"><IconButton aria-label={`correct ${field.name}`} disabled={busy} onClick={() => setEditing(true)}><EditIcon fontSize="small" /></IconButton></Tooltip>
-                        <Tooltip title={field.required ? "Required fields cannot be rejected" : "Reject (field not present)"}><span><IconButton aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={() => { onAction("reject").catch(() => {}); }}><CloseIcon fontSize="small" /></IconButton></span></Tooltip>
+                        <Tooltip title={field.required ? "Required fields cannot be rejected" : "Reject (field not present)"}><span><IconButton aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}><CloseIcon fontSize="small" /></IconButton></span></Tooltip>
                     </ButtonGroup>
                 )}
             </Box>
@@ -71,6 +102,11 @@ export function ReviewWorkspacePage() {
     const queryClient = useQueryClient();
     const [page, setPage] = useState(1);
     const [activeField, setActiveField] = useState<string | null>(null);
+    const wide = useWide();
+    const viewer = useRef<HTMLDivElement>(null);
+    // On a phone: the fields whose cut-out was asked for, and the one to go back to from the whole page.
+    const [opened, setOpened] = useState<string[]>([]);
+    const [cameFrom, setCameFrom] = useState<string | null>(null);
     const [rejectOpen, setRejectOpen] = useState(false);
     const [reason, setReason] = useState("");
     const [comment, setComment] = useState("");
@@ -111,8 +147,30 @@ export function ReviewWorkspacePage() {
             boxes: f.bboxes ?? [],
             label: f.name,
             active: f.name === activeField,
-            color: f.status !== "pending" ? COLORS.done : f.review_reasons.length ? COLORS.flagged : COLORS.ok,
+            color: markColor(f),
         })), [r, page, activeField]);
+
+    const showPage = (f: Field) => {
+        setActiveField(f.name);
+        if (f.page_number) setPage(f.page_number);
+        setCameFrom(f.name);
+        viewer.current?.scrollIntoView();
+    };
+    const evidence = (f: Field) => {
+        const source = pageList.find((p) => p.page_number === f.page_number);
+        if (!source?.has_image || !f.bboxes?.length) {
+            return (
+                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
+                    <Typography variant="body2" color="text.secondary">No place on the page is marked for this field.</Typography>
+                    <Button sx={{ ...TOUCH, flexShrink: 0 }} aria-label={`show page for ${f.name}`} onClick={() => showPage(f)}>Show page</Button>
+                </Box>
+            );
+        }
+        if (!f.review_reasons.length && !opened.includes(f.name)) {
+            return <Button sx={TOUCH} aria-label={`show place of ${f.name}`} onClick={() => setOpened([...opened, f.name])}>Show place on the page</Button>;
+        }
+        return <PageCutout documentId={id} page={source} onOpen={() => showPage(f)} highlight={{ boxes: f.bboxes, label: f.name, active: true, color: markColor(f) }} />;
+    };
 
     if (isNotFound(results.error)) return <DocumentNotFoundPage />;
     if (results.error) return <ErrorAlert error={results.error} />;
@@ -132,7 +190,7 @@ export function ReviewWorkspacePage() {
             {!inReview && <Alert severity="info" sx={{ mb: 2 }}>This document is {r.document.status.toLowerCase()}; it is not awaiting review.</Alert>}
             <ErrorAlert error={fieldAction.error ?? reclassify.error ?? approve.error ?? pages.error ?? types.error} />
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1.1fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
-                <Box sx={{ position: { lg: "sticky" }, top: { lg: 80 } }}>
+                <Box ref={viewer} sx={{ position: { lg: "sticky" }, top: { lg: 80 }, scrollMarginTop: 72 }}>
                     {pageList.length > 1 && (
                         <Tabs value={page} onChange={(_, v) => setPage(v)} sx={{ mb: 1 }}>
                             {pageList.map((p) => <Tab key={p.page_number} value={p.page_number} label={`Page ${p.page_number}`} />)}
@@ -147,6 +205,12 @@ export function ReviewWorkspacePage() {
                         {current.method === "ocr" ? `OCR · mean word confidence ${((current.ocr_confidence ?? 0) * 100).toFixed(0)}%` : "Embedded PDF text layer"} ·
                         orange = flagged, blue = predicted, green = reviewed
                     </Typography>}
+                    {!wide && cameFrom && (
+                        <Button fullWidth variant="outlined" sx={{ ...TOUCH, mt: 1 }}
+                            onClick={() => { document.getElementById(`field-${cameFrom}`)?.scrollIntoView(); setCameFrom(null); }}>
+                            Back to {cameFrom}
+                        </Button>
+                    )}
                 </Box>
 
                 <Box>
@@ -164,7 +228,7 @@ export function ReviewWorkspacePage() {
                                 {Object.entries(r.prediction.probabilities).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(" · ")}
                             </Typography>
                         )}
-                        {docReasons.length > 0 && <Box sx={{ mt: 1 }}><ReasonChips reasons={docReasons} /></Box>}
+                        {docReasons.length > 0 && <Box sx={{ mt: 1 }}><ReasonChips reasons={docReasons} explain /></Box>}
                     </Paper>
 
                     {failedRules.length > 0 && (
@@ -175,7 +239,9 @@ export function ReviewWorkspacePage() {
 
                     {r.fields.map((f) => (
                         <FieldRow key={`${f.id}-${f.status}-${f.final_value}`} field={f} active={activeField === f.name} busy={!inReview || fieldAction.isPending}
-                            onFocus={() => { setActiveField(f.name); if (f.page_number && f.page_number !== page) setPage(f.page_number); }}
+                            evidence={wide ? null : evidence(f)}
+                            // On a phone the page is out of sight, and changing it there would move the fields.
+                            onFocus={() => { setActiveField(f.name); if (wide && f.page_number && f.page_number !== page) setPage(f.page_number); }}
                             onAction={(action, value) => fieldAction.mutateAsync({ field: f, action, value })} />
                     ))}
 
@@ -183,8 +249,8 @@ export function ReviewWorkspacePage() {
                         <Paper sx={{ p: 2, mt: 2 }}>
                             <TextField fullWidth size="small" label="Comment (optional, stored with the decision)" value={comment} onChange={(e) => setComment(e.target.value)} sx={{ mb: 1 }} />
                             <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: { xs: "wrap", md: "nowrap" } }}>
-                                <Button variant="contained" color="success" disabled={unresolved.length > 0 || approve.isPending} onClick={() => approve.mutate()}>Approve</Button>
-                                <Button color="error" onClick={() => setRejectOpen(true)}>Reject document</Button>
+                                <Button variant="contained" color="success" sx={TOUCH} disabled={unresolved.length > 0 || approve.isPending} onClick={() => approve.mutate()}>Approve</Button>
+                                <Button color="error" sx={TOUCH} onClick={() => setRejectOpen(true)}>Reject document</Button>
                                 {unresolved.length > 0 && <Typography variant="caption" color="text.secondary">{unresolved.length} flagged field(s) still need a decision</Typography>}
                             </Box>
                         </Paper>
