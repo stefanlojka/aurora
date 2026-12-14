@@ -1,6 +1,6 @@
 import { expect, problem, test } from "./mock-api";
 import type { Role } from "../src/api/types";
-import { openView, showEverything, tooWide, VIEWS } from "./views";
+import { hiddenPart, openView, showEverything, tooWide, VIEWS } from "./views";
 
 test.use({ viewport: { width: 390, height: 800 }, hasTouch: true });
 
@@ -13,6 +13,42 @@ for (const view of VIEWS) {
             await page.setViewportSize({ width, height: 800 });
             expect(await tooWide(page), `at ${width} px`).toBe(0);
         }
+    });
+}
+
+const LISTS: { name: string; path: string; search?: string; row: (string | RegExp)[]; hidden: string }[] = [
+    {
+        name: "documents", path: "/documents", hidden: "Uploaded",
+        row: ["invoice_nordic_example_supplies_2026-11.pdf", "in review", "contract (predicted)", "finance", "2 pages", "2 KB", "01/12/2026, 08:00:00"],
+    },
+    { name: "search results", path: "/documents", search: "amount", hidden: "Match", row: ["invoice_nordic_example_supplies_2026-11.pdf", "page 1", "Total amount due"] },
+    {
+        name: "review queue", path: "/review", hidden: "Uploaded",
+        row: ["invoice_nordic_example_supplies_2026-11.pdf", "invoice 91.0%", "finance", "01/12/2026, 08:00:00", "low confidence", "iban", "total_amount"],
+    },
+];
+for (const list of LISTS) {
+    test(`the list "${list.name}" shows everything on a phone without scrolling sideways`, async ({ page, api, signIn }) => {
+        await signIn("admin");
+        showEverything(api);
+        await page.goto(list.path);
+        if (list.search) {
+            await page.getByLabel(/^Full-text search/).fill(list.search);
+            await page.getByRole("button", { name: "Search" }).tap();
+        }
+        const row = page.getByRole("row").filter({ hasText: list.row[0] });
+        for (const text of list.row) await expect(row).toContainText(text);
+        for (const width of [390, 360, 768]) {
+            await page.setViewportSize({ width, height: 800 });
+            await expect(page.getByRole("columnheader", { name: list.hidden })).toHaveCount(0);
+            expect(await hiddenPart(page), `at ${width} px`).toBe(0);
+            expect(await tooWide(page), `at ${width} px`).toBe(0);
+        }
+        // Its words are hidden to save space, but a screen reader still names the control.
+        await expect(page.getByRole("combobox", { name: /Rows per page/ })).toBeVisible();
+        // In a wide window each value has its own column again.
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await expect(page.getByRole("columnheader", { name: list.hidden })).toBeVisible();
     });
 }
 

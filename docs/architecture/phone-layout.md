@@ -1,6 +1,6 @@
 # Plan: the web pages on a phone
 
-**Status: step 1 done (2026-12-14), steps 2 and 3 open.** "Today" below means before step 1. Decided the same day: documents can be approved on a phone, so step 3 is part of the work.
+**Status: steps 1 and 2 done (2026-12-14), step 3 open.** "Today" below means before step 1. Decided the same day: documents can be approved on a phone, so step 3 is part of the work.
 
 ## Goal
 
@@ -62,7 +62,9 @@ Each step is its own commit, with tests. After each one the app is complete and 
 1. **The frame (done 2026-12-14):** the menu, the header, smaller margins, and the five views that are still too wide: the overview's tables, the document page's buttons (which counts for its three tabs) and the audit filter. Also the sign-in page, whose form is always 380 px wide. Test: no view is wider than the window at 360, 390 and 768 px; the menu opens, closes, and shows each role only its own pages.
    - **Tabs that don't fit can be swiped.** They were cut off, so on a phone "History & audit" and "Users & API keys" were only partly visible.
    - **The desktop didn't change:** screenshots of all 11 views at 900, 1024 and 1280 px were identical before and after.
-2. **The lists:** documents, search results and the review queue. Test: at 360 px neither list scrolls sideways, and the reasons for the review are visible.
+2. **The lists (done 2026-12-14):** documents, search results and the review queue. Test: at 360 px neither list scrolls sideways, and the reasons for the review are visible.
+   - **The queue and the search results have one column on a phone:** the reasons and the matching text stand below the file name, where they have the full width.
+   - The page controls below a list leave out the words "Rows per page", which screen readers still get.
 3. **The review page:** the cut-out and the buttons. Test: an uncertain field, its cut-out and its buttons fit on the screen together; the cut-out shows the right place, also for a value on page 2 or across two lines; the fields without one say so; the whole review works by touch.
 
 Step 1 alone already makes the app usable for reading. Step 3 is the largest, and the one that makes reviewing on a phone responsible.

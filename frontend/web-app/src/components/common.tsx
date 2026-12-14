@@ -1,5 +1,6 @@
-import { Alert, Box, Chip, LinearProgress, Tooltip, Typography, type ChipProps } from "@mui/material";
+import { Alert, Box, Chip, LinearProgress, Link, Tooltip, Typography, useMediaQuery, type ChipProps, type Theme } from "@mui/material";
 import { useEffect, type ReactNode } from "react";
+import { Link as RouterLink } from "react-router";
 import { errorMessage } from "../api/client";
 import type { DocumentStatus, Reason } from "../api/types";
 
@@ -75,6 +76,25 @@ export function PageTitle({ title, tabTitle, subtitle, actions }: { title: strin
                 {subtitle && <Typography variant="body2" color="text.secondary">{subtitle}</Typography>}
             </Box>
             {actions && <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>{actions}</Box>}
+        </Box>
+    );
+}
+
+/** False on a phone or an upright tablet: the menu hides, and the lists show fewer columns. */
+export function useWide(): boolean {
+    return useMediaQuery((t: Theme) => t.breakpoints.up("md"));
+}
+
+/** A document's name in a list. In a narrow window the columns that don't fit follow as `details`. */
+export function DocumentCell({ to, filename, details }: { to: string; filename: string; details: ReactNode[] }) {
+    const wide = useWide();
+    if (wide) return <Link component={RouterLink} to={to}>{filename}</Link>;
+    return (
+        <Box sx={{ overflowWrap: "anywhere" }}>
+            <Link component={RouterLink} to={to} sx={{ display: "inline-block", py: 0.5 }}>{filename}</Link>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                {details.map((d, i) => <span key={i}>{i > 0 && " · "}{d}</span>)}
+            </Typography>
         </Box>
     );
 }

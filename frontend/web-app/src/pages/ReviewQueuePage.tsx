@@ -1,12 +1,12 @@
-import { Chip, Link, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow } from "@mui/material";
+import { Box, Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow } from "@mui/material";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link as RouterLink } from "react-router";
 import { api } from "../api/client";
 import type { ReviewQueue } from "../api/types";
-import { Confidence, ErrorAlert, PageTitle, ReasonChips, formatDate } from "../components/common";
+import { Confidence, DocumentCell, ErrorAlert, PageTitle, ReasonChips, formatDate, useWide } from "../components/common";
 
 export function ReviewQueuePage() {
+    const wide = useWide();
     const [page, setPage] = useState(0);
     const [pageSize, setPageSize] = useState(25);
     const queue = useQuery({
@@ -29,26 +29,40 @@ export function ReviewQueuePage() {
                 <Table size="small" data-testid="review-queue" sx={{ "& td, & th": { px: { xs: 1, lg: 2 } } }}>
                     <TableHead>
                         <TableRow>
-                            <TableCell>Document</TableCell><TableCell>Predicted type</TableCell><TableCell>Confidence</TableCell>
-                            <TableCell>Why review?</TableCell><TableCell>Group</TableCell><TableCell>Uploaded</TableCell>
+                            {wide ? <>
+                                <TableCell>Document</TableCell><TableCell>Predicted type</TableCell><TableCell>Confidence</TableCell>
+                                <TableCell>Why review?</TableCell><TableCell>Group</TableCell><TableCell>Uploaded</TableCell>
+                            </> : <TableCell>Document, and why it needs a review</TableCell>}
                         </TableRow>
                     </TableHead>
                     <TableBody>
-                        {(queue.data?.items ?? []).map((item) => (
-                            <TableRow key={item.document.id} hover>
-                                <TableCell><Link component={RouterLink} to={`/review/${item.document.id}`}>{item.document.filename}</Link></TableCell>
-                                <TableCell>{item.document.document_type ?? item.predicted_type ?? "–"}</TableCell>
-                                <TableCell><Confidence value={item.confidence} /></TableCell>
-                                <TableCell>
-                                    <ReasonChips reasons={item.document_reasons} />
-                                    {item.fields_flagged.map((f) => <Chip key={f} size="small" label={f} sx={{ mr: 0.5, mt: 0.5 }} />)}
-                                    {!item.review_required && <Chip size="small" color="success" variant="outlined" label="no flags: confirm and approve" />}
-                                </TableCell>
-                                <TableCell>{item.document.access_group}</TableCell>
-                                <TableCell>{formatDate(item.document.created_at)}</TableCell>
-                            </TableRow>
-                        ))}
-                        {queue.data && total === 0 && <TableRow><TableCell colSpan={6}>Nothing to review.</TableCell></TableRow>}
+                        {(queue.data?.items ?? []).map((item) => {
+                            const type = item.document.document_type ?? item.predicted_type;
+                            const why = <>
+                                <ReasonChips reasons={item.document_reasons} />
+                                {item.fields_flagged.map((f) => <Chip key={f} size="small" label={f} sx={{ mr: 0.5, mt: 0.5 }} />)}
+                                {!item.review_required && <Chip size="small" color="success" variant="outlined" label="no flags: confirm and approve" />}
+                            </>;
+                            return (
+                                <TableRow key={item.document.id} hover>
+                                    <TableCell>
+                                        <DocumentCell to={`/review/${item.document.id}`} filename={item.document.filename} details={[
+                                            `${type ?? "no type yet"}${item.confidence === null ? "" : ` ${(item.confidence * 100).toFixed(1)}%`}`,
+                                            item.document.access_group, formatDate(item.document.created_at),
+                                        ]} />
+                                        {!wide && <Box sx={{ my: 0.5 }}>{why}</Box>}
+                                    </TableCell>
+                                    {wide && <>
+                                        <TableCell>{type ?? "–"}</TableCell>
+                                        <TableCell><Confidence value={item.confidence} /></TableCell>
+                                        <TableCell>{why}</TableCell>
+                                        <TableCell>{item.document.access_group}</TableCell>
+                                        <TableCell>{formatDate(item.document.created_at)}</TableCell>
+                                    </>}
+                                </TableRow>
+                            );
+                        })}
+                        {queue.data && total === 0 && <TableRow><TableCell colSpan={wide ? 6 : 1}>Nothing to review.</TableCell></TableRow>}
                     </TableBody>
                 </Table>
                 <TablePagination

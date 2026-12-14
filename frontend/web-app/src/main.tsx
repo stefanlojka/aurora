@@ -23,6 +23,14 @@ const theme = createTheme({
         MuiPaper: { defaultProps: { variant: "outlined" } },
         // Tabs that don't fit can be scrolled to instead of being cut off.
         MuiTabs: { defaultProps: { variant: "scrollable" } },
+        // The page controls of a list, small enough for a phone.
+        MuiTablePagination: {
+            styleOverrides: {
+                toolbar: ({ theme }) => ({ [theme.breakpoints.down("md")]: { paddingLeft: 8 } }),
+                selectLabel: ({ theme }) => ({ [theme.breakpoints.down("md")]: { display: "none" } }),
+                select: ({ theme }) => ({ [theme.breakpoints.down("md")]: { minWidth: 24 } }),
+            },
+        },
     },
 });
 

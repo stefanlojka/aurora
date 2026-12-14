@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-    AppBar, Box, Chip, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Tooltip, Typography, useMediaQuery, type Theme,
+    AppBar, Box, Chip, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Tooltip, Typography,
 } from "@mui/material";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import DescriptionIcon from "@mui/icons-material/Description";
@@ -11,13 +11,14 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
 import { NavLink, Outlet } from "react-router";
 import { useAuth } from "../auth/AuthContext";
+import { useWide } from "./common";
 
 const WIDTH = 220;
 
 export function Layout() {
     const { me, logout, can } = useAuth();
     // On a narrow window the menu opens over the page instead of standing beside it.
-    const wide = useMediaQuery((t: Theme) => t.breakpoints.up("md"));
+    const wide = useWide();
     const [menuOpen, setMenuOpen] = useState(false);
     useEffect(() => { if (wide) setMenuOpen(false); }, [wide]);
     const items = [

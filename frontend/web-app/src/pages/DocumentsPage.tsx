@@ -7,8 +7,10 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { Link as RouterLink } from "react-router";
 import { ApiError, api, errorMessage } from "../api/client";
 import type { DocumentList, SearchResults } from "../api/types";
-import { ErrorAlert, PROCESSING, PageTitle, StatusChip, formatBytes, formatDate } from "../components/common";
+import { DocumentCell, ErrorAlert, PROCESSING, PageTitle, StatusChip, formatBytes, formatDate, useWide } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
+
+const SNIPPET = { fontFamily: "monospace", fontSize: 12 };
 
 /** Search snippets use <<…>> markers; split them into React elements (never innerHTML). */
 function Snippet({ text }: { text: string }) {
@@ -103,6 +105,7 @@ function Pager({ total, paging, testId }: { total: number; paging: ReturnType<ty
 
 export function DocumentsPage() {
     const { can } = useAuth();
+    const wide = useWide();
     const [query, setQuery] = useState("");
     const [search, setSearch] = useState("");
     const [docsTotal, setDocsTotal] = useState(0);
@@ -135,24 +138,26 @@ export function DocumentsPage() {
             {can("documents:upload") && <UploadPanel />}
             <Box component="form" onSubmit={(e) => { e.preventDefault(); hitPaging.setPage(0); setSearch(query.trim()); }} sx={{ display: "flex", gap: 1, mb: 2 }}>
                 <TextField size="small" fullWidth label="Full-text search in extracted text" value={query} onChange={(e) => setQuery(e.target.value)} />
-                <Button type="submit" variant="outlined">Search</Button>
-                {search && <Button onClick={() => { setSearch(""); setQuery(""); }}>Clear</Button>}
+                <Button type="submit" variant="outlined" sx={{ flexShrink: { xs: 0, md: 1 } }}>Search</Button>
+                {search && <Button sx={{ flexShrink: { xs: 0, md: 1 } }} onClick={() => { setSearch(""); setQuery(""); }}>Clear</Button>}
             </Box>
             <ErrorAlert error={docs.error ?? hits.error} />
             {search ? (
                 <TableContainer component={Paper}>
                     <Table size="small">
-                        <TableHead><TableRow><TableCell>Document</TableCell><TableCell>Page</TableCell><TableCell>Match</TableCell></TableRow></TableHead>
+                        <TableHead><TableRow><TableCell>Document</TableCell>{wide && <><TableCell>Page</TableCell><TableCell>Match</TableCell></>}</TableRow></TableHead>
                         <TableBody>
-                            {search.length < 2 && <TableRow><TableCell colSpan={3}>Type at least two characters.</TableCell></TableRow>}
+                            {search.length < 2 && <TableRow><TableCell colSpan={wide ? 3 : 1}>Type at least two characters.</TableCell></TableRow>}
                             {(found?.items ?? []).map((h) => (
                                 <TableRow key={`${h.document.id}-${h.page_number}`} hover>
-                                    <TableCell><Link component={RouterLink} to={`/documents/${h.document.id}`}>{h.document.filename}</Link></TableCell>
-                                    <TableCell>{h.page_number}</TableCell>
-                                    <TableCell sx={{ fontFamily: "monospace", fontSize: 12 }}><Snippet text={h.snippet} /></TableCell>
+                                    <TableCell>
+                                        <DocumentCell to={`/documents/${h.document.id}`} filename={h.document.filename} details={[`page ${h.page_number}`]} />
+                                        {!wide && <Box sx={{ ...SNIPPET, mt: 0.5, overflowWrap: "anywhere" }}><Snippet text={h.snippet} /></Box>}
+                                    </TableCell>
+                                    {wide && <><TableCell>{h.page_number}</TableCell><TableCell sx={SNIPPET}><Snippet text={h.snippet} /></TableCell></>}
                                 </TableRow>
                             ))}
-                            {found?.total === 0 && <TableRow><TableCell colSpan={3}>No matches.</TableCell></TableRow>}
+                            {found?.total === 0 && <TableRow><TableCell colSpan={wide ? 3 : 1}>No matches.</TableCell></TableRow>}
                         </TableBody>
                     </Table>
                     <Pager total={found ? hitsTotal : 0} paging={hitPaging} testId="search-pagination" />
@@ -162,27 +167,38 @@ export function DocumentsPage() {
                     <Table size="small" data-testid="documents-table">
                         <TableHead>
                             <TableRow>
-                                <TableCell>File</TableCell><TableCell>Status</TableCell><TableCell>Type</TableCell><TableCell>Group</TableCell>
-                                <TableCell align="right">Pages</TableCell><TableCell align="right">Size</TableCell><TableCell>Uploaded</TableCell>
+                                <TableCell>File</TableCell><TableCell>Status</TableCell>
+                                {wide && <>
+                                    <TableCell>Type</TableCell><TableCell>Group</TableCell>
+                                    <TableCell align="right">Pages</TableCell><TableCell align="right">Size</TableCell><TableCell>Uploaded</TableCell>
+                                </>}
                             </TableRow>
                         </TableHead>
                         <TableBody>
-                            {(docs.data?.items ?? []).map((d) => (
-                                <TableRow key={d.id} hover>
-                                    <TableCell><Link component={RouterLink} to={`/documents/${d.id}`}>{d.filename}</Link></TableCell>
-                                    <TableCell><StatusChip status={d.status} /></TableCell>
-                                    <TableCell>
-                                        {d.document_type ?? (d.predicted_type
-                                            ? <>{d.predicted_type} <Typography component="span" variant="caption" color="text.secondary">(predicted)</Typography></>
-                                            : "–")}
-                                    </TableCell>
-                                    <TableCell>{d.access_group}</TableCell>
-                                    <TableCell align="right">{d.page_count ?? "–"}</TableCell>
-                                    <TableCell align="right">{formatBytes(d.size_bytes)}</TableCell>
-                                    <TableCell>{formatDate(d.created_at)}</TableCell>
-                                </TableRow>
-                            ))}
-                            {docs.data?.items.length === 0 && <TableRow><TableCell colSpan={7}>No documents yet.</TableCell></TableRow>}
+                            {(docs.data?.items ?? []).map((d) => {
+                                const type = d.document_type ?? (d.predicted_type
+                                    ? <>{d.predicted_type} <Typography component="span" variant="caption" color="text.secondary">(predicted)</Typography></>
+                                    : null);
+                                return (
+                                    <TableRow key={d.id} hover>
+                                        <TableCell>
+                                            <DocumentCell to={`/documents/${d.id}`} filename={d.filename} details={[
+                                                type ?? "no type yet", d.access_group, ...(d.page_count ? [`${d.page_count} ${d.page_count === 1 ? "page" : "pages"}`] : []),
+                                                formatBytes(d.size_bytes), formatDate(d.created_at),
+                                            ]} />
+                                        </TableCell>
+                                        <TableCell><StatusChip status={d.status} /></TableCell>
+                                        {wide && <>
+                                            <TableCell>{type ?? "–"}</TableCell>
+                                            <TableCell>{d.access_group}</TableCell>
+                                            <TableCell align="right">{d.page_count ?? "–"}</TableCell>
+                                            <TableCell align="right">{formatBytes(d.size_bytes)}</TableCell>
+                                            <TableCell>{formatDate(d.created_at)}</TableCell>
+                                        </>}
+                                    </TableRow>
+                                );
+                            })}
+                            {docs.data?.items.length === 0 && <TableRow><TableCell colSpan={wide ? 7 : 2}>No documents yet.</TableCell></TableRow>}
                         </TableBody>
                     </Table>
                     <Pager total={docsTotal} paging={docPaging} testId="documents-pagination" />

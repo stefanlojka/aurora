@@ -8,6 +8,7 @@ import { expect, image, ok, user, type MockApi } from "./mock-api";
 const at = "2026-12-01T08:00:00Z";
 const low = [reason("low_confidence", "Below the threshold")];
 const doc = document({ filename: "invoice_nordic_example_supplies_2026-11.pdf" });
+const listed = { ...doc, predicted_type: "contract" };
 const current = run({
     routing: { decision: "review_required", review_required: true, document_reasons: [], field_reasons: {}, classification_threshold: 0.6, field_threshold: 0.5 },
 });
@@ -52,7 +53,7 @@ export function showEverything(api: MockApi) {
     };
     const failed: FailedRun = { document: doc, run: run({ status: "failed", error: "The PDF is damaged" }), stages: [stage("ocr", { status: "failed" })] };
     api.on("GET /overview", ok(overview))
-        .on("GET /documents", ok({ items: [doc], total: 93 })).on("GET /documents/search", ok({ items: [hit], total: 1 }))
+        .on("GET /documents", ok({ items: [listed], total: 1093 })).on("GET /documents/search", ok({ items: [hit], total: 1 }))
         .on("GET /documents/doc-1", ok(detail)).on("GET /documents/doc-1/results", ok(results({ document: doc, run: current, fields })))
         .on("GET /documents/doc-1/pages", ok([documentPage(1), documentPage(2)])).on("GET /documents/doc-1/history", ok(history))
         .on("GET /documents/doc-1/pages/1/image", image).on("GET /documents/doc-1/pages/2/image", image)
@@ -76,6 +77,9 @@ export const VIEWS: { name: string; path: string; tab?: string; shows: string }[
     { name: "failed runs", path: "/admin", tab: "Failed runs", shows: "The PDF is damaged" },
     { name: "users", path: "/admin", tab: "Users & API keys", shows: "integration@aurora.example" },
 ];
+
+/** How far a list reaches beyond its frame, in pixels: what could only be seen by scrolling sideways. */
+export const hiddenPart = (page: Page) => page.locator(".MuiTableContainer-root").evaluate((frame) => frame.scrollWidth - frame.clientWidth);
 
 export async function openView(page: Page, view: (typeof VIEWS)[number]) {
     await page.goto(view.path);
