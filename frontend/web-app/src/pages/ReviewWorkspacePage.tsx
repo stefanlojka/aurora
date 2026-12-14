@@ -131,7 +131,7 @@ export function ReviewWorkspacePage() {
             />
             {!inReview && <Alert severity="info" sx={{ mb: 2 }}>This document is {r.document.status.toLowerCase()}; it is not awaiting review.</Alert>}
             <ErrorAlert error={fieldAction.error ?? reclassify.error ?? approve.error ?? pages.error ?? types.error} />
-            <Box sx={{ display: "grid", gridTemplateColumns: { lg: "minmax(0, 1.1fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1.1fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
                 <Box sx={{ position: { lg: "sticky" }, top: { lg: 80 } }}>
                     {pageList.length > 1 && (
                         <Tabs value={page} onChange={(_, v) => setPage(v)} sx={{ mb: 1 }}>
@@ -182,7 +182,7 @@ export function ReviewWorkspacePage() {
                     {inReview && (
                         <Paper sx={{ p: 2, mt: 2 }}>
                             <TextField fullWidth size="small" label="Comment (optional, stored with the decision)" value={comment} onChange={(e) => setComment(e.target.value)} sx={{ mb: 1 }} />
-                            <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+                            <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: { xs: "wrap", md: "nowrap" } }}>
                                 <Button variant="contained" color="success" disabled={unresolved.length > 0 || approve.isPending} onClick={() => approve.mutate()}>Approve</Button>
                                 <Button color="error" onClick={() => setRejectOpen(true)}>Reject document</Button>
                                 {unresolved.length > 0 && <Typography variant="caption" color="text.secondary">{unresolved.length} flagged field(s) still need a decision</Typography>}

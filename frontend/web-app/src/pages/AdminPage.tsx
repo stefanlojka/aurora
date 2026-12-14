@@ -86,7 +86,7 @@ function Audit() {
     return (
         <>
             <Box component="form" onSubmit={(e) => { e.preventDefault(); setFilter(action.trim()); }} sx={{ display: "flex", gap: 1, mb: 2 }}>
-                <TextField size="small" label="Action (e.g. review.approve, auth.login)" value={action} onChange={(e) => setAction(e.target.value)} sx={{ minWidth: 360 }} />
+                <TextField size="small" label="Action (e.g. review.approve, auth.login)" value={action} onChange={(e) => setAction(e.target.value)} sx={{ minWidth: { md: 360 }, flexGrow: { xs: 1, md: 0 } }} />
                 <Button type="submit" variant="outlined">Filter</Button>
             </Box>
             <ErrorAlert error={events.error} />

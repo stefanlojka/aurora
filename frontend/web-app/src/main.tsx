@@ -19,7 +19,11 @@ const queryClient = new QueryClient({
 const theme = createTheme({
     palette: { primary: { main: "#1f3a5f" }, secondary: { main: "#4a7c59" }, background: { default: "#f6f7f9" } },
     shape: { borderRadius: 6 },
-    components: { MuiPaper: { defaultProps: { variant: "outlined" } } },
+    components: {
+        MuiPaper: { defaultProps: { variant: "outlined" } },
+        // Tabs that don't fit can be scrolled to instead of being cut off.
+        MuiTabs: { defaultProps: { variant: "scrollable" } },
+    },
 });
 
 createRoot(document.getElementById("root")!).render(

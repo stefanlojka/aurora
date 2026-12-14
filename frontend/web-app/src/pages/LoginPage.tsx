@@ -27,7 +27,7 @@ export function LoginPage() {
 
     return (
         <Box sx={{ display: "grid", placeItems: "center", minHeight: "100vh", bgcolor: "background.default" }}>
-            <Paper component="form" onSubmit={submit} sx={{ p: 4, width: 380, display: "flex", flexDirection: "column", gap: 2 }}>
+            <Paper component="form" onSubmit={submit} sx={{ p: 4, width: 380, maxWidth: "calc(100vw - 32px)", display: "flex", flexDirection: "column", gap: 2 }}>
                 <Box>
                     <Typography variant="h5" component="h1" sx={{ letterSpacing: 3 }}>AURORA</Typography>
                     <Typography variant="body2" color="text.secondary">Document processing and decision support</Typography>

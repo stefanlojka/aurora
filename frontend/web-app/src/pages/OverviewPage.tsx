@@ -1,9 +1,12 @@
-import { Box, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import { Box, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { DocumentStatus, ModelVersion, Overview } from "../api/types";
 import { ErrorAlert, PageTitle, StatusChip } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
+
+/** Less space between the columns on a phone. */
+const NARROW = { "& td, & th": { px: { xs: 0.5, md: 2 } } };
 
 function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
     return (
@@ -54,35 +57,39 @@ export function OverviewPage() {
                         </Paper>
                         <Paper sx={{ p: 2 }}>
                             <Typography variant="subtitle1" gutterBottom>Processing stages</Typography>
-                            <Table size="small">
-                                <TableHead>
-                                    <TableRow><TableCell>Stage</TableCell><TableCell>Status</TableCell><TableCell align="right">Count</TableCell><TableCell align="right">Avg duration</TableCell><TableCell align="right">Attempts</TableCell></TableRow>
-                                </TableHead>
-                                <TableBody>
-                                    {o.stages.map((s) => (
-                                        <TableRow key={`${s.stage}-${s.status}`}>
-                                            <TableCell>{s.stage}</TableCell><TableCell>{s.status}</TableCell><TableCell align="right">{s.count}</TableCell>
-                                            <TableCell align="right">{s.avg_duration_ms === null ? "–" : `${Math.round(s.avg_duration_ms)} ms`}</TableCell>
-                                            <TableCell align="right">{s.attempts}</TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                            <TableContainer>
+                                <Table size="small" sx={NARROW}>
+                                    <TableHead>
+                                        <TableRow><TableCell>Stage</TableCell><TableCell>Status</TableCell><TableCell align="right">Count</TableCell><TableCell align="right">Avg duration</TableCell><TableCell align="right">Attempts</TableCell></TableRow>
+                                    </TableHead>
+                                    <TableBody>
+                                        {o.stages.map((s) => (
+                                            <TableRow key={`${s.stage}-${s.status}`}>
+                                                <TableCell>{s.stage}</TableCell><TableCell>{s.status}</TableCell><TableCell align="right">{s.count}</TableCell>
+                                                <TableCell align="right">{s.avg_duration_ms === null ? "–" : `${Math.round(s.avg_duration_ms)} ms`}</TableCell>
+                                                <TableCell align="right">{s.attempts}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </TableContainer>
                         </Paper>
                         <Paper sx={{ p: 2 }}>
                             <Typography variant="subtitle1" gutterBottom>Predictions by model version</Typography>
-                            <Table size="small">
-                                <TableHead><TableRow><TableCell>Version</TableCell><TableCell align="right">Predictions</TableCell><TableCell align="right">Mean confidence</TableCell><TableCell align="right">Mean latency</TableCell></TableRow></TableHead>
-                                <TableBody>
-                                    {o.predictions_by_model.map((p) => (
-                                        <TableRow key={p.model_version}>
-                                            <TableCell>{p.model_name} {p.model_version}</TableCell><TableCell align="right">{p.count}</TableCell>
-                                            <TableCell align="right">{(p.avg_confidence * 100).toFixed(1)}%</TableCell>
-                                            <TableCell align="right">{p.avg_latency_ms === null ? "–" : `${p.avg_latency_ms.toFixed(1)} ms`}</TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                            <TableContainer>
+                                <Table size="small" sx={NARROW}>
+                                    <TableHead><TableRow><TableCell>Version</TableCell><TableCell align="right">Predictions</TableCell><TableCell align="right">Mean confidence</TableCell><TableCell align="right">Mean latency</TableCell></TableRow></TableHead>
+                                    <TableBody>
+                                        {o.predictions_by_model.map((p) => (
+                                            <TableRow key={p.model_version}>
+                                                <TableCell>{p.model_name} {p.model_version}</TableCell><TableCell align="right">{p.count}</TableCell>
+                                                <TableCell align="right">{(p.avg_confidence * 100).toFixed(1)}%</TableCell>
+                                                <TableCell align="right">{p.avg_latency_ms === null ? "–" : `${p.avg_latency_ms.toFixed(1)} ms`}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </TableContainer>
                         </Paper>
                         <Paper sx={{ p: 2 }}>
                             <Typography variant="subtitle1" gutterBottom>Field review outcomes</Typography>

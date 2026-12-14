@@ -187,9 +187,9 @@ test("a reprocessed document shows its earlier approval, and rejecting withdraws
     expect((await (await request.get(`${url}/results`, { headers })).json()).approved).toBeNull();
 });
 
-test("pages fit the window on a laptop and a tablet", async ({ page }) => {
+test("pages fit the window on a laptop, a tablet and a phone", async ({ page }) => {
     await signIn(page, "admin@aurora.example");
-    for (const width of [1280, 1024]) {
+    for (const width of [1280, 1024, 390]) {
         await page.setViewportSize({ width, height: 800 });
         for (const path of ["/", "/documents", "/review", "/models", "/admin"]) {
             await page.goto(path);

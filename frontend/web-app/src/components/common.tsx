@@ -70,11 +70,11 @@ export function PageTitle({ title, tabTitle, subtitle, actions }: { title: strin
     useTabTitle(tabTitle ?? title);
     return (
         <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", mb: 2, gap: 2, flexWrap: "wrap" }}>
-            <Box>
+            <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
                 <Typography variant="h5" component="h1">{title}</Typography>
                 {subtitle && <Typography variant="body2" color="text.secondary">{subtitle}</Typography>}
             </Box>
-            {actions && <Box sx={{ display: "flex", gap: 1 }}>{actions}</Box>}
+            {actions && <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>{actions}</Box>}
         </Box>
     );
 }
