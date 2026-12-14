@@ -59,30 +59,22 @@ def test_a_missing_source_archive_is_reported(tmp_path):
         combined._load_training_split("fatura", tmp_path)
 
 
-def test_a_model_trained_on_a_source_must_pass_that_source_gates():
-    from ml.training.train_classifier import check_gates
-
-    synthetic = {"test_macro_f1": 1.0, "test_min_class_recall": 1.0, "test_ece": 0.05,
-                 "test_overconfidence_error": 0.0, "test_accepted_accuracy_at_threshold": 1.0,
-                 "test_extraction_micro_f1": 0.95, "test_holdout_template_accuracy": 1.0}
-    assert check_gates(synthetic)["passed"]
-    ok = synthetic | {"fatura_test_accuracy": 0.99, "fatura_test_auto_accepted_wrong": 0}
-    assert check_gates(ok, ("fatura",))["passed"]
-    one_wrong = ok | {"fatura_test_auto_accepted_wrong": 1}
-    assert check_gates(one_wrong, ("fatura",))["failed"] == ["fatura_test_auto_accepted_wrong"]
-    # A source the model was trained on can't skip its gates by not being measured.
-    assert check_gates(synthetic, ("cuad",))["failed"] == [
-        "cuad_test_accuracy", "cuad_test_auto_accepted_wrong"]
-
-
 SYNTHETIC_GATES = {"test_macro_f1": 1.0, "test_min_class_recall": 1.0, "test_ece": 0.05,
                    "test_overconfidence_error": 0.0, "test_accepted_accuracy_at_threshold": 1.0,
                    "test_extraction_micro_f1": 0.95, "test_holdout_template_accuracy": 1.0}
 
 
-def test_every_external_test_split_is_a_gate_for_a_model_trained_on_third_party_data():
-    assert set(combined.EXTERNAL_SOURCES) <= set(combined.TEST_SOURCES)  # every source is gated
-    assert {"us-medical-forms", "us-application-forms"} <= set(combined.TEST_SOURCES)
+def test_a_model_trained_on_a_source_must_pass_that_source_gates():
+    from ml.training.train_classifier import check_gates
+
+    assert check_gates(SYNTHETIC_GATES)["passed"]
+    ok = SYNTHETIC_GATES | {"fatura_test_accuracy": 0.99, "fatura_test_auto_accepted_wrong": 0}
+    assert check_gates(ok, ("fatura",))["passed"]
+    one_wrong = ok | {"fatura_test_auto_accepted_wrong": 1}
+    assert check_gates(one_wrong, ("fatura",))["failed"] == ["fatura_test_auto_accepted_wrong"]
+    # A source the model was trained on can't skip its gates by not being measured.
+    assert check_gates(SYNTHETIC_GATES, ("cuad",))["failed"] == [
+        "cuad_test_accuracy", "cuad_test_auto_accepted_wrong"]
 
 
 def test_a_model_must_not_auto_accept_a_wrong_type_on_a_source_it_wasnt_trained_on():

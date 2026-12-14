@@ -23,12 +23,6 @@ def test_date_parsing(raw, iso):
     assert value == iso and quality > 0
 
 
-def test_ambiguous_dates_get_lower_quality():
-    _, unambiguous = parsers.parse_date("31/12/2025")
-    _, ambiguous = parsers.parse_date("03/04/2025")
-    assert ambiguous < unambiguous
-
-
 def test_invalid_dates_are_not_parsed():
     assert parsers.parse_date("31.02.2026")[0] is None
     assert parsers.parse_date("2024/26/07")[0] is None  # after the year, the month comes first

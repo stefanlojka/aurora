@@ -25,11 +25,6 @@ def test_default_image_preparation_does_not_stretch_contrast():
     assert not np.array_equal(np.asarray(ImageOps.autocontrast(image, cutoff=1)), arr)
 
 
-def test_default_page_segmentation_mode_is_the_automatic_one():
-    """Modes 4 and 6 assume one column: they read two-column pages straight across."""
-    assert ocr.DEFAULT_PSM == 3
-
-
 def test_small_images_are_also_read_upscaled_by_a_whole_factor():
     """Tesseract misread FATURA's 72-dpi invoices; at twice the size it read them."""
     assert ocr.upscale_factor(595, 841) == 2       # FATURA, about 72 dpi

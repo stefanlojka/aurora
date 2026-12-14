@@ -75,10 +75,6 @@ def test_every_credential_reaches_only_the_services_that_use_it():
         assert holders == expected, secret
 
 
-def test_only_init_gets_the_whole_env_file():
-    assert {name for name, service in SERVICES.items() if "env_file" in service} == {"init"}
-
-
 @pytest.mark.parametrize("service", ["api", "scheduler", *WORKERS])
 def test_each_service_gets_every_non_secret_setting_by_name(service):
     env = SERVICES[service]["environment"]

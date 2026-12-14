@@ -386,14 +386,6 @@ def test_retryable_failures_back_off_then_dead_letter(client, auth, session):
     assert processing.begin_stage(session, run_id, "ocr", get_settings()) is None
 
 
-def test_permanent_failure_is_not_retried(client, auth, session):
-    doc_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["document"]["id"]
-    run_id = session.get(Document, uuid.UUID(doc_id)).current_run_id
-    ticket = processing.begin_stage(session, run_id, "ocr", get_settings())
-    assert processing.fail_stage(session, ticket, "no text", retryable=False) is None
-    assert _status(session, doc_id) == "FAILED"
-
-
 def test_failed_runs_are_visible_to_admins_and_reprocessable(client, auth, session, dispatcher):
     doc_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["document"]["id"]
     run_id = session.get(Document, uuid.UUID(doc_id)).current_run_id

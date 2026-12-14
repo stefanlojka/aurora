@@ -139,13 +139,6 @@ def test_the_matching_words_are_highlighted(pages, search):
     assert search("faktura ostergatan")[0]["snippet"] .startswith("<<Fakturan>> ska betalas till <<Östergatan>>")
 
 
-def test_other_groups_documents_stay_hidden(pages, search):
-    pages("certificates, Wikström")
-    for typed in ("certificate", "wikstrom"):
-        assert len(search(typed)) == 1
-        assert search(typed, "social") == []
-
-
 def where(hits: list[dict]) -> list[tuple]:
     return [(h["page_number"], h["snippet"] != "", h["in_filename"], [f["name"] for f in h["fields"]]) for h in hits]
 

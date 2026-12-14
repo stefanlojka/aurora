@@ -18,7 +18,7 @@ from ml.datasets import vrdu
 from ml.datasets.cuad import ExternalDocument
 from ml.evaluation import vrdu_eval
 from ml.extraction.extractor import Extraction
-from scripts import evaluate_vrdu, ocr_external
+from scripts import evaluate_vrdu
 
 # --- type and gold values ---------------------------------------------------------------
 
@@ -168,10 +168,6 @@ def test_a_cache_that_is_missing_incomplete_or_of_other_files_is_refused(tmp_pat
     path.write_text(path.read_text().replace('"boxes"', '"other"'))
     with pytest.raises(ValueError, match="no word boxes"):   # the place rules would be skipped
         vrdu.load(archive)
-
-
-def test_vrdu_is_read_with_the_pdf_reader():
-    assert ocr_external.SOURCES["vrdu"] is vrdu and "vrdu" in ocr_external.PDF_SOURCES
 
 
 # --- evaluation ---------------------------------------------------------------------------

@@ -4,11 +4,13 @@ import logging
 import uuid
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.audit.models import AuditEvent
 from app.core.logging import JsonFormatter
+from app.documents import service as documents
 from tests.integration.helpers import upload
 
 pytestmark = pytest.mark.integration
@@ -125,7 +127,15 @@ def test_failed_queries_do_not_log_their_values(session, caplog):
     assert typed not in line
 
 
-def test_errors_do_not_leak_internals(client, auth):
-    r = client.get("/api/v1/documents/not-a-uuid", headers=auth("reviewer"))
-    assert r.status_code == 422
-    assert "Traceback" not in r.text
+def test_errors_do_not_leak_internals(client, auth, monkeypatch):
+    headers = auth("reviewer")
+    r = client.post("/api/v1/documents/search", json={"q": ["Invented Patient"]}, headers=headers)
+    assert r.status_code == 422 and "Invented" not in r.text
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("invented-detail in /srv/app")
+
+    monkeypatch.setattr(documents, "list_documents", fail)
+    r = TestClient(client.app, raise_server_exceptions=False).get("/api/v1/documents", headers=headers)
+    assert (r.status_code, r.json()["error"]) == (500, "internal_error")
+    assert "invented-detail" not in r.text and "Traceback" not in r.text

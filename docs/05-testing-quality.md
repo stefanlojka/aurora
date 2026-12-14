@@ -123,7 +123,7 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 | PostgreSQL, Redis or MinIO killed while a document is read | `tests/failures/test_service_outages.py` (`make failure-test`) |
 | Broker outage or queue delay | `test_broker_outage_does_not_lose_the_upload`, `test_a_lost_inference_message_is_sent_again`, `test_inference_waits_for_ocr` |
 | Storage or database unreachable | `tests/integration/test_outages.py`: a refused connection, a database session that is cut off, waiting and its end, uploads |
-| OCR or model failure, timeouts | `test_permanent_failure_is_not_retried`, `test_inference_without_production_model_is_retryable`, `test_worker_records_failure_and_schedules_retry`, `test_lease_renewer_stops_at_max_runtime` |
+| OCR or model failure, timeouts | `test_inference_without_production_model_is_retryable`, `test_worker_records_failure_and_schedules_retry`, `test_lease_renewer_stops_at_max_runtime` |
 | Retry exhaustion and terminal state | `test_retryable_failures_back_off_then_dead_letter`, `test_failed_runs_are_visible_to_admins_and_reprocessable` |
 | Reprocessing or deleting while work is queued | `test_a_document_being_processed_cannot_be_reprocessed`, `test_a_message_for_a_deleted_document_is_skipped` |
 

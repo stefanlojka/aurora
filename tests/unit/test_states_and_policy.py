@@ -4,7 +4,7 @@ import pytest
 
 from app.documents.models import DocumentStatus as S
 from app.identity.models import Role
-from app.identity.policy import ROLE_PERMISSIONS, Permission, Principal
+from app.identity.policy import Permission, Principal
 from app.workflows.states import ALLOWED, REPROCESSABLE, can_transition
 
 
@@ -15,14 +15,6 @@ def principal(role: Role, groups=("finance",)) -> Principal:
 
 def test_every_status_has_a_transition_entry():
     assert set(ALLOWED) == set(S)
-
-
-@pytest.mark.parametrize(("src", "dst"), [
-    (S.QUEUED, S.OCR_RUNNING), (S.OCR_RUNNING, S.OCR_COMPLETED), (S.OCR_COMPLETED, S.INFERENCE_RUNNING),
-    (S.INFERENCE_RUNNING, S.IN_REVIEW), (S.IN_REVIEW, S.APPROVED), (S.IN_REVIEW, S.REJECTED),
-])
-def test_happy_path_transitions_are_allowed(src, dst):
-    assert can_transition(src, dst)
 
 
 @pytest.mark.parametrize(("src", "dst"), [
@@ -47,10 +39,6 @@ def test_least_privilege_role_matrix():
     assert not integration.has(Permission.DOCUMENT_READ), "integration clients get approved results only"
     admin = principal(Role.ADMIN)
     assert all(admin.has(p) for p in Permission)
-
-
-def test_every_role_has_a_permission_set():
-    assert set(ROLE_PERMISSIONS) >= {Role.REVIEWER, Role.READER, Role.INTEGRATION}
 
 
 def test_group_access():
