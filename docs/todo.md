@@ -86,6 +86,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - [x] Date ranges printed without spaces ("04/06/26-05/03/26") get the warning too. Changed after the check, which wasn't repeated.
   - [x] Step 2: the message on the review screen, model 1.1.6 (the default), and CUAD's and FATURA's test splits, measured once: few false alarms (0 of 600, 2 of 95 and 3 of 102), but only 9 missed values to catch, 3 of them caught.
   - [x] Update the project's deployment to 1.1.6 (2026-12-13).
+- [ ] **Read two more date formats:** `2024/07/26` and dates with dashes (`07-26-2024`), and warn when an empty due date has one. [Planned](evaluation/date-formats.md) on 2026-12-14, after the known suppliers. Rare in our data, so release it with the next change to the extraction rules.
 - [ ] **Still not measured:** OCR accuracy on real scans, and the Tesseract vs PaddleOCR comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):
   - [x] Swedish letters were lost with English language data (0 of 52 words read correctly). Production reads `eng+swe` since 2026-12-11 ([ADR 0004](adr/0004-ocr-engine.md)). Most diacritic errors that remain are a capital `Ö` read as `O`.
