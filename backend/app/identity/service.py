@@ -14,9 +14,18 @@ from app.audit import service as audit
 from app.audit.service import Actor
 from app.core.config import Settings
 from app.core.db import utcnow
-from app.core.errors import Conflict, NotFound, TooManyRequests, Unauthenticated, ValidationFailed
+from app.core.errors import (
+    Conflict,
+    Forbidden,
+    NoAccount,
+    NotFound,
+    TooManyRequests,
+    Unauthenticated,
+    ValidationFailed,
+)
 from app.identity import security, throttle
 from app.identity.models import ApiKey, EndedSession, Role, User
+from app.identity.oidc import CompanyIdentity
 from app.identity.policy import AccessToken, Principal
 
 log = logging.getLogger(__name__)
@@ -46,10 +55,18 @@ def _validate_groups(groups: list[str]) -> list[str]:
     return cleaned
 
 
+def _may_use_password(settings: Settings, user: User) -> bool:
+    if settings.oidc_issuer and user.oidc_issuer == settings.oidc_issuer:
+        return False  # it would be a way around the company's second factor
+    return settings.passwords_for_everyone or user.role == Role.ADMIN
+
+
 def authenticate_password(
     session: Session, settings: Settings, email: str, password: str, address: str | None = None
 ) -> tuple[User, str, int]:
     """Check a password sign-in; `address` is the client's, for throttling."""
+    if settings.passwords_for_nobody:
+        raise Forbidden("Sign in with your company account. Passwords are turned off.")
     email = email.lower().strip()
     user = session.scalar(select(User).where(User.email == email))
     actor = Actor(id=user.id if user else None, type="user", label=email[:200])
@@ -61,8 +78,11 @@ def authenticate_password(
         session.commit()
         raise TooManyRequests("Too many failed sign-ins. Try again later.", retry_after_seconds=wait)
     ok = security.verify_password(password, user.password_hash if user else None)
-    if not user or not ok or not user.is_active or user.role == Role.INTEGRATION:
-        audit.record(session, actor, "auth.login", "user", user.id if user else None, outcome="denied")
+    # Answered like a wrong password: whoever guessed it doesn't learn that it was right.
+    allowed = not user or _may_use_password(settings, user)
+    if not user or not ok or not allowed or not user.is_active or user.role == Role.INTEGRATION:
+        audit.record(session, actor, "auth.login", "user", user.id if user else None, outcome="denied",
+                     details=None if allowed else {"reason": "company account required"})
         for lock in throttle.record_failure(session, settings, email, address):
             audit.record(session, actor, "auth.locked", "user", user.id if user else None,
                          outcome="denied", details={"scope": lock.scope, "seconds": lock.seconds})
@@ -74,6 +94,72 @@ def authenticate_password(
     audit.record(session, to_principal(user).actor, "auth.login", "user", user.id)
     session.commit()
     return user, token, ttl
+
+
+def authenticate_company(
+    session: Session, settings: Settings, who: CompanyIdentity
+) -> tuple[User, str, int]:
+    """Sign in the AURORA user this company account belongs to."""
+    user = session.scalar(select(User).where(
+        User.oidc_issuer == who.issuer, User.oidc_subject == who.subject))
+    if not user and who.verified_email:
+        user = _connect_by_email(session, who)
+    if not user or not user.is_active or user.role == Role.INTEGRATION:
+        label = user.email if user else who.verified_email or "company account"
+        audit.record(session, Actor(id=user.id if user else None, type="user", label=label[:200]),
+                     "auth.login", "user", user.id if user else None, outcome="denied",
+                     details={"method": "company", "reason": "disabled" if user else "no account"})
+        session.commit()
+        raise NoAccount("Your company account has no access to AURORA. Ask an administrator.")
+    token, ttl = security.create_access_token(settings, user.id, user.role, user.token_version)
+    audit.record(session, to_principal(user).actor, "auth.login", "user", user.id,
+                 details={"method": "company"})
+    session.commit()
+    return user, token, ttl
+
+
+def _connect_by_email(session: Session, who: CompanyIdentity) -> User | None:
+    """The first sign-in with a company account. From then on only its permanent id counts, so an
+    address that is given to somebody else doesn't open this user's account."""
+    user = session.scalar(select(User).where(User.email == who.verified_email).with_for_update())
+    if not user or not user.is_active or user.role == Role.INTEGRATION:
+        return None
+    if user.oidc_issuer == who.issuer:
+        # Connected already: with somebody else, or by the same person a moment ago.
+        return user if user.oidc_subject == who.subject else None
+    _connect(session, to_principal(user).actor, user, who.issuer, who.subject)
+    return user
+
+
+def _connect(session: Session, actor: Actor, user: User, issuer: str | None, subject: str | None) -> None:
+    user.oidc_issuer, user.oidc_subject = issuer, subject
+    # Sessions begun with the other way of signing in end.
+    end_sessions(session, actor, user,
+                 "user.company_account_connected" if subject else "user.company_account_disconnected")
+    session.flush()
+
+
+def set_company_account(
+    session: Session, settings: Settings, actor: Actor, user_id: uuid.UUID, subject: str | None
+) -> User:
+    """Connect a user with a company account by its permanent id, or disconnect them (None)."""
+    user = session.get(User, user_id)
+    if not user:
+        raise NotFound("User not found")
+    if subject is None:
+        if user.oidc_subject:
+            _connect(session, actor, user, None, None)
+        return user
+    if not settings.oidc_issuer:
+        raise ValidationFailed("Signing in with a company account isn't set up")
+    if user.role == Role.INTEGRATION:
+        raise ValidationFailed("Integration clients use API keys")
+    owner = session.scalar(select(User).where(
+        User.oidc_issuer == settings.oidc_issuer, User.oidc_subject == subject))
+    if owner and owner.id != user.id:
+        raise Conflict("Another user is connected with this company account")
+    _connect(session, actor, user, settings.oidc_issuer, subject)
+    return user
 
 
 def principal_from_token(session: Session, settings: Settings, encoded: str) -> Principal:
@@ -163,11 +249,12 @@ def create_user(
     role: Role,
     access_groups: list[str],
     password: str | None,
+    password_required: bool = True,
 ) -> User:
     email = email.lower().strip()
     if session.scalar(select(User).where(User.email == email)):
         raise Conflict("A user with this email already exists")
-    if role != Role.INTEGRATION and (not password or len(password) < 12):
+    if role != Role.INTEGRATION and (password or password_required) and len(password or "") < 12:
         raise ValidationFailed("Interactive users need a password of at least 12 characters")
     user = User(
         email=email,

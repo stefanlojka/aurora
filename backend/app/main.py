@@ -35,7 +35,7 @@ def _error_headers(exc: AuroraError) -> dict[str, str] | None:
 
 def create_app() -> FastAPI:
     settings = get_settings()  # fails fast on invalid configuration
-    settings.signing_secret()  # the API signs and checks tokens: refuse to start without a secret
+    settings.check_sign_in()  # the API signs and checks tokens: refuse to start without a secret
     configure_logging(settings.service_name, settings.log_level)
 
     app = FastAPI(

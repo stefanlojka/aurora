@@ -31,7 +31,7 @@ Every statement the API ran during the integration tests was recorded, by table 
 
 | Table | Read | Add | Delete | Change only these columns |
 |---|---|---|---|---|
-| `users` | yes | yes | | `role`, `access_groups`, `is_active`, `token_version` |
+| `users` | yes | yes | | `role`, `access_groups`, `is_active`, `token_version`, `oidc_issuer`, `oidc_subject` (the last two since migration 0008) |
 | `api_keys` | yes | yes | | `last_used_at` |
 | `ended_sessions` (added with migration 0007) | yes | yes | yes | |
 | `login_throttle` | yes | yes | yes | `window_started_at`, `failures`, `locked_until` |

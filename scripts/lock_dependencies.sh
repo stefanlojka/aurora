@@ -1,7 +1,8 @@
 #!/bin/sh
 # Regenerate the Python locks: every package pinned exactly.
 #
-#     make lock                                  # both files
+#     make lock                                  # both files, every package at its newest version
+#     scripts/lock_dependencies.sh add           # both files, only adding what pyproject.toml now needs
 #     scripts/lock_dependencies.sh experiments   # only constraints-experiments.txt
 #
 # constraints.txt              the dev and ops sets: everything AURORA runs, tests and trains with
@@ -22,18 +23,25 @@ PIP_TOOLS=pip-tools==7.7.0
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
 
-# resolve <pip-compile options>: the pins, into $out.
+# resolve <pip-compile options>: the pins, into $out. pip-compile keeps the versions it finds in
+# the file it writes to, so `add` starts from the present lock.
 resolve() {
     # The sources go in through stdin, so this works wherever Docker can't mount the checkout.
-    COPYFILE_DISABLE=1 tar --exclude='__pycache__' -cf - pyproject.toml constraints.txt backend ml workers \
+    COPYFILE_DISABLE=1 tar --exclude='__pycache__' -cf - pyproject.toml constraints.txt constraints-experiments.txt backend ml workers \
         | docker run --rm -i "$IMAGE" sh -c "
             mkdir /src && cd /src && tar -xf - 2>/dev/null &&
             pip install --quiet --root-user-action=ignore --disable-pip-version-check $PIP_TOOLS >&2 &&
+            { [ '$start_from' = none ] || cp '$start_from' /tmp/lock.txt; } &&
             pip-compile --quiet --no-header --strip-extras $* --output-file /tmp/lock.txt pyproject.toml >&2 &&
             cat /tmp/lock.txt" > "$out"
 }
 
-if [ "${1:-all}" = all ]; then
+mode=${1:-all}
+case $mode in all | add | experiments) ;; *) echo "unknown mode: $mode" >&2; exit 2 ;; esac
+
+start_from=none
+if [ "$mode" != experiments ]; then
+    [ "$mode" = all ] || start_from=constraints.txt
     resolve --extra dev --extra ops
     {
         echo "# Exact versions of every Python package in the dev and ops sets (generated: make lock)."
@@ -45,6 +53,8 @@ if [ "${1:-all}" = all ]; then
     echo "wrote constraints.txt ($(grep -c '==' constraints.txt) packages)"
 fi
 
+start_from=none
+[ "$mode" != add ] || start_from=constraints-experiments.txt
 resolve --constraint constraints.txt --extra tracking --extra transformer
 {
     echo "# What the optional tracking and transformer extras add to constraints.txt (generated: make lock)."

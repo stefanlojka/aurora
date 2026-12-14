@@ -59,6 +59,12 @@ x-settings: &settings
   AURORA_LOGIN_MAX_FAILURES_PER_ADDRESS:
   AURORA_LOGIN_FAILURE_WINDOW_MINUTES:
   AURORA_LOGIN_LOCKOUT_MINUTES:
+  AURORA_OIDC_ISSUER:
+  AURORA_OIDC_CLIENT_ID:
+  AURORA_OIDC_REDIRECT_URL:
+  AURORA_OIDC_SUBJECT_CLAIM:
+  AURORA_OIDC_REQUIRED_ACR:
+  AURORA_PASSWORD_SIGN_IN:
   AURORA_CORS_ORIGINS:
   AURORA_MAX_UPLOAD_BYTES:
   AURORA_MAX_PDF_PAGES:
@@ -220,6 +226,8 @@ services:
       <<: *settings
       # The only long-running service with the JWT secret.
       AURORA_JWT_SECRET: ${AURORA_JWT_SECRET:?set AURORA_JWT_SECRET in .env}
+      # Optional, for signing in with a company account.
+      AURORA_OIDC_CLIENT_SECRET: ${AURORA_OIDC_CLIENT_SECRET:-}
       # Least-privilege role (backend/app/core/db_roles.py), created by `init`. Only `init` and
       # the database container itself use the owner role, which is a superuser.
       AURORA_DATABASE_URL: postgresql+psycopg://aurora_api:${AURORA_API_DB_PASSWORD:?set AURORA_API_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}

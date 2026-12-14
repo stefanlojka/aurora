@@ -20,10 +20,6 @@ cachetools==7.3.6
     #   mlflow-tracing
 contourpy==1.4.0
     # via matplotlib
-cryptography==50.0.2
-    # via
-    #   google-auth
-    #   mlflow
 cuda-bindings==13.5.1
     # via torch
 cuda-pathfinder==1.9.1

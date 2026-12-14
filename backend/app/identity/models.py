@@ -4,7 +4,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -20,6 +20,7 @@ class Role(enum.StrEnum):
 
 class User(TimestampMixin, Base):
     __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("oidc_issuer", "oidc_subject"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_id)
     email: Mapped[str] = mapped_column(String(254), unique=True, nullable=False)
@@ -33,6 +34,14 @@ class User(TimestampMixin, Base):
     # Carried in every access token as `ver`. Raising it ends all of the user's sessions
     # (signing out on all devices, an administrator's revocation, deactivation).
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # The user's company account: the provider's address and the person's permanent id there
+    # (identity.oidc). Both are set or neither.
+    oidc_issuer: Mapped[str | None] = mapped_column(String(255))
+    oidc_subject: Mapped[str | None] = mapped_column(String(255))
+
+    @property
+    def company_account(self) -> bool:
+        return self.oidc_subject is not None
 
 
 class EndedSession(Base):

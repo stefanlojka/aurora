@@ -34,6 +34,20 @@ class TokenResponse(BaseModel):
     expires_in: int
 
 
+class SignInOptions(BaseModel):
+    password: bool
+    company: bool
+
+
+class CompanySignInStart(BaseModel):
+    url: str
+
+
+class CompanySignInFinish(BaseModel):
+    code: str = Field(min_length=1, max_length=4096)
+    state: str = Field(min_length=1, max_length=200)
+
+
 class UserOut(ORM):
     id: uuid.UUID
     email: str
@@ -42,6 +56,7 @@ class UserOut(ORM):
     access_groups: list[str]
     is_active: bool
     created_at: datetime
+    company_account: bool = False  # connected with one (docs/security/company-sign-in.md)
     # Set while too many failed sign-ins lock the account.
     locked_until: datetime | None = None
 
@@ -62,6 +77,11 @@ class UserUpdate(BaseModel):
     role: str | None = None
     access_groups: list[str] | None = None
     is_active: bool | None = None
+
+
+class CompanyAccount(BaseModel):
+    # The person's permanent id at the provider; null disconnects the user.
+    subject: str | None = Field(min_length=1, max_length=255, pattern=r"^[!-~]+$")
 
 
 class ApiKeyCreate(BaseModel):

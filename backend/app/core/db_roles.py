@@ -82,7 +82,8 @@ MAINTENANCE_GRANTS: Grants = {
 # Passwords, emails and a model's checksum, metrics and gates are missing on purpose: no
 # endpoint changes them.
 API_GRANTS: Grants = {
-    "users": ("SELECT", "INSERT", "UPDATE (role, access_groups, is_active, token_version)"),
+    "users": ("SELECT", "INSERT", "UPDATE (role, access_groups, is_active, token_version, "
+              "oidc_issuer, oidc_subject)"),
     "api_keys": ("SELECT", "INSERT", "UPDATE (last_used_at)"),
     "ended_sessions": ("SELECT", "INSERT", "DELETE"),
     "login_throttle": ("SELECT", "INSERT", "DELETE", "UPDATE (window_started_at, failures, locked_until)"),

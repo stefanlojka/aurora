@@ -11,6 +11,7 @@ from app.api.schemas import (
     ApiKeyCreate,
     ApiKeyOut,
     AuditEventOut,
+    CompanyAccount,
     DocumentOut,
     FailedRunOut,
     RunOut,
@@ -55,6 +56,7 @@ def create_user(
     body: UserCreate,
     principal: Principal = Depends(requires(Permission.USERS_MANAGE)),
     session: Session = Depends(get_db),
+    settings: Settings = Depends(settings_dep),
 ) -> UserOut:
     user = identity.create_user(
         session,
@@ -64,6 +66,7 @@ def create_user(
         role=_role(body.role),
         access_groups=body.access_groups,
         password=body.password,
+        password_required=not settings.oidc_issuer,
     )
     session.commit()
     return UserOut.model_validate(user)
@@ -111,6 +114,20 @@ def revoke_sessions(
 ) -> UserOut:
     """End every session of the user: their access tokens stop working at once."""
     user = identity.revoke_sessions(session, principal.actor, user_id)
+    session.commit()
+    return UserOut.model_validate(user)
+
+
+@router.post("/users/{user_id}/company-account", response_model=UserOut)
+def set_company_account(
+    user_id: uuid.UUID,
+    body: CompanyAccount,
+    principal: Principal = Depends(requires(Permission.USERS_MANAGE)),
+    session: Session = Depends(get_db),
+    settings: Settings = Depends(settings_dep),
+) -> UserOut:
+    """Connect the user with a company account, or disconnect them. Ends their sessions."""
+    user = identity.set_company_account(session, settings, principal.actor, user_id, body.subject)
     session.commit()
     return UserOut.model_validate(user)
 

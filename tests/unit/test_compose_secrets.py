@@ -22,7 +22,7 @@ POLICIES = ROOT / "infrastructure" / "minio" / "policies"
 
 # Settings that each service gets with a value of its own in docker-compose.yml, if at all.
 EXPLICIT = {"service_name", "database_url", "redis_url", "s3_endpoint_url", "s3_access_key",
-            "s3_secret_key", "jwt_secret"}
+            "s3_secret_key", "jwt_secret", "oidc_client_secret"}
 # Settings only `init` gets: the roles' passwords, and seeding (which demands the demo password).
 INIT_ONLY = {"api_db_password", "ocr_db_password", "inference_db_password", "maintenance_db_password",
              "backup_db_password", "demo_password", "seed_demo_users"}
@@ -50,6 +50,7 @@ HOLDERS = {
     "AURORA_BACKUP_DB_PASSWORD": {"init", "backup"},
     "AURORA_BACKUP_S3_SECRET_KEY": {"storage-users", "init", "backup"},
     "AURORA_JWT_SECRET": {"init", "api"},
+    "AURORA_OIDC_CLIENT_SECRET": {"init", "api"},  # optional, so it is empty in .env.example
     "AURORA_DEMO_PASSWORD": {"init"},
     "GRAFANA_ADMIN_PASSWORD": {"init", "grafana"},
     "ALERT_SMTP_PASSWORD": {"init", "grafana"},  # optional, so it is empty in .env.example
@@ -63,7 +64,7 @@ def env_name(field: str) -> str:
 def test_every_credential_reaches_only_the_services_that_use_it():
     example = (ROOT / ".env.example").read_text()
     credentials = set(re.findall(r"^([A-Z0-9_]+)=.*CHANGE-ME", example, re.M))
-    credentials |= set(re.findall(r"^([A-Z0-9_]+_PASSWORD)=$", example, re.M))
+    credentials |= set(re.findall(r"^([A-Z0-9_]+_(?:PASSWORD|SECRET))=$", example, re.M))
     assert credentials == set(HOLDERS), "a new credential needs its holders listed here"
     for secret, expected in HOLDERS.items():
         holders = set()

@@ -31,6 +31,8 @@ api = [
   "uvicorn[standard]>=0.32",
   "python-multipart>=0.0.12",
   "pyjwt>=2.9",
+  # Signing in with a company account. MLflow (the tracking extra) doesn't accept 51 yet.
+  "cryptography>=45,<51",
   "argon2-cffi>=23.1",
   "pillow>=11.0",
   "pypdfium2>=4.30",
@@ -155,7 +157,7 @@ modules = ["workers.ocr", "workers.inference", "workers.maintenance", "workers.b
 name = "The workers don't load the API or the sign-in code, whose packages only the API installs"
 type = "forbidden"
 source_modules = ["workers"]
-forbidden_modules = ["app.api", "app.main", "app.identity.security"]
+forbidden_modules = ["app.api", "app.main", "app.identity.security", "app.identity.oidc"]
 
 [[tool.importlinter.contracts]]
 name = "Business modules only talk through their public service layer"

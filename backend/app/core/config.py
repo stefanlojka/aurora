@@ -22,6 +22,17 @@ DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me-0123456789"  # noqa: S1
 INSECURE_PLACEHOLDERS = {"", "change-me", "changeme", "secret", "password", "minioadmin"}
 
 
+def is_safe_url(url: str) -> bool:
+    """HTTPS, or HTTP to this machine: passwords, codes and secrets travel there."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError:
+        return False
+    local = host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".localhost")
+    return bool(host) and (parts.scheme == "https" or (parts.scheme == "http" and local))
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="AURORA_",
@@ -84,6 +95,17 @@ class Settings(BaseSettings):
     login_max_failures_per_address: int = 20
     login_failure_window_minutes: int = 15
     login_lockout_minutes: int = 15
+    # Signing in with a company account (OpenID Connect, docs/security/company-sign-in.md). Off
+    # without an issuer. check_sign_in() says what else is needed.
+    oidc_issuer: str = ""  # exactly as the provider writes it, for example https://login.example/realms/a
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""  # only the API gets it
+    oidc_redirect_url: str = ""  # AURORA's own address for the way back: https://<host>/signed-in
+    oidc_subject_claim: str = "sub"  # the claim with the person's permanent id (Entra ID: oid)
+    oidc_required_acr: str = ""  # refuse sign-ins whose `acr` is another one, for a second factor
+    # Who may still use an AURORA password: all | admins | none. Nobody who has connected a
+    # company account may, while company sign-in is on.
+    password_sign_in: Literal["all", "admins", "none"] = "all"  # noqa: S105 - not a password
     # Comma-separated list of allowed browser origins.
     cors_origins: str = "http://localhost:5173,http://localhost:8080"
 
@@ -147,6 +169,32 @@ class Settings(BaseSettings):
         if not self.jwt_secret:
             raise RuntimeError("AURORA_JWT_SECRET is not set: this process can't sign or check tokens")
         return self.jwt_secret
+
+    @property
+    def passwords_for_everyone(self) -> bool:
+        return self.password_sign_in == "all"  # noqa: S105 - not a password
+
+    @property
+    def passwords_for_nobody(self) -> bool:
+        return self.password_sign_in == "none"  # noqa: S105 - not a password
+
+    def check_sign_in(self) -> None:
+        """Raises when signing in can't work as set up. For the API: the workers lack the secrets."""
+        self.signing_secret()
+        if not self.oidc_issuer:
+            if not self.passwords_for_everyone:
+                raise RuntimeError("AURORA_PASSWORD_SIGN_IN limits passwords, so it needs AURORA_OIDC_ISSUER")
+            return
+        missing = [f"AURORA_{name.upper()}" for name in (
+            "oidc_client_id", "oidc_client_secret", "oidc_redirect_url") if not getattr(self, name)]
+        if missing:
+            raise RuntimeError(f"AURORA_OIDC_ISSUER is set, so {', '.join(missing)} must be set too")
+        if "change-me" in self.oidc_client_secret.lower():
+            raise RuntimeError("AURORA_OIDC_CLIENT_SECRET still contains the CHANGE-ME placeholder")
+        for name in ("oidc_issuer", "oidc_redirect_url"):
+            if not is_safe_url(getattr(self, name)):
+                raise RuntimeError(
+                    f"AURORA_{name.upper()} must start with https:// (http:// only for localhost)")
 
     @property
     def cors_origin_list(self) -> list[str]:

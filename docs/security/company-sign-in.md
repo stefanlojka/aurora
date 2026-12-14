@@ -1,6 +1,6 @@
 # Signing in with a company account
 
-**Status:** planned and [decided](#decisions) on 2026-12-14. Nothing is built yet.
+**Status:** planned and [decided](#decisions) on 2026-12-14. [Step 1](#step-1-the-api), the API, was built the same day. The web app has no button for it yet, and it hasn't been tried with a real provider; steps 2 and 3 do that.
 
 ## The problem
 
@@ -81,11 +81,52 @@ Most tests don't need it. They use a small stand-in inside the test suite that s
 
 ## Steps
 
-1. **The API.** Migration 0008, both endpoints, all checks, the audit entries, the password setting, and the tests with the stand-in provider. Needs the package `cryptography`, which is already in the [experiments lock](../../constraints-experiments.txt), to check the signatures.
+1. **The API** ([built](#step-1-the-api)). Migration 0008, both endpoints, all checks, the audit entries, the password setting, and the tests with the stand-in provider. Needs the package `cryptography`, which is already in the [experiments lock](../../constraints-experiments.txt), to check the signatures.
 2. **The web app.** The button, the `/signed-in` page, error texts, *Company account* in the user administration, and screen tests.
 3. **Keycloak.** The Compose profile with a prepared setup, an end-to-end test with a second factor, and instructions for connecting a real provider.
 
 Steps 1 and 2 change nothing for anyone until a provider is configured.
+
+## Step 1: the API
+
+Built on 2026-12-14. The exchange with the provider is in `app/identity/oidc.py`; who gets in is decided in `app/identity/service.py`.
+
+| Address | Purpose |
+|---|---|
+| `GET /auth/options` | which ways to sign in exist, for the sign-in page |
+| `POST /auth/oidc/start`, `POST /auth/oidc/finish` | the two halves of a sign-in |
+| `POST /admin/users/{id}/company-account` | an administrator connects a user by id, or disconnects them |
+
+| Setting | Meaning |
+|---|---|
+| `AURORA_OIDC_ISSUER` | the provider's address, exactly as the provider writes it. Empty: off |
+| `AURORA_OIDC_CLIENT_ID`, `AURORA_OIDC_CLIENT_SECRET` | what the provider gave AURORA when it was registered there |
+| `AURORA_OIDC_REDIRECT_URL` | AURORA's own address for the way back, `https://<host>/signed-in` |
+| `AURORA_OIDC_SUBJECT_CLAIM` | the claim with the permanent id (`sub`) |
+| `AURORA_OIDC_REQUIRED_ACR` | refuse sign-ins with another `acr` (off) |
+| `AURORA_PASSWORD_SIGN_IN` | `all`, `admins` or `none` |
+
+The API refuses to start when one of them is missing or can't work: an address without HTTPS (except on the same machine), a placeholder as the secret, or passwords turned off without a provider.
+
+What the plan left open:
+
+- **Connecting or disconnecting a company account ends the user's sessions,** so one begun with a password doesn't outlive the change.
+- **A connected user who types the right password** gets the same answer as for a wrong one. The audit log gives the reason.
+- **An address that belongs to a connected user never connects a second person.** It is refused like an unknown one.
+- **When the company moves to another provider,** users are matched by their verified address once more. The old ids mean nothing there.
+- **When company sign-in is turned off again,** connected users can use their password, if they have one.
+- **A new user needs no password** once a provider is configured.
+- **A slow provider doesn't stop the API.** The API talks to it before it takes a database connection, waits 5 seconds at most for each answer, and lets 10 sign-ins wait at once. Further ones get a 503.
+- **The client secret never follows a redirect** to another address.
+- **The audit log** records every sign-in, every refused person and every connected or disconnected account. A refused code or token is only in the API's log, with the reason, because nobody is known at that point.
+
+### The emergency entrance
+
+An administrator who signs in with the company account is connected too, and can't use the password from then on. So with `admins`, keep one administrator account that nobody uses with the company sign-in. Otherwise nobody gets in while the provider is down, and the way back is to empty `AURORA_OIDC_ISSUER` and set `AURORA_PASSWORD_SIGN_IN=all` on the server.
+
+### Tests
+
+`tests/integration/test_company_sign_in.py` uses a small provider that signs its own tokens, so it can also hand out wrong ones. 22 deliberate mistakes in the checks were tried one at a time. The tests caught 21. The missed one removed the `state` comparison: the PKCE verifier and the `nonce` still refused every case. A test for `state` alone catches it now.
 
 ## Left out
 

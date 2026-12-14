@@ -23,6 +23,13 @@ class Forbidden(AuroraError):
     code = "forbidden"
 
 
+class NoAccount(AuroraError):
+    """Signed in with the company, but there is no AURORA account to go with it."""
+
+    status_code = 403
+    code = "no_account"
+
+
 class Unauthenticated(AuroraError):
     status_code = 401
     code = "unauthenticated"
@@ -65,6 +72,13 @@ class TooManyRequests(AuroraError):
 class DatabaseUnavailable(AuroraError):
     status_code = 503
     code = "database_unavailable"
+
+
+class ProviderUnavailable(AuroraError):
+    """The company's sign-in provider can't be reached, or is set up wrong."""
+
+    status_code = 503
+    code = "provider_unavailable"
 
 
 class Overloaded(AuroraError):
