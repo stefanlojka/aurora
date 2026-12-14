@@ -95,6 +95,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - [x] Part C (2026-12-14): dates in separate boxes **pass** on five US forms (181 dates more, all right). The name on the W-7 **fails** (7 of 40 wrong without a warning) and is left out.
   - [x] The release: model 1.1.7 passes its gates and is the default for new deployments ([result](evaluation/date-formats.md#result-2026-12-14-3)).
   - [ ] Update the project's deployment to 1.1.7.
+- [ ] **Extraction rules 1.10.0:** the start date of contracts that are "valid from … until …" ([result](evaluation/date-formats.md#after-117-contracts-that-are-valid-from), 2026-12-14). All 17 that were missing on clean validation documents are found, and 13 documents fewer go to review. Built, not released; it needs a new model version.
 - [ ] **Still not measured:** OCR accuracy on real scans, and the Tesseract vs PaddleOCR comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):
   - [x] Swedish letters were lost with English language data (0 of 52 words read correctly). Production reads `eng+swe` since 2026-12-11 ([ADR 0004](adr/0004-ocr-engine.md)). Most diacritic errors that remain are a capital `Ö` read as `O`.

@@ -476,6 +476,25 @@ def test_a_labelled_start_date_wins_over_a_range():
     assert found["start_date"].value == "2026-01-15" and found["end_date"].value is None
 
 
+@pytest.mark.parametrize(("text", "start"), [
+    ("Valid from 23/06/2024 until 23/06/2026.", "2024-06-23"),
+    ("This agreement is valid from 1 May 2025\nuntil 2028-04-30.", "2025-05-01"),
+    ("Released 2007-09-28. Valid from 2007-11-01  04798372", None),    # an attachment's own date
+    ("Valid from 1 May 2025 until further notice", None),
+    ("Invalid from 2025-05-01 until 2026-05-01", None),
+    ("Valid from 2025-05-01 until 2026-04-30\nStart date: 2025-06-01", "2025-06-01"),  # the label wins
+])
+def test_contract_start_date_from_valid_from_and_until(text, start):
+    assert _contract(text)["start_date"].value == start
+
+
+def test_valid_from_keeps_its_place_and_flags_an_unknown_date_order():
+    text = "Valid from 05/09/2024 until 2026-09-05"
+    start = _contract(text)["start_date"]
+    assert text[start.span_start:start.span_end] == "05/09/2024"
+    assert start.review_hints == (DATE_ORDER_UNKNOWN,)
+
+
 @pytest.mark.parametrize(("text", "value"), [
     ("Totals 68 $70,275.00", "70275.00"),
     ("Totals 23.30 38 $23,580.00", "23580.00"),       # rating, spots, gross amount

@@ -1,6 +1,6 @@
 # Plan: rules 1.9.0, more dates and US form labels
 
-Status: planned on 2026-12-14. Parts A and B are built and pass. Of part C, the dates on five forms pass; the name on the W-7 fails and is left out. Released as model 1.1.7. Extended the same day from two date formats to three parts, which are released together as model 1.1.7.
+Status: planned on 2026-12-14. Parts A and B are built and pass. Of part C, the dates on five forms pass; the name on the W-7 fails and is left out. Released as model 1.1.7. Extended the same day from two date formats to three parts, which are released together as model 1.1.7. A later rule for contracts that are ["valid from"](#after-117-contracts-that-are-valid-from) a date is built and not released.
 
 | Part | What | Where it was found |
 |---|---|---|
@@ -145,6 +145,36 @@ Documents that were processed earlier keep their values until they are reprocess
 - **Reviews on synthetic validation** ([report](review-load-1.1.7.md)): 215 of 600 documents are flagged (217 before). On 123 of them nothing is wrong, as before.
 - **One document more has an error and no flag (31, before 30).** The error isn't new: the simulated OCR noise turned the patient's name `Linnea` into `Linnca`. The document went to review only because both sick-leave dates were missing, and now they are read. Misread names get no warning ([not planned](#not-planned)).
 - **Known and unseen layouts on the test split:** of the 225 documents flagged because of their type, all have a layout the model never saw. None of the 575 with a known layout is flagged.
+
+## After 1.1.7: contracts that are "valid from"
+
+Found on 2026-12-14: 17 of the 87 required fields missing on synthetic validation are the start date on clean contracts. In the training split, one layout causes all such cases. It writes `Valid from 23/06/2024 until 23/06/2026.`, and the rules read only the end date. They miss the start date in all 100 training contracts with this layout, 72 of them clean.
+
+**The change:** `valid from` followed by a date gives the contract's start date. The labels read so far (`start date`, `effective from` and others) go first.
+
+**Passes if**, set before the change:
+
+1. In the training split, the start date is right on all 72 clean contracts with this layout, and no start date is wrong without a warning.
+2. On the training splits of CUAD and VRDU and on synthetic training and validation, no value that was right changes, and no new wrong value is without a warning.
+3. On synthetic validation, unnecessary reviews don't increase.
+
+### Result (2026-12-14)
+
+**The rule works, but criterion 3 fails as it was written.** It is built as `rules-1.10.0` and not released.
+
+- **Changed during the check:** the first version, `valid from` and a date, broke criterion 2. On one CUAD training contract it took the date of an attached quality document. The rule now needs both dates, `valid from … until …`, with the two dates in that order. The numbers below are for this version.
+- **Criterion 1 passes:** all 72 clean training contracts are right, and 20 of the 28 with simulated OCR noise. None is wrong.
+- **Criterion 2 passes:** 92 start dates more in synthetic training and 17 in synthetic validation, all right. No other value changed, and nothing changed on CUAD's 408 and VRDU's 78 training contracts.
+- **Criterion 3 fails:** documents flagged although nothing is wrong go from 123 to 127. The criterion was badly chosen: those four were in review before too, for the missing start date **and** an unclear date order. Now only the date order is left. No document is newly flagged.
+
+| Synthetic validation, 600 documents | 1.1.7 | With this rule |
+|---|---|---|
+| Flagged for review | 215 | 202 |
+| of those, nothing wrong | 123 | 127 |
+| Error and no flag | 31 | 31 |
+| Missing required fields | 87 | 70 |
+
+- **Its limit:** the wording comes from one synthetic layout, which is also in the validation documents. No contract in CUAD's or VRDU's training splits uses it, so this says nothing about real contracts.
 
 ## Not planned
 

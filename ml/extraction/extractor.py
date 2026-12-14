@@ -49,7 +49,7 @@ from ml.extraction.positions import Boxes, contract_numbers
 # On the training splits and synthetic validation this changes no value. And the two dates of a
 # sick-leave period are read one at a time where the pair can't be read, and dates in separate
 # boxes are read on five US forms, from the filled forms' training split only.
-EXTRACTOR_VERSION = "rules-1.9.0"
+EXTRACTOR_VERSION = "rules-1.10.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -267,6 +267,9 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
         FieldDef("party_b", "org", ()),
         FieldDef("start_date", "date", (
             R(rf"(?:start date|effective from|effective as of|takes effect on|commences on)\s*[:.]?\s*(?P<v>{D})", 0.96),
+            # "Valid from 23/06/2024 until 23/06/2026". Only with both dates: an attachment's "Valid
+            # from" isn't the contract's, and without the end date a person should look.
+            R(rf"\bvalid\s+from\s+(?P<v>{D})\s+until\s+(?:{D})", 0.93),
         )),
         FieldDef("end_date", "date", (
             R(rf"(?:end date|until|expires on|terminates on)\s*[:.]?\s*(?P<v>{D})", 0.94),

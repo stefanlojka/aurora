@@ -19,7 +19,7 @@ Version 1.1.7 leaves 87 required fields empty on 75 of the 600 synthetic validat
 | Total | 87 | **50** | 37 |
 
 - **At most 50 of the 87 can be suggested**, because a suggestion must be in the text (below).
-- **All 17 on clean documents are the start date of a contract.** A better rule may be the simpler fix for those.
+- **All 17 on clean documents are the start date of a contract.** A rule finds them since `rules-1.10.0` ([result](../evaluation/date-formats.md#after-117-contracts-that-are-valid-from)), so at most 33 of 70 are left to suggest.
 - **It saves typing, not reviews.** The document still goes to a person.
 - **It doesn't find wrong values.** 31 of the 600 documents have an error and no flag, and the model isn't asked about them.
 - On real documents with unknown layouts the gain may be larger. Nothing here measures that.
