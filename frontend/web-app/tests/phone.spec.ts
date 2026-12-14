@@ -130,7 +130,7 @@ async function openReview(page: Page, api: MockApi, fields: () => Field[]) {
     await expect(page.getByRole("heading", { name: /^Review: / })).toBeVisible();
 }
 
-test("an uncertain value, its place on the page and its buttons fit on a phone's screen together", async ({ page, api, signIn }) => {
+test("an uncertain value, its place on the page and its buttons fit on the screen of a phone or tablet together", async ({ page, api, signIn }) => {
     await signIn("reviewer");
     await openReview(page, api, () => [
         field("iban", { page_number: 2, value: "SE4550000000058398257466", review_reasons: low, bboxes: [word(0.7, 0.8)] }),
@@ -141,13 +141,16 @@ test("an uncertain value, its place on the page and its buttons fit on a phone's
     const actions = ["confirm", "correct", "reject"].map((a) => card.getByRole("button", { name: `${a} iban` }));
     await card.evaluate((e) => e.scrollIntoView());
     await expect(place.locator("img")).toBeVisible();
-    for (const size of [{ width: 360, height: 640 }, { width: 390, height: 800 }]) {
+    // The last two are tablets held sideways. The page only stands beside the fields from 1200 px up.
+    for (const size of [{ width: 360, height: 640 }, { width: 390, height: 800 }, { width: 1024, height: 768 }, { width: 1199, height: 800 }]) {
         await page.setViewportSize(size);
         await card.evaluate((e) => e.scrollIntoView());
         for (const part of [place, card.getByText("SE4550000000058398257466"), card.getByText("Below the threshold"), ...actions]) {
             await expect(part).toBeInViewport({ ratio: 1 });
         }
+        expect((await place.boundingBox())!.width).toBeLessThanOrEqual(480); // the buttons stay close
     }
+    await page.setViewportSize({ width: 390, height: 800 });
     for (const button of actions) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     // The mark lies on the value's place in the image, inside the cut-out, at twice the size of the whole page.
@@ -162,6 +165,9 @@ test("an uncertain value, its place on the page and its buttons fit on a phone's
     await expect(page.getByRole("button", { name: "show address on page 2" }).getByTitle("address")).toHaveCount(2);
     // Two cut-outs of page 2 and the whole page 1: each image is loaded once.
     expect(api.calls.map((c) => c.path).filter((path) => path.endsWith("/image")).sort()).toEqual(["/documents/doc-1/pages/1/image", "/documents/doc-1/pages/2/image"]);
+
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await expect(place).toHaveCount(0);
 });
 
 test("a cut-out stays on the page and shows the start of a long value", () => {
@@ -195,6 +201,25 @@ test("a tap on the cut-out opens the whole page, and a button leads back", async
     const usable = await page.locator("img[src^=blob]").evaluateAll((images) =>
         Promise.all(images.map((i) => fetch((i as HTMLImageElement).src).then(() => true, () => false))));
     expect(usable).toEqual([true, true]);
+});
+
+test("on a tablet held sideways, the whole page opens at the value, with the way back in view", async ({ page, api, signIn }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await signIn("reviewer");
+    await openReview(page, api, () => [
+        field("iban", { page_number: 2, review_reasons: low, bboxes: [word(0.7, 0.8)] }), field("total", { page_number: 2, review_reasons: low, bboxes: [word(0.7, 0.1)] }),
+    ]);
+    for (const name of ["iban", "total", "iban"]) {
+        await page.getByRole("button", { name: `show ${name} on page 2` }).tap();
+        const mark = page.getByAltText("Page 2").locator("..").getByTitle(name), back = page.getByRole("button", { name: `Back to ${name}` });
+        await expect(mark).toBeInViewport({ ratio: 1 });
+        await expect(back).toBeInViewport({ ratio: 1 });
+        const place = (await mark.boundingBox())!;
+        expect(place.y).toBeGreaterThan(64); // below the header
+        expect(place.y + place.height).toBeLessThan((await back.boundingBox())!.y);
+        await back.tap();
+        await expect(page.getByRole("button", { name: `confirm ${name}` })).toBeInViewport({ ratio: 1 });
+    }
 });
 
 test("a certain value shows its place on request, and a field without one says so", async ({ page, api, signIn }) => {

@@ -26,7 +26,7 @@ The first one is more than inconvenient: **it invites approving a value without 
 
 ## Recommendation
 
-**One app and one set of pages that adapt to the width.** Below 900 px (the `md` step of the component library) the layout changes; from 900 px up everything stays as it is.
+**One app and one set of pages that adapt to the width.** Below 900 px (the `md` step of the component library) the layout changes; from 900 px up everything stays as it is, except the review page (see step 4).
 
 | Part | Below 900 px |
 |---|---|
@@ -51,7 +51,7 @@ No change to the API, the database, the permissions or the rules for approving. 
 |---|---|
 | A cut-out shows too little, and the reviewer approves a value from the wrong place, for example the subtotal | It includes the lines above and below, and the whole page is one tap away. If the value is wider than half the page, the cut-out widens |
 | The marked place is itself wrong | As today: the reviewer sees what is written there, next to the value |
-| Desktop changes by accident | All changes apply below 900 px only. The existing 45 screen tests stay, and run at desktop width |
+| Desktop changes by accident | All changes apply below 900 px only, on the review page below 1200 px. The existing 45 screen tests stay, and run at desktop width |
 | A column hidden on a phone holds something needed | It moves to the second line, and a test checks that it's there |
 | A phone's browser behaves differently from the test browser | See "Not included" |
 
@@ -73,6 +73,10 @@ Each step is its own commit, with tests. After each one the app is complete and 
    - A value that covers more than about a quarter of the page's height is cut off in the cut-out, so that its buttons stay in view. The whole page shows all of it.
    - Each page image is loaded once, however many cut-outs show it.
    - **The desktop didn't change:** the same 36 screenshots as after step 2 were identical.
+4. **The review page on a tablet held sideways (done 2026-12-14, added afterwards):** the page image only stands beside the fields from 1200 px up (`lg`). Between 900 and 1199 px it was above them, so a value and its place were rarely in view together. The review page now uses the phone's field cards there too; the menu and the lists keep their wide layout.
+   - The cut-out is at most 480 px wide, so the buttons stay close to it.
+   - **The whole page is taller than such a screen.** A tap on the cut-out therefore scrolls to the marked value, and the button that leads back stays at the bottom of the screen.
+   - It depends on the width only, so a computer's window of that width gets the same cards.
 
 Step 1 alone already made the app usable for reading. Step 3 was the largest, and the one that makes reviewing on a phone responsible.
 
@@ -80,7 +84,7 @@ Step 1 alone already made the app usable for reading. Step 3 was the largest, an
 
 - All 11 views and the sign-in page pass the width test at 360, 390 and 768 px, in the screen tests that run in CI.
 - A test completes a review by touch at 390 px: confirm, correct, approve.
-- The pages at 1024 and 1280 px look as before.
+- The pages at 1024 and 1280 px look as before, except the review page at 1024 px (step 4).
 - [05](../05-testing-quality.md) and the [to-do list](../todo.md) match.
 
 ## Alternatives
@@ -95,5 +99,4 @@ Step 1 alone already made the app usable for reading. Step 3 was the largest, an
 - **Reaching AURORA from a phone.** The web port only listens on this computer (`127.0.0.1`), on purpose. Opening it to a network needs a real certificate and a decision of its own ([HTTPS](../operations/runbook.md#https)).
 - **A test on a real phone,** because of the point above. The tests use Chromium with a phone's screen size and touch. Safari's engine would be an extra download for the tests.
 - **Taking a photo of a document with the phone.** Photos are harder to read than scans, and AURORA has no measurements for them.
-- **The cut-out on a tablet held sideways.** From 900 to 1199 px the page image isn't beside the fields either: it is above them, as before. The plan changes nothing from 900 px up.
 - **The Models table on a tablet,** which is a separate point on the to-do list.

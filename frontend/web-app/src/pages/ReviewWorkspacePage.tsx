@@ -11,12 +11,12 @@ import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, isNotFound } from "../api/client";
 import type { Field, FieldSpec, Page, Results } from "../api/types";
 import { Confidence, ErrorAlert, PageTitle, ReasonChips, useWide } from "../components/common";
-import { PageCutout, PageViewer, type Highlight } from "../components/PageViewer";
+import { CUTOUT_WIDTH, PageCutout, PageViewer, type Highlight } from "../components/PageViewer";
 import { DocumentNotFoundPage } from "./MessagePages";
 
 const COLORS = { flagged: "#d97706", ok: "#2563eb", done: "#16a34a" };
 /** Large enough for a finger. */
-const TOUCH = { minHeight: { xs: 44, md: 0 } };
+const TOUCH = { minHeight: { xs: 44, lg: 0 } };
 
 const markColor = (f: Field) => f.status !== "pending" ? COLORS.done : f.review_reasons.length ? COLORS.flagged : COLORS.ok;
 
@@ -24,7 +24,7 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence }: {
     field: Field; active: boolean; busy: boolean; evidence: ReactNode;
     onFocus: () => void; onAction: (action: string, value?: string) => Promise<unknown>;
 }) {
-    const wide = useWide();
+    const beside = useWide("lg");
     const [editing, setEditing] = useState(false);
     const [value, setValue] = useState(field.final_value ?? field.value ?? "");
     const flagged = field.review_reasons.length > 0 && field.status === "pending";
@@ -34,7 +34,7 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence }: {
 
     const caption = (
         <Typography variant="caption" color="text.secondary">
-            {field.name}{field.required ? (wide ? " *" : " · required") : ""} · {field.data_type}{field.page_number ? ` · page ${field.page_number}` : ""} · {field.status}
+            {field.name}{field.required ? (beside ? " *" : " · required") : ""} · {field.data_type}{field.page_number ? ` · page ${field.page_number}` : ""} · {field.status}
         </Typography>
     );
     const form = (
@@ -55,8 +55,8 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence }: {
     const confidence = <Confidence value={field.confidence} threshold={field.threshold} />;
     const look = { p: 1.5, mb: 1, borderLeft: 4, borderLeftColor: done ? COLORS.done : flagged ? COLORS.flagged : "divider", bgcolor: active ? "action.hover" : undefined };
 
-    if (!wide) {
-        // On a phone the page isn't beside the fields, so each one brings its own evidence.
+    if (!beside) {
+        // On a phone or tablet the page isn't beside the fields, so each one brings its own evidence.
         return (
             <Paper id={`field-${field.name}`} onFocus={onFocus} data-testid={`field-${field.name}`} sx={{ ...look, scrollMarginTop: 72 }}>
                 <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, mb: 1 }}>{caption}{confidence}</Box>
@@ -65,7 +65,7 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence }: {
                 {/* They stay after the decision: the next field's buttons must not move under the finger. */}
                 {field.review_reasons.length > 0 && <ReasonChips reasons={field.review_reasons} explain />}
                 {!editing && (
-                    <Box sx={{ display: "flex", gap: 1, mt: 1, "& button": { ...TOUCH, flex: 1 } }}>
+                    <Box sx={{ display: "flex", gap: 1, mt: 1, maxWidth: CUTOUT_WIDTH, "& button": { ...TOUCH, flex: 1 } }}>
                         <Button variant="outlined" aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={confirm}>Confirm</Button>
                         <Button variant="outlined" aria-label={`correct ${field.name}`} disabled={busy} onClick={() => setEditing(true)}>Correct</Button>
                         <Button variant="outlined" color="error" aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}>Reject</Button>
@@ -102,11 +102,11 @@ export function ReviewWorkspacePage() {
     const queryClient = useQueryClient();
     const [page, setPage] = useState(1);
     const [activeField, setActiveField] = useState<string | null>(null);
-    const wide = useWide();
+    const beside = useWide("lg");
     const viewer = useRef<HTMLDivElement>(null);
-    // On a phone: the fields whose cut-out was asked for, and the one to go back to from the whole page.
+    // Without the page beside the fields: the ones whose cut-out was asked for, and the one to go back to from the whole page.
     const [opened, setOpened] = useState<string[]>([]);
-    const [cameFrom, setCameFrom] = useState<string | null>(null);
+    const [cameFrom, setCameFrom] = useState<{ name: string } | null>(null);
     const [rejectOpen, setRejectOpen] = useState(false);
     const [reason, setReason] = useState("");
     const [comment, setComment] = useState("");
@@ -153,7 +153,7 @@ export function ReviewWorkspacePage() {
     const showPage = (f: Field) => {
         setActiveField(f.name);
         if (f.page_number) setPage(f.page_number);
-        setCameFrom(f.name);
+        setCameFrom({ name: f.name });
         viewer.current?.scrollIntoView();
     };
     const evidence = (f: Field) => {
@@ -197,7 +197,7 @@ export function ReviewWorkspacePage() {
                         </Tabs>
                     )}
                     {current?.has_image ? (
-                        <PageViewer documentId={id} page={page} highlights={highlights} />
+                        <PageViewer documentId={id} page={page} highlights={highlights} reveal={cameFrom} />
                     ) : (
                         <Box component="pre" sx={{ whiteSpace: "pre-wrap", fontSize: 12, bgcolor: "white", p: 2, border: 1, borderColor: "divider" }}>{current?.text}</Box>
                     )}
@@ -205,10 +205,11 @@ export function ReviewWorkspacePage() {
                         {current.method === "ocr" ? `OCR · mean word confidence ${((current.ocr_confidence ?? 0) * 100).toFixed(0)}%` : "Embedded PDF text layer"} ·
                         orange = flagged, blue = predicted, green = reviewed
                     </Typography>}
-                    {!wide && cameFrom && (
-                        <Button fullWidth variant="outlined" sx={{ ...TOUCH, mt: 1 }}
-                            onClick={() => { document.getElementById(`field-${cameFrom}`)?.scrollIntoView(); setCameFrom(null); }}>
-                            Back to {cameFrom}
+                    {!beside && cameFrom && (
+                        // In view however tall the page is.
+                        <Button fullWidth variant="outlined" sx={{ ...TOUCH, mt: 1, position: "sticky", bottom: 8, bgcolor: "background.paper", "&:hover": { bgcolor: "background.paper" } }}
+                            onClick={() => { document.getElementById(`field-${cameFrom.name}`)?.scrollIntoView(); setCameFrom(null); }}>
+                            Back to {cameFrom.name}
                         </Button>
                     )}
                 </Box>
@@ -228,7 +229,7 @@ export function ReviewWorkspacePage() {
                                 {Object.entries(r.prediction.probabilities).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(" · ")}
                             </Typography>
                         )}
-                        {docReasons.length > 0 && <Box sx={{ mt: 1 }}><ReasonChips reasons={docReasons} explain /></Box>}
+                        {docReasons.length > 0 && <Box sx={{ mt: 1 }}><ReasonChips reasons={docReasons} explain={!beside} /></Box>}
                     </Paper>
 
                     {failedRules.length > 0 && (
@@ -239,9 +240,9 @@ export function ReviewWorkspacePage() {
 
                     {r.fields.map((f) => (
                         <FieldRow key={`${f.id}-${f.status}-${f.final_value}`} field={f} active={activeField === f.name} busy={!inReview || fieldAction.isPending}
-                            evidence={wide ? null : evidence(f)}
-                            // On a phone the page is out of sight, and changing it there would move the fields.
-                            onFocus={() => { setActiveField(f.name); if (wide && f.page_number && f.page_number !== page) setPage(f.page_number); }}
+                            evidence={beside ? null : evidence(f)}
+                            // Without the page beside it, the page is out of sight, and changing it there would move the fields.
+                            onFocus={() => { setActiveField(f.name); if (beside && f.page_number && f.page_number !== page) setPage(f.page_number); }}
                             onAction={(action, value) => fieldAction.mutateAsync({ field: f, action, value })} />
                     ))}
 

@@ -45,9 +45,8 @@ export function Confidence({ value, threshold }: { value: number | null; thresho
     );
 }
 
-/** With `explain`, a narrow window also shows the explanations: a phone has no mouse for the tooltips. */
+/** `explain` writes the explanations out: touch has no mouse for the tooltips. */
 export function ReasonChips({ reasons, explain = false }: { reasons: Reason[]; explain?: boolean }) {
-    const wide = useWide();
     return (
         <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
             {reasons.map((r, i) => (
@@ -55,7 +54,7 @@ export function ReasonChips({ reasons, explain = false }: { reasons: Reason[]; e
                     <Chip size="small" variant="outlined" color={r.code.includes("error") || r.code.includes("missing") ? "error" : "warning"} label={r.code.replaceAll("_", " ")} />
                 </Tooltip>
             ))}
-            {explain && !wide && reasons.map((r, i) => <Typography key={i} variant="caption" sx={{ width: "100%" }}>{r.message}</Typography>)}
+            {explain && reasons.map((r, i) => <Typography key={i} variant="caption" sx={{ width: "100%" }}>{r.message}</Typography>)}
         </Box>
     );
 }
@@ -83,9 +82,12 @@ export function PageTitle({ title, tabTitle, subtitle, actions }: { title: strin
     );
 }
 
-/** False on a phone or an upright tablet: the menu hides, and the lists show fewer columns. */
-export function useWide(): boolean {
-    return useMediaQuery((t: Theme) => t.breakpoints.up("md"));
+/**
+ * False on a phone or an upright tablet: the menu hides, and the lists show fewer columns.
+ * With "lg" also on a tablet held sideways, where a page doesn't fit beside its fields.
+ */
+export function useWide(from: "md" | "lg" = "md"): boolean {
+    return useMediaQuery((t: Theme) => t.breakpoints.up(from));
 }
 
 /** A document's name in a list. In a narrow window the columns that don't fit follow as `details`. */

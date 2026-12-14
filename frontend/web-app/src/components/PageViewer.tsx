@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, ButtonBase, CircularProgress, Typography } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
@@ -59,7 +59,7 @@ function Marks({ highlights }: { highlights: Highlight[] }) {
     return highlights.flatMap((h, i) => joinWords(h.boxes).map((b, j) => (
         <Box
             key={`${i}-${j}`}
-            title={h.label}
+            title={h.label} data-active={h.active || undefined}
             sx={{
                 position: "absolute",
                 left: `${b.x0 * 100}%`, top: `${b.y0 * 100}%`,
@@ -67,19 +67,28 @@ function Marks({ highlights }: { highlights: Highlight[] }) {
                 // Drawn outside the box, which ends exactly where the letters do.
                 outline: `${h.active ? 2 : 1}px solid ${h.color}`, outlineOffset: "2px", bgcolor: h.active ? `${h.color}33` : `${h.color}14`,
                 pointerEvents: "none", transition: "all .15s",
+                scrollMargin: "88px", // clear of the header and the button that leads back
             }}
         />
     )));
 }
 
-/** A whole page with the places of the fields marked. */
-export function PageViewer({ documentId, page, highlights }: { documentId: string; page: number; highlights: Highlight[] }) {
+/**
+ * A whole page with the places of the fields marked. Each new `reveal` object scrolls to the active
+ * field's mark, as soon as the image has its size: the page can be taller than the window.
+ */
+export function PageViewer({ documentId, page, highlights, reveal }: { documentId: string; page: number; highlights: Highlight[]; reveal?: object | null }) {
     const { url, failed } = usePageImage(documentId, page);
+    const frame = useRef<HTMLDivElement>(null);
+    const [loaded, setLoaded] = useState<string | null>(null);
+    useEffect(() => {
+        if (reveal && url && loaded === url) frame.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" });
+    }, [reveal, url, loaded]);
     if (failed) return <Typography color="text.secondary">No page image available.</Typography>;
     if (!url) return <Box sx={{ p: 4, textAlign: "center" }}><CircularProgress size={24} /></Box>;
     return (
-        <Box sx={{ position: "relative", width: "100%", lineHeight: 0, border: 1, borderColor: "divider", bgcolor: "white" }}>
-            <img src={url} alt={`Page ${page}`} style={{ width: "100%", height: "auto" }} />
+        <Box ref={frame} sx={{ position: "relative", width: "100%", lineHeight: 0, border: 1, borderColor: "divider", bgcolor: "white" }}>
+            <img src={url} alt={`Page ${page}`} onLoad={() => setLoaded(url)} style={{ width: "100%", height: "auto" }} />
             <Marks highlights={highlights} />
         </Box>
     );
@@ -96,6 +105,9 @@ export function cutout(boxes: BBox[]): { x: number; y: number; width: number; he
     return { x: fit((left + right - width) / 2, width), y: fit(top - 0.04, height), width, height };
 }
 
+/** Wider than this, the text is large enough, and the cut-out would push the buttons away. */
+export const CUTOUT_WIDTH = 480;
+
 /** An enlarged cut-out of the page around one field. A tap opens the whole page. */
 export function PageCutout({ documentId, page, highlight, onOpen }: { documentId: string; page: Page; highlight: Highlight; onOpen: () => void }) {
     const { url, failed } = usePageImage(documentId, page.page_number);
@@ -103,7 +115,7 @@ export function PageCutout({ documentId, page, highlight, onOpen }: { documentId
     const part = cutout(highlight.boxes);
     return (
         // The border is on the outside: inside, it would count towards the proportions.
-        <Box sx={{ border: 1, borderColor: "divider", bgcolor: "white" }}>
+        <Box sx={{ border: 1, borderColor: "divider", bgcolor: "white", maxWidth: CUTOUT_WIDTH }}>
             <ButtonBase
                 onClick={onOpen} aria-label={`show ${highlight.label} on page ${page.page_number}`}
                 sx={{
