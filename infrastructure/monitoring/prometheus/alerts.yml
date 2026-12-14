@@ -11,6 +11,12 @@ groups:
         labels:
           severity: critical
           summary: "{{ $labels.job }} is not reachable"
+      - alert: AuroraDependencyDown
+        expr: aurora_dependency_up == 0
+        for: 2m
+        labels:
+          severity: critical
+          summary: "The API can't reach the {{ $labels.dependency }}"
       - alert: AuroraWorkerHeartbeatStale
         expr: time() - aurora_worker_last_heartbeat_timestamp > 120
         for: 1m

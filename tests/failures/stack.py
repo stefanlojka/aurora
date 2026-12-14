@@ -24,6 +24,8 @@ DIR = ROOT / "artifacts" / "check-stack"
 ENV_FILE = DIR / ".env"
 LOGS = ROOT / "artifacts" / "failure-logs"
 API = "http://localhost:18080/api/v1"
+METRICS = "http://localhost:18000/metrics"
+DEPENDENCY = {"postgres": "database", "redis": "queue", "minio": "storage"}
 FINAL = ("IN_REVIEW", "FAILED", "APPROVED")
 
 # Runs in the worker container. The busy child of the pool is the parent of Tesseract.
@@ -204,6 +206,9 @@ class Stack:
         killed = time.monotonic()
         try:
             yield
+            # Prometheus waits 10 s for an answer. It needs this one for the alert.
+            assert f'aurora_dependency_up{{dependency="{DEPENDENCY[service]}"}} 0.0' in httpx.get(
+                METRICS, timeout=10).raise_for_status().text
             time.sleep(max(0.0, seconds - (time.monotonic() - killed)))
         finally:
             compose("up", "--detach", "--no-deps", "--wait", service)

@@ -228,6 +228,7 @@ services:
       AURORA_S3_ACCESS_KEY: aurora-api
       AURORA_S3_SECRET_KEY: ${AURORA_API_S3_SECRET_KEY:?set AURORA_API_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-api
+      AURORA_API_PROCESSES:  # scripts/start-api.sh
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       <<: *depends-infra
@@ -239,7 +240,8 @@ services:
       retries: 10
     deploy:
       resources:
-        limits: { cpus: "1.0", memory: 768M }
+        # A core per process: more processes on the same core are no faster (runbook, Metrics).
+        limits: { cpus: "${AURORA_API_PROCESSES:-1}", memory: 768M }
 
   worker-ocr:
     # This worker parses untrusted files. Like the other workers it gets its own

@@ -87,7 +87,6 @@ def test_metrics_of_child_processes_are_visible_to_the_parent(tmp_path):
         """
         import json, os
         from app.core import metrics
-        from workers.common import metrics_registry
 
         for _ in range(2):
             pid = os.fork()
@@ -100,7 +99,7 @@ def test_metrics_of_child_processes_are_visible_to_the_parent(tmp_path):
         metrics.WORKER_HEARTBEAT.labels(worker="w").set(200)
 
         samples = {}
-        for family in metrics_registry().collect():
+        for family in metrics.registry().collect():
             for s in family.samples:
                 samples.setdefault(s.name, []).append(s.value)
         print(json.dumps({

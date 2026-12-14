@@ -5,7 +5,9 @@ Labels are kept low-cardinality (no document ids, no user ids).
 
 from __future__ import annotations
 
-from prometheus_client import Counter, Gauge, Histogram
+import os
+
+from prometheus_client import REGISTRY, CollectorRegistry, Counter, Gauge, Histogram, multiprocess
 
 HTTP_REQUESTS = Counter(
     "aurora_http_requests_total", "HTTP requests", ["method", "route", "status"]
@@ -43,14 +45,22 @@ PREDICTIONS = Counter(
 )
 ROUTING = Counter("aurora_routing_total", "Routing decisions", ["decision"])
 REVIEW_ACTIONS = Counter("aurora_review_actions_total", "Human review actions", ["action"])
-QUEUE_DEPTH = Gauge("aurora_queue_depth", "Messages waiting in the broker", ["queue"])
-OLDEST_PENDING_AGE = Gauge(
-    "aurora_oldest_pending_job_age_seconds", "Age of the oldest unfinished processing run"
-)
-DOCUMENTS_BY_STATUS = Gauge("aurora_documents_by_status", "Documents per status", ["status"])
-# multiprocess_mode only matters for prefork workers (PROMETHEUS_MULTIPROC_DIR): "max"
-# keeps a single series per worker instead of one per process id.
+# multiprocess_mode only matters with PROMETHEUS_MULTIPROC_DIR: "max" keeps a single series per
+# worker instead of one per process id.
 WORKER_HEARTBEAT = Gauge(
     "aurora_worker_last_heartbeat_timestamp", "Last worker heartbeat", ["worker"],
     multiprocess_mode="max",
 )
+
+
+def registry() -> CollectorRegistry:
+    """What a metrics endpoint serves: this process's numbers, or the sum over all processes.
+
+    The API and the prefork workers start with PROMETHEUS_MULTIPROC_DIR. Then every process keeps
+    its numbers in files there, and whichever is asked adds them up.
+    """
+    if not os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+        return REGISTRY
+    summed = CollectorRegistry()
+    multiprocess.MultiProcessCollector(summed)
+    return summed

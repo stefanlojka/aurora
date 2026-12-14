@@ -124,7 +124,7 @@ Document text is never logged, and neither is what people search for: the web ap
 
 ## Metrics, dashboard, alerts
 
-Prometheus (`:9090`) scrapes the API (`/metrics`, internal only), the three workers (`:9101` to `:9103`) and the backup service (`:9104`). It notices a changed configuration or alert rule by itself within 30 seconds. The OCR worker's endpoint aggregates the counters of its pool processes (prometheus_client multiprocess mode). Grafana (`:3000`) provisions the *AURORA operations* dashboard.
+Prometheus (`:9090`) scrapes the API (`/metrics`, internal only), the three workers (`:9101` to `:9103`) and the backup service (`:9104`). It notices a changed configuration or alert rule by itself within 30 seconds. The endpoints of the API and the workers add up the counters of their processes (prometheus_client multiprocess mode). Grafana (`:3000`) provisions the *AURORA operations* dashboard.
 
 | Metric | Covers |
 |---|---|
@@ -136,14 +136,28 @@ Prometheus (`:9090`) scrapes the API (`/metrics`, internal only), the three work
 | `aurora_predictions_total{model_version,label}` | model version usage |
 | `aurora_routing_total{decision}`, `aurora_review_actions_total{action}` | review volume (a model-monitoring proxy) |
 | `aurora_documents_by_status{status}` | pipeline state |
+| `aurora_dependency_up{dependency}` | whether the API reaches the database, the queue and the storage (1) or not (0) |
 | `aurora_worker_last_heartbeat_timestamp{worker}` | worker liveness |
 | `aurora_backup_last_success_timestamp_seconds`, `aurora_backup_enabled` | when the newest backup was made, by the service or by hand (0: none), and whether there is a key |
 
-The API runs as a **single uvicorn process** on purpose: Prometheus client counters are per process, and several workers would each report partial counts ([ADR 0001](../adr/0001-modular-monolith-and-workers.md)). To scale out, run more containers behind a load balancer and let Prometheus scrape each one.
+`/metrics` reads the backlog and the document counts from the database and the queue at each scrape. When one of them is down, its numbers are missing, `aurora_dependency_up` is 0 for it, and the counters are still served.
+
+**More requests at once.** `AURORA_API_PROCESSES` in `.env` (default 1) sets how many processes serve the API and how many processor cores the container may use. The processes count together, so Prometheus still reads one sum. More processes on one core don't help. Measured with 32 clients at once on an Apple silicon Mac, listing 50 documents (2026-12-14, two rounds):
+
+| Cores | Processes | Lists per second | Memory |
+|---|---|---|---|
+| 1 | 1 | 147–156 | 117 MB |
+| 1 | 2 | 136–152 | 250 MB |
+| 2 | 1 | 186–193 | 117 MB |
+| 2 | 2 | 320–322 | 251 MB |
+| 2 | 4 | 322–330 | 445–447 MB |
+
+Each process opens up to 20 database connections (`AURORA_DB_POOL_SIZE` plus 10), and PostgreSQL allows 100 for everything. The container's memory limit is 768 MB.
 
 | Alert (`infrastructure/monitoring/prometheus/alerts.yml`) | Fires when | First response |
 |---|---|---|
 | `AuroraTargetDown` | a scrape target is down for 2 min | `docker compose ps`; logs of that service |
+| `AuroraDependencyDown` | the API hasn't reached the database, the queue or the storage for 2 min | `docker compose ps`; logs of `postgres`, `redis` or `minio` |
 | `AuroraWorkerHeartbeatStale` | no heartbeat for over 120 s | the worker is hung or dead: `docker compose restart worker-…`. Leases make this safe (see below). |
 | `AuroraQueueBacklog` | a queue holds more than 50 messages for 10 min | check the worker is consuming; scale with `docker compose up -d --scale worker-ocr=2` |
 | `AuroraStuckProcessing` | the oldest pending job is over 15 min old | the reconciler should recover it; check the `scheduler` and `worker-maintenance` logs and *Admin → Failed runs*. If both are fine, `scripts/check-redis-users.sh` shows whether a service lacks a right in Redis |

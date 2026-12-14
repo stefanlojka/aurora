@@ -32,6 +32,6 @@ Neither should run in the request path, and neither should force its dependencie
 ## Consequences
 
 - Workers depend on `app` (models, processing service, config). A schema change therefore means deploying the API and workers together. Compose does this, and the one-shot `init` job runs migrations first.
-- The API runs as a **single process**, because Prometheus client counters are per process. Horizontal scaling means more containers, not more uvicorn workers.
+- The API runs as one process by default. Since 2026-12-14 it can run as several (`AURORA_API_PROCESSES`), each with its own processor core. Before, it couldn't, because Prometheus client counters are per process; they are now kept in files that the processes share, as in the workers. On one core, more processes were no faster ([measured](../operations/runbook.md#metrics-dashboard-alerts)).
 - The boundaries are testable: eight import-linter contracts run in CI, three of them inside `workflows`. One keeps the API and the sign-in code out of the workers, whose images lack the packages for them. That module stays one module, because its parts (processing, review, retention and the read side) share tables and transactions ([the split](../architecture/workflows-split.md)). Workers can scale independently, for example `docker compose up --scale worker-ocr=3`.
 - Per-image import smoke tests in CI catch missing dependencies. Two bugs of this kind occurred during development: the bootstrap image lacked auth libraries, and the inference image imported Pillow via the upload validator.

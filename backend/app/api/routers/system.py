@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 
+import redis
 from fastapi import APIRouter, Depends, Response
-from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
+from prometheus_client.core import GaugeMetricFamily
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_principal
@@ -12,13 +16,16 @@ from app.core import metrics
 from app.core.db import get_db, get_engine, utcnow
 from app.core.queue import ping_broker, queue_depths
 from app.core.storage import get_storage
-from app.documents.models import Document
+from app.documents.models import Document, DocumentStatus
 from app.identity.policy import Principal
 from app.workflows import queries
 from app.workflows.schemas import DOCUMENT_TYPES
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["system"])
+
+# Waiting for or in processing; every other status waits for a person or is final.
+UNFINISHED = ["RECEIVED", "QUEUED", "OCR_RUNNING", "OCR_COMPLETED", "INFERENCE_RUNNING"]
 
 
 @router.get("/health/live")
@@ -46,28 +53,57 @@ def ready(response: Response) -> dict:
 
 @router.get("/metrics", include_in_schema=False)
 def prometheus_metrics(session: Session = Depends(get_db)) -> Response:
-    # Business gauges are computed at scrape time from the source of truth.
-    try:
+    state = CollectorRegistry()
+    state.register(_State(session))
+    text_format = generate_latest(metrics.registry()) + generate_latest(state)
+    return Response(text_format, media_type=CONTENT_TYPE_LATEST)
+
+
+class _State:
+    """What is true now, read from its source for each scrape: the backlog, and what can be reached.
+
+    Not `Gauge` objects, which keep their last value: a number that can't be read is left out
+    instead, and the counters are still served.
+    """
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def describe(self) -> list:
+        return []  # keeps `register` from calling `collect` once more
+
+    def collect(self) -> Iterator[GaugeMetricFamily]:
+        reachable = GaugeMetricFamily(
+            "aurora_dependency_up", "Whether the API can reach it (1) or not (0)", labels=["dependency"])
+        for name, read in (("database", self._documents), ("queue", self._queues)):
+            try:
+                yield from read()
+                reachable.add_metric([name], 1)
+            except (OperationalError, redis.RedisError):
+                log.warning("metrics without the %s", name)
+                reachable.add_metric([name], 0)
+        reachable.add_metric(["storage"], int(get_storage().ping()))
+        yield reachable
+
+    def _documents(self) -> list[GaugeMetricFamily]:
+        visible = Document.deleted_at.is_(None)
+        counts = dict(self._session.execute(
+            select(Document.status, func.count()).where(visible).group_by(Document.status)).all())
+        oldest = self._session.scalar(select(func.min(Document.updated_at)).where(
+            visible, Document.status.in_(UNFINISHED)))
+        by_status = GaugeMetricFamily("aurora_documents_by_status", "Documents per status", labels=["status"])
+        for status in DocumentStatus:
+            by_status.add_metric([status.value], counts.get(status.value, 0))
+        age = GaugeMetricFamily(
+            "aurora_oldest_pending_job_age_seconds", "Age of the oldest unfinished processing run",
+            value=max((utcnow() - oldest).total_seconds(), 0) if oldest else 0)
+        return [by_status, age]
+
+    def _queues(self) -> list[GaugeMetricFamily]:
+        waiting = GaugeMetricFamily("aurora_queue_depth", "Messages waiting in the broker", labels=["queue"])
         for queue, depth in queue_depths().items():
-            metrics.QUEUE_DEPTH.labels(queue=queue).set(depth)
-    except Exception:
-        log.warning("queue depth unavailable")
-    rows = session.execute(
-        select(Document.status, func.count())
-        .where(Document.deleted_at.is_(None))
-        .group_by(Document.status)
-    ).all()
-    for status, count in rows:
-        metrics.DOCUMENTS_BY_STATUS.labels(status=status).set(count)
-    oldest = session.scalar(
-        select(func.min(Document.updated_at)).where(
-            Document.deleted_at.is_(None),
-            Document.status.in_(["RECEIVED", "QUEUED", "OCR_RUNNING", "OCR_COMPLETED",
-                                 "INFERENCE_RUNNING"]),
-        )
-    )
-    metrics.OLDEST_PENDING_AGE.set((utcnow() - oldest).total_seconds() if oldest else 0)
-    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+            waiting.add_metric([queue], depth)
+        return [waiting]
 
 
 @router.get("/api/v1/overview", tags=["overview"])

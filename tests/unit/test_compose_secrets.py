@@ -82,8 +82,8 @@ def test_only_init_gets_the_whole_env_file():
 def test_each_service_gets_every_non_secret_setting_by_name(service):
     env = SERVICES[service]["environment"]
     passed = {name for name, value in env.items() if value is None}
-    # The concurrency settings are read by workers/start-prefork.sh, not by Settings.
-    passed -= {"AURORA_OCR_CONCURRENCY", "AURORA_INFERENCE_CONCURRENCY"}
+    # Read by workers/start-prefork.sh and scripts/start-api.sh, not by Settings.
+    passed -= {"AURORA_OCR_CONCURRENCY", "AURORA_INFERENCE_CONCURRENCY", "AURORA_API_PROCESSES"}
     assert passed == {env_name(f) for f in Settings.model_fields} - {
         env_name(f) for f in EXPLICIT | INIT_ONLY}, (
         "a new setting must be added to x-settings, or listed as explicit or init-only here")

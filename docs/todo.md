@@ -132,7 +132,9 @@ Details in the [threat model](security/threat-model.md).
 ## Architecture and code
 
 - [x] **The `workflows` module was too large:** `pipeline.py` (661 lines) did five jobs. It is now a `processing` package next to review, retention and the read side, with import-linter contracts between them ([how](architecture/workflows-split.md), 2026-12-13).
-- [ ] **API metrics:** the API runs as a single process only because of the metrics library. The Prometheus multiprocess mode now used by the OCR worker could be used there too. `/metrics` also queries the database and Redis on every scrape.
+- [x] **The API can run as several processes** (2026-12-14): `AURORA_API_PROCESSES`, with a processor core for each. They count together, like the workers' processes. One stays the default, because more don't help on one core ([measured](operations/runbook.md#metrics-dashboard-alerts)).
+  - [x] **Bug fixed on the way:** when the last document with a status was gone, the metrics kept its old count until the API restarted.
+  - [x] **Bug fixed on the way:** while the database was down, `/metrics` failed and the API's error counts were missing. They are now served, and a new alert says what can't be reached. `/metrics` still queries the database and Redis on every scrape (every 15 s).
 - [ ] **Celery on Redis is the most debatable choice.** The database already holds the leases, fencing and reconciler, so Celery is mostly a wake-up signal plus beat scheduling. Postgres (`SKIP LOCKED`) could do the job with one service less. Revisit [ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md).
 - [ ] The API is entirely synchronous, and the database pool (10) was never tuned against the request thread pool.
 - [x] **Old runs no longer fill the storage** (2026-12-13): page images and OCR files of a replaced run are deleted after 30 days ([ADR 0014](adr/0014-scheduled-retention-and-maintenance-worker.md)); its database records stay.

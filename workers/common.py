@@ -18,7 +18,7 @@ from typing import TypeVar
 
 from celery.exceptions import SoftTimeLimitExceeded
 from celery.signals import setup_logging, worker_process_init, worker_process_shutdown
-from prometheus_client import REGISTRY, CollectorRegistry, multiprocess, start_http_server
+from prometheus_client import multiprocess, start_http_server
 from sqlalchemy.orm import Session
 
 from app.core import metrics
@@ -86,22 +86,10 @@ def reset_inherited_resources() -> None:
         cached.cache_clear()
 
 
-def metrics_registry() -> CollectorRegistry:
-    """Registry the worker's metrics endpoint serves.
-
-    In multiprocess mode the parent aggregates the files written by its children.
-    """
-    if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
-        registry = CollectorRegistry()
-        multiprocess.MultiProcessCollector(registry)
-        return registry
-    return REGISTRY
-
-
 def setup_worker(service: str) -> None:
     port = os.environ.get("WORKER_METRICS_PORT")
     if port and not _metrics_started.is_set():
-        start_http_server(int(port), registry=metrics_registry())
+        start_http_server(int(port), registry=metrics.registry())
         _metrics_started.set()
         log.info("worker metrics endpoint started", extra={"port": int(port)})
     metrics.WORKER_HEARTBEAT.labels(worker=service).set_to_current_time()
