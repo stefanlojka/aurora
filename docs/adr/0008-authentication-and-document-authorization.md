@@ -33,5 +33,5 @@ Users are admins, reviewers and read-only staff, and integration clients are mac
 - Authorization is covered by integration tests: unauthenticated access, the role matrix, cross-group access, uploads into foreign groups, reader restrictions, download auditing, and search filtering. A Playwright test covers cross-group visibility in the UI.
 - There is no list of a user's sessions, only of ended ones: nobody can see where they are signed in, or end one other device. That would need a row per sign-in with personal data (device, address). Every request looks up one more row by its key. Tokens issued before 2026-12-11 carry no version and are refused, so users signed in again once.
 - A lock can be used to keep a known user out for 15 minutes at a time by failing on purpose. That's the cost of locking the account rather than only the address; the limits are settings.
-- There is no MFA or SSO; both come with an OIDC provider (see *Alternatives*). These are residual risks documented in the threat model.
+- There is no MFA or SSO; both come with an OIDC provider (see *Alternatives* and the [plan](../security/company-sign-in.md)). These are residual risks documented in the threat model.
 - Access groups are a flat list, with no hierarchy and no per-field masking.
