@@ -89,7 +89,8 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 - [ ] **Extraction rules 1.9.0, released as model 1.1.7** ([plan](evaluation/date-formats.md), 2026-12-14), after the known suppliers:
   - [x] Part A (2026-12-14, **passes**): read `2024/07/26` and dates with dashes (`07-26-2024`), and warn when an empty due date has one.
   - [x] Part B (2026-12-14, **passes**): read the two sick-leave dates one at a time. On synthetic validation, 14 dates more are found, all right.
-  - [ ] Part C: dates in separate boxes and one name on six US forms.
+  - [x] Part C (2026-12-14): dates in separate boxes **pass** on five US forms (181 dates more, all right). The name on the W-7 **fails** (7 of 40 wrong without a warning) and is left out.
+  - [ ] The release: model 1.1.7, its gates and reports, and the full test run.
   - Push these parts together with the release: until then CI's check of the 1.1.6 review report fails, because it names the rules it was measured with.
 - [ ] **Still not measured:** OCR accuracy on real scans, and the Tesseract vs PaddleOCR comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):

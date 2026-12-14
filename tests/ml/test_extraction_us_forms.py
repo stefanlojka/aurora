@@ -195,3 +195,54 @@ def test_a_name_cut_short_by_a_misread_letter_does_not_hide_a_whole_one():
 def test_a_name_ends_at_a_full_stop():
     assert parsers.clean_person_name("Ida Hedlund. Norrby Medical Clinic")[0] == "Ida Hedlund"
     assert parsers.clean_person_name("Anna B. Smith")[0] == "Anna B. Smith"
+
+
+# --- dates in separate boxes (rules-1.9.0) -----------------------------------------------
+
+CMN = "PHYSICIAN’S SIGNATURE DATE {}\nSignature and Date Stamps Are Not Acceptable.\n"
+VA = "40. SIGNATURE OF EXAMINER (REQUIRED) 41. DATE SIGNED (MM/DD/YYYY)\n{}\n42. NUMBER\n"
+SBA = "SIGNATURE OF JOINT APPLICANT\nMONTH DAY YEAR MONTH DAY YEAR\n{}\nForm 5C\n"
+CMS_40B = "1. Signature of applicant 2. Date signed (mm/dd/yyyy)\n{}\nIf this form has been signed by mark\n"
+ISSUED, APPLIED = ("medical_certificate", "issue_date"), ("application", "application_date")
+
+
+@pytest.mark.parametrize(("field", "form", "printed", "value"), [
+    (ISSUED, CMN, "04 /05 _ / 2026", "2026-04-05"),
+    (ISSUED, CMN, "04 /05 __/ 2026", "2026-04-05"),
+    (ISSUED, CMN, "04/05/2026", "2026-04-05"),
+    (ISSUED, VA, "04 - 05 — 2026", "2026-04-05"),
+    (ISSUED, VA, "04 —- 05 — 2026", "2026-04-05"),
+    (APPLIED, SBA, "04 05 2026", "2026-04-05"),
+    (APPLIED, SBA, "04 05 2026 06 07 2026", "2026-04-05"),      # the applicant's, then the joint one's
+    (APPLIED, CMS_40B, "04) |05) 2026) |", "2026-04-05"),
+    (APPLIED, CMS_40B, "04) |[05) N2026) |", "2026-04-05"),
+    (APPLIED, CMS_40B, "04, |/05) |/2026) |", "2026-04-05"),
+])
+def test_a_date_in_boxes_is_read_month_first(field, form, printed, value):
+    text = "Form\n" + form.format(printed)
+    e = _get(field[0], text, field[1])
+    # The form prints the order, so it isn't in doubt.
+    assert (e.value, e.review_hints) == (value, ())
+    assert text[e.span_start:e.span_end] == e.raw_value == printed[:printed.index("2026") + 4]
+
+
+@pytest.mark.parametrize(("field", "text"), [
+    # A part is misread or missing.
+    (APPLIED, CMS_40B.format("04) |o5) 2026) |")),
+    (APPLIED, CMS_40B.format("04) |05) \\2o26) |")),
+    (APPLIED, SBA.format("04 2026")),
+    (ISSUED, CMN.format("04 /05 _ / 20267")),
+    (ISSUED, VA.format("04 - 05 — 2026l")),
+    # No such month: never turned into day first.
+    (ISSUED, VA.format("25 - 04 — 2026")),
+    # Another person's signature, or another date.
+    (APPLIED, "4. Signature of witness 5. Date signed (mm/dd/yyyy)\n04) |05) 2026) |\n"),
+    (ISSUED, "15A. VETERAN'S SIGNATURE (Required) 15B. DATE SIGNED (MM/DD/YYYY)\n04 - 05 — 2026\n"),
+    (ISSUED, "16. DATE OF EXAMINATION (MM/DD/YYYY)\n04 - 05 — 2026\n"),
+    (APPLIED, "What is your date of birth? MONTH DAY YEAR\n04 05 1980\n"),
+    # Not one of these forms, so the order isn't known.
+    (ISSUED, "Physician's signature date 04 / 05 / 2026\nLund Clinic\n"),
+    (ISSUED, "Signature of examiner, date signed\n04 - 05 - 2026\n"),
+])
+def test_other_dates_in_parts_are_not_read(field, text):
+    assert _get(field[0], "Form\n" + text, field[1]).value is None

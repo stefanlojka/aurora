@@ -47,7 +47,8 @@ from ml.extraction.positions import Boxes, contract_numbers
 # and the other hints are 1.7.0's.
 # 1.9.0: dates with the year first and slashes ("2024/07/26"), and with dashes ("07-26-2024").
 # On the training splits and synthetic validation this changes no value. And the two dates of a
-# sick-leave period are read one at a time where the pair can't be read.
+# sick-leave period are read one at a time where the pair can't be read, and dates in separate
+# boxes are read on five US forms, from the filled forms' training split only.
 EXTRACTOR_VERSION = "rules-1.9.0"
 
 D = p.DATE_PATTERN
@@ -91,6 +92,11 @@ _ONE_DATE = rf"(?P<v>{D})(?![^\W_])"
 _SICK_PERIOD = r"p[ec]r[iíl]od[ \t]*of[ \t]*[iíl]ncapac[iíl]ty[ \t]*[:;.]?[ \t]*"
 _SICK_FROM = (r"(?:unfit[ \t]*for[ \t]*work|unable[ \t]*to[ \t]*attend[ \t]*work|"
               r"incapacitated\b[^.]{0,120}?)\s*\b(?:from|frorn|between)\b:?\s*")
+# A date written in separate boxes, month first, on forms that print that order. The boxes' edges
+# are read as marks ("03 /21 _ / 2023", "06 - 12 — 2026") or as an "N" ("09) |[12) N2026").
+_EDGE = r"(?:[^\w\n]|_){1,6}N?"
+_BOXED_DATE = (rf"(?P<month>\d{{2}}){_EDGE}(?P<day>\d{{2}}){_EDGE}"
+               r"(?P<year>(?:19|20)\d{2})(?![^\W_])")
 # What was printed for the unreadable start date: no second "to" in it.
 _UNREAD_START = r"(?:(?!\b(?:to|until|and)\b)[^\n]){4,40}?"
 ORG = r"[A-ZÅÄÖÉÜ][\w'’\-.&,()]*(?: [\w'’\-.&,()]+){0,8}"
@@ -311,6 +317,12 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             # SF 2801, SF 3107: "Date (mm/dd/yyyy)" with the date under it
             R(rf"^[ \t]*date[ \t]*\(mm/dd/yyyy\)[ \t]*\n[ \t_|]*(?P<v>{D})", 0.88,
               re.IGNORECASE | re.MULTILINE),
+            # SBA-5C: "SIGNATURE OF JOINT APPLICANT", the boxes' names for both signers, and the
+            # applicant's date first
+            R(rf"joint applicant[ \t]*\n[ \t]*month day year(?: month day year)?[ \t]*\n[ \t_|]*{_BOXED_DATE}",
+              0.93),
+            # CMS-40B; its second "Date signed" is the witness's
+            R(rf"signature of applicant[^\n]*date signed[ \t]*\(mm[^\n]*\n[ \t_|]*{_BOXED_DATE}", 0.93),
             R(rf"^\s*date\s*[:.]\s*(?P<v>{D})", 0.8, re.IGNORECASE | re.MULTILINE),
         )),
         FieldDef("service_requested", "service", (
@@ -346,6 +358,11 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             # OF 178: "10. Signature of Examining Physician 11. Date (Month, Day, Year)"
             R(rf"signature of (?:the )?examining physician[^\n]{{0,40}}(?:\n[^\n]{{0,40}})?date[^\n]*\n"
               rf"[ \t_|]*(?P<v>{D})", 0.93),
+            # VA 21-2680: "40. SIGNATURE OF EXAMINER (REQUIRED) 41. DATE SIGNED (MM/DD/YYYY)"
+            R(rf"signature of examiner[^\n]*date signed[ \t]*\(mm[^\n]*\n[ \t_|]*{_BOXED_DATE}", 0.93),
+            # CMS certificates of medical necessity, known by the sentence under the date
+            R(rf"physician[’'`]?s signature date[ \t]*{_BOXED_DATE}[^\n]{{0,5}}\n[ \t]*signature and date stamps",
+              0.93),
             R(rf"^\s*date\s*[:.]\s*(?P<v>{D})", 0.85, re.IGNORECASE | re.MULTILINE),
         )),
         FieldDef("incapacity_from", "date", (
@@ -609,6 +626,9 @@ class RuleBasedExtractor:
                     if groups.get("first") and groups.get("last"):
                         raw = f"{m['first']} {m['last']}"
                         start, end = m.start("first"), m.end("last")
+                    elif groups.get("month"):
+                        raw = text[m.start("month"):m.end("year")]
+                        start, end = m.start("month"), m.end("year")
                     elif groups.get("v") is not None:
                         raw = m["v"]
                         start, end = m.span("v")
@@ -622,7 +642,9 @@ class RuleBasedExtractor:
                         raw = num.group(0)
                     hints = (rule.review_hint,) if rule.review_hint else ()
                     plausible = True
-                    if fdef.kind == "date":
+                    if groups.get("month"):
+                        value, quality = p.parse_date(f"{m['month']}/{m['day']}/{m['year']}", "mdy")
+                    elif fdef.kind == "date":
                         value, quality = p.parse_date(raw, order)
                         if order is None and p.date_order_ambiguous(raw):
                             hints = (*hints, DATE_ORDER_UNKNOWN)

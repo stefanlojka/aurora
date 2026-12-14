@@ -1,6 +1,6 @@
 # Plan: rules 1.9.0, more dates and US form labels
 
-Status: planned on 2026-12-14. Parts A and B are built and pass; part C isn't started. Extended the same day from two date formats to three parts, which are released together as model 1.1.7.
+Status: planned on 2026-12-14. Parts A and B are built and pass. Of part C, the dates on five forms pass; the name on the W-7 fails and is left out. The release is next. Extended the same day from two date formats to three parts, which are released together as model 1.1.7.
 
 | Part | What | Where it was found |
 |---|---|---|
@@ -107,6 +107,27 @@ The dates are split up, for example `03 /21 _ / 2023`. A date in separate parts 
 - **Passes if**, for each form, at least 80% of the values present in the text are right, and at most 1 of 40 is wrong without a warning. No other value on any form gets worse. A form that fails is left out.
 - All six are required fields, so these documents go to review today. The gain is less typing, not fewer reviews.
 - **What it doesn't show:** whether this helps on other forms. Earlier rules for US forms barely transferred to unseen ones.
+
+### Result (2026-12-14)
+
+**The dates on all five forms pass. The name on the W-7 fails** and is left out. Measured on the 40 training documents of each form:
+
+| Form | Field | Readable in the text | Right | Wrong without a warning |
+|---|---|---|---|---|
+| CMS-484 | `issue_date` | 40 | 40 | 0 |
+| CMS-847 | `issue_date` | 40 | 40 | 0 |
+| VA 21-2680 | `issue_date` | 40 | 40 | 0 |
+| SBA-5C | `application_date` | 40 | 40 | 0 |
+| CMS-40B | `application_date` | 21 | 21 | 0 |
+| W-7 | `applicant_name` | 34 | 32 | **7** |
+
+No other value changed on any form or in synthetic validation.
+
+- **W-7:** the text recognition turns `Ström` into `Strom` in four names and splits three others (`Sj oberg`). No warning catches that, and the limit was 1 of 40. The other 32 names would save typing, so a rule that always warns could be worth it. That is a new decision, not part of this plan.
+- **CMS-40B:** in 19 documents a digit is misread (`|o5)`, `oe`). Such a date stays empty.
+- A date is read only with the form's own label, and only when all three parts are digits. `25 - 04 — 2026` is never turned into day first. The physician's date on the two CMS certificates also needs the sentence printed under it, because the label alone doesn't say the order.
+- **SBA-5C** has one line for two signers. If only the joint applicant had dated the form, that date would be taken for the applicant's. No training document shows this.
+- **Not measured:** how often the warning for a low word confidence appears on these dates. The marks between the boxes count as words, and the training text has no word confidences.
 
 ## The release
 
