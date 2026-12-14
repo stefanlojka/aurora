@@ -1,8 +1,18 @@
-# Plan: read two more date formats
+# Plan: rules 1.9.0, more dates and US form labels
 
-Status: planned on 2026-12-14, not started.
+Status: planned on 2026-12-14, not started. Extended the same day from two date formats to three parts, which are released together as model 1.1.7.
 
-## The problem
+| Part | What | Where it was found |
+|---|---|---|
+| A | two more date formats, and a warning for an empty due date | short invented documents |
+| B | sick-leave dates read one at a time | a demo sample and synthetic validation |
+| C | dates in separate boxes and one name on six US forms | the forms' training splits |
+
+Each part is built, checked and committed on its own. A part that fails its check is left out, and the others go on.
+
+## Part A: two more date formats
+
+### The problem
 
 Tried on short invented documents with the rules of model 1.1.6:
 
@@ -17,7 +27,7 @@ Tried on short invented documents with the rules of model 1.1.6:
 
 A required date that isn't read already sends the document to review. Only the optional dates, `due_date` and `end_date`, can stay empty unnoticed.
 
-## How often it matters
+### How often it matters
 
 Counted in the training splits of the third-party data (2,168 documents) and in synthetic validation (600). No test split was read.
 
@@ -29,13 +39,12 @@ Counted in the training splits of the third-party data (2,168 documents) and in 
 
 Two of the labelled dates that the rules miss are in documents with such a format. **The benefit on this data is therefore close to zero and can't be measured.** The reason to do it is that a missing due date goes unnoticed, and that the change is small.
 
-## Step 1: the rules
+### The rules
 
 - `ml/extraction/parsers.py`: year first with slashes, and day, month and four-digit year with dashes. With the year first, the month always comes second: `2024/26/07` stays unread.
 - `ml/extraction/extractor.py`: dates with dashes count as evidence of the document's date order, as those with slashes do.
 - `ml/extraction/missed.py`: year first with dots counts as a date, for the warning only. It can also be a version number, so it isn't read.
 - **The main risk is a number that only looks like a date**, such as part of a phone, invoice or contract number (`INV-12-05-2024`). A date must not touch another digit, or a letter and a hyphen.
-- The new extractor version is `rules-1.9.0`.
 
 **Passes if**
 
@@ -45,15 +54,45 @@ Two of the labelled dates that the rules miss are in documents with such a forma
 
 If 2 fails for dates with dashes, only the year-first format and the warnings are kept.
 
-## Step 2: the release
+## Part B: sick-leave dates one at a time
 
-A new extractor needs a new model version (1.1.7), which passes the usual quality gates. The classifier doesn't change. The third-party test splits aren't measured for this: they hold too few such dates to say anything, and they were already used for 1.1.6.
+The rule takes `from … to …` as a pair, so one misread character loses both dates. In synthetic validation, 11 of 85 medical certificates have neither date. In 6 of the 11, one of the two is printed readably. In the other 5 both are, so the words around them are probably the problem.
+
+- Each date is read on its own when the other can't be. The unread one stays empty. Both are required, so the document still goes to review, and the reviewer has one date less to type.
+- A single date is only taken beside the wording of a sick-leave period, never from a `from` or `to` elsewhere on the page.
+
+**Passes if**, on synthetic validation and the medical forms' training split, at least 5 of the 6 single dates are found, no date is put in the wrong field, and no value that was right changes.
+
+## Part C: dates in boxes and a name on US forms
+
+On the training splits, the rules find none of these values:
+
+| Form | Field | Missing | Digits or name present in the recognised text |
+|---|---|---|---|
+| CMS-484 | `issue_date` | 40 of 40 | 40 |
+| CMS-847 | `issue_date` | 40 of 40 | at least 38 |
+| VA 21-2680 | `issue_date` | 40 of 40 | 40 |
+| SBA-5C | `application_date` | 40 of 40 | 40 |
+| CMS-40B | `application_date` | 40 of 40 | at least 21 |
+| W-7 | `applicant_name` | 40 of 40 | 34 |
+
+The dates are split up, for example `03 /21 _ / 2023`. A date in separate parts is only read directly after its label, and only month first, because these forms print that order.
+
+- **Each form's label must lead to the right date.** VA 21-2680 has `DATE SIGNED` twice, for the veteran and for the examiner, and CMS-40B has one for the applicant and one for a witness.
+- **Passes if**, for each form, at least 80% of the values present in the text are right, and at most 1 of 40 is wrong without a warning. No other value on any form gets worse. A form that fails is left out.
+- All six are required fields, so these documents go to review today. The gain is less typing, not fewer reviews.
+- **What it doesn't show:** whether this helps on other forms. Earlier rules for US forms barely transferred to unseen ones.
+
+## The release
+
+The new extractor is `rules-1.9.0`. It needs a new model version (1.1.7), which passes the usual quality gates. The classifier doesn't change. The third-party test splits aren't measured for this: CUAD's and FATURA's were already used for 1.1.6, and the rules of part C are made for single forms, so the test forms would say nothing about them.
 
 Documents that were processed earlier keep their values until they are reprocessed.
 
-**Recommendation:** build step 1 after the known suppliers ([step 3](unnecessary-reviews.md)), and release it together with the next change to the extraction rules. Release it on its own only if documents with these formats arrive.
+**The experiment on new layouts** ([step 4](unnecessary-reviews.md#step-4-how-many-examples-a-new-layout-needs-experiment)) can run at the same time. It concerns the document type, not the values, and isn't part of this release. If it suggests another way to train, that is a separate decision.
 
 ## Not planned
 
 - **Short years in more places** (`07/26/24`). Two digits at the end are too often something else. The warning already covers an empty due date.
 - **A month-first setting.** AURORA reads American dates correctly when the document shows the order, and asks otherwise.
+- **Misread names.** On the forms' training splits, 77 names are wrong without a warning. A known cause is the text recognition, which often reads a capital `Ö` as `O`; rules can't fix that.
