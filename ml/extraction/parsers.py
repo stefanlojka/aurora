@@ -25,13 +25,15 @@ _MONTH = rf"(?:{MONTH_ALT})\.?"
 
 # Part of a longer number or a reference ("INV-12-05-2024") isn't a date.
 DASHED_DATE = r"(?<![\w-])\d{1,2}-\d{1,2}-(?:19|20)\d{2}(?![\w-])"
+# "2024/07/2O" must not be read as 2 July.
+YEAR_FIRST_DATE = r"(?:19|20)\d{2}/\d{1,2}/\d{1,2}(?!/|[^\W_])"
 DATE_PATTERN = (
     r"(?:\d{4}-\d{2}-\d{2}"
     rf"|\d{{1,2}}\s+{_MONTH}\s+\d{{4}}"
     rf"|\d{{1,2}}-{_MONTH}-\d{{4}}"
     rf"|{_MONTH}\s+\d{{1,2}},\s*\d{{4}}"
     r"|\d{1,2}[./]\d{1,2}[./]\d{4}"
-    r"|(?:19|20)\d{2}/\d{1,2}/\d{1,2}(?![\d/])"
+    rf"|{YEAR_FIRST_DATE}"
     rf"|{DASHED_DATE})"
 )
 DATE_RE = re.compile(DATE_PATTERN, re.IGNORECASE)

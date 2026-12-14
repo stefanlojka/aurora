@@ -53,6 +53,8 @@ def _due(printed: str, rest: str = "") -> tuple[str | None, tuple[str, ...]]:
     ("INV-12-05-2024", None, (LIKELY_MISSED,)), ("12-05-2024-7", None, (LIKELY_MISSED,)),
     ("555-12-05-2024", None, (LIKELY_MISSED,)), ("12-05-1042", None, (LIKELY_MISSED,)),
     ("12-05-20241", None, ()), ("1042/07/12", None, ()), ("2024/07/261", None, ()), ("2024/07/26/3", None, ()),
+    # The OCR's letter in place of a digit: not 2 July.
+    ("2024/07/2O", None, ()),
 ])
 def test_the_date_formats_of_a_due_date(printed, value, hints):
     assert _due(printed) == (value, hints)

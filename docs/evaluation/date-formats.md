@@ -58,9 +58,11 @@ If 2 fails for dates with dashes, only the year-first format and the warnings ar
 
 **Passes**, so dates with dashes are kept.
 
-1. The tests cover every row of the table, ranges in both formats, and nine look-alikes. `INV-12-05-2024` isn't read. After a due date's label it still gives the warning, as before.
+1. The tests cover every row of the table, ranges in both formats, and ten look-alikes. `INV-12-05-2024` isn't read. After a due date's label it still gives the warning, as before.
 2. Of 15,563 fields on the training splits and synthetic validation, **no value and no warning changed**. So there is no measured gain either, as expected above.
 3. The review load on synthetic validation is the same in every count.
+
+A mistake in this part was found while testing part B and fixed the same day: `2024/07/2O`, where the text recognition read a letter for the last digit, became 2 July without a warning. Such a date isn't read now.
 
 ## Part B: sick-leave dates one at a time
 
