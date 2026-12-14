@@ -1,12 +1,12 @@
 # Fewer unnecessary reviews (planned)
 
-**Status:** planned on 2026-12-14, nothing built. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
+**Status:** planned on 2026-12-14. Step 1 is done, steps 2 to 4 aren't started. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
 
 A review is *unnecessary* here when a document is flagged although its type and every field are right. By default a person approves every document anyway (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH=false`). What can be saved is confirming flagged fields that are right, not opening the document.
 
 ## What causes the reviews
 
-Measured on 2026-12-14 with model 1.1.6 on the 600 synthetic **validation** documents, with the real routing and validation rules. No test split was read. These documents use layouts the model was trained on.
+Measured on 2026-12-14 with model 1.1.6 on the 600 synthetic **validation** documents, with the real routing and validation rules. No test split was read. The [report](review-load-1.1.6.md) has every number. These documents use layouts the model was trained on.
 
 | 600 documents | Flagged for review | Not flagged |
 |---|---|---|
@@ -28,14 +28,14 @@ The reasons behind the 123:
 
 ## Why not recalibrate
 
-The 28.1% are 225 of 800 test documents, and 225 test documents use layouts the model never saw. The report doesn't say whether they are the same documents; step 1 makes it say so. The evidence from training data points the same way:
+The 28.1% are 225 of 800 test documents, and 225 test documents use layouts the model never saw. The report doesn't say whether they are the same documents; the next release's will (step 2). The evidence from training data points the same way:
 
 | | Flagged because of the type |
 |---|---|
 | Known layouts (validation) | 1 of 600 |
 | Unseen layouts (each of the 12 training layouts left out in turn) | 2,390 of 2,400 |
 
-On those unseen layouts **the predicted type is right for only 1,123 of 2,400 documents (47%)**. Sending them to a person is what should happen. The most confident wrong type has a confidence of 0.893, and half of the right ones are below 0.691, so right and wrong overlap. Even a threshold chosen with hindsight would accept only 344 of the 2,400 without an error ([earlier result](README.md#follow-up-a-calibration-that-cant-collapse-bge-small-training-data-only)), with no margin for the next new layout. Earlier attempts to change the calibration [failed the same gate](README.md#training-on-third-party-data-slice-4).
+On those unseen layouts **the predicted type is right for only 1,123 of 2,400 documents (47%)**. Sending them to a person is what should happen. The most confident wrong type has a confidence of 0.893, and half of the right ones are below 0.691, so right and wrong overlap. Even a threshold chosen with hindsight would accept only 344 of the 2,400 without an error ([earlier result](README.md#follow-up-a-calibration-that-cant-collapse-bge-small-training-data-only)), with no margin for the next new layout. Earlier attempts to change the calibration, on models also trained on third-party documents, [failed the left-out-layout gate](README.md#training-on-third-party-data-slice-4).
 
 The threshold and the calibration therefore stay as they are. What helps with a new layout is learning it (step 4).
 
@@ -43,11 +43,12 @@ The threshold and the calibration therefore stay as they are. What helps with a 
 
 Each step is a separate change, with tests, and is committed only after approval.
 
-### Step 1: measure the whole review load
+### Step 1: measure the whole review load (done 2026-12-14)
 
-- A script, `scripts/measure_reviews.py`, runs a model package through extraction, validation and routing and writes `review-load-<version>.md` and `.json`: the two tables above, for all documents, clean ones and noisy ones. It lives in `scripts/` because `ml` may not import the application.
-- It reads the validation split. The training report gets one new number for the test split, the review rate for known and unseen layouts, filled in at the next release's regular measurement.
-- Correct the sentences that name recalibration as the next step: `README.md`, `docs/todo.md`, this folder's README and ADR 0007.
+- `scripts/measure_reviews.py` (`make review-load`) runs a model package through the inference worker's own code, the validation rules and the routing, and writes [`review-load-1.1.6.md`](review-load-1.1.6.md) and `.json`: the tables above, for all documents, clean ones and noisy ones, and how often each warning was right. It lives in `scripts/` because `ml` may not import the application.
+- It reads the validation split only. CI runs it again after training and fails if the published report isn't what the code measures.
+- The sentences that named recalibration as the next step are corrected.
+- **Moved to step 2:** the review rate of known and unseen layouts on the test split. CI compares the training report with the published one, so adding the number now would have meant measuring the test split outside a release.
 
 ### Step 2: dates with full stops are day first (`rules-1.9.0`, model 1.1.7)
 
@@ -55,7 +56,7 @@ Each step is a separate change, with tests, and is committed only after approval
 
 - **Check first, on training splits only** (US forms, FATURA, CUAD, VRDU): does any date with full stops have its month first? An OCR that reads `/` as `.` would produce one. If one is found, the rule isn't built this way.
 - **Passes if,** on validation, unnecessary reviews fall from 123 to at most 89 (the number a simulation gave), unflagged errors stay at 30 and no extracted value changes.
-- **Release:** all existing gates, with the synthetic test split measured once as for every version. Third-party test splits aren't read.
+- **Release:** the training report also gets the review rate of known and unseen layouts on the test split. All existing gates, with the synthetic test split measured once as for every version. Third-party test splits aren't read.
 
 ### Step 3: suppliers a person has already confirmed
 

@@ -135,7 +135,7 @@ tests/              unit, ml, integration
 The measured results are summarized here; details are in [evaluation](docs/evaluation/README.md) and the [runbook](docs/operations/runbook.md#known-limitations).
 
 - **Synthetic data only.** Results will be lower on real documents. On held-out *layouts*, some fields are not found at all (rules don't know the wording). Those fields are flagged as missing and go to review; they are not silently wrong.
-- **The classifier is underconfident**, so 28% of correctly classified test documents still go to review. That is safe but costs reviewer time; recalibration is the next step.
+- **Reviewers confirm many values that are right.** On synthetic documents with known layouts, 36% are flagged, and on more than half of those nothing is wrong. Two field warnings cause nearly all of that ([report](docs/evaluation/review-load-1.1.6.md), [plan](docs/evaluation/unnecessary-reviews.md)). Documents with a layout the model hasn't seen go to review because of their type, which is intended: it's often wrong there.
 - **No layout-aware extraction model** has been tried. Two fine-tuned transformer classifiers were compared with the TF-IDF model and not adopted; a follow-up with a better calibration failed too ([result](docs/evaluation/README.md#transformer-comparison-pre-registered)).
 - **Passwords without a second factor.** AURORA can be connected to a company's own sign-in, which brings one, but this hasn't been tried with a real provider yet ([details](docs/security/company-sign-in.md)).
 - **Single-node Docker Compose.** No Kubernetes manifests, because there is no concrete need yet ([ADR 0001](docs/adr/0001-modular-monolith-and-workers.md)).

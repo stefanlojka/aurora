@@ -134,6 +134,10 @@ external-vrdu-eval: ## Measure 1.1.4 on VRDU's test split and rewrite docs/evalu
 
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.6 docs/evaluation/document-classifier-1.1.6.json
+	$(PY) scripts/measure_reviews.py artifacts/models/document-classifier/1.1.6 --check
+
+review-load: ## Measure which documents are flagged for review and why, and rewrite docs/evaluation/review-load-1.1.6.*; run train first
+	$(PY) scripts/measure_reviews.py artifacts/models/document-classifier/1.1.6
 
 model-release: ## Build the release archive of the third-party-trained package into artifacts/releases (after evaluation-check-external)
 	$(PY) scripts/build_model_release.py artifacts/models/document-classifier/1.2.1
@@ -144,4 +148,4 @@ fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/mode
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env dev-cert up down reset ps logs demo backup backup-key install lock infra lint test failure-test e2e web-test web-build samples train train-external train-forms evaluation-check evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval
+.PHONY: help env dev-cert up down reset ps logs demo backup backup-key install lock infra lint test failure-test e2e web-test web-build samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval
