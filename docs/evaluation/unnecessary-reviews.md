@@ -101,7 +101,7 @@ Approved documents can already be used for training (`--feedback`). How many it 
 - Leave out each of the 12 training layouts, add back 5, 20 or 50 of its documents, and measure the rest: how many are flagged because of the type, and how many wrong types are accepted.
 - Training data only, no release. The result goes into the runbook as advice on when to retrain. If any wrong type is accepted, the advice says so.
 
-**Result** (`python -m ml.training.new_layouts`, [every number](new-layouts.json)). Each case was repeated 10 times with different documents, always measuring the layout's other documents (68 to 300 of them; 18,000 classifications for each row):
+**Result** (`python -m ml.training.new_layouts`, [every number](new-layouts.json); measured before names were kept out of the model, which makes it [slightly worse](approved-documents-and-names.md#result-2026-12-14)). Each case was repeated 10 times with different documents, always measuring the layout's other documents (68 to 300 of them; 18,000 classifications for each row):
 
 | Documents of the layout in training | Flagged because of the type | Wrong types accepted |
 |---|---|---|

@@ -32,6 +32,7 @@ from ml import environment as ml_environment
 from ml.classification.baseline import CALIBRATION_METHODS, algorithm
 from ml.datasets.build import Dataset, build
 from ml.datasets.combined import (
+    APPROVED,
     EXTERNAL_SOURCES,
     SYNTHETIC,
     TEST_SOURCES,
@@ -45,7 +46,7 @@ from ml.evaluation import external_eval
 from ml.evaluation import metrics as M
 from ml.evaluation.report import render_report
 from ml.extraction.extractor import EXTRACTOR_VERSION, RuleBasedExtractor
-from ml.training import left_out_families, left_out_layouts
+from ml.training import approved_documents, left_out_families, left_out_layouts
 from ml.training.fitting import (
     CALIBRATIONS,
     CLASSIFICATION_TARGET_ACCURACY,
@@ -359,8 +360,15 @@ def main(argv: list[str] | None = None) -> int:
                         help="also copy the markdown report here (e.g. docs/evaluation)")
     args = parser.parse_args(argv)
 
+    if args.feedback and args.threshold_on != "validation":
+        parser.error("--feedback needs --threshold-on validation: its report selects every "
+                     "threshold there")
     dataset = build(seed=args.seed, n_train=args.n_train, n_val=args.n_val, n_test=args.n_test,
                     feedback=args.feedback, template_set=args.template_set)
+    if args.feedback:
+        report = dataset.manifest["feedback"]
+        print(f"approved documents: {report['accepted']} of {report['read']} used, "
+              f"rejected: {report['rejected'] or 'none'}")
     external = tuple(s for s in args.external.split(",") if s)
     unknown = set(external) - set(EXTERNAL_SOURCES)
     if unknown:
@@ -378,6 +386,10 @@ def main(argv: list[str] | None = None) -> int:
                                 if policy != "validation" else None),
         calibrate_on=args.calibrate_on, method=args.calibration)
     ev = result["evaluation"]
+    approved = approved_documents.evaluate(dataset, calibrate_on=args.calibrate_on,
+                                           method=args.calibration)
+    if approved is not None:
+        ev["approved_documents"] = approved
     if external:
         ev["source_tests"] = evaluate_sources(
             result["classifier"], ev["thresholds"]["classification"]["threshold"], external,
@@ -424,7 +436,7 @@ def main(argv: list[str] | None = None) -> int:
         "extractor_version": EXTRACTOR_VERSION,
         "dataset_version": dataset.version,
         "dataset_manifest": dataset.manifest,
-        "training_sources": [SYNTHETIC, *external],
+        "training_sources": [SYNTHETIC, *([APPROVED] if approved else []), *external],
         "labels": result["classifier"].labels,
         "seed": args.seed,
         "created_at": datetime.now(UTC).isoformat(),
@@ -470,6 +482,11 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps({"metadata": meta, "evaluation": ev}, indent=2, default=str))
 
     print(json.dumps(meta["metrics"], indent=2))
+    for label, x in (approved or {"types": {}})["types"].items():
+        print(f"approved {label} documents that go to review because of their type: "
+              f"{x['without']['flagged']} of {x['documents']} without this training, "
+              f"{x['with']['flagged']} with it; wrong types accepted: "
+              f"{x['without']['accepted_wrong']} and {x['with']['accepted_wrong']}")
     print(f"quality gates passed: {result['gates']['passed']} {result['gates']['failed']}")
     print(f"package written to {package_dir}")
     return 0

@@ -2,12 +2,13 @@
 training data only, no test split (docs/evaluation/unnecessary-reviews.md, step 4).
 
 Each synthetic training layout is left out in turn, as in `left_out_layouts`, and then some of its
-documents are added to the training split, as approved documents are with `--feedback`. The model
-is fitted and its threshold selected exactly as a release's are, with validation lacking the
+documents are added to the training split as approved documents (`--feedback`), so their
+name-like words are filtered (`new-layouts.json` was measured before that filter). The model is
+fitted and its threshold selected exactly as a release's are, with validation lacking the
 layout. The layout's other documents are then classified. Every size is repeated with different
 documents, and one repetition measures the same documents at every size.
 
-    python -m ml.training.new_layouts --out docs/evaluation/new-layouts.json
+    python -m ml.training.new_layouts --out docs/evaluation/new-layouts-name-filter.json
 """
 
 from __future__ import annotations
@@ -15,24 +16,15 @@ from __future__ import annotations
 import argparse
 import json
 import random
+from dataclasses import replace
 from pathlib import Path
 
-import numpy as np
-
-from ml.datasets.build import Dataset, build
-from ml.training.fitting import fit, select_classification_threshold
+from ml.datasets.build import FEEDBACK_TEMPLATE, Dataset, build
+from ml.training.fitting import fit, measure, select_classification_threshold
 from ml.training.left_out_layouts import splits
 
 SIZES = (0, 5, 20, 50)
 DRAWS = 10
-
-
-def measure(clf, threshold: float, documents: list, label: str) -> dict[str, int]:
-    proba = clf.predict_proba([d.text for d in documents])
-    right = np.array([clf.labels[i] == label for i in proba.argmax(1)])
-    accepted = proba.max(1) >= threshold
-    return {"documents": len(documents), "flagged": int((~accepted).sum()),
-            "right": int(right.sum()), "accepted_wrong": int((accepted & ~right).sum())}
 
 
 def run(dataset: Dataset, sizes=SIZES, draws: int = DRAWS) -> list[dict]:
@@ -42,7 +34,8 @@ def run(dataset: Dataset, sizes=SIZES, draws: int = DRAWS) -> list[dict]:
         models = {}
         for draw in range(draws):
             documents = random.Random(f"{layout}-{draw}").sample(left_out, len(left_out))
-            added, rest = documents[:max(sizes)], documents[max(sizes):]
+            added = [replace(d, template=FEEDBACK_TEMPLATE) for d in documents[:max(sizes)]]
+            rest = documents[max(sizes):]
             if not rest:
                 raise ValueError(f"{layout} has only {len(left_out)} documents")
             for n in sizes:

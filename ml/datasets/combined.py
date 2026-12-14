@@ -29,11 +29,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ml.datasets import cuad, fatura, forms
-from ml.datasets.build import Dataset
+from ml.datasets.build import FEEDBACK_TEMPLATE, Dataset
 from ml.datasets.cuad import ExternalDocument
 from ml.datasets.sources import SOURCES
 
 SYNTHETIC = "synthetic"
+APPROVED = "approved"  # documents that people approved in AURORA (`--feedback`)
 VALIDATION_SHARE = 0.2  # of each source's groups
 EXTERNAL_SOURCES = ("cuad", "fatura", *forms.FORM_SETS)
 # Every source with a frozen test split. A model trained on third-party data is gated on each:
@@ -44,6 +45,8 @@ MIN_FAMILIES = 3
 
 
 def source_of(doc: object) -> str:
+    if getattr(doc, "template", None) == FEEDBACK_TEMPLATE:
+        return APPROVED
     return getattr(doc, "source", SYNTHETIC)
 
 

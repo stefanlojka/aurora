@@ -83,3 +83,13 @@ def test_the_name_check_counts_names_but_not_titles_or_phrases():
     assert counts["ordinary_lower_case_phrases"] == 1
     assert counts["likely_person_names"] == 1
     assert names_in_vocabulary(["agreement"], texts)["likely_person_names"] == 0
+
+
+def test_a_model_trained_on_approved_documents_is_never_packed(tmp_path, capsys):
+    pkg = _package(tmp_path)
+    (pkg / "metadata.json").write_text(json.dumps(
+        {**META, "quality_gates": {"passed": True, "failed": []},
+         "dataset_manifest": {"feedback": {"read": 3, "accepted": 2, "rejected": {}}}}))
+    out = tmp_path / "out"
+    assert build_model_release.main([str(pkg), "--out", str(out)]) == 1
+    assert "approved documents" in capsys.readouterr().out and not out.exists()

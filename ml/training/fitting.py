@@ -6,8 +6,8 @@ from __future__ import annotations
 import numpy as np
 
 from ml.classification.baseline import WORD_NGRAMS, TextClassifier
-from ml.classification.vocabulary import excluded_terms
-from ml.datasets.combined import SYNTHETIC, source_of
+from ml.classification.vocabulary import approved_names, excluded_terms
+from ml.datasets.combined import APPROVED, SYNTHETIC, source_of
 from ml.evaluation import metrics as M
 
 CLASSIFICATION_TARGET_ACCURACY = 0.99
@@ -24,11 +24,17 @@ def fit(train: list, validation: list, seed: int = 13, calibrate_on: str = "vali
         method: str = "sigmoid"):
     """(classifier, uncalibrated model, excluded terms or None): trained on `train`,
     calibrated on `validation` or on its synthetic documents, by `method`
-    (`baseline.CALIBRATION_METHODS`). Name-like third-party terms are kept out of the vocabulary
-    (ADR 0011)."""
-    third_party = [d.text for d in train if source_of(d) != SYNTHETIC]
-    exclude = excluded_terms(third_party, [d.text for d in train if source_of(d) == SYNTHETIC],
-                             WORD_NGRAMS) if third_party else None
+    (`baseline.CALIBRATION_METHODS`). Name-like terms of third-party and approved documents are
+    kept out of the vocabulary (ADR 0011)."""
+    synthetic = [d.text for d in train if source_of(d) == SYNTHETIC]
+    approved = [d for d in train if source_of(d) == APPROVED]
+    third_party = [d.text for d in train if source_of(d) not in (SYNTHETIC, APPROVED)]
+    exclude = excluded_terms(third_party, synthetic, WORD_NGRAMS) if third_party else None
+    if approved:
+        # On their own: a word that other sources write in lower case can be a name here.
+        exclude = (exclude or set()) | excluded_terms(
+            [d.text for d in approved], synthetic, WORD_NGRAMS,
+            approved_names(d.fields for d in approved))
     if calibrate_on not in CALIBRATIONS:
         raise ValueError(f"unknown calibration set {calibrate_on}")
     calibration = (validation if calibrate_on == "validation"
@@ -47,3 +53,12 @@ def select_classification_threshold(clf, validation: list) -> tuple[dict, np.nda
     conf = proba.max(1)
     correct = np.array([p == d.label for p, d in zip(pred, validation, strict=True)], dtype=float)
     return M.select_threshold(conf, correct, CLASSIFICATION_TARGET_ACCURACY), conf, correct
+
+
+def measure(clf, threshold: float, documents: list, label: str) -> dict[str, int]:
+    """How documents of one type fare at the threshold, as counts."""
+    proba = clf.predict_proba([d.text for d in documents])
+    right = np.array([clf.labels[i] == label for i in proba.argmax(1)])
+    accepted = proba.max(1) >= threshold
+    return {"documents": len(documents), "flagged": int((~accepted).sum()),
+            "right": int(right.sum()), "accepted_wrong": int((accepted & ~right).sum())}

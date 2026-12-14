@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from ml.datasets.build import build
+from ml.datasets.combined import APPROVED, source_of
 from ml.training import new_layouts
 
 
@@ -38,8 +39,9 @@ def test_the_added_documents_are_trained_on_and_never_measured(synthetic, monkey
     assert len(fitted) == len(layouts) * (1 + 2 * 2)
     for row, (model, ids) in zip(rows, measured, strict=True):
         train, validation = fitted[model]
-        assert sum(d.template == row["layout"] for d in train) == row["added"]
-        assert not any(d.template == row["layout"] for d in validation)
+        # Trained on as approved documents, so that their names are filtered.
+        assert sum(source_of(d) == APPROVED for d in train) == row["added"]
+        assert not any(d.template == row["layout"] for d in train + validation)
         assert not ids & {d.doc_id for d in train + validation} and not ids & test_ids
     # The same documents at every size, others in the next repetition.
     for i in range(0, len(rows), 6):

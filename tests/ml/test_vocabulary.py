@@ -3,7 +3,14 @@ import io
 import joblib
 
 from ml.classification.baseline import TextClassifier
-from ml.classification.vocabulary import excluded_terms, name_like_tokens
+from ml.classification.vocabulary import (
+    NAME_FIELDS,
+    approved_names,
+    excluded_terms,
+    name_like_tokens,
+)
+from ml.datasets.synthetic import LABELS
+from ml.extraction.extractor import RuleBasedExtractor
 
 CONTRACT = ("This agreement is made between the parties. Signed by: Zorblat Quindle, "
             "Chief Executive Officer. Notices to zorblat.quindle@example.com. "
@@ -57,3 +64,29 @@ def test_without_exclusions_the_vocabulary_is_unchanged():
     word = clf.model.steps[0][1].transformer_list[0][1]
     assert "quindle" in word.vocabulary_
     assert word.vocabulary is None  # chosen by the vectorizer, as before
+
+
+def test_an_approved_name_is_kept_out_even_where_the_document_writes_it_in_lower_case():
+    texts = ["the certificate is for wrenna moss and the office of housing. number of days"] * 4
+    synthetic = ["the number of the moss office is in the office of the moss"] * 4
+    assert "wrenna" not in excluded_terms(texts, synthetic, (1, 2))  # the spelling alone
+    names = approved_names([{"patient_name": "Wrenna Moss", "sender": "Office of Housing",
+                             "subject": "days", "vendor_name": None}])
+    assert names == ["Wrenna Moss", "Office of Housing"]
+    excluded = excluded_terms(texts, synthetic, (1, 2), names)
+    assert {"wrenna", "for wrenna", "wrenna moss", "housing", "of housing"} <= excluded
+    # Ordinary words of the synthetic text stay usable, also next to other words.
+    assert not {"moss", "of", "of days", "office of", "moss and"} & excluded
+
+
+def test_a_known_name_of_ordinary_words_is_kept_out_as_a_whole():
+    texts = ["sent by green office today"] * 4
+    synthetic = ["a green letter from the office"] * 4
+    excluded = excluded_terms(texts, synthetic, (1, 2), ["Green Office"])
+    assert "green office" in excluded and "office today" not in excluded
+
+
+def test_every_extracted_name_is_a_name_field():
+    fields = {f for label in LABELS for f in RuleBasedExtractor().field_names(label)}
+    assert {f for f in fields if f.endswith("_name") or f.startswith("party_") or f == "sender"
+            } == set(NAME_FIELDS)

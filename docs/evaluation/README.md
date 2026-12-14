@@ -18,6 +18,7 @@ Every number in this directory was **measured** by the training pipeline (`ml/tr
 | `review-load-1.1.7.md` / `.json` | Every reason for a review on the synthetic validation split, and whether anything was wrong, written by `scripts/measure_reviews.py` (`make review-load`) and checked in CI. What follows from it: [plan](unnecessary-reviews.md) |
 | `review-load-1.1.6.md` / `.json` | The same for 1.1.6, on which the plan was based. No longer checked |
 | `new-layouts.json` | How many documents of a new layout the training needs before its type stops going to review, written by `ml/training/new_layouts.py`. [Result](unnecessary-reviews.md#step-4-how-many-examples-a-new-layout-needs-experiment-done-2026-12-14) |
+| `new-layouts-name-filter.json` | The same experiment with names kept out of the model, as training on approved documents does since 2026-12-14. [Result](approved-documents-and-names.md#result-2026-12-14) |
 | `ocr-tesseract.md` / `.json` | OCR accuracy (character and word error rate) on rendered, degraded synthetic pages: scan-quality presets, configuration comparison, one-factor sweeps, confidence versus errors, and the effect on field extraction |
 
 Reproduce:

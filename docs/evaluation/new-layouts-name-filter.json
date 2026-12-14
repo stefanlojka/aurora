@@ -1,0 +1,604 @@
+{
+  "dataset": "synthetic-1.1.0-s42-ac3c4a39eb",
+  "draws": 10,
+  "all": {
+    "0": {
+      "documents": 18000,
+      "flagged": 17933,
+      "right": 7904,
+      "accepted_wrong": 0,
+      "flagged_share": 0.9963,
+      "lowest_flagged_share": 0.9204,
+      "highest_flagged_share": 1.0,
+      "runs_with_accepted_wrong": 0,
+      "runs": 120
+    },
+    "5": {
+      "documents": 18000,
+      "flagged": 11415,
+      "right": 17971,
+      "accepted_wrong": 0,
+      "flagged_share": 0.6342,
+      "lowest_flagged_share": 0.0,
+      "highest_flagged_share": 1.0,
+      "runs_with_accepted_wrong": 0,
+      "runs": 120
+    },
+    "20": {
+      "documents": 18000,
+      "flagged": 1705,
+      "right": 17998,
+      "accepted_wrong": 0,
+      "flagged_share": 0.0947,
+      "lowest_flagged_share": 0.0,
+      "highest_flagged_share": 0.9767,
+      "runs_with_accepted_wrong": 0,
+      "runs": 120
+    },
+    "50": {
+      "documents": 18000,
+      "flagged": 755,
+      "right": 18000,
+      "accepted_wrong": 0,
+      "flagged_share": 0.0419,
+      "lowest_flagged_share": 0.0,
+      "highest_flagged_share": 0.4605,
+      "runs_with_accepted_wrong": 0,
+      "runs": 120
+    }
+  },
+  "layouts": {
+    "application_a": {
+      "0": {
+        "documents": 1130,
+        "flagged": 1063,
+        "right": 1130,
+        "accepted_wrong": 0,
+        "flagged_share": 0.9407,
+        "lowest_flagged_share": 0.9204,
+        "highest_flagged_share": 0.9735,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "5": {
+        "documents": 1130,
+        "flagged": 13,
+        "right": 1130,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0115,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0177,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "20": {
+        "documents": 1130,
+        "flagged": 0,
+        "right": 1130,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "50": {
+        "documents": 1130,
+        "flagged": 0,
+        "right": 1130,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      }
+    },
+    "application_b": {
+      "0": {
+        "documents": 1260,
+        "flagged": 1260,
+        "right": 0,
+        "accepted_wrong": 0,
+        "flagged_share": 1.0,
+        "lowest_flagged_share": 1.0,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "5": {
+        "documents": 1260,
+        "flagged": 1258,
+        "right": 1260,
+        "accepted_wrong": 0,
+        "flagged_share": 0.9984,
+        "lowest_flagged_share": 0.9921,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "20": {
+        "documents": 1260,
+        "flagged": 40,
+        "right": 1260,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0317,
+        "lowest_flagged_share": 0.0159,
+        "highest_flagged_share": 0.0476,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "50": {
+        "documents": 1260,
+        "flagged": 9,
+        "right": 1260,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0071,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0159,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      }
+    },
+    "application_d": {
+      "0": {
+        "documents": 1070,
+        "flagged": 1070,
+        "right": 1070,
+        "accepted_wrong": 0,
+        "flagged_share": 1.0,
+        "lowest_flagged_share": 1.0,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "5": {
+        "documents": 1070,
+        "flagged": 12,
+        "right": 1070,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0112,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.028,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "20": {
+        "documents": 1070,
+        "flagged": 7,
+        "right": 1070,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0065,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0093,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "50": {
+        "documents": 1070,
+        "flagged": 0,
+        "right": 1070,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      }
+    },
+    "contract_a": {
+      "0": {
+        "documents": 810,
+        "flagged": 810,
+        "right": 810,
+        "accepted_wrong": 0,
+        "flagged_share": 1.0,
+        "lowest_flagged_share": 1.0,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "5": {
+        "documents": 810,
+        "flagged": 8,
+        "right": 810,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0099,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0123,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "20": {
+        "documents": 810,
+        "flagged": 0,
+        "right": 810,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "50": {
+        "documents": 810,
+        "flagged": 0,
+        "right": 810,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      }
+    },
+    "contract_b": {
+      "0": {
+        "documents": 730,
+        "flagged": 730,
+        "right": 730,
+        "accepted_wrong": 0,
+        "flagged_share": 1.0,
+        "lowest_flagged_share": 1.0,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "5": {
+        "documents": 730,
+        "flagged": 11,
+        "right": 730,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0151,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0274,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "20": {
+        "documents": 730,
+        "flagged": 0,
+        "right": 730,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "50": {
+        "documents": 730,
+        "flagged": 0,
+        "right": 730,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      }
+    },
+    "contract_d": {
+      "0": {
+        "documents": 680,
+        "flagged": 680,
+        "right": 672,
+        "accepted_wrong": 0,
+        "flagged_share": 1.0,
+        "lowest_flagged_share": 1.0,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "5": {
+        "documents": 680,
+        "flagged": 16,
+        "right": 680,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0235,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0588,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "20": {
+        "documents": 680,
+        "flagged": 0,
+        "right": 680,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "50": {
+        "documents": 680,
+        "flagged": 0,
+        "right": 680,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      }
+    },
+    "invoice_a": {
+      "0": {
+        "documents": 2890,
+        "flagged": 2890,
+        "right": 400,
+        "accepted_wrong": 0,
+        "flagged_share": 1.0,
+        "lowest_flagged_share": 1.0,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "5": {
+        "documents": 2890,
+        "flagged": 2856,
+        "right": 2890,
+        "accepted_wrong": 0,
+        "flagged_share": 0.9882,
+        "lowest_flagged_share": 0.9723,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "20": {
+        "documents": 2890,
+        "flagged": 25,
+        "right": 2890,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0087,
+        "lowest_flagged_share": 0.0035,
+        "highest_flagged_share": 0.0138,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "50": {
+        "documents": 2890,
+        "flagged": 0,
+        "right": 2890,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      }
+    },
+    "invoice_b": {
+      "0": {
+        "documents": 3000,
+        "flagged": 3000,
+        "right": 9,
+        "accepted_wrong": 0,
+        "flagged_share": 1.0,
+        "lowest_flagged_share": 1.0,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "5": {
+        "documents": 3000,
+        "flagged": 2994,
+        "right": 3000,
+        "accepted_wrong": 0,
+        "flagged_share": 0.998,
+        "lowest_flagged_share": 0.9867,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "20": {
+        "documents": 3000,
+        "flagged": 204,
+        "right": 3000,
+        "accepted_wrong": 0,
+        "flagged_share": 0.068,
+        "lowest_flagged_share": 0.0467,
+        "highest_flagged_share": 0.1067,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "50": {
+        "documents": 3000,
+        "flagged": 36,
+        "right": 3000,
+        "accepted_wrong": 0,
+        "flagged_share": 0.012,
+        "lowest_flagged_share": 0.01,
+        "highest_flagged_share": 0.0133,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      }
+    },
+    "letter_a": {
+      "0": {
+        "documents": 2240,
+        "flagged": 2240,
+        "right": 2094,
+        "accepted_wrong": 0,
+        "flagged_share": 1.0,
+        "lowest_flagged_share": 1.0,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "5": {
+        "documents": 2240,
+        "flagged": 1941,
+        "right": 2240,
+        "accepted_wrong": 0,
+        "flagged_share": 0.8665,
+        "lowest_flagged_share": 0.7589,
+        "highest_flagged_share": 0.9732,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "20": {
+        "documents": 2240,
+        "flagged": 34,
+        "right": 2240,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0152,
+        "lowest_flagged_share": 0.0045,
+        "highest_flagged_share": 0.0357,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "50": {
+        "documents": 2240,
+        "flagged": 16,
+        "right": 2240,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0071,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0134,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      }
+    },
+    "letter_b": {
+      "0": {
+        "documents": 2150,
+        "flagged": 2150,
+        "right": 781,
+        "accepted_wrong": 0,
+        "flagged_share": 1.0,
+        "lowest_flagged_share": 1.0,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "5": {
+        "documents": 2150,
+        "flagged": 2134,
+        "right": 2121,
+        "accepted_wrong": 0,
+        "flagged_share": 0.9926,
+        "lowest_flagged_share": 0.9395,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "20": {
+        "documents": 2150,
+        "flagged": 1390,
+        "right": 2148,
+        "accepted_wrong": 0,
+        "flagged_share": 0.6465,
+        "lowest_flagged_share": 0.4186,
+        "highest_flagged_share": 0.9767,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "50": {
+        "documents": 2150,
+        "flagged": 689,
+        "right": 2150,
+        "accepted_wrong": 0,
+        "flagged_share": 0.3205,
+        "lowest_flagged_share": 0.2,
+        "highest_flagged_share": 0.4605,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      }
+    },
+    "medical_a": {
+      "0": {
+        "documents": 1010,
+        "flagged": 1010,
+        "right": 208,
+        "accepted_wrong": 0,
+        "flagged_share": 1.0,
+        "lowest_flagged_share": 1.0,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "5": {
+        "documents": 1010,
+        "flagged": 49,
+        "right": 1010,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0485,
+        "lowest_flagged_share": 0.0198,
+        "highest_flagged_share": 0.0693,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "20": {
+        "documents": 1010,
+        "flagged": 0,
+        "right": 1010,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "50": {
+        "documents": 1010,
+        "flagged": 0,
+        "right": 1010,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      }
+    },
+    "medical_b": {
+      "0": {
+        "documents": 1030,
+        "flagged": 1030,
+        "right": 0,
+        "accepted_wrong": 0,
+        "flagged_share": 1.0,
+        "lowest_flagged_share": 1.0,
+        "highest_flagged_share": 1.0,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "5": {
+        "documents": 1030,
+        "flagged": 123,
+        "right": 1030,
+        "accepted_wrong": 0,
+        "flagged_share": 0.1194,
+        "lowest_flagged_share": 0.0971,
+        "highest_flagged_share": 0.1845,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "20": {
+        "documents": 1030,
+        "flagged": 5,
+        "right": 1030,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0049,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0097,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      },
+      "50": {
+        "documents": 1030,
+        "flagged": 5,
+        "right": 1030,
+        "accepted_wrong": 0,
+        "flagged_share": 0.0049,
+        "lowest_flagged_share": 0.0,
+        "highest_flagged_share": 0.0097,
+        "runs_with_accepted_wrong": 0,
+        "runs": 10
+      }
+    }
+  }
+}

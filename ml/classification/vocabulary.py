@@ -1,4 +1,5 @@
-"""Keep names from third-party text out of a model's vocabulary (ADR 0011).
+"""Keep names from third-party text and approved documents out of a model's vocabulary
+(ADR 0011).
 
 A word vocabulary is a list of the words and word pairs seen in training, readable by
 anyone who opens the model file. Trained on CUAD, it held real people's names from the
@@ -12,6 +13,13 @@ look like names in third-party text are excluded before the vocabulary is chosen
 
 unless the synthetic training text uses the same term. The model stores only the vocabulary
 it keeps, never the excluded terms.
+
+Approved documents (`--feedback`) go through the same rule on their own. In addition their
+approved name fields are known names, whatever their spelling: the whole name, and each word
+of it that isn't an ordinary word of the synthetic text ("of" in "Office of Housing").
+
+The filter covers words and word pairs only: the classifier's pieces of 3 to 5 letters can
+still hold parts of names, or a whole short one.
 """
 
 from __future__ import annotations
@@ -30,6 +38,9 @@ _NON_WORD = re.compile(r"[^\w\s%]+")
 _ADDRESS = re.compile(r"\S+@\S+|\b(?:https?://|www\.)\S+", re.IGNORECASE)
 _EDGE_PUNCTUATION = "\"'()[]{}<>.,;:!?"
 MIN_LOWER_CASE = 3
+# The extracted fields that hold the name of a person or an organisation.
+NAME_FIELDS = ("vendor_name", "party_a", "party_b", "applicant_name", "patient_name",
+               "physician_name", "sender")
 
 
 def _tokens(text: str) -> list[str]:
@@ -55,6 +66,11 @@ def name_like_tokens(texts: Iterable[str]) -> set[str]:
     return {t for t in seen if lower[t] < MIN_LOWER_CASE} | in_address
 
 
+def approved_names(fields: Iterable[dict]) -> list[str]:
+    """The approved values of the name fields."""
+    return [str(values[name]) for values in fields for name in NAME_FIELDS if values.get(name)]
+
+
 def word_terms(text: str, ngram_range: tuple[int, int]) -> set[str]:
     """The word n-grams the classifier's word vectorizer would extract from this text."""
     tokens = _TOKEN.findall(normalize_for_classification(text))
@@ -64,17 +80,25 @@ def word_terms(text: str, ngram_range: tuple[int, int]) -> set[str]:
 
 
 def excluded_terms(third_party: Iterable[str], synthetic: Iterable[str],
-                   ngram_range: tuple[int, int]) -> set[str]:
-    """Third-party terms containing a name-like token, unless synthetic text has the term."""
-    third_party = list(third_party)
+                   ngram_range: tuple[int, int], known_names: Iterable[str] = ()) -> set[str]:
+    """Third-party terms containing a name-like token, a word of `known_names` that isn't an
+    ordinary word, or two neighbouring words of one, unless synthetic text has the term."""
+    third_party, synthetic, known_names = list(third_party), list(synthetic), list(known_names)
     names = name_like_tokens(third_party)
+    known_terms: set[str] = set()
+    if known_names:
+        known = {t for name in known_names for t in word_terms(name, (1, 1))}
+        used = {t for text in synthetic for t in word_terms(text, (1, 1))}
+        names |= known - (used - name_like_tokens(synthetic))
+        known_terms = {t for name in known_names for t in word_terms(name, (2, ngram_range[1]))}
     synthetic_terms: set[str] = set()
     for text in synthetic:
         synthetic_terms |= word_terms(text, ngram_range)
     out: set[str] = set()
     for text in third_party:
         for term in word_terms(text, ngram_range):
-            if term not in synthetic_terms and any(t in names for t in term.split()):
+            if term not in synthetic_terms and (
+                    term in known_terms or any(t in names for t in term.split())):
                 out.add(term)
     return out
 

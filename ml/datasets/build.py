@@ -17,6 +17,7 @@ from pathlib import Path
 from ml.datasets.synthetic import LABELS, TEMPLATE_SETS, SyntheticDocument, generate_corpus
 
 MIN_FEEDBACK_TEXT_CHARS = 50
+FEEDBACK_TEMPLATE = "feedback"  # marks an approved document among the generated ones
 
 
 @dataclass
@@ -66,7 +67,8 @@ def load_feedback(path: Path, exclude_hashes: set[str]) -> tuple[list[SyntheticD
             seen.add(th)
             accepted.append(
                 SyntheticDocument(
-                    doc_id=f"fb-{ex['document_id'][:8]}", label=ex["label"], template="feedback",
+                    doc_id=f"fb-{ex['document_id'][:8]}", label=ex["label"],
+                    template=FEEDBACK_TEMPLATE,
                     pages=ex["pages"], fields=ex.get("fields", {}), tags=["feedback"],
                 )
             )

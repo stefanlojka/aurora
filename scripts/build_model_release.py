@@ -107,6 +107,9 @@ def main(argv: list[str] | None = None) -> int:
     if not meta["quality_gates"]["passed"]:
         print(f"refused: failed gates {meta['quality_gates']['failed']}")
         return 1
+    if (meta["dataset_manifest"].get("feedback") or {}).get("accepted"):
+        print("refused: trained on approved documents, so the model is confidential")
+        return 1
     if meta.get("training_sources", [SYNTHETIC]) == [SYNTHETIC]:
         print("refused: a synthetic-only model is rebuilt by the bootstrap; no release needed")
         return 1

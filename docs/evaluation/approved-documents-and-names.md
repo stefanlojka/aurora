@@ -1,10 +1,10 @@
 # Plan: learn from approved documents, and catch misread names
 
-Status: planned on 2026-12-14, not started. Two independent parts. Each is built, checked and committed on its own.
+Status: planned on 2026-12-14. Part A is built and passes ([result](#result-2026-12-14)); part B hasn't started. Two independent parts. Each is built, checked and committed on its own.
 
 | Part | What | Why |
 |---|---|---|
-| A | Train on approved documents without storing names, and measure whether it helped | About 20 approved documents teach a synthetic layout ([measurement](unnecessary-reviews.md#step-4-how-many-examples-a-new-layout-needs-experiment-done-2026-12-14)), but the training isn't safe for real documents yet |
+| A | Train on approved documents without storing names, and measure whether it helped | About 20 approved documents teach a synthetic layout ([measurement](unnecessary-reviews.md#step-4-how-many-examples-a-new-layout-needs-experiment-done-2026-12-14)), but the training wasn't safe for real documents |
 | B | Warn when a name was probably misread | 77 wrong names on the US training forms have no warning |
 
 ## Part A: learn from approved documents
@@ -18,7 +18,7 @@ Status: planned on 2026-12-14, not started. Two independent parts. Each is built
 
 ### What changes
 
-1. **The name filter covers approved documents.** In addition, every word of their approved name fields (patient, physician, applicant, supplier, contract parties, sender) is excluded, unless the synthetic training text has the same word.
+1. **The name filter covers approved documents.** In addition, their approved name fields (patient, physician, applicant, supplier, contract parties, sender) are excluded: the whole name, and each of its words that isn't an ordinary word of the synthetic training text.
 2. **The training report gets a section on approved documents.** They are split into five groups, and each group is judged by a model trained without it. The report compares this with a model trained on no approved documents, per document type: how many go to review because of their type, and how many wrong types would be accepted. The released model still trains on all of them.
 3. **The report holds counts only**, no text, names or file names.
 
@@ -30,10 +30,32 @@ Status: planned on 2026-12-14, not started. Two independent parts. Each is built
 
 ### Limits
 
-- The classifier also stores pieces of 3 to 5 letters. They can contain parts of names, and the filter doesn't cover them. A model trained on real documents must therefore still be treated as confidential.
+- The classifier also stores pieces of 3 to 5 letters. They can contain parts of names, or a whole short one, and the filter doesn't cover them. A model trained on real documents must therefore still be treated as confidential.
 - AURORA doesn't recognise layouts, so the report is per document type.
 - Copies of nearly the same document in two groups make the result look better than it is.
 - It can only be tried on synthetic documents here.
+
+### Result (2026-12-14)
+
+**It passes.** The layout experiment, repeated with the filter ([every number](new-layouts-name-filter.json)):
+
+| Documents of the layout in training | Flagged because of the type, without the filter | With the filter |
+|---|---|---|
+| 0 | 99.6% | 99.6% |
+| 5 | 63.3% | 63.4% |
+| 20 | 8.5% | **9.5%** (at most 15% allowed) |
+| 50 | 3.1% | 4.2% |
+
+- No wrong type was accepted in any run.
+- The filter costs most on the layout that was already the hardest: the letter `letter_b` goes from 60% to 65% with 20 documents, and from 23% to 32% with 50.
+- In the test with invented documents, no word of an approved name is among the model's words, although the documents also write the names in lower case.
+- Without approved documents, the rebuilt 1.1.7 matches its published report, and the filter for CUAD and FATURA excludes exactly the same terms as before.
+
+**Added while building:**
+
+- `scripts/build_model_release.py` refuses to pack a model trained on approved documents.
+- The export command had no test. One now checks that the training can read its file, that only approved documents are in it, and that the corrected name is the one kept out.
+- `--feedback` can't be combined with `--threshold-on left-out-layouts`, an option no released model uses, because the report would select its thresholds differently from the model.
 
 ## Part B: catch misread names
 

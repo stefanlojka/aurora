@@ -12,6 +12,10 @@ def _table(headers: list[str], rows: list[list[object]]) -> str:
 def _caveat(manifest: dict) -> str:
     synthetic = ("> All numbers below were measured by `ml/training/train_classifier.py` on a "
                  "**synthetic** corpus (see `ml/datasets/synthetic.py`)")
+    if (manifest.get("feedback") or {}).get("accepted"):
+        synthetic += (", except the section on approved documents (and any results of "
+                      "third-party sources, which are named as such)")
+        return synthetic + "."
     if not manifest.get("external"):
         return (synthetic + ". They show that the pipeline, calibration and routing work as "
                 "designed; they are **not** an estimate of accuracy on real documents.")
@@ -24,6 +28,8 @@ def _vocabulary_filter(ev: dict) -> list[str]:
     vf = ev.get("vocabulary_filter")
     if not vf:
         return []
+    if ev.get("approved_documents"):
+        return []  # counted together: see the section on approved documents
     return [
         "",
         f"Name-like third-party terms kept out of the word vocabulary: {vf['excluded_word_terms']} "
@@ -48,6 +54,37 @@ def _external_data(manifest: dict, ev: dict | None = None) -> list[str]:
                  f"{len(x['validation']['groups'])} {x['groups']}s"]
                 for name, x in external.items()]),
         *_vocabulary_filter(ev or {}),
+    ]
+
+
+def _approved_documents(ev: dict, manifest: dict) -> list[str]:
+    result = ev.get("approved_documents")
+    if not result:
+        return []
+    rows = [[label, x["documents"], x["without"]["flagged"], x["with"]["flagged"],
+             x["without"]["accepted_wrong"], x["with"]["accepted_wrong"]]
+            for label, x in result["types"].items()]
+    vf, feedback = ev["vocabulary_filter"], manifest["feedback"]
+    rejected = ", ".join(f"{k}: {v}" for k, v in feedback["rejected"].items()) or "none"
+    return [
+        "",
+        "### Approved documents",
+        "",
+        f"{feedback['accepted']} of {feedback['read']} exported documents are in the training "
+        f"data (rejected: {rejected}). To see whether that helps, they were dealt into "
+        f"{result['groups']} groups, and each group was classified by a model trained without "
+        "it. *Before* is a model trained without any approved document.",
+        "",
+        _table(["type", "documents", "to review because of the type, before", "after",
+                "wrong type accepted, before", "after"], rows),
+        "",
+        "Nearly identical documents in different groups make this look better than it is.",
+        "",
+        "**Treat this model as confidential.** Name-like terms of approved "
+        f"{'and third-party ' if manifest.get('external') else ''}documents are kept out of the "
+        f"word vocabulary ({vf['excluded_word_terms']} terms, rule: `{vf['rule']}`), but the "
+        "model also stores pieces of 3 to 5 letters, which can hold parts of names or a whole "
+        "short one.",
     ]
 
 
@@ -260,6 +297,7 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
                [[c["threshold"], c["coverage"], c["accepted_accuracy"]] for c in routing["coverage_curve"]]),
         *_validation_by_source(ev, manifest),
         *_source_tests(ev),
+        *_approved_documents(ev, manifest),
         "",
         "### Hardest test examples",
         "",

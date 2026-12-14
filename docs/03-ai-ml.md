@@ -135,6 +135,8 @@ The evidence is in [evaluation/README.md](evaluation/README.md); the decisions a
 - **Feedback loop (§6).**
   - Corrections are stored with the reviewer, the original value and the model version.
   - `app.cli export-feedback` produces candidate training data, which `train_classifier --feedback` adds to a *new* dataset version.
+  - Name-like words of approved documents and their approved name fields are kept out of the model's word vocabulary (since 2026-12-14, [plan and limits](evaluation/approved-documents-and-names.md)). The model also stores pieces of 3 to 5 letters, so a model trained on real documents is confidential.
+  - The training report shows per type how many approved documents go to review because of their type, with and without this training. Each is judged by a model that hasn't seen it.
   - Nothing retrains or promotes automatically.
   - Labeling-quality checks on exported feedback are basic: only current, human-approved results are exported, with their final type, the original prediction and the list of corrected fields. Curation before a new dataset version is a manual step.
 - **Evidence (§7)** is complete except for:
