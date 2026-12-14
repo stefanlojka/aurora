@@ -3,6 +3,7 @@
 #   no certificate -> plain HTTP on 8080
 #   certificate    -> HTTPS on 8443, HTTP 8080 redirects to it (308)
 #   half a pair    -> the container refuses to start
+# and that the scripts are sent compressed.
 # Usage: scripts/check-web-tls.sh [image]   (default aurora/web:local)
 set -eu
 image=${1:-aurora/web:local}
@@ -34,6 +35,15 @@ start "$work/none"
 code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/)
 [ "$code" = 200 ] || fail "no certificate: expected HTTP 200, got $code"
 echo "ok: no certificate -> plain HTTP"
+
+script=$(curl -s http://127.0.0.1:18080/ | grep -o '/assets/[^"]*\.js' | head -1)
+[ -n "$script" ] || fail "the start page names no script"
+plain=$(curl -s -o /dev/null -w '%{size_download}' "http://127.0.0.1:18080$script")
+small=$(curl -s -o /dev/null -w '%{size_download}' -H 'Accept-Encoding: gzip' "http://127.0.0.1:18080$script")
+[ "$small" -gt 0 ] && [ "$((small * 2))" -lt "$plain" ] || fail "scripts aren't compressed: $small of $plain bytes"
+code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/assets/from-before-an-update.js)
+[ "$code" = 404 ] || fail "a missing script: expected 404, got $code"
+echo "ok: scripts are compressed ($plain -> $small bytes), a missing one is a 404"
 
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj /CN=localhost \
     -addext "subjectAltName=DNS:localhost" -keyout "$work/pair/key.pem" -out "$work/pair/cert.pem" 2>/dev/null

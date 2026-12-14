@@ -1,15 +1,18 @@
-import { Fragment, useState } from "react";
+import { Fragment, Suspense, lazy, useState } from "react";
 import {
-    Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Table, TableBody, TableCell,
+    Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Table, TableBody, TableCell,
     TableContainer, TableHead, TableRow, Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { api } from "../api/client";
 import type { ModelVersion } from "../api/types";
 import { ErrorAlert, PageTitle, formatDate } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
+
+// The Markdown parser is large and only needed here. Without it, the report is shown as plain text.
+const Report = lazy(() => import("../components/Report").catch(() => ({
+    default: ({ markdown }: { markdown: string }) => <pre style={{ whiteSpace: "pre-wrap" }}>{markdown}</pre>,
+})));
 
 const HEADLINE = [
     ["test_macro_f1", "macro F1"],
@@ -48,7 +51,7 @@ function ReportDialog({ id, onClose }: { id: string; onClose: () => void }) {
                                 ))}
                             </TableBody>
                         </Table>
-                        {m.report_markdown ? <Markdown remarkPlugins={[remarkGfm]}>{m.report_markdown}</Markdown> : <Typography>No evaluation report.</Typography>}
+                        {m.report_markdown ? <Suspense fallback={<CircularProgress size={24} />}><Report markdown={m.report_markdown} /></Suspense> : <Typography>No evaluation report.</Typography>}
                     </>
                 )}
             </DialogContent>

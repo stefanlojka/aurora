@@ -75,6 +75,7 @@ The operations guide is in [operations/runbook.md](operations/runbook.md). It co
   - optionally `mlflow` (`--profile mlops`)
 
   PostgreSQL, Redis, MinIO, the API, the workers, the scheduler and the backup service have compose health checks, and `make up` waits for them. Workers are also monitored through heartbeat metrics and the `AuroraWorkerHeartbeatStale` alert instead.
+- **Web app delivery.** nginx compresses the scripts, but not the API's answers (the size of a compressed answer can give away parts of its content). Each page's code is a separate file whose name changes with its content. A browser tab opened before an update may ask for a file that no longer exists; the page then says so and offers to load again.
 - **Configuration (§2).**
   - `.env.example` holds placeholders only, and `make env` generates random secrets.
   - Settings are validated at startup.

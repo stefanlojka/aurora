@@ -18,6 +18,17 @@ export function NotFoundPage() {
     return <MessagePage title="Page not found" text="There is no page at this address." />;
 }
 
+/** Shown when a page's code can't be loaded. After an update the server no longer has the files an open tab asks for. */
+export function PageNotLoaded() {
+    return (
+        <>
+            <PageTitle title="This page couldn't be loaded" />
+            <Typography sx={{ mb: 2 }}>The connection failed, or AURORA was updated since you opened this tab.</Typography>
+            <Button variant="outlined" onClick={() => location.reload()}>Load again</Button>
+        </>
+    );
+}
+
 /** The API answers the same for a missing document and one outside the user's groups; so does this page. */
 export function DocumentNotFoundPage() {
     return (

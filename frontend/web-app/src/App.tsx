@@ -1,17 +1,22 @@
+import { lazy, type ComponentType } from "react";
 import { Alert, Box, Button, CircularProgress } from "@mui/material";
 import { Route, Routes } from "react-router";
 import { errorMessage } from "./api/client";
 import { useAuth } from "./auth/AuthContext";
 import { Layout } from "./components/Layout";
 import { LoginPage } from "./pages/LoginPage";
-import { OverviewPage } from "./pages/OverviewPage";
-import { DocumentsPage } from "./pages/DocumentsPage";
-import { DocumentDetailPage } from "./pages/DocumentDetailPage";
-import { ReviewQueuePage } from "./pages/ReviewQueuePage";
-import { ReviewWorkspacePage } from "./pages/ReviewWorkspacePage";
-import { ModelsPage } from "./pages/ModelsPage";
-import { AdminPage } from "./pages/AdminPage";
-import { NotFoundPage, Require } from "./pages/MessagePages";
+import { NotFoundPage, PageNotLoaded, Require } from "./pages/MessagePages";
+
+/** A page whose code is loaded when it is first opened. */
+const page = (load: () => Promise<ComponentType>) => lazy(() => load().catch(() => PageNotLoaded).then((component) => ({ default: component })));
+
+const OverviewPage = page(() => import("./pages/OverviewPage").then((m) => m.OverviewPage));
+const DocumentsPage = page(() => import("./pages/DocumentsPage").then((m) => m.DocumentsPage));
+const DocumentDetailPage = page(() => import("./pages/DocumentDetailPage").then((m) => m.DocumentDetailPage));
+const ReviewQueuePage = page(() => import("./pages/ReviewQueuePage").then((m) => m.ReviewQueuePage));
+const ReviewWorkspacePage = page(() => import("./pages/ReviewWorkspacePage").then((m) => m.ReviewWorkspacePage));
+const ModelsPage = page(() => import("./pages/ModelsPage").then((m) => m.ModelsPage));
+const AdminPage = page(() => import("./pages/AdminPage").then((m) => m.AdminPage));
 
 export function App() {
     const { me, loading, error, retry, logout } = useAuth();

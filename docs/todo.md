@@ -154,7 +154,7 @@ Details in the [threat model](security/threat-model.md).
 - [x] **Phones** ([plan](architecture/phone-layout.md), 2026-12-14): every page fits, the lists show everything without scrolling sideways, and on the review page each uncertain value has a cut-out of the page and large buttons, also on a tablet held sideways. Not tried on a real phone, because AURORA can only be reached from this computer.
 - [ ] The Models table scrolls sideways inside its frame on a tablet.
 - [ ] No ESLint: its TypeScript support doesn't work with TypeScript 7.
-- [ ] A single 850 kB bundle, with no code splitting.
+- [x] **Loading the web app** (2026-12-14): nginx sent its one 858 kB script uncompressed. Scripts are now compressed, and each page's code is a file of its own, loaded when the page is first opened. The sign-in page loads 183 kB of script instead of 858 kB.
 - [ ] Dependencies are on very new major versions (TypeScript 7, MUI 9, Vite 8, React Router 8).
 
 ## Testing gaps

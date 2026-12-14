@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import {
-    AppBar, Box, Chip, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Tooltip, Typography,
+    AppBar, Box, Chip, CircularProgress, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Tooltip, Typography,
 } from "@mui/material";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import DescriptionIcon from "@mui/icons-material/Description";
@@ -65,7 +65,9 @@ export function Layout() {
             </Drawer>
             <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, md: 3 }, minWidth: 0 }}>
                 <Toolbar />
-                <Outlet />
+                <Suspense fallback={<Box sx={{ p: 4, textAlign: "center" }}><CircularProgress aria-label="loading the page" /></Box>}>
+                    <Outlet />
+                </Suspense>
             </Box>
         </Box>
     );
