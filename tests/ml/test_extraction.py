@@ -645,3 +645,58 @@ def test_searching_for_missed_values_stays_quick_on_a_long_page():
     start = time.perf_counter()
     assert missed.find_label("contract_value", [page], ()) is None
     assert time.perf_counter() - start < 3
+
+
+def _sick_leave(text):
+    return tuple(_field("medical_certificate", f, "CERTIFICATE\n" + text).value
+                 for f in ("incapacity_from", "incapacity_to"))
+
+
+@pytest.mark.parametrize(("text", "dates"), [
+    # One date can't be read (letters in place of digits, or a digit split off).
+    ("She is unfit for work from 25/06/2025 to 2025-O7-12.", ("2025-06-25", None)),
+    ("She is unfit for work from 10/O6/2026 to August 6, 2026.", (None, "2026-08-06")),
+    ("He is unable to attend work between 3 May 2025 and 2O May 2025.", ("2025-05-03", None)),
+    ("Period of incapacity: 2026-0S-07 - August 25, 2026", (None, "2026-08-25")),
+    ("Period of incapacity: 15 June 2025 -202S-09-27", ("2025-06-15", None)),
+    ("incapacitated for more than three\nconsecutive, full calendar days from: 07/22/2026 (mmidd/yyyy) "
+     "to 09/2 0/2026 (mm/dd/yyyy).", ("2026-07-22", None)),
+    ("incapacitated for more than three\nconsecutive, full calendar days from: 07/2 2/2026 (mmidd/yyyy) "
+     "to 09/20/2026 (mm/dd/yyyy).", (None, "2026-09-20")),
+    # The words around them are misread.
+    ("Pcriod of incapacity: 16/08/2023 - 2023-10-17", ("2023-08-16", "2023-10-17")),
+    ("Periodof íncapacity: March 4, 2024 - 20/03/2024", ("2024-03-04", "2024-03-20")),
+    ("He is unfitfor work frorn 22 March 2025\nto 15 May 2025.", ("2025-03-22", "2025-05-15")),
+    ("She is unfit for work frorn 18/10/2026 to Dccember 8, 2O26.", ("2026-10-18", None)),
+])
+def test_sick_leave_dates_are_read_one_at_a_time(text, dates):
+    assert _sick_leave(text) == dates
+
+
+@pytest.mark.parametrize("text", [
+    # Dates beside other wording.
+    "Patient since 3 May 2025.\nTreated from 4 May 2025 to 2O May 2025.",
+    "The patient was incapacitated. Discharged from 3 May 2025 on.",
+    "Unfit for work.\nNext visit: 3 May 2025",
+    "Unfit for work from today. Next visit between 1l May 2025 and 2O May 2025.",
+    # A part of something longer.
+    "Period of incapacity: 2025/1/1l - 2025/2/2O",
+    "Unfit for work from 2025/1/1l to 2025/2/2O.",
+    # Neither can be read, and the date behind them is another one.
+    "Unfit for work from 2O25-01-03 to 2O25-02-03 and reviewed until 3 May 2025.",
+])
+def test_other_dates_are_never_taken_for_a_sick_leave_date(text):
+    assert _sick_leave(text) == (None, None)
+
+
+def test_a_readable_sick_leave_period_goes_before_a_single_date():
+    text = ("Unfit for work from 3 May 2025 to 2O May 2025.\n"
+            "Period of incapacity: 2025-06-01 - 2025-06-20\n")
+    assert _sick_leave(text) == ("2025-06-01", "2025-06-20")
+
+
+def test_searching_for_sick_leave_dates_stays_quick_on_a_long_page():
+    for words in ("unfit for work from 1 ", "incapacitated from ", "period of incapacity: 1 "):
+        start = time.perf_counter()
+        assert _sick_leave(words * 4_000) == (None, None)
+        assert time.perf_counter() - start < 3

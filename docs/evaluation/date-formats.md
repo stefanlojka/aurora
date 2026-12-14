@@ -1,6 +1,6 @@
 # Plan: rules 1.9.0, more dates and US form labels
 
-Status: planned on 2026-12-14. Part A is built and passes; parts B and C aren't started. Extended the same day from two date formats to three parts, which are released together as model 1.1.7.
+Status: planned on 2026-12-14. Parts A and B are built and pass; part C isn't started. Extended the same day from two date formats to three parts, which are released together as model 1.1.7.
 
 | Part | What | Where it was found |
 |---|---|---|
@@ -66,12 +66,27 @@ A mistake in this part was found while testing part B and fixed the same day: `2
 
 ## Part B: sick-leave dates one at a time
 
-The rule takes `from … to …` as a pair, so one misread character loses both dates. In synthetic validation, 11 of 85 medical certificates have neither date. In 6 of the 11, one of the two is printed readably. In the other 5 both are, so the words around them are probably the problem.
+The rule takes `from … to …` as a pair, so one misread character loses both dates. In synthetic validation, 11 of 85 medical certificates have neither date. In 8 of the 11, one of the two is readable. In the other 3 both are, and the words around them are misread (`Pcriod of incapacity`). (Corrected when building: the plan first said 6 and 5. In two certificates a date and the word `from` are both misread.)
 
 - Each date is read on its own when the other can't be. The unread one stays empty. Both are required, so the document still goes to review, and the reviewer has one date less to type.
 - A single date is only taken beside the wording of a sick-leave period, never from a `from` or `to` elsewhere on the page.
 
 **Passes if**, on synthetic validation and the medical forms' training split, at least 5 of the 6 single dates are found, no date is put in the wrong field, and no value that was right changes.
+
+### Result (2026-12-14)
+
+**Passes.** All 20 changed values were empty before and are right now. Nothing else changed.
+
+| Documents | Before | Now |
+|---|---|---|
+| Synthetic validation, one date readable | 0 of 8 found | 8 of 8 |
+| Synthetic validation, both readable | 0 of 3 pairs found | 3 of 3 |
+| FMLA forms (training split), only the start date readable | 0 of 6 found | 6 of 6 |
+
+- The wording of a sick-leave period is also recognised with common misreadings (`Pcriod`, `frorn`, missing spaces). A readable pair always goes before a single date.
+- A date isn't taken when it touches another letter or digit, when the wording is in an earlier sentence, or when it follows a second `to`, `until` or `and`.
+- Unnecessary reviews on synthetic validation stay the same, and 14 fewer required values are missing.
+- **Its limit:** the rule was written after looking at these same certificates, and the misreadings in the synthetic ones are simulated. The numbers show that it works, not how often it helps on real scans.
 
 ## Part C: dates in boxes and a name on US forms
 

@@ -46,7 +46,8 @@ from ml.extraction.positions import Boxes, contract_numbers
 # its label with a fitting value close behind it (ml/extraction/missed.py). Values, confidences
 # and the other hints are 1.7.0's.
 # 1.9.0: dates with the year first and slashes ("2024/07/26"), and with dashes ("07-26-2024").
-# On the training splits and synthetic validation this changes no value.
+# On the training splits and synthetic validation this changes no value. And the two dates of a
+# sick-leave period are read one at a time where the pair can't be read.
 EXTRACTOR_VERSION = "rules-1.9.0"
 
 D = p.DATE_PATTERN
@@ -83,6 +84,15 @@ MULTI = re.MULTILINE
 _NOT_SUB = r"(?<!sub )(?<!sub-)"
 # One stray mark OCR may put before a date ("to .06/17/2026").
 _STRAY = r"[.,:;'`‘’]?"
+# One date of a sick-leave period, where the other can't be read. Only directly beside the wording
+# of such a period, with the OCR's common misreadings of it ("Pcriod of incapacity", "unfit for
+# work frorn"), and never as a part of something longer ("2025/1/1l").
+_ONE_DATE = rf"(?P<v>{D})(?![^\W_])"
+_SICK_PERIOD = r"p[ec]r[iíl]od[ \t]*of[ \t]*[iíl]ncapac[iíl]ty[ \t]*[:;.]?[ \t]*"
+_SICK_FROM = (r"(?:unfit[ \t]*for[ \t]*work|unable[ \t]*to[ \t]*attend[ \t]*work|"
+              r"incapacitated\b[^.]{0,120}?)\s*\b(?:from|frorn|between)\b:?\s*")
+# What was printed for the unreadable start date: no second "to" in it.
+_UNREAD_START = r"(?:(?!\b(?:to|until|and)\b)[^\n]){4,40}?"
 ORG = r"[A-ZÅÄÖÉÜ][\w'’\-.&,()]*(?: [\w'’\-.&,()]+){0,8}"
 REF = r"[A-Z0-9][A-Z0-9\-/]{3,29}"
 # An American amount with cents: "1,540.00"
@@ -346,12 +356,15 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             # (OCR sometimes puts a stray mark before a date: "to .06/17/2026")
             R(rf"incapacitated\b[\s\S]{{0,120}}?from:?\s*{_STRAY}(?P<v>{D})[^\n]{{0,30}}?\bto\s+{_STRAY}{D}",
               0.93),
+            R(rf"(?:{_SICK_PERIOD}|{_SICK_FROM}){_STRAY}{_ONE_DATE}", 0.88),
         )),
         FieldDef("incapacity_to", "date", (
             R(rf"period of incapacity\s*:\s*{D}\s*[-–]\s*(?P<v>{D})", 0.96),
             R(rf"(?:from|between)\s+{D}\s+(?:to|until|and)\s+(?P<v>{D})", 0.93),
             R(rf"incapacitated\b[\s\S]{{0,120}}?from:?\s*{_STRAY}{D}[^\n]{{0,30}}?\bto\s+{_STRAY}(?P<v>{D})",
               0.93),
+            R(rf"{_SICK_PERIOD}[^\n]{{4,30}}?(?:[ \t][-–]|[-–][ \t])[ \t]*{_ONE_DATE}", 0.88),
+            R(rf"{_SICK_FROM}{_UNREAD_START}\s(?:to|until|and)\s+{_STRAY}{_ONE_DATE}", 0.88),
         )),
         FieldDef("physician_name", "name", (
             R(rf"(?i:physician)[ \t]*:[ \t]*{DR}?(?P<v>{PERSON})", 0.95, MULTI),
