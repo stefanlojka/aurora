@@ -87,9 +87,10 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - [x] Step 2: the message on the review screen, model 1.1.6 (the default), and CUAD's and FATURA's test splits, measured once: few false alarms (0 of 600, 2 of 95 and 3 of 102), but only 9 missed values to catch, 3 of them caught.
   - [x] Update the project's deployment to 1.1.6 (2026-12-13).
 - [ ] **Extraction rules 1.9.0, released as model 1.1.7** ([plan](evaluation/date-formats.md), 2026-12-14), after the known suppliers:
-  - [ ] Part A: read `2024/07/26` and dates with dashes (`07-26-2024`), and warn when an empty due date has one.
+  - [x] Part A (2026-12-14, **passes**): read `2024/07/26` and dates with dashes (`07-26-2024`), and warn when an empty due date has one.
   - [ ] Part B: read the two sick-leave dates one at a time.
   - [ ] Part C: dates in separate boxes and one name on six US forms.
+  - Push these parts together with the release: until then CI's check of the 1.1.6 review report fails, because it names the rules it was measured with.
 - [ ] **Still not measured:** OCR accuracy on real scans, and the Tesseract vs PaddleOCR comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):
   - [x] Swedish letters were lost with English language data (0 of 52 words read correctly). Production reads `eng+swe` since 2026-12-11 ([ADR 0004](adr/0004-ocr-engine.md)). Most diacritic errors that remain are a capital `Ö` read as `O`.

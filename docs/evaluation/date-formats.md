@@ -1,6 +1,6 @@
 # Plan: rules 1.9.0, more dates and US form labels
 
-Status: planned on 2026-12-14, not started. Extended the same day from two date formats to three parts, which are released together as model 1.1.7.
+Status: planned on 2026-12-14. Part A is built and passes; parts B and C aren't started. Extended the same day from two date formats to three parts, which are released together as model 1.1.7.
 
 | Part | What | Where it was found |
 |---|---|---|
@@ -54,6 +54,14 @@ Two of the labelled dates that the rules miss are in documents with such a forma
 
 If 2 fails for dates with dashes, only the year-first format and the warnings are kept.
 
+### Result (2026-12-14)
+
+**Passes**, so dates with dashes are kept.
+
+1. The tests cover every row of the table, ranges in both formats, and nine look-alikes. `INV-12-05-2024` isn't read. After a due date's label it still gives the warning, as before.
+2. Of 15,563 fields on the training splits and synthetic validation, **no value and no warning changed**. So there is no measured gain either, as expected above.
+3. The review load on synthetic validation is the same in every count.
+
 ## Part B: sick-leave dates one at a time
 
 The rule takes `from … to …` as a pair, so one misread character loses both dates. In synthetic validation, 11 of 85 medical certificates have neither date. In 6 of the 11, one of the two is printed readably. In the other 5 both are, so the words around them are probably the problem.
@@ -86,6 +94,8 @@ The dates are split up, for example `03 /21 _ / 2023`. A date in separate parts 
 ## The release
 
 The new extractor is `rules-1.9.0`. It needs a new model version (1.1.7), which passes the usual quality gates. The classifier doesn't change. The third-party test splits aren't measured for this: CUAD's and FATURA's were already used for 1.1.6, and the rules of part C are made for single forms, so the test forms would say nothing about them.
+
+The parts are pushed together with the release. CI compares the 1.1.6 review report with the current rules, including their version, so it fails in between.
 
 Documents that were processed earlier keep their values until they are reprocessed.
 

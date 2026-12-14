@@ -45,7 +45,9 @@ from ml.extraction.positions import Boxes, contract_numbers
 # 1.8.0: an optional date or amount that wasn't found gets a review hint when the document shows
 # its label with a fitting value close behind it (ml/extraction/missed.py). Values, confidences
 # and the other hints are 1.7.0's.
-EXTRACTOR_VERSION = "rules-1.8.0"
+# 1.9.0: dates with the year first and slashes ("2024/07/26"), and with dashes ("07-26-2024").
+# On the training splits and synthetic validation this changes no value.
+EXTRACTOR_VERSION = "rules-1.9.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -465,14 +467,14 @@ _MDY_HINT = re.compile(r"\bmm[\s/|il1y.\-]{0,2}dd[\s/|il1y.\-]{0,2}yy(?:yy)?\b|"
                        r"\bmonth[ ,/]+day[ ,/]+year\b", re.IGNORECASE)
 _DMY_HINT = re.compile(r"\bdd[\s/|il1.\-]{0,2}mm[\s/|il1.\-]{0,2}yy(?:yy)?\b|"
                        r"\bday[ ,/]+month[ ,/]+year\b", re.IGNORECASE)
-_NUMERIC_DATE = re.compile(r"(?<!\d)(\d{1,2})[./](\d{1,2})[./]\d{4}(?!\d)")
+_NUMERIC_DATE = re.compile(rf"(?<!\d)\d{{1,2}}[./]\d{{1,2}}[./]\d{{4}}(?!\d)|{p.DASHED_DATE}")
 
 
 def _order_votes(pages: list[str]) -> dict[str, bool]:
     text = "\n".join(pages)
     votes = {"mdy": bool(_MDY_HINT.search(text)), "dmy": bool(_DMY_HINT.search(text))}
     for m in _NUMERIC_DATE.finditer(text):
-        a, b = int(m[1]), int(m[2])
+        a, b, _ = map(int, re.split(r"[./-]", m[0]))
         if 12 < a <= 31 and 1 <= b <= 12:  # an OCR misreading ("98/07/1987") is no evidence
             votes["dmy"] = True
         elif 12 < b <= 31 and 1 <= a <= 12:

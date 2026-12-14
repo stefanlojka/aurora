@@ -14,6 +14,9 @@ from ml.extraction.extractor import DATE_ORDER_UNKNOWN, LIKELY_MISSED, RuleBased
     # Abbreviated months (rules-1.3.0, from FATURA's invoices).
     ("14-Apr-2022", "2022-04-14"), ("14 Apr 2022", "2022-04-14"), ("Apr 14, 2022", "2022-04-14"),
     ("Sept. 7, 1999", "1999-09-07"), ("7 September 1999", "1999-09-07"),
+    # Year first with slashes, and dashes (rules-1.9.0).
+    ("2024/07/26", "2024-07-26"), ("2024/7/4", "2024-07-04"),
+    ("07-26-2024", "2024-07-26"), ("26-07-2024", "2024-07-26"), ("07-04-2024", "2024-04-07"),
 ])
 def test_date_parsing(raw, iso):
     value, quality = parsers.parse_date(raw)
@@ -28,6 +31,46 @@ def test_ambiguous_dates_get_lower_quality():
 
 def test_invalid_dates_are_not_parsed():
     assert parsers.parse_date("31.02.2026")[0] is None
+    assert parsers.parse_date("2024/26/07")[0] is None  # after the year, the month comes first
+    assert parsers.parse_date("2024/07/04", "dmy")[0] == parsers.parse_date("2024/07/04", "mdy")[0] == "2024-07-04"
+
+
+def _due(printed: str, rest: str = "") -> tuple[str | None, tuple[str, ...]]:
+    e = _field("invoice", "due_date", f"INVOICE\nInvoice date: 2024-07-01\nDue date: {printed}\n{rest}")
+    return e.value, e.review_hints
+
+
+@pytest.mark.parametrize(("printed", "value", "hints"), [
+    ("2024-07-26", "2024-07-26", ()), ("07/26/2024", "2024-07-26", ()), ("July 26, 2024", "2024-07-26", ()),
+    ("2024/07/26", "2024-07-26", ()), ("2024/07/04", "2024-07-04", ()),
+    ("07-26-2024", "2024-07-26", ()), ("26-07-2024", "2024-07-26", ()),
+    ("07-04-2024", "2024-04-07", (DATE_ORDER_UNKNOWN,)),
+    # Not read, but the empty field isn't silent.
+    ("2024.07.26", None, (LIKELY_MISSED,)), ("07/26/24", None, (LIKELY_MISSED,)),
+    ("2024/26/07", None, (LIKELY_MISSED,)),
+    # A number that only looks like a date, or a part of one. After this label it's worth a question
+    # where a date range without spaces could look the same.
+    ("INV-12-05-2024", None, (LIKELY_MISSED,)), ("12-05-2024-7", None, (LIKELY_MISSED,)),
+    ("555-12-05-2024", None, (LIKELY_MISSED,)), ("12-05-1042", None, (LIKELY_MISSED,)),
+    ("12-05-20241", None, ()), ("1042/07/12", None, ()), ("2024/07/261", None, ()), ("2024/07/26/3", None, ()),
+])
+def test_the_date_formats_of_a_due_date(printed, value, hints):
+    assert _due(printed) == (value, hints)
+
+
+def test_dates_with_dashes_follow_and_show_the_documents_order():
+    assert _due("07-04-2024", "Delivered 07/26/2024\n") == ("2024-07-04", ())
+    assert _due("07/04/2024", "Delivered 07-26-2024\n") == ("2024-07-04", ())
+    assert _due("07/04/2024", "Delivered 26-07-2024\n") == ("2024-04-07", ())
+    # A reference says nothing about the order.
+    assert _due("07/04/2024", "Reference A-07-26-2024\n") == ("2024-04-07", (DATE_ORDER_UNKNOWN,))
+
+
+@pytest.mark.parametrize("period", ["2024/07/01 - 2024/07/26", "01-07-2024 - 26-07-2024"])
+def test_a_period_in_the_new_formats(period):
+    text = f"MEDICAL CERTIFICATE\nPeriod of incapacity: {period}\n"
+    assert _field("medical_certificate", "incapacity_from", text).value == "2024-07-01"
+    assert _field("medical_certificate", "incapacity_to", text).value == "2024-07-26"
 
 
 @pytest.mark.parametrize(("raw", "amount"), [

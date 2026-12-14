@@ -23,12 +23,16 @@ MONTHS |= {m[:3]: n for m, n in MONTHS.items()} | {"sept": 9}
 MONTH_ALT = "|".join(sorted(MONTHS, key=len, reverse=True))
 _MONTH = rf"(?:{MONTH_ALT})\.?"
 
+# Part of a longer number or a reference ("INV-12-05-2024") isn't a date.
+DASHED_DATE = r"(?<![\w-])\d{1,2}-\d{1,2}-(?:19|20)\d{2}(?![\w-])"
 DATE_PATTERN = (
     r"(?:\d{4}-\d{2}-\d{2}"
     rf"|\d{{1,2}}\s+{_MONTH}\s+\d{{4}}"
     rf"|\d{{1,2}}-{_MONTH}-\d{{4}}"
     rf"|{_MONTH}\s+\d{{1,2}},\s*\d{{4}}"
-    r"|\d{1,2}[./]\d{1,2}[./]\d{4})"
+    r"|\d{1,2}[./]\d{1,2}[./]\d{4}"
+    r"|(?:19|20)\d{2}/\d{1,2}/\d{1,2}(?![\d/])"
+    rf"|{DASHED_DATE})"
 )
 DATE_RE = re.compile(DATE_PATTERN, re.IGNORECASE)
 # With a two-digit year or dashes ("05/28/20"); see expand_short_year.
@@ -52,7 +56,7 @@ IBAN_RE = re.compile(rf"\b({IBAN_BODY})\b")
 
 # The order of a numeric date's first two parts: "dmy" (European, the default) or "mdy" (US).
 DATE_ORDERS = ("dmy", "mdy")
-_NUMERIC_DATE = re.compile(r"(\d{1,2})[./](\d{1,2})[./](\d{4})")
+_NUMERIC_DATE = re.compile(r"(\d{1,2})[./-](\d{1,2})[./-](\d{4})")
 
 
 def expand_short_year(raw: str) -> str | None:
@@ -80,6 +84,9 @@ def parse_date(raw: str, order: str | None = None) -> tuple[str | None, float]:
     try:
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
             return date.fromisoformat(s).isoformat(), 1.0
+        m = re.fullmatch(r"(\d{4})/(\d{1,2})/(\d{1,2})", s)
+        if m:  # after the year, the month always comes first
+            return date(int(m[1]), int(m[2]), int(m[3])).isoformat(), 0.98
         m = re.fullmatch(rf"(\d{{1,2}})(?:\s+|-)({MONTH_ALT})(?:\s+|-)(\d{{4}})", s)
         if m:
             return date(int(m[3]), MONTHS[m[2]], int(m[1])).isoformat(), 0.98

@@ -42,7 +42,9 @@ LABELS = {name: "|".join(filter(None, (general, _BROADCAST_LABELS.get(name))))
           for name, general in GENERAL_LABELS.items()}
 
 # Not part of a longer number. A hyphen may touch it: "04/06/26-05/03/26" is a range.
-_DATE = re.compile(rf"(?<![\d/])(?:{p.DATE_PATTERN}|{p.SHORT_DATE_PATTERN})(?![\d/])", re.IGNORECASE)
+# "2024.07.26" isn't read, because it can be a version number, but it's worth a question.
+_DATE = re.compile(rf"(?<![\d/])(?:{p.DATE_PATTERN}|{p.SHORT_DATE_PATTERN}|"
+                   r"(?:19|20)\d{2}\.\d{1,2}\.\d{1,2})(?![\d/])", re.IGNORECASE)
 # Any number: where the amount stands apart from its label, a count often follows it ("Grand
 # Total: 24"). Not "(9)", a clause, nor a percentage or a number of days.
 _AMOUNT = re.compile(rf"(?<!\()(?<!\( )(?:{p.MONEY_PATTERN})(?!\s*(?:%|days?\b))", re.IGNORECASE)
