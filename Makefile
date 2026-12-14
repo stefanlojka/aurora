@@ -48,7 +48,7 @@ install: ## Create .venv with all Python extras (versions from constraints.txt) 
 	python3.12 -m venv .venv && $(PY) -m pip install -c constraints.txt -e ".[dev]"
 	cd frontend/web-app && npm ci
 
-lock: ## Re-resolve constraints.txt (exact versions of every Python package) in python:3.12-slim; needs Docker
+lock: ## Re-resolve both constraints files (exact versions of every Python package) in python:3.12-slim; needs Docker
 	./scripts/lock_dependencies.sh
 
 infra: ## Start only PostgreSQL, Redis and MinIO (for local development and tests)

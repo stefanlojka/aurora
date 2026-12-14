@@ -27,11 +27,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pip-audit==2.10.1
-      # Audits constraints.txt as written, without installing it. --strict fails when a
+      # Audits both locks as written, without installing them. --strict fails when a
       # package can't be audited. To accept a finding with no fix, add --ignore-vuln <ID>
       # here with the reason and date, and list it in docs/todo.md.
       - name: Every pinned package
-        run: pip-audit -r constraints.txt --no-deps --disable-pip --strict --progress-spinner off
+        run: pip-audit -r constraints.txt -r constraints-experiments.txt --no-deps --disable-pip --strict --progress-spinner off
 
   npm:
     name: Frontend lock (npm audit)

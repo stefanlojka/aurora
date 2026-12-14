@@ -12,7 +12,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 
 - [x] **CI runs and is green** on GitHub: all five jobs pass, including the end-to-end job on the full compose stack. The first run failed because an unpinned scikit-learn changed the model's calibration; the ML stack is now pinned (see the next item for the rest).
 - [x] **Python dependencies are locked:** `constraints.txt` (`make lock`) is used by `make install`, CI and every Python image, and CI fails on an unpinned package. The inference worker refuses a model trained under other ML library versions ([ADR 0006](adr/0006-model-registry-and-reproducible-evaluation.md)).
-  - [ ] Still unlocked: base image tags (`python:3.12-slim`, Debian packages including Tesseract, which images now upgrade when built), `setuptools`, the `tracking` and `transformer` extras and the MLflow image. No hashes in the lock.
+  - [ ] Still unlocked: base image tags (`python:3.12-slim`, Debian packages including Tesseract, which images now upgrade when built), and `setuptools`. No hashes in the lock.
 - [ ] **ML evidence can't support claims about real documents.**
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.
@@ -113,7 +113,7 @@ Details in the [threat model](security/threat-model.md).
 - [x] **A hard-killed OCR task takes Tesseract with it** (2026-12-11): `setpriv --pdeathsig KILL`, tested on Linux.
 - [x] **Dependency vulnerability scanning** (2026-12-11): `pip-audit` on `constraints.txt` and `npm audit` on `package-lock.json`, on every push and every Monday (`.github/workflows/audit.yml`). Both clean when added.
 - [x] **Container images are scanned** (2026-12-11): Trivy, pinned by digest, on every push; fails on fixable HIGH/CRITICAL.
-- [ ] The `tracking` and `transformer` extras aren't locked, so they aren't audited.
+- [x] **The packages for experiments are locked and audited too** (2026-12-14): `constraints-experiments.txt` pins what MLflow and the transformer experiments add. The MLflow image took the newest 2.x version until then, which has 29 known vulnerabilities by the audit; it now gets 3.18.1, which has none.
 - [x] **Actions pinned by commit SHA; Dependabot** for actions, npm, base and compose images, with a 7-day cooldown (2026-12-11). Python updates stay manual (`make lock` and a model evaluation).
 
 ## Operations
@@ -166,7 +166,7 @@ Details in the [threat model](security/threat-model.md).
 ## Testing gaps
 
 - [x] **[Automated failure tests](operations/failure-tests.md)** (2026-12-13) for worker crashes, time limits and service outages. All four steps are built: documents now wait up to an hour for storage instead of failing after 15 s, inference no longer skips checks when storage is down, and a database outage gives a 503 instead of a 500. `make failure-test` covers all eight scenarios and is a CI job. The job's first run on GitHub passed in 13 min, which makes CI about 22 min long.
-- [ ] The MLflow logging code (`ml/training/train_classifier.py`) has never been exercised.
+- [x] **The MLflow logging code works** (2026-12-14): a small training run arrived in the locked server with its parameters, metrics, model and report. Tried by hand; no automated test covers it. `metadata.json` isn't among the files, because it is written afterwards with the run's id in it.
 
 ## Not built
 

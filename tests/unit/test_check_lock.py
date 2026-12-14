@@ -38,3 +38,24 @@ def test_the_committed_lock_pins_the_ml_stack_as_pyproject_does():
     for requirement in ml:
         name, version = requirement.split("==")
         assert pins[check_lock.canonical(name)] == version, requirement
+
+
+def test_the_experiments_lock_only_adds_to_the_main_one():
+    """Both are used together, so a package in both could be pinned at two versions."""
+    import tomllib
+
+    root = check_lock.CONSTRAINTS.parent
+    main = check_lock.pinned(check_lock.CONSTRAINTS.read_text())
+    added = check_lock.pinned((root / "constraints-experiments.txt").read_text())
+    assert main.keys() & added.keys() == set()
+    extras = tomllib.loads((root / "pyproject.toml").read_text())["project"]["optional-dependencies"]
+    wanted = {check_lock.canonical(r.split(">=")[0]) for r in extras["tracking"] + extras["transformer"]}
+    assert wanted == {"mlflow", "torch", "transformers", "accelerate"} <= added.keys()
+
+
+def test_every_image_installs_its_python_packages_from_the_lock():
+    images = check_lock.CONSTRAINTS.parent / "infrastructure/docker"
+    installs = [line for f in images.glob("*.Dockerfile") for line in f.read_text().splitlines()
+                if line.startswith("RUN") and "pip install" in line]
+    assert len(installs) >= 6
+    assert [line for line in installs if "-c constraints.txt" not in line] == []

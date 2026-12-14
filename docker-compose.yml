@@ -437,7 +437,11 @@ services:
     profiles: ["mlops"]
     build: { context: ., dockerfile: infrastructure/docker/mlflow.Dockerfile }
     image: aurora/mlflow:local
-    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000",
+    environment:
+      # Its background jobs (evaluating language models) aren't used here. With them and the
+      # default of four processes the server takes over 2 GB instead of under 400 MB.
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--workers", "1",
               "--backend-store-uri", "sqlite:////mlflow/mlflow.db",
               "--artifacts-destination", "/mlflow/artifacts", "--serve-artifacts"]
     volumes: [mlflow-data:/mlflow]

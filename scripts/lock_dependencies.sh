@@ -1,14 +1,19 @@
 #!/bin/sh
-# Regenerate constraints.txt: every Python package of the dev and ops sets, pinned exactly.
+# Regenerate the Python locks: every package pinned exactly.
 #
-#     make lock
+#     make lock                                  # both files
+#     scripts/lock_dependencies.sh experiments   # only constraints-experiments.txt
+#
+# constraints.txt              the dev and ops sets: everything AURORA runs, tests and trains with
+# constraints-experiments.txt  what the optional `tracking` (MLflow) and `transformer` extras
+#                              add to it, at versions that fit constraints.txt
 #
 # Resolved in python:3.12-slim (the base of every image and the CI runner's Linux), so the
 # pins are the ones that get installed. pyproject.toml keeps the ranges a release must
-# satisfy; constraints.txt says which exact versions this commit was tested with. The ML
+# satisfy; the locks say which exact versions this commit was tested with. The ML
 # stack is pinned in pyproject.toml itself (it shapes the trained model), and pip-compile
 # keeps those pins. After a change here: run the tests, `make evaluation-check` and the
-# end-to-end tests, then commit both files.
+# end-to-end tests, then commit all changed files.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -17,20 +22,38 @@ PIP_TOOLS=pip-tools==7.7.0
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
 
-# The sources go in through stdin, so this works wherever Docker can't mount the checkout.
-COPYFILE_DISABLE=1 tar --exclude='__pycache__' -cf - pyproject.toml backend ml workers \
-    | docker run --rm -i "$IMAGE" sh -c "
-        mkdir /src && cd /src && tar -xf - 2>/dev/null &&
-        pip install --quiet --root-user-action=ignore --disable-pip-version-check $PIP_TOOLS >&2 &&
-        pip-compile --quiet --no-header --strip-extras --extra dev --extra ops \
-            --output-file /tmp/constraints.txt pyproject.toml >&2 &&
-        cat /tmp/constraints.txt" > "$out"
+# resolve <pip-compile options>: the pins, into $out.
+resolve() {
+    # The sources go in through stdin, so this works wherever Docker can't mount the checkout.
+    COPYFILE_DISABLE=1 tar --exclude='__pycache__' -cf - pyproject.toml constraints.txt backend ml workers \
+        | docker run --rm -i "$IMAGE" sh -c "
+            mkdir /src && cd /src && tar -xf - 2>/dev/null &&
+            pip install --quiet --root-user-action=ignore --disable-pip-version-check $PIP_TOOLS >&2 &&
+            pip-compile --quiet --no-header --strip-extras $* --output-file /tmp/lock.txt pyproject.toml >&2 &&
+            cat /tmp/lock.txt" > "$out"
+}
 
+if [ "${1:-all}" = all ]; then
+    resolve --extra dev --extra ops
+    {
+        echo "# Exact versions of every Python package in the dev and ops sets (generated: make lock)."
+        echo "# Used as a constraints file (pip install -c constraints.txt) by make install, CI and"
+        echo "# all Python images. Don't edit by hand; scripts/lock_dependencies.sh explains updating."
+        # The project itself shows up as "aurora @ file:///src"; it is not a dependency.
+        awk '/^aurora @ /{skip=1; next} skip && /^ +#/{next} {skip=0; print}' "$out"
+    } > constraints.txt
+    echo "wrote constraints.txt ($(grep -c '==' constraints.txt) packages)"
+fi
+
+resolve --constraint constraints.txt --extra tracking --extra transformer
 {
-    echo "# Exact versions of every Python package in the dev and ops sets (generated: make lock)."
-    echo "# Used as a constraints file (pip install -c constraints.txt) by make install, CI and"
-    echo "# all Python images. Don't edit by hand; scripts/lock_dependencies.sh explains updating."
-    # The project itself shows up as "aurora @ file:///src"; it is not a dependency.
-    awk '/^aurora @ /{skip=1; next} skip && /^ +#/{next} {skip=0; print}' "$out"
-} > constraints.txt
-echo "wrote constraints.txt ($(grep -c '==' constraints.txt) packages)"
+    echo "# What the optional tracking and transformer extras add to constraints.txt (generated: make lock)."
+    echo "# Used together with it, for example by infrastructure/docker/mlflow.Dockerfile:"
+    echo "#     pip install -c constraints.txt -c constraints-experiments.txt -e \".[dev,tracking]\""
+    echo "# Don't edit by hand; scripts/lock_dependencies.sh explains updating."
+    # Without the packages constraints.txt has already, so that each version is written once.
+    awk 'FNR == NR {if ($0 ~ /^[A-Za-z0-9]/) {split($0, pin, "=="); known[pin[1]] = 1}; next}
+        /^[A-Za-z0-9]/ {split($0, pin, "=="); skip = /^aurora @ / || (pin[1] in known)}
+        !skip' constraints.txt "$out"
+} > constraints-experiments.txt
+echo "wrote constraints-experiments.txt ($(grep -c '==' constraints-experiments.txt) packages)"

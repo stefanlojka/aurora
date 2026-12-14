@@ -83,7 +83,7 @@ CI (`.github/workflows/ci.yml`) runs six jobs, on every push and pull request an
 
 A second workflow (`.github/workflows/audit.yml`) checks the locked dependencies for known vulnerabilities, on every push and pull request and every Monday, since a new advisory needs no code change:
 
-- **Python:** `pip-audit` reads `constraints.txt` without installing it (`--strict`: a package it can't audit fails the job). The `tracking` and `transformer` extras aren't in the lock, so they aren't audited.
+- **Python:** `pip-audit` reads `constraints.txt` and `constraints-experiments.txt` (the optional `tracking` and `transformer` extras) without installing them (`--strict`: a package it can't audit fails the job).
 - **Frontend:** `npm audit` over `package-lock.json`, build and test tools included, failing at any severity.
 - **A finding with no fix** is accepted only explicitly: `--ignore-vuln <ID>` in the workflow with the reason and date, or an npm `overrides` entry, and an item in the [to-do list](todo.md).
 - Both were clean when added (2026-12-11).
