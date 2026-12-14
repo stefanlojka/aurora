@@ -16,6 +16,7 @@ Every number in this directory was **measured** by the training pipeline (`ml/tr
 | `transformer-calibration-<model>.md` / `.json` | The [calibration follow-up](#follow-up-a-calibration-that-cant-collapse-bge-small-training-data-only) to that comparison, on training data only, written by `ml/training/transformer_calibration.py`. Not re-checked in CI |
 | `vendor-model-left-out.json` | The [vendor model experiment](#step-2-result-run-once-on-2026-12-13-it-fails-and-no-model-is-released) on left-out layouts, counts only, written by `ml/training/train_vendor.py`. Not re-checked in CI |
 | `review-load-1.1.6.md` / `.json` | Every reason for a review on the synthetic validation split, and whether anything was wrong, written by `scripts/measure_reviews.py` (`make review-load`) and checked in CI. What follows from it: [plan](unnecessary-reviews.md) |
+| `new-layouts.json` | How many documents of a new layout the training needs before its type stops going to review, written by `ml/training/new_layouts.py`. [Result](unnecessary-reviews.md#step-4-how-many-examples-a-new-layout-needs-experiment-done-2026-12-14) |
 | `ocr-tesseract.md` / `.json` | OCR accuracy (character and word error rate) on rendered, degraded synthetic pages: scan-quality presets, configuration comparison, one-factor sweeps, confidence versus errors, and the effect on field extraction |
 
 Reproduce:

@@ -23,7 +23,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
     - [x] Step 2: dates with full stops are day first. **Not built:** a training contract writes `04.18.2018`, so full stops prove nothing ([result](evaluation/unnecessary-reviews.md#step-2-dates-with-full-stops-are-day-first-stopped-2026-12-14-not-built)).
     - [x] In place of step 2: `AURORA_DATE_ORDER=day-first`, off by default (2026-12-14). On validation, unnecessary reviews fall from 123 to 67. Not for operators who receive American documents ([risk](evaluation/unnecessary-reviews.md#step-2-now-a-setting-for-the-operator-built-2026-12-14)).
     - [x] Step 3: no vendor warning for suppliers that people have confirmed on two invoices with the same IBAN (2026-12-14). The gain on real invoices isn't known, because synthetic suppliers don't repeat.
-    - [ ] Step 4: measure how many examples a new layout needs.
+    - [x] Step 4: measured how many examples a new layout needs (2026-12-14): about 20 for 11 of 12 synthetic layouts ([result](evaluation/unnecessary-reviews.md#step-4-how-many-examples-a-new-layout-needs-experiment-done-2026-12-14)).
     - [ ] At the next model release: report the review rate of known and unseen layouts on the test split.
   - Fix in progress ([ADR 0011](adr/0011-external-data-sources.md)), in slices:
     - [x] Slice 1: pinned third-party data pipeline and CUAD contracts ([report](evaluation/external-cuad.md)). 1.0.0 recognises 97.1% of the 102 test contracts but auto-accepts none; party extraction is mostly wrong (party_a 38, party_b 6 of 102 correct) and 45 / 59 of the wrong values carry no review flag.

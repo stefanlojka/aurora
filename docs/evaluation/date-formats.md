@@ -89,7 +89,7 @@ The new extractor is `rules-1.9.0`. It needs a new model version (1.1.7), which 
 
 Documents that were processed earlier keep their values until they are reprocessed.
 
-**The experiment on new layouts** ([step 4](unnecessary-reviews.md#step-4-how-many-examples-a-new-layout-needs-experiment)) can run at the same time. It concerns the document type, not the values, and isn't part of this release. If it suggests another way to train, that is a separate decision.
+**The experiment on new layouts** ([step 4](unnecessary-reviews.md#step-4-how-many-examples-a-new-layout-needs-experiment-done-2026-12-14)) ran at the same time. It concerns the document type, not the values, and isn't part of this release. It suggests no other way to train.
 
 ## Not planned
 

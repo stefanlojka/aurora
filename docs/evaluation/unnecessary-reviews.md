@@ -1,6 +1,6 @@
 # Fewer unnecessary reviews (planned)
 
-**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Step 3 is built. Step 4 isn't started. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
+**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Step 3 is built. Step 4 is measured. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
 
 A review is *unnecessary* here when a document is flagged although its type and every field are right. By default a person approves every document anyway (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH=false`). What can be saved is confirming flagged fields that are right, not opening the document.
 
@@ -94,12 +94,26 @@ The vendor warning is right to exist: on VRDU's real invoices, unlabelled names 
 - **Its cost:** in the simulation with every vendor warning gone, unflagged errors rise from 30 to 36. In five of the six another field is wrong, which a reviewer might have noticed while checking the vendor. In one the vendor itself is wrong. (Corrected on 2026-12-14: this said another field in all six.)
 - **Its limit:** two wrong approvals teach it a wrong vendor. A supplier is forgotten when its approved invoices are deleted (365 days by default).
 
-### Step 4: how many examples a new layout needs (experiment)
+### Step 4: how many examples a new layout needs (experiment, done 2026-12-14)
 
 Approved documents can already be used for training (`--feedback`). How many it takes before a new layout stops going to review isn't known.
 
 - Leave out each of the 12 training layouts, add back 5, 20 or 50 of its documents, and measure the rest: how many are flagged because of the type, and how many wrong types are accepted.
 - Training data only, no release. The result goes into the runbook as advice on when to retrain. If any wrong type is accepted, the advice says so.
+
+**Result** (`python -m ml.training.new_layouts`, [every number](new-layouts.json)). Each case was repeated 10 times with different documents, always measuring the layout's other documents (68 to 300 of them; 18,000 classifications for each row):
+
+| Documents of the layout in training | Flagged because of the type | Wrong types accepted |
+|---|---|---|
+| 0 | 99.6% | 0 |
+| 5 | 63.3% | 0 |
+| 20 | 8.5% | 0 |
+| 50 | 3.1% | 0 |
+
+- **About 20 approved documents are enough for most layouts.** With 20, 11 of the 12 layouts have at most 5.3% flagged. With 5, six layouts are already below that, and five still have about 90% or more.
+- **One layout needs more:** a letter (`letter_b`) still has 60% flagged with 20 documents and 23% with 50. Between repetitions it varies from 38% to 91% with 20.
+- With 5 documents the predicted type is already right almost everywhere. What is missing is confidence, so these documents go to review rather than being accepted wrongly.
+- **Its limits:** synthetic documents of one layout resemble each other more than real ones do, so real layouts will probably need more. One layout was new at a time.
 
 ## Limits
 
