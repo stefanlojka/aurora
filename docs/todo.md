@@ -17,14 +17,14 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.
   - On unseen layouts, `contract_value`, `due_date` and `reference_number` score F1 0.0.
-  - Version 1.1.6 (like 1.0.0 and 1.1.0 to 1.1.5) sends 28% of the synthetic test documents to review because of their type, although all types were right. Recalibrating isn't the remedy ([why](evaluation/unnecessary-reviews.md#why-not-recalibrate)).
+  - Version 1.1.7 (like 1.0.0 and 1.1.0 to 1.1.6) sends 28% of the synthetic test documents to review because of their type, although all types were right. All of them have a layout the model never saw. Recalibrating isn't the remedy ([why](evaluation/unnecessary-reviews.md#why-not-recalibrate)).
   - [ ] **Fewer unnecessary reviews** ([plan](evaluation/unnecessary-reviews.md)): on 123 of 600 synthetic validation documents, nothing is wrong and a person is asked anyway.
     - [x] Step 1: measure every reason for a review ([report](evaluation/review-load-1.1.6.md), checked in CI).
     - [x] Step 2: dates with full stops are day first. **Not built:** a training contract writes `04.18.2018`, so full stops prove nothing ([result](evaluation/unnecessary-reviews.md#step-2-dates-with-full-stops-are-day-first-stopped-2026-12-14-not-built)).
     - [x] In place of step 2: `AURORA_DATE_ORDER=day-first`, off by default (2026-12-14). On validation, unnecessary reviews fall from 123 to 67. Not for operators who receive American documents ([risk](evaluation/unnecessary-reviews.md#step-2-now-a-setting-for-the-operator-built-2026-12-14)).
     - [x] Step 3: no vendor warning for suppliers that people have confirmed on two invoices with the same IBAN (2026-12-14). The gain on real invoices isn't known, because synthetic suppliers don't repeat.
     - [x] Step 4: measured how many examples a new layout needs (2026-12-14): about 20 for 11 of 12 synthetic layouts ([result](evaluation/unnecessary-reviews.md#step-4-how-many-examples-a-new-layout-needs-experiment-done-2026-12-14)).
-    - [ ] At the next model release: report the review rate of known and unseen layouts on the test split.
+    - [x] With 1.1.7: the review rate of known and unseen layouts on the test split (0 of 575 and 225 of 225).
   - Fix in progress ([ADR 0011](adr/0011-external-data-sources.md)), in slices:
     - [x] Slice 1: pinned third-party data pipeline and CUAD contracts ([report](evaluation/external-cuad.md)). 1.0.0 recognises 97.1% of the 102 test contracts but auto-accepts none; party extraction is mostly wrong (party_a 38, party_b 6 of 102 correct) and 45 / 59 of the wrong values carry no review flag.
     - [x] Slice 2: FATURA invoices (CC BY 4.0): FATURA's own held-out split, 2,000 images of 10 unseen layouts, read by the production OCR ([report](evaluation/external-fatura.md)). 1.1.0 recognises 98.0% but auto-accepts none. Dates and vendor names are never found (flagged), and 228 wrong invoice numbers and 175 wrong totals would be shown unflagged.
@@ -60,7 +60,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
       - [ ] The US rules barely transfer to unseen layouts: on the validation families only physician names are found (16 of 120), on the test forms 67 of 2,100 scored values. A layout-aware or learned extractor would be the next step ([ADR 0005](adr/0005-classification-and-extraction-baselines.md)).
       - [x] **OCR reads English and Swedish, extractor `rules-1.5.0` released as model 1.1.3** (2026-12-11; [ADR 0004](adr/0004-ocr-engine.md), [evaluation README](evaluation/README.md#rules-150-english-and-swedish-ocr-model-113)). On the training forms, names wrong only in a diacritic 93 → 72 and other unflagged wrong names 28 → 5; correct names 747 → 910. The test splits, read again and measured once: FATURA's wrong unflagged totals 0 → 12 and invoice numbers 9 → 17; the US test forms' physician names 46 → 50 correct.
       - [ ] Diacritics still lost: mostly a capital `Ö` read as `O` (72 names on the training forms, unflagged). And the Swedish model misreads some English invoice numbers (`/` as `I`). A better OCR model or engine would be needed.
-      - [ ] Not extracted yet: dates in separate month, day and year boxes or with two-digit years (CMS-484, CMS-847), and several US labels (VA 21-2680's issue date, CMS-40B's and SBA-5C's application date, W-7's applicant name).
+      - [x] Dates in separate boxes on CMS-484, CMS-847, VA 21-2680, CMS-40B and SBA-5C are read since `rules-1.9.0` (2026-12-14). W-7's applicant name was tried and left out ([result](evaluation/date-formats.md#result-2026-12-14-2)).
       - [ ] `rules-1.4.0` loses 2 of 164 `applicant_name` values on the synthetic test split (noisy held-out layouts); not reproducible on training layouts.
       - [ ] WH-381 and WH-382 (FMLA employer notices) were downloaded but not used: they could be correspondence, which is a product decision.
     - [x] Slice 4: model 1.2.1 trained on synthetic data plus CUAD's and FATURA's training splits ([report](evaluation/document-classifier-1.2.1.md)). 100% of both test splits recognised, 99 of 102 contracts and all 2,000 invoices auto-accepted, none wrong; synthetic test unchanged. Source gates added (accuracy ≥ 0.95, no auto-accepted wrong type on each source's test split). Installed by hand, since CI can't rebuild it.
@@ -86,12 +86,12 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - [x] Date ranges printed without spaces ("04/06/26-05/03/26") get the warning too. Changed after the check, which wasn't repeated.
   - [x] Step 2: the message on the review screen, model 1.1.6 (the default), and CUAD's and FATURA's test splits, measured once: few false alarms (0 of 600, 2 of 95 and 3 of 102), but only 9 missed values to catch, 3 of them caught.
   - [x] Update the project's deployment to 1.1.6 (2026-12-13).
-- [ ] **Extraction rules 1.9.0, released as model 1.1.7** ([plan](evaluation/date-formats.md), 2026-12-14), after the known suppliers:
+- [x] **Extraction rules 1.9.0, released as model 1.1.7** ([plan](evaluation/date-formats.md), 2026-12-14), after the known suppliers:
   - [x] Part A (2026-12-14, **passes**): read `2024/07/26` and dates with dashes (`07-26-2024`), and warn when an empty due date has one.
   - [x] Part B (2026-12-14, **passes**): read the two sick-leave dates one at a time. On synthetic validation, 14 dates more are found, all right.
   - [x] Part C (2026-12-14): dates in separate boxes **pass** on five US forms (181 dates more, all right). The name on the W-7 **fails** (7 of 40 wrong without a warning) and is left out.
-  - [ ] The release: model 1.1.7, its gates and reports, and the full test run.
-  - Push these parts together with the release: until then CI's check of the 1.1.6 review report fails, because it names the rules it was measured with.
+  - [x] The release: model 1.1.7 passes its gates and is the default for new deployments ([result](evaluation/date-formats.md#result-2026-12-14-3)).
+  - [ ] Update the project's deployment to 1.1.7.
 - [ ] **Still not measured:** OCR accuracy on real scans, and the Tesseract vs PaddleOCR comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):
   - [x] Swedish letters were lost with English language data (0 of 52 words read correctly). Production reads `eng+swe` since 2026-12-11 ([ADR 0004](adr/0004-ocr-engine.md)). Most diacritic errors that remain are a capital `Ö` read as `O`.

@@ -28,7 +28,7 @@ The reasons behind the 123:
 
 ## Why not recalibrate
 
-The 28.1% are 225 of 800 test documents, and 225 test documents use layouts the model never saw. The report doesn't say whether they are the same documents; the next release's will. The evidence from training data points the same way:
+The 28.1% are 225 of 800 test documents, and 225 test documents use layouts the model never saw. **They are the same documents**: 1.1.7's [report](document-classifier-1.1.7.md) says that all 225 are flagged because of their type, and none of the 575 with a known layout (the classifier is the same). The evidence from training data points the same way:
 
 | | Flagged because of the type |
 |---|---|
@@ -45,10 +45,10 @@ Each step is a separate change, with tests, and is committed only after approval
 
 ### Step 1: measure the whole review load (done 2026-12-14)
 
-- `scripts/measure_reviews.py` (`make review-load`) runs a model package through the inference worker's own code, the validation rules and the routing, and writes [`review-load-1.1.6.md`](review-load-1.1.6.md) and `.json`: the tables above, for all documents, clean ones and noisy ones, and how often each warning was right. It lives in `scripts/` because `ml` may not import the application.
+- `scripts/measure_reviews.py` (`make review-load`) runs a model package through the inference worker's own code, the validation rules and the routing, and writes [`review-load-1.1.6.md`](review-load-1.1.6.md) and `.json`: the tables above, for all documents, clean ones and noisy ones, and how often each warning was right. Since the release of 1.1.7, CI checks [its report](review-load-1.1.7.md). It lives in `scripts/` because `ml` may not import the application.
 - It reads the validation split only. CI runs it again after training and fails if the published report isn't what the code measures.
 - The sentences that named recalibration as the next step are corrected.
-- **Left for the next model release:** the review rate of known and unseen layouts on the test split. CI compares the training report with the published one, so adding the number now would have meant measuring the test split outside a release.
+- The review rate of known and unseen layouts on the test split came with the next model release, 1.1.7 ([above](#why-not-recalibrate)). CI compares the training report with the published one, so adding the number earlier would have meant measuring the test split outside a release.
 
 ### Step 2: dates with full stops are day first (stopped 2026-12-14, not built)
 

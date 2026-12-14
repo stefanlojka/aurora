@@ -1,6 +1,6 @@
 # Plan: rules 1.9.0, more dates and US form labels
 
-Status: planned on 2026-12-14. Parts A and B are built and pass. Of part C, the dates on five forms pass; the name on the W-7 fails and is left out. The release is next. Extended the same day from two date formats to three parts, which are released together as model 1.1.7.
+Status: planned on 2026-12-14. Parts A and B are built and pass. Of part C, the dates on five forms pass; the name on the W-7 fails and is left out. Released as model 1.1.7. Extended the same day from two date formats to three parts, which are released together as model 1.1.7.
 
 | Part | What | Where it was found |
 |---|---|---|
@@ -131,13 +131,20 @@ No other value changed on any form or in synthetic validation.
 
 ## The release
 
-The new extractor is `rules-1.9.0`. It needs a new model version (1.1.7), which passes the usual quality gates. The classifier doesn't change. The third-party test splits aren't measured for this: CUAD's and FATURA's were already used for 1.1.6, and the rules of part C are made for single forms, so the test forms would say nothing about them.
-
-The parts are pushed together with the release. CI compares the 1.1.6 review report with the current rules, including their version, so it fails in between.
+The new extractor is `rules-1.9.0`. It needs a new model version (1.1.7). The classifier doesn't change. The third-party test splits aren't measured for this: CUAD's and FATURA's were already used for 1.1.6, and the rules of part C are made for single forms, so the test forms would say nothing about them.
 
 Documents that were processed earlier keep their values until they are reprocessed.
 
 **The experiment on new layouts** ([step 4](unnecessary-reviews.md#step-4-how-many-examples-a-new-layout-needs-experiment-done-2026-12-14)) ran at the same time. It concerns the document type, not the values, and isn't part of this release. It suggests no other way to train.
+
+### Result (2026-12-14)
+
+1.1.7 **passes every quality gate** ([report](document-classifier-1.1.7.md)). No probability of the classifier differs from 1.1.6's on synthetic validation, and both thresholds are the same.
+
+- **Extraction on the synthetic test split:** micro-F1 0.9657 (1.1.6: 0.9651). Four sick-leave dates more are found, all right. Nothing else changed.
+- **Reviews on synthetic validation** ([report](review-load-1.1.7.md)): 215 of 600 documents are flagged (217 before). On 123 of them nothing is wrong, as before.
+- **One document more has an error and no flag (31, before 30).** The error isn't new: the simulated OCR noise turned the patient's name `Linnea` into `Linnca`. The document went to review only because both sick-leave dates were missing, and now they are read. Misread names get no warning ([not planned](#not-planned)).
+- **Known and unseen layouts on the test split:** of the 225 documents flagged because of their type, all have a layout the model never saw. None of the 575 with a known layout is flagged.
 
 ## Not planned
 

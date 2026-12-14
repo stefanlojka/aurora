@@ -250,6 +250,9 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         f"* coverage (no review needed for document type): {routing['test_coverage']}",
         f"* accuracy of auto-accepted types: {routing['test_accepted_accuracy']}",
         f"* review rate: {routing['test_review_rate']}",
+        *(f"  * layouts {text}: {x['flagged']} of {x['n']} ({x['review_rate']})"
+          for text, x in (("the model was trained on", routing["review_by_layout"]["known"]),
+                          ("the model wasn't trained on", routing["review_by_layout"]["unseen"]))),
         f"* misclassifications caught by review: {routing['errors_caught_by_review']}, "
         f"auto-accepted misclassifications: {routing['errors_auto_accepted']}",
         "",

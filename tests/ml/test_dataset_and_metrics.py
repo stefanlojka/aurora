@@ -1,7 +1,10 @@
+from types import SimpleNamespace
+
 import numpy as np
 
 from ml.datasets.build import build
 from ml.evaluation.metrics import expected_calibration_error, select_threshold
+from ml.training.train_classifier import review_by_layout
 
 
 def test_dataset_is_deterministic_and_leak_free():
@@ -63,3 +66,12 @@ def test_threshold_selection_meets_target_on_given_data():
     result = select_threshold(conf, correct, target=0.95)
     accepted = conf >= result["threshold"]
     assert correct[accepted].mean() >= 0.95
+
+
+def test_the_review_rate_is_reported_for_known_and_unseen_layouts():
+    documents = [SimpleNamespace(holdout_template=held_out) for held_out in (False, True, False, True, False)]
+    accepted = np.array([True, False, False, False, True])
+    assert review_by_layout(documents, accepted) == {
+        "known": {"n": 3, "flagged": 1, "review_rate": 0.3333},
+        "unseen": {"n": 2, "flagged": 2, "review_rate": 1.0}}
+    assert review_by_layout(documents[:1], accepted[:1])["unseen"]["review_rate"] is None

@@ -1,6 +1,6 @@
 """Reproducible training + evaluation of the document classifier and extractor.
 
-    python -m ml.training.train_classifier --version 1.1.6 --template-set v2 --out artifacts/models
+    python -m ml.training.train_classifier --version 1.1.7 --template-set v2 --out artifacts/models
 
 Produces a model package directory:
     model.joblib            fitted classifier (loaded by the inference worker)
@@ -160,6 +160,7 @@ def train_and_evaluate(dataset: Dataset, seed: int = 13, out_of_layout=None,
         "test_coverage": round(float(accepted.mean()), 4),
         "test_accepted_accuracy": round(float(correct[accepted].mean()), 4) if accepted.any() else None,
         "test_review_rate": round(float(1 - accepted.mean()), 4),
+        "review_by_layout": review_by_layout(te, accepted),
         "errors_caught_by_review": int(((1 - correct) * (~accepted)).sum()),
         "errors_auto_accepted": int(((1 - correct) * accepted).sum()),
         "coverage_curve": M.coverage_curve(te_conf, correct),
@@ -245,6 +246,17 @@ def train_and_evaluate(dataset: Dataset, seed: int = 13, out_of_layout=None,
         "gates": check_gates(gate_values),
         "gate_values": gate_values,
     }
+
+
+def review_by_layout(docs, accepted: np.ndarray) -> dict:
+    """Documents that go to review because of their type, for layouts the model was trained on
+    and for those it wasn't."""
+    out = {}
+    for name, held_out in (("known", False), ("unseen", True)):
+        chosen = np.array([d.holdout_template == held_out for d in docs], dtype=bool)
+        n, flagged = int(chosen.sum()), int((chosen & ~accepted).sum())
+        out[name] = {"n": n, "flagged": flagged, "review_rate": round(flagged / n, 4) if n else None}
+    return out
 
 
 def evaluate_sources(classifier, threshold: float, sources: tuple[str, ...],
