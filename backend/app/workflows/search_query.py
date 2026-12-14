@@ -1,4 +1,4 @@
-"""What somebody typed, as two PostgreSQL full-text queries (docs/architecture/search.md).
+"""What somebody typed, as queries for PostgreSQL (docs/architecture/search.md).
 
 PostgreSQL parses the text. This module only changes single words in the result, so quotation
 marks, `or` and `-word` work as `websearch_to_tsquery` defines them, and no input can break the
@@ -10,11 +10,12 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-from sqlalchemy import Text, cast, func, select, text
+from sqlalchemy import ColumnElement, Text, cast, func, select, text
 from sqlalchemy.orm import Session
 
 CONFIG = "aurora"  # migration 0006: like `simple`, without accents
 MIN_LETTERS = 4  # shorter words would match the beginning of too many others
+MIN_PIECE = 4  # the same for parts of values and file names
 
 # A tsquery as text: quoted words (' and \ are doubled in them), operators, parentheses.
 _TOKEN = re.compile(r"'(?:[^'\\]|''|\\\\)*'|<->|<\d+>|[!&|()]")
@@ -31,7 +32,7 @@ class SearchQuery(NamedTuple):
 
 
 def build(session: Session, typed: str) -> SearchQuery:
-    typed = typed.replace("\0", " ")  # PostgreSQL refuses it
+    typed = _clean(typed)
     exact, accented = session.execute(select(
         cast(func.websearch_to_tsquery(CONFIG, typed), Text),
         cast(func.websearch_to_tsquery("simple", typed), Text),
@@ -48,6 +49,24 @@ def build(session: Session, typed: str) -> SearchQuery:
     for i, word in words.items():
         tokens[i] = _forms(tokens[i].strip("'"), stems[word])
     return SearchQuery(exact, " ".join(tokens))
+
+
+def contains(column: ColumnElement, typed: str) -> ColumnElement | None:
+    """Whether the column contains the typed text as one piece, ignoring case, accents and spaces:
+    "SE45 5000" is in "SE4550000000058398257466". None when the text is too short for that."""
+    piece = "".join(_clean(typed).replace('"', " ").split())
+    if len(piece) < MIN_PIECE:
+        return None
+    # Not LIKE: a typed % or _ would need escaping.
+    return func.strpos(_plain(func.replace(column, " ", "")), _plain(piece)) > 0
+
+
+def _plain(value) -> ColumnElement:
+    return func.lower(func.unaccent(value))
+
+
+def _clean(typed: str) -> str:
+    return typed.replace("\0", " ")  # PostgreSQL refuses it
 
 
 def _may_vary(tokens: list[str], i: int) -> bool:

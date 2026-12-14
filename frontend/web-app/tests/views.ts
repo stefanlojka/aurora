@@ -43,7 +43,7 @@ const fields = [
 export function showEverything(api: MockApi) {
     const detail: DocumentDetail = { document: doc, run: current, stages: [stage("ocr"), stage("inference")], prediction };
     const history: History = { runs: [current], stages: { "run-1": detail.stages }, events: [event], decisions: [] };
-    const hit: SearchHit = { document: doc, page_number: 1, snippet: "Total <<amount>> due", rank: 1 };
+    const hit: SearchHit = { document: doc, page_number: 1, snippet: "Total <<amount>> due", rank: 1, in_filename: true, fields: [{ name: "iban", value: "SE4550000000058398257466" }] };
     const queue: ReviewQueue = {
         items: [{
             document: doc, predicted_type: "invoice", confidence: 0.91, review_required: true, reason_count: 2, document_reasons: low,

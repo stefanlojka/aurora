@@ -141,8 +141,8 @@ Details in the [threat model](security/threat-model.md).
   - [x] Step 2: a daily job deletes the files of failed uploads.
 - [x] **Integration clients learn when an approved result is withdrawn, and why** (2026-12-13): they poll a list of changes ([API](api/README.md#polling-for-changes), [plan](api/withdrawn-results.md)).
 - [x] **A client that polled `/results` could miss one of two overlapping approvals** (found and fixed 2026-12-13): approvals are now saved one after the other, with times in the same order.
-- [ ] **Search** ([plan](architecture/search.md)): part of an invoice number finds nothing, and values corrected by a reviewer and file names aren't searched (step 3).
-  - [x] Word forms and accents: "invoices" finds "invoice", "wikstrom" finds "Wikström" (2026-12-14, step 2)
+- [x] **Search** ([plan](architecture/search.md), 2026-12-14): finds other word forms ("invoices" finds "invoice"), ignores accents ("wikstrom" finds "Wikström"), and finds parts of numbers, values corrected by a reviewer, and file names.
+- [ ] The reason for deleting a document is part of the address, so nginx's error messages can contain it. Send it in the request body, like the search text.
 
 ## Frontend
 

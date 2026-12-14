@@ -6,7 +6,7 @@ import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink } from "react-router";
 import { ApiError, api, errorMessage } from "../api/client";
-import type { DocumentList, SearchResults } from "../api/types";
+import type { DocumentList, SearchHit, SearchResults } from "../api/types";
 import { DocumentCell, ErrorAlert, PROCESSING, PageTitle, StatusChip, formatBytes, formatDate, useWide } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
 
@@ -16,6 +16,17 @@ const SNIPPET = { fontFamily: "monospace", fontSize: 12 };
 function Snippet({ text }: { text: string }) {
     return <>{text.split(/(<<.*?>>)/g).map((part, i) =>
         part.startsWith("<<") ? <mark key={i}>{part.slice(2, -2)}</mark> : <span key={i}>{part}</span>)}</>;
+}
+
+/** Where the document matches: in its file name, in values, in the text of the page. */
+function Matches({ hit }: { hit: SearchHit }) {
+    return (
+        <Box sx={{ ...SNIPPET, overflowWrap: "anywhere" }}>
+            {hit.in_filename && <div><b>file name</b></div>}
+            {hit.fields.map((f) => <div key={f.name}><b>{f.name.replaceAll("_", " ")}:</b> {f.value}</div>)}
+            {hit.snippet && <div><Snippet text={hit.snippet} /></div>}
+        </Box>
+    );
 }
 
 function UploadPanel() {
@@ -138,7 +149,7 @@ export function DocumentsPage() {
             <PageTitle title="Documents" subtitle={docs.data ? `${docs.data.total} documents` : undefined} />
             {can("documents:upload") && <UploadPanel />}
             <Box component="form" onSubmit={(e) => { e.preventDefault(); hitPaging.setPage(0); setSearch(query.trim()); }} sx={{ display: "flex", gap: 1, mb: 2 }}>
-                <TextField size="small" fullWidth label="Full-text search in extracted text" placeholder='"Quotation marks" search exactly' value={query} onChange={(e) => setQuery(e.target.value)} />
+                <TextField size="small" fullWidth label="Search in text, values and file names" placeholder='"Quotation marks" search exactly' value={query} onChange={(e) => setQuery(e.target.value)} />
                 <Button type="submit" variant="outlined" sx={{ flexShrink: { xs: 0, md: 1 } }}>Search</Button>
                 {search && <Button sx={{ flexShrink: { xs: 0, md: 1 } }} onClick={() => { setSearch(""); setQuery(""); }}>Clear</Button>}
             </Box>
@@ -152,10 +163,10 @@ export function DocumentsPage() {
                             {(found?.items ?? []).map((h) => (
                                 <TableRow key={`${h.document.id}-${h.page_number}`} hover>
                                     <TableCell>
-                                        <DocumentCell to={`/documents/${h.document.id}`} filename={h.document.filename} details={[`page ${h.page_number}`]} />
-                                        {!wide && <Box sx={{ ...SNIPPET, mt: 0.5, overflowWrap: "anywhere" }}><Snippet text={h.snippet} /></Box>}
+                                        <DocumentCell to={`/documents/${h.document.id}`} filename={h.document.filename} details={h.page_number === null ? [] : [`page ${h.page_number}`]} />
+                                        {!wide && <Box sx={{ mt: 0.5 }}><Matches hit={h} /></Box>}
                                     </TableCell>
-                                    {wide && <><TableCell>{h.page_number}</TableCell><TableCell sx={SNIPPET}><Snippet text={h.snippet} /></TableCell></>}
+                                    {wide && <><TableCell>{h.page_number ?? "–"}</TableCell><TableCell><Matches hit={h} /></TableCell></>}
                                 </TableRow>
                             ))}
                             {found?.total === 0 && <TableRow><TableCell colSpan={wide ? 3 : 1}>No matches.</TableCell></TableRow>}

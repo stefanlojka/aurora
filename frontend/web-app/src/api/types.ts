@@ -178,7 +178,16 @@ export interface ReviewDecision {
 
 export interface History { runs: Run[]; stages: Record<string, Stage[]>; events: AuditEvent[]; decisions: ReviewDecision[] }
 
-export interface SearchHit { document: DocumentOut; page_number: number; snippet: string; rank: number }
+export interface FoundField { name: string; value: string }
+
+export interface SearchHit {
+    document: DocumentOut;
+    page_number: number | null; // null: the match isn't on a page
+    snippet: string;
+    rank: number;
+    in_filename: boolean;
+    fields: FoundField[];
+}
 
 export interface SearchResults { items: SearchHit[]; total: number }
 

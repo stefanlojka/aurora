@@ -166,7 +166,6 @@ def list_documents(
     *,
     status: str | None = None,
     document_type: str | None = None,
-    q: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[Document], int]:
@@ -176,8 +175,6 @@ def list_documents(
         stmt = stmt.where(Document.status == status)
     if document_type:
         stmt = stmt.where(Document.document_type == document_type)
-    if q:
-        stmt = stmt.where(Document.filename.ilike(f"%{q.replace('%', '')}%"))
     total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = session.scalars(
         stmt.order_by(Document.created_at.desc()).limit(min(limit, 200)).offset(offset)

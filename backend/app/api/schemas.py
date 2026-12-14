@@ -253,11 +253,20 @@ class SearchRequest(BaseModel):
     offset: int = Field(default=0, ge=0)
 
 
+class FoundField(BaseModel):
+    name: str
+    value: str
+
+
 class SearchHit(BaseModel):
+    """Where the typed text was found: in the page's text (`snippet`), in values or in the file name."""
+
     document: DocumentOut
-    page_number: int
+    page_number: int | None  # None: the match isn't on a page
     snippet: str
     rank: float
+    in_filename: bool
+    fields: list[FoundField]
 
 
 class SearchResults(BaseModel):

@@ -1,6 +1,6 @@
 # Plan: a search that finds what people mean
 
-**Status: steps 1 and 2 are done (2026-12-14), step 3 is planned.** "Today" below means before the change.
+**Status: done (2026-12-14).** "Today" below means before the change.
 
 ## Goal
 
@@ -35,7 +35,7 @@ The app sends the search as `POST /documents/search` with the text in the body, 
 
 **Found while building it:** when the database refuses a search, for example because it takes too long, the API logged the error together with the search text. The same could happen to page texts and field values, in the workers too. Database errors are now logged without such values.
 
-**What remains:** nginx always writes the full address into its own error messages. Two addresses can still hold free text: the file-name filter `GET /documents?q=`, which the web app doesn't use and step 3 can replace, and the reason for a deletion (`DELETE /documents/{id}?reason=`).
+**What remains:** nginx always writes the full address into its own error messages. One address can still hold free text: the reason for a deletion (`DELETE /documents/{id}?reason=`). The file-name filter `GET /documents?q=`, which the web app didn't use, was the other one; step 3 replaced it.
 
 ### 2. Word forms and accents
 
@@ -63,9 +63,9 @@ The search also looks in the extracted fields and the file names:
 
 - The typed text counts as one piece, without spaces and accents, from four characters on. It may stand anywhere in the value, so `255468` finds `INV/2023/255468`, and an IBAN is found with or without spaces.
 - A field's reviewed value counts if there is one, otherwise the predicted one. Rejected values and earlier runs don't count.
-- These results come first and say where the match is, for example "IBAN" or "file name". A page is listed once.
+- These results come first and say where the match is, for example "iban" or "file name". A page is listed once, and a file name's match is shown with the document's pages if those match too.
 
-Without an index this took 28 ms for 97,718 fields. I'd leave the index out until the collection is much larger; with one it took under 1 ms.
+There is no index for this yet. In the first attempt, which didn't ignore accents, the fields alone took 28 ms, and under 1 ms with an index. With the finished code a whole search takes 93 to 149 ms (15 searches, 20,622 pages, 97,718 fields). An index is worth adding when the collection is much larger.
 
 ## Risks
 
@@ -84,20 +84,21 @@ Each step is its own commit, with tests and documents.
 
 1. **The logs** (done). Small and independent. Test: after a search, neither nginx log contains the text.
 2. **Word forms and accents** (done). A migration, the query, the highlighted words. Tests: the word lists of this plan, Swedish and English; quotation marks, `or` and `-word`; exact matches first; paging without gaps or repeats.
-3. **Fields and file names.** Tests: part of a number, an IBAN with and without spaces, a corrected value, a rejected one, another group's document, characters such as `%` and `_`. In the app, each result says where the match is.
+3. **Fields and file names** (done). Tests: part of a number, an IBAN with and without spaces, a corrected value, a rejected one, another group's document, characters such as `%` and `_`. In the app, each result says where the match is.
 
 ## Done when
 
-- Every example in the first table finds its document.
+- Every example in the first table finds its document (done).
 - The search text is in no log (done).
-- [ADR 0003](../adr/0003-postgresql-and-object-storage.md), the [API overview](../api/README.md), the [threat model](../security/threat-model.md) and the [to-do list](../todo.md) match.
+- [ADR 0003](../adr/0003-postgresql-and-object-storage.md), the [API overview](../api/README.md), the [threat model](../security/threat-model.md) and the [to-do list](../todo.md) match (done).
 
 ## Known limits
 
 - **Some Swedish forms stay separate.** `fakturan` doesn't find "faktura", `avtalet` doesn't find "avtal", and `ansökan` and `ansökningar` don't find each other. Typing the shorter form helps for the first two.
 - **Short words have no other forms:** `taxes` finds "tax", but `tax` doesn't find "taxes".
 - **The Swedish part is tested with single words only.** All of AURORA's documents are in English, with some Swedish names.
-- **All words must be on the same page,** as today.
+- **All words must be on the same page,** as today. In values and file names, the whole typed text must stand together: `Nordvik 255468` doesn't combine a name and a number from two fields.
+- **Values are found as AURORA stores them:** a date as `2026-12-14`, an amount as `4822.50`. As written on the page, they are found in its text.
 - **Misread words** are only found if the beginning is right: "invoicc" is, "lnvoice" isn't.
 
 ## Alternatives

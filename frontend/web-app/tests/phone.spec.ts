@@ -36,7 +36,7 @@ for (const list of LISTS) {
         showEverything(api);
         await page.goto(list.path);
         if (list.search) {
-            await page.getByLabel(/^Full-text search/).fill(list.search);
+            await page.getByLabel(/^Search in text/).fill(list.search);
             await page.getByRole("button", { name: "Search" }).tap();
         }
         const row = page.getByRole("row").filter({ hasText: list.row[0] });

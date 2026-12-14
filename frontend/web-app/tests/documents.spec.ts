@@ -41,9 +41,9 @@ test("the list follows a document until it is processed", async ({ page, api, si
 test("a search match is shown as text, never as HTML", async ({ page, api, signIn }) => {
     await signIn("reader");
     api.on("GET /documents", listed())
-        .on("POST /documents/search", ok({ items: [{ document: document(), page_number: 2, snippet: "<img src=x onerror=alert(1)> <<Total>> 5", rank: 1 }], total: 1 }));
+        .on("POST /documents/search", ok({ items: [{ document: document(), page_number: 2, snippet: "<img src=x onerror=alert(1)> <<Total>> 5", rank: 1, in_filename: false, fields: [] }], total: 1 }));
     await page.goto("/documents");
-    await page.getByLabel(/^Full-text search/).fill(" total & tax ");
+    await page.getByLabel(/^Search in text/).fill(" total & tax ");
     await page.getByRole("button", { name: "Search" }).click();
     await expect(page.getByText("<img src=x onerror=alert(1)>")).toBeVisible();
     await expect(page.locator("mark")).toHaveText("Total");
@@ -54,13 +54,30 @@ test("a search match is shown as text, never as HTML", async ({ page, api, signI
     expect(new URL(page.url()).search).toBe("");
 });
 
+test("a search result says where the match is", async ({ page, api, signIn }) => {
+    await signIn("reader");
+    const hit = { document: document(), page_number: 2, snippet: "", rank: 0, in_filename: false, fields: [] };
+    api.on("GET /documents", listed()).on("POST /documents/search", ok({ items: [
+        { ...hit, fields: [{ name: "invoice_number", value: "INV/2023/255468" }, { name: "subject", value: "<b>Reminder</b>" }], snippet: "No <<255468>>" },
+        { ...hit, page_number: null, in_filename: true },
+    ], total: 2 }));
+    await page.goto("/documents");
+    await page.getByLabel(/^Search in text/).fill("255468");
+    await page.getByRole("button", { name: "Search" }).click();
+    const [both, name] = [page.getByRole("row").nth(1).getByRole("cell"), page.getByRole("row").nth(2).getByRole("cell")];
+    await expect(both.nth(1)).toHaveText("2");
+    await expect(both.nth(2)).toHaveText("invoice number: INV/2023/255468subject: <b>Reminder</b>No 255468");
+    await expect(name.nth(1)).toHaveText("–");
+    await expect(name.nth(2)).toHaveText("file name");
+});
+
 test("a search that is too short says so instead of showing older matches", async ({ page, api, signIn }) => {
     await signIn("reader");
     api.on("GET /documents", listed())
-        .on("POST /documents/search", ok({ items: [{ document: document(), page_number: 1, snippet: "<<Total>> 5", rank: 1 }], total: 1 }));
+        .on("POST /documents/search", ok({ items: [{ document: document(), page_number: 1, snippet: "<<Total>> 5", rank: 1, in_filename: false, fields: [] }], total: 1 }));
     await page.goto("/documents");
     for (const [query, shown] of [["total", "Total 5"], ["t", "Type at least two characters."]]) {
-        await page.getByLabel(/^Full-text search/).fill(query);
+        await page.getByLabel(/^Search in text/).fill(query);
         await page.getByRole("button", { name: "Search" }).click();
         await expect(page.getByRole("cell").last()).toHaveText(shown);
     }

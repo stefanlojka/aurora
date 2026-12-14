@@ -42,9 +42,13 @@ test("reviewer corrects a flagged IBAN and approves; the decision is audited", a
     await expect(row.getByText("in review")).toBeVisible({ timeout: 60_000 });
 
     // Its text can be searched now, also with another form of a word.
-    await page.getByLabel(/^Full-text search/).fill("invoicing");
+    await page.getByLabel(/^Search in text/).fill("invoicing");
     await page.getByRole("button", { name: "Search" }).click();
     await expect(page.locator("mark").first()).toHaveText(/^invoice/i);
+    await page.getByLabel(/^Search in text/).fill(tag); // part of its file name
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.getByRole("link", { name: filename })).toHaveCount(1);
+    await expect(page.getByRole("cell", { name: "file name" })).toBeVisible();
 
     // Open it from the review queue.
     await page.getByRole("link", { name: "Review" }).first().click();
@@ -86,6 +90,13 @@ test("reviewer corrects a flagged IBAN and approves; the decision is audited", a
     await expect(audit.getByRole("cell", { name: "review.correct_field" })).toBeVisible();
     await expect(audit.getByRole("cell", { name: "review.approve" })).toBeVisible();
     await expect(audit.getByRole("cell", { name: "routing.decided" })).toBeVisible();
+
+    // The corrected value can be found, although the page says something else.
+    await page.getByRole("link", { name: "Documents" }).first().click();
+    await page.getByLabel(/^Search in text/).fill("SE45 5000 0000 0583 9825 7466");
+    await page.getByRole("button", { name: "Search" }).click();
+    const found = page.getByRole("row", { name: new RegExp(filename) });
+    await expect(found.getByText("SE4550000000058398257466")).toBeVisible();
 });
 
 test("a finance-only user cannot see social-services documents", async ({ page, request }) => {

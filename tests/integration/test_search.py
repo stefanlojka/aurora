@@ -11,9 +11,10 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
 
+from app.core.db import utcnow
 from app.documents.models import Document
 from app.workflows import search_query
-from app.workflows.models import DocumentPage, ProcessingRun
+from app.workflows.models import DocumentPage, ExtractedField, ProcessingRun
 from tests.integration.conftest import _plain_url
 
 pytestmark = pytest.mark.integration
@@ -22,10 +23,10 @@ pytestmark = pytest.mark.integration
 @pytest.fixture
 def pages(session):
     """Stores one-page documents: pages("text", ...) -> their ids as strings."""
-    def make(*texts: str, group: str = "finance") -> list[str]:
+    def make(*texts: str, group: str = "finance", filename: str = "x.pdf") -> list[str]:
         ids = []
         for page_text in texts:
-            doc = Document(filename="page.pdf", content_type="application/pdf", size_bytes=1,
+            doc = Document(filename=filename, content_type="application/pdf", size_bytes=1,
                            sha256=uuid.uuid4().hex * 2, storage_key="none", access_group=group,
                            status="IN_REVIEW")
             session.add(doc)
@@ -40,6 +41,18 @@ def pages(session):
         session.commit()
         return ids
     return make
+
+
+@pytest.fixture
+def field(session):
+    """Adds a field to a stored document: field(id, "iban", "SE45...", status="corrected", ...)."""
+    def add(doc_id: str, name: str, value: str | None, *, run: ProcessingRun | None = None, **more) -> None:
+        run_id = run.id if run else session.get(Document, uuid.UUID(doc_id)).current_run_id
+        session.add(ExtractedField(**{
+            "run_id": run_id, "document_id": uuid.UUID(doc_id), "name": name, "data_type": "string",
+            "value": value, "page_number": 1, "extractor_version": "test", **more}))
+        session.commit()
+    return add
 
 
 @pytest.fixture
@@ -79,7 +92,7 @@ def test_other_forms_of_a_word_are_found(session, typed, page):
 
 @pytest.mark.parametrize(("typed", "page"), [
     ("Ostergatan", "Östergatan"), ("Östergatan", "Ostergatan"), ("ÖSTERGATAN", "östergatan"),
-    ("wikstrom", "Wikström"), ("Åke", "ake"), ("rum ö12", "Rum O12"), ("cafe-könig", "Café-Konig"),
+    ("wikstrom", "Wikström"), ("Wikstro\u0308m", "Wikström"), ("Åke", "ake"), ("rum ö12", "Rum O12"), ("cafe-könig", "Café-Konig"),
 ])
 def test_accents_are_ignored(session, typed, page):
     assert matches(session, typed, page) == (True, True)
@@ -131,6 +144,91 @@ def test_other_groups_documents_stay_hidden(pages, search):
     for typed in ("certificate", "wikstrom"):
         assert len(search(typed)) == 1
         assert search(typed, "social") == []
+
+
+def where(hits: list[dict]) -> list[tuple]:
+    return [(h["page_number"], h["snippet"] != "", h["in_filename"], [f["name"] for f in h["fields"]]) for h in hits]
+
+
+@pytest.mark.parametrize(("value", "typed"), [
+    ("INV/2023/255468", "255468"), ("INV/2023/255468", "inv/2023"), ("INV/2023/255468", '"2023/2554"'),
+    ("SE9068113405079547758191", "SE90 6811 3405 0795 4775 8191"), ("SE9068113405079547758191", "4775 8191"),
+    ("SE90 6811 3405", "se9068113405"), ("Anna Wikström", "anna wikstrom"), ("Anna Wikstrom", "Wikström"),
+    ("Anna Wikström", "Wikstro\u0308m"), ("50%_off", "50%_"),
+])
+def test_part_of_a_value_is_found(pages, field, search, value, typed):
+    (doc,) = pages("nothing here")
+    field(doc, "invoice_number", value)
+    (hit,) = search(typed)
+    assert hit["fields"] == [{"name": "invoice_number", "value": value}]
+    assert where([hit]) == [(1, False, False, ["invoice_number"])]
+    assert search(typed, "social") == []
+
+
+@pytest.mark.parametrize("typed", ["468", "4 6 8", "%%%%", "____", "INV%255468", "255469"])
+def test_other_text_finds_no_value(pages, field, search, typed):
+    (doc,) = pages("nothing here")
+    field(doc, "invoice_number", "INV/2023/255468")
+    assert search(typed) == []
+
+
+def test_the_reviewers_decision_counts(pages, field, search):
+    corrected, confirmed, rejected = pages("a", "b", "c")
+    field(corrected, "vendor_name", "Nordvlk", status="corrected", final_value="Nordvik")
+    field(confirmed, "vendor_name", "Sundbyberg", status="confirmed", final_value="Sundbyberg")
+    field(rejected, "vendor_name", "Malmberg", status="rejected", final_value=None)
+    (hit,) = search("nordvik")
+    assert ids([hit]) == [corrected] and hit["fields"] == [{"name": "vendor_name", "value": "Nordvik"}]
+    assert search("nordvlk") == []
+    assert ids(search("sundby")) == [confirmed]
+    assert search("malmberg") == []
+
+
+def test_values_of_earlier_runs_are_not_found(session, pages, field, search):
+    (doc,) = pages("nothing here")
+    earlier = ProcessingRun(document_id=uuid.UUID(doc), run_number=2, trigger="reprocess", status="failed")
+    session.add(earlier)
+    session.flush()
+    field(doc, "vendor_name", "Nordvik", run=earlier)
+    assert search("nordvik") == []
+
+
+def test_file_names_are_found(session, pages, search):
+    (doc,) = pages("nothing here", filename="Årsavtal 2026_final.pdf")
+    for typed in ("arsavtal", "2026_fin", "avtal 2026", "ÅRSAVTAL"):
+        assert where(search(typed)) == [(None, False, True, [])], typed
+        assert search(typed, "social") == []
+    # macOS stores accents as characters of their own.
+    (from_a_mac,) = pages("nothing here", filename="Wikstro\u0308m.pdf")
+    assert ids(search("Wikström")) == ids(search("wikstrom")) == [from_a_mac]
+    # Also while a document waits to be processed.
+    session.get(Document, uuid.UUID(doc)).current_run_id = None
+    session.commit()
+    assert ids(search("arsavtal")) == [doc]
+    session.get(Document, uuid.UUID(doc)).deleted_at = utcnow()
+    session.commit()
+    assert search("arsavtal") == []
+
+
+def test_a_page_is_listed_once(pages, field, search):
+    """Values and file names first, and a file name's match with the document's pages."""
+    text_only, with_value = pages("Nordvik, Nordvik, Nordvik", "From Nordvik")
+    field(with_value, "vendor_name", "Nordvik Bygg")
+    field(with_value, "applicant_name", "Eva Nordvik")
+    (named,) = pages("To Nordvik", filename="nordvik.pdf")
+    (elsewhere,) = pages("To Nordvik", filename="nordvik.pdf")
+    field(elsewhere, "vendor_name", "Nordvik", page_number=None)  # a reviewer typed it in
+    hits = search("nordvik")
+    assert len(hits) == 5 and ids(hits)[-1] == text_only
+    by_document = {doc: where([h for h in hits if h["document"]["id"] == doc]) for doc in ids(hits)}
+    assert by_document == {
+        with_value: [(1, True, False, ["applicant_name", "vendor_name"])],
+        named: [(1, True, True, [])],
+        elsewhere: [(1, True, True, []), (None, False, True, ["vendor_name"])],
+        text_only: [(1, True, False, [])],
+    }
+    paged = [h for offset in range(0, 6, 2) for h in search("nordvik", limit=2, offset=offset)]
+    assert paged == hits
 
 
 def test_the_migration_keeps_existing_pages_searchable(database):

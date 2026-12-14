@@ -9,7 +9,7 @@ The system stores two kinds of data. Binary documents are immutable, up to 15 Mi
 ## Decision
 
 - **PostgreSQL 17** holds all metadata, workflow state and the audit log. The schema is managed by Alembic, and CI checks it for drift. An append-only trigger protects `audit_events`.
-- **Full-text search in PostgreSQL.** A generated `tsvector` column on `document_pages` and `websearch_to_tsquery` serve search, with `ts_headline` for snippets. Since 2026-12-14 accents are ignored, and a word also matches the beginning of other words, after it is shortened to its English and Swedish stem ([plan and measurements](../architecture/search.md)). Authorization is applied in the same SQL query.
+- **Full-text search in PostgreSQL.** A generated `tsvector` column on `document_pages` and `websearch_to_tsquery` serve search, with `ts_headline` for snippets. Since 2026-12-14 accents are ignored, and a word also matches the beginning of other words, after it is shortened to its English and Swedish stem ([plan and measurements](../architecture/search.md)). The same query looks for the typed text in field values and file names, without an index so far. Authorization is applied in the same SQL query.
 - **Object storage through the S3 API** (boto3), with three buckets:
   - `originals`: `documents/{id}/original/{sha256}`, written once.
   - `derived`: `documents/{id}/runs/{run}/…`, per processing run (page PNGs and `ocr.json` with word boxes).

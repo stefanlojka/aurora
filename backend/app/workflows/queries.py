@@ -5,7 +5,23 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, cast, func, select
+from sqlalchemy import (
+    ColumnElement,
+    CompoundSelect,
+    Float,
+    Integer,
+    Select,
+    Uuid,
+    and_,
+    case,
+    cast,
+    func,
+    literal,
+    null,
+    or_,
+    select,
+    union_all,
+)
 from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session
 
@@ -156,55 +172,143 @@ def history(session: Session, principal: Principal, document_id: uuid.UUID) -> d
 def search(
     session: Session, principal: Principal, query: str, *, limit: int = 20, offset: int = 0
 ) -> tuple[list[dict], int]:
-    """Full-text search over OCR text of current runs, filtered by document access.
+    """Pages of current runs whose text has the words, also in other forms (`search_query`), or
+    with a field value that contains the typed text; and documents whose file name contains it.
 
-    It also finds other forms of the words (`search_query`). Pages with the words as typed
-    come first.
-
-    The authorization filter is part of the SQL query itself, so results the
-    principal may not see are never loaded.
+    Matching values and file names come first, then pages with the words as typed. The
+    authorization filter is part of the SQL query itself, so results the principal may not see
+    are never loaded.
     """
     access.require(principal, Permission.DOCUMENT_READ)
     typed = search_query.build(session, query)
     tsquery = cast(typed.broad, TSQUERY)
-    as_typed = DocumentPage.search_vector.op("@@")(cast(typed.exact, TSQUERY))
+    found = _found(query, tsquery, cast(typed.exact, TSQUERY)).subquery()
+    # A page can be found in several ways but is listed once.
+    document = (found.c.document_id, found.c.run_id)
+    place = (
+        select(
+            found.c.document_id,
+            found.c.run_id,
+            found.c.page,
+            func.bool_or(found.c.in_text).label("in_text"),
+            func.bool_or(found.c.as_typed).label("as_typed"),
+            func.max(found.c.rank).label("rank"),
+            func.array_remove(func.array_agg(found.c.field_id), None).label("field_ids"),
+            # Of the whole document, so that a file name's match is shown with its pages.
+            func.bool_or(func.bool_or(found.c.in_filename)).over(partition_by=document).label("in_filename"),
+            func.count().over(partition_by=document).label("places"),
+        )
+        .group_by(found.c.document_id, found.c.run_id, found.c.page)
+        .subquery()
+    )
     stmt = (
         select(
             Document,
-            DocumentPage.page_number,
-            func.ts_headline(
-                search_query.CONFIG,
-                DocumentPage.text,
-                tsquery,
-                "MaxFragments=2, MaxWords=18, MinWords=6, StartSel=<<, StopSel=>>",
+            place.c.page,
+            place.c.in_filename,
+            place.c.field_ids,
+            case(
+                (
+                    place.c.in_text,
+                    func.ts_headline(
+                        search_query.CONFIG,
+                        DocumentPage.text,
+                        tsquery,
+                        "MaxFragments=2, MaxWords=18, MinWords=6, StartSel=<<, StopSel=>>",
+                    ),
+                ),
+                else_="",
             ).label("snippet"),
-            func.ts_rank(DocumentPage.search_vector, tsquery).label("rank"),
+            place.c.rank,
         )
+        .select_from(place)
         .join(
-            DocumentPage,
+            Document,
             and_(
-                DocumentPage.document_id == Document.id,
-                DocumentPage.run_id == Document.current_run_id,
+                Document.id == place.c.document_id,
+                # Not `==`: a document that was never processed is found by its file name.
+                Document.current_run_id.is_not_distinct_from(place.c.run_id),
             ),
         )
-        .where(DocumentPage.search_vector.op("@@")(tsquery))
+        .outerjoin(
+            DocumentPage,
+            and_(DocumentPage.run_id == place.c.run_id, DocumentPage.page_number == place.c.page),
+        )
     )
+    # A file name's own row is only needed when nothing else was found in the document.
+    stmt = stmt.where(or_(place.c.page.is_not(None), place.c.places == 1, _any(place.c.field_ids)))
     stmt = access.scope(stmt, principal)
     # Count without the (expensive) snippet column; the same filters apply.
     total = session.scalar(
-        select(func.count()).select_from(stmt.with_only_columns(DocumentPage.id).subquery())
+        select(func.count()).select_from(stmt.with_only_columns(place.c.document_id).subquery())
     ) or 0
     page = stmt.order_by(
-        as_typed.desc(),
-        func.ts_rank(DocumentPage.search_vector, tsquery).desc(),
+        or_(place.c.in_filename, _any(place.c.field_ids)).desc(),
+        place.c.as_typed.desc(),
+        place.c.rank.desc(),
         Document.id,
-        DocumentPage.page_number,
+        place.c.page.nulls_first(),
     ).limit(min(limit, 100)).offset(offset)
+    rows = session.execute(page).all()
+    # Only fields of documents that passed the filter above.
+    fields = {f.id: f for f in session.scalars(
+        select(ExtractedField).where(ExtractedField.id.in_([i for r in rows for i in r.field_ids]))
+    )}
     hits = [
-        {"document": doc, "page_number": pn, "snippet": snippet, "rank": float(rank)}
-        for doc, pn, snippet, rank in session.execute(page)
+        {
+            "document": r.Document,
+            "page_number": r.page,
+            "snippet": r.snippet,
+            "rank": float(r.rank),
+            "in_filename": r.in_filename,
+            "fields": [
+                {"name": f.name, "value": f.value if f.status == "pending" else f.final_value}
+                for f in sorted((fields[i] for i in r.field_ids), key=lambda f: f.name)
+            ],
+        }
+        for r in rows
     ]
     return hits, total
+
+
+def _any(array: ColumnElement) -> ColumnElement:
+    return func.cardinality(array) > 0
+
+
+def _found(query: str, broad: ColumnElement, exact: ColumnElement) -> CompoundSelect | Select:
+    """Every place with a match, one row per page text, field and file name, for every user's
+    documents: the caller must filter them. Fields without a page and file names have no page."""
+    no, zero, no_field = literal(False), literal(0.0, Float), null().cast(Uuid)
+    vector = DocumentPage.search_vector
+    places = [
+        select(
+            DocumentPage.document_id.label("document_id"),
+            DocumentPage.run_id.label("run_id"),
+            DocumentPage.page_number.label("page"),
+            literal(True).label("in_text"),
+            vector.op("@@")(exact).label("as_typed"),
+            cast(func.ts_rank(vector, broad), Float).label("rank"),
+            no.label("in_filename"),
+            no_field.label("field_id"),
+        ).where(vector.op("@@")(broad))
+    ]
+    # What the API shows as the field's value: the reviewer's decision, if there is one.
+    # A rejected value is gone.
+    value = case(
+        (ExtractedField.status == "pending", ExtractedField.value), else_=ExtractedField.final_value
+    )
+    in_value = search_query.contains(value, query)
+    in_filename = search_query.contains(Document.filename, query)
+    if in_value is not None and in_filename is not None:
+        places.append(
+            select(ExtractedField.document_id, ExtractedField.run_id, ExtractedField.page_number,
+                   no, no, zero, no, ExtractedField.id).where(in_value)
+        )
+        places.append(
+            select(Document.id, Document.current_run_id, null().cast(Integer),
+                   no, no, zero, literal(True), no_field).where(in_filename)
+        )
+    return union_all(*places)
 
 
 def review_queue(

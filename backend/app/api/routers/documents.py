@@ -82,15 +82,13 @@ async def upload_document(
 def list_documents(
     status: str | None = None,
     document_type: str | None = None,
-    q: str | None = Query(default=None, max_length=200),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
 ) -> DocumentList:
     items, total = documents.list_documents(
-        session, principal, status=status, document_type=document_type, q=q, limit=limit,
-        offset=offset,
+        session, principal, status=status, document_type=document_type, limit=limit, offset=offset,
     )
     predicted = queries.predicted_types(session, items)
     return DocumentList(
@@ -108,7 +106,8 @@ def search(
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
 ) -> SearchResults:
-    """Full-text search over extracted text; only documents the caller may read are returned.
+    """Search in page texts, field values and file names; only documents the caller may read are
+    returned.
 
     A POST because what people search for, such as a patient's name, would end up in the web
     server's log as part of the address.
@@ -120,6 +119,8 @@ def search(
             page_number=h["page_number"],
             snippet=h["snippet"],
             rank=h["rank"],
+            in_filename=h["in_filename"],
+            fields=h["fields"],
         )
         for h in rows
     ]

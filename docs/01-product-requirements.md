@@ -128,7 +128,7 @@ As of 2026-12-14. The sections above are the original requirements; this one say
 
 | Goal | State |
 |---|---|
-| Semantic search using embeddings | Not built. Search is PostgreSQL full-text search over the recognised text, with word forms |
+| Semantic search using embeddings | Not built. Search is PostgreSQL full-text search over the recognised text, with word forms, plus field values and file names |
 | RAG assistant with citations | Not built |
 | Drift monitoring | Partly: an alert when the share of documents needing review rises above 60%, and prediction metrics per model version |
 | Retraining from corrections | Partly: export and training by command, no workflow |
