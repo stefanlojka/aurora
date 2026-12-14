@@ -247,7 +247,7 @@ def test_audit_log_is_append_only(client, auth, session, users):
 def test_document_deletion_removes_content_but_keeps_audit(client, auth, invoice_in_review, session, storage):
     doc_id = invoice_in_review
     key = client.get(f"/api/v1/documents/{doc_id}", headers=auth("admin")).json()["document"]["sha256"]
-    r = client.delete(f"/api/v1/documents/{doc_id}?reason=data subject request", headers=auth("admin"))
+    r = client.post(f"/api/v1/documents/{doc_id}/delete", json={"reason": "data subject request"}, headers=auth("admin"))
     assert r.status_code == 200, r.text
     assert client.get(f"/api/v1/documents/{doc_id}", headers=auth("admin")).status_code == 404
     assert not storage.exists(storage.buckets.originals, f"documents/{doc_id}/original/{key}")
@@ -255,6 +255,17 @@ def test_document_deletion_removes_content_but_keeps_audit(client, auth, invoice
     deleted = session.scalar(select(AuditEvent).where(AuditEvent.action == "document.deleted",
                                                       AuditEvent.resource_id == str(uuid.UUID(doc_id))))
     assert deleted is not None
+    assert deleted.details["reason"] == "data subject request"
+
+
+def test_deleting_needs_a_reason_in_the_request_body(client, auth, invoice_in_review):
+    """In the address, the reason would end up in the web server's logs."""
+    path = f"/api/v1/documents/{invoice_in_review}"
+    for body in (None, {}, {"reason": "no"}, {"reason": "x" * 501}):
+        r = client.post(f"{path}/delete?reason=data+subject+request", json=body, headers=auth("admin"))
+        assert r.status_code == 422, r.text
+    assert client.delete(f"{path}?reason=data+subject+request", headers=auth("admin")).status_code == 405
+    assert client.get(path, headers=auth("admin")).status_code == 200
 
 
 def test_deleting_a_reviewed_document_keeps_who_decided_but_not_what(client, auth, invoice_in_review, session):
@@ -268,7 +279,7 @@ def test_deleting_a_reviewed_document_keeps_who_decided_but_not_what(client, aut
     assert session.scalar(select(func.count()).select_from(ApprovedResult)) == 1
     session.rollback()
 
-    r = client.delete(f"/api/v1/documents/{doc_id}?reason=data subject request", headers=auth("admin"))
+    r = client.post(f"/api/v1/documents/{doc_id}/delete", json={"reason": "data subject request"}, headers=auth("admin"))
     assert r.status_code == 200, r.text
     decisions = session.scalars(select(ReviewDecision)).all()
     assert {d.id: (d.action, d.target, d.reviewer_label) for d in decisions} == before

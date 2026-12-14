@@ -29,7 +29,7 @@ def in_review(client, auth, dispatcher, production_model):
 
 
 def delete(client, auth, doc_id):
-    assert client.delete(f"/api/v1/documents/{doc_id}?reason=test", headers=auth("admin")).status_code == 200
+    assert client.post(f"/api/v1/documents/{doc_id}/delete", json={"reason": "test"}, headers=auth("admin")).status_code == 200
 
 
 def get(client, auth, who="integration", **params):

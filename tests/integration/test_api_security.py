@@ -94,8 +94,8 @@ def test_reader_cannot_review_or_delete(client, auth):
     doc_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["document"]["id"]
     assert client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("reader"),
                        json={}).status_code == 403
-    assert client.delete(f"/api/v1/documents/{doc_id}?reason=cleanup", headers=auth("reader")).status_code == 403
-    assert client.delete(f"/api/v1/documents/{doc_id}?reason=cleanup", headers=auth("finance")).status_code == 403
+    assert client.post(f"/api/v1/documents/{doc_id}/delete", json={"reason": "cleanup"}, headers=auth("reader")).status_code == 403
+    assert client.post(f"/api/v1/documents/{doc_id}/delete", json={"reason": "cleanup"}, headers=auth("finance")).status_code == 403
 
 
 def test_download_is_audited(client, auth, session):

@@ -142,7 +142,7 @@ Details in the [threat model](security/threat-model.md).
 - [x] **Integration clients learn when an approved result is withdrawn, and why** (2026-12-13): they poll a list of changes ([API](api/README.md#polling-for-changes), [plan](api/withdrawn-results.md)).
 - [x] **A client that polled `/results` could miss one of two overlapping approvals** (found and fixed 2026-12-13): approvals are now saved one after the other, with times in the same order.
 - [x] **Search** ([plan](architecture/search.md), 2026-12-14): finds other word forms ("invoices" finds "invoice"), ignores accents ("wikstrom" finds "Wikström"), and finds parts of numbers, values corrected by a reviewer, and file names.
-- [ ] The reason for deleting a document is part of the address, so nginx's error messages can contain it. Send it in the request body, like the search text.
+- [x] **The reason for deleting a document** was part of the address, so nginx's error messages could contain it. It is now sent in the request body, like the search text, and a test checks that no address takes free text (2026-12-14).
 
 ## Frontend
 

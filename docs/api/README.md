@@ -63,7 +63,7 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 | `GET /documents/{id}/history` | All runs, review decisions and audit events |
 | `GET /documents/{id}/pages`, `…/pages/{n}/image`, `…/content` | Page list, rendered page PNG, original file (downloads are audited) |
 | `POST /documents/{id}/reprocess` | New run (for example after a model promotion or a failure) |
-| `DELETE /documents/{id}?reason=` | Delete content and personal data, keep the audit trail (admin) |
+| `POST /documents/{id}/delete` | `{"reason"}` (3 to 500 characters): delete content and personal data, keep the audit trail and the reason (admin). A POST for the same cause as the search: the reason is free text |
 | `GET /review/queue?limit=&offset=` | `{items, total}`: documents in `IN_REVIEW` with reasons, flagged first, then oldest first (`limit` up to 200, default 50) |
 | `POST /documents/{id}/review/fields/{field_id}` | `{"action": "confirm" \| "correct" \| "reject", "value"?, "comment"?}` |
 | `POST /documents/{id}/review/classification` | Change the document type. Fields are aligned with the new type's schema (fields it lacks are dropped, its fields are added empty for the reviewer to fill); extraction is not re-run. |

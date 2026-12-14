@@ -60,7 +60,6 @@ export const api = {
         (await request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) })).json() as Promise<T>,
     patch: async <T>(path: string, body: unknown) =>
         (await request<T>(path, { method: "PATCH", body: JSON.stringify(body) })).json() as Promise<T>,
-    del: async <T>(path: string) => (await request<T>(path, { method: "DELETE" })).json() as Promise<T>,
     upload: async <T>(path: string, form: FormData) => (await request<T>(path, { method: "POST", body: form })).json() as Promise<T>,
     blob: async (path: string) => (await request<Blob>(path)).blob(),
 };

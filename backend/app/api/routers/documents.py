@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import current_principal, dispatcher_dep, settings_dep, storage_dep
 from app.api.schemas import (
+    DeleteRequest,
     DocumentDetail,
     DocumentList,
     DocumentListItem,
@@ -250,14 +251,17 @@ def reprocess(
     return RunOut.model_validate(run)
 
 
-@router.delete("/{document_id}", status_code=200)
+@router.post("/{document_id}/delete")
 def delete_document(
     document_id: uuid.UUID,
-    reason: str = Query(min_length=3, max_length=500),
+    body: DeleteRequest,
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
     storage: ObjectStorage = Depends(storage_dep),
 ) -> dict:
-    """Delete the original, derived artifacts and extracted personal data (admin only)."""
-    removed = retention.delete_document(session, storage, principal, document_id, reason)
+    """Delete the original, derived artifacts and extracted personal data (admin only).
+
+    A POST, because the reason is free text: in the address, it would end up in web server logs.
+    """
+    removed = retention.delete_document(session, storage, principal, document_id, body.reason)
     return {"deleted": True, "objects_removed": removed}

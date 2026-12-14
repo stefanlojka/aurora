@@ -147,7 +147,7 @@ def test_files_stored_while_their_document_was_deleted_are_removed(
     doc_id, extract = r["document"]["id"], ocr_tasks.ocr.extract
 
     def deleted_meanwhile(*args, **kwargs):
-        deleted = client.delete(f"/api/v1/documents/{doc_id}?reason=wrong+file", headers=auth("admin"))
+        deleted = client.post(f"/api/v1/documents/{doc_id}/delete", json={"reason": "wrong file"}, headers=auth("admin"))
         assert deleted.status_code < 300, deleted.text
         return extract(*args, **kwargs)
 

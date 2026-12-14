@@ -35,7 +35,7 @@ The app sends the search as `POST /documents/search` with the text in the body, 
 
 **Found while building it:** when the database refuses a search, for example because it takes too long, the API logged the error together with the search text. The same could happen to page texts and field values, in the workers too. Database errors are now logged without such values.
 
-**What remains:** nginx always writes the full address into its own error messages. One address can still hold free text: the reason for a deletion (`DELETE /documents/{id}?reason=`). The file-name filter `GET /documents?q=`, which the web app didn't use, was the other one; step 3 replaced it.
+**Error messages:** nginx always writes the full address into its own error messages, so no address may hold free text. Two others did: the file-name filter `GET /documents?q=`, which the web app didn't use and step 3 replaced, and the reason for a deletion, which is now sent in the body too (2026-12-14).
 
 ### 2. Word forms and accents
 

@@ -327,8 +327,8 @@ def test_a_crash_on_the_last_attempt_fails_the_document(client, auth, session):
 def test_a_message_for_a_deleted_document_is_skipped(client, auth, session):
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
     doc_id = r["document"]["id"]
-    deleted = client.request("DELETE", f"/api/v1/documents/{doc_id}", headers=auth("admin"),
-                             params={"reason": "test"})
+    deleted = client.post(f"/api/v1/documents/{doc_id}/delete", headers=auth("admin"),
+                          json={"reason": "test"})
     assert deleted.status_code < 300, deleted.text
     assert processing.begin_stage(session, uuid.UUID(r["run_id"]), "ocr", get_settings()) is None
     stage = _stage(session, r["run_id"], "ocr")
@@ -350,7 +350,7 @@ def test_a_document_deleted_during_a_stage_gets_nothing_back(
     ticket = processing.begin_stage(session, uuid.UUID(run_id), stage, settings)
     output = (ocr_tasks.extract_text if stage == "ocr" else inference_tasks.predict)(ticket)
     sent = len(dispatcher.sent)
-    r = client.request("DELETE", f"/api/v1/documents/{doc_id}", headers=auth("admin"), params={"reason": "test"})
+    r = client.post(f"/api/v1/documents/{doc_id}/delete", headers=auth("admin"), json={"reason": "test"})
     assert r.status_code < 300, r.text
     session.expire_all()
     status = session.get(Document, uuid.UUID(doc_id)).status

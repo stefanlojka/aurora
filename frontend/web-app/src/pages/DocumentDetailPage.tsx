@@ -48,7 +48,7 @@ export function DocumentDetailPage() {
     });
     const save = useMutation({ mutationFn: (filename: string) => download(id, filename) });
     const remove = useMutation({
-        mutationFn: () => api.del(`/documents/${id}?reason=${encodeURIComponent(deleteReason)}`),
+        mutationFn: () => api.post(`/documents/${id}/delete`, { reason: deleteReason }),
         onSuccess: () => navigate("/documents"),
     });
 

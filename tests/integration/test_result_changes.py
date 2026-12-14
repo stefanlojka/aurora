@@ -96,7 +96,7 @@ def test_approval_replacement_and_rejection(client, auth, dispatcher, in_review,
 def test_a_document_that_was_never_published_is_not_announced(client, auth, in_review, session):
     rejected, deleted = in_review(), in_review("invoice-supplier-b.pdf")
     decide(client, auth, rejected, "reject", reason="Not a genuine invoice")
-    assert client.delete(f"/api/v1/documents/{deleted}?reason=test", headers=auth("admin")).status_code == 200
+    assert client.post(f"/api/v1/documents/{deleted}/delete", json={"reason": "test"}, headers=auth("admin")).status_code == 200
     assert changes(session) == []
     assert withdrawals(session) == []
 
@@ -104,7 +104,7 @@ def test_a_document_that_was_never_published_is_not_announced(client, auth, in_r
 def test_deletion_withdraws_the_result(client, auth, in_review, session):
     doc_id = in_review()
     decide(client, auth, doc_id, "approve")
-    assert client.delete(f"/api/v1/documents/{doc_id}?reason=test", headers=auth("admin")).status_code == 200
+    assert client.post(f"/api/v1/documents/{doc_id}/delete", json={"reason": "test"}, headers=auth("admin")).status_code == 200
     assert changes(session) == [(2, doc_id, "withdrawn", "deleted")]
     assert withdrawals(session) == [(doc_id, "deleted", 2, "admin@aurora.example")]
 
@@ -114,7 +114,7 @@ def test_deleting_a_rejected_document_keeps_the_first_reason(client, auth, dispa
     decide(client, auth, doc_id, "approve")
     reprocess(client, auth, dispatcher, doc_id)
     decide(client, auth, doc_id, "reject", reason="Not a genuine invoice")
-    assert client.delete(f"/api/v1/documents/{doc_id}?reason=test", headers=auth("admin")).status_code == 200
+    assert client.post(f"/api/v1/documents/{doc_id}/delete", json={"reason": "test"}, headers=auth("admin")).status_code == 200
     assert changes(session) == [(2, doc_id, "withdrawn", "rejected")]
 
 

@@ -151,7 +151,7 @@ test("each role gets only its own actions", async ({ page, api, signIn }) => {
 test("deleting needs a reason, which reaches the API unchanged", async ({ page, api, signIn }) => {
     await signIn("admin");
     show(api, document());
-    api.on("DELETE /documents/doc-1", ok({})).on("GET /documents", listed());
+    api.on("POST /documents/doc-1/delete", ok({})).on("GET /documents", listed());
     await page.goto("/documents/doc-1");
     await page.getByRole("button", { name: "Delete" }).click();
     const confirm = page.getByRole("dialog").getByRole("button", { name: "Delete" });
@@ -159,7 +159,9 @@ test("deleting needs a reason, which reaches the API unchanged", async ({ page, 
     await page.getByLabel(/^Reason/).fill("wrong file & group?");
     await confirm.click();
     await expect(page).toHaveURL(/\/documents$/);
-    expect(api.sent("DELETE /documents/doc-1")[0].query.get("reason")).toBe("wrong file & group?");
+    const [sent] = api.sent("POST /documents/doc-1/delete");
+    expect(sent.body).toEqual({ reason: "wrong file & group?" });
+    expect([...sent.query]).toEqual([]);
 });
 
 test("a failed download is reported", async ({ page, api, signIn }) => {

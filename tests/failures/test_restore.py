@@ -136,7 +136,7 @@ def test_a_backup_from_before_an_update_can_be_restored(stack, private_key):
     later = stack.upload(small_document())
     stack.finish(later, 60)
     with stack.client("admin") as admin:
-        assert admin.delete(f"/documents/{document}", params={"reason": "restore test"}).status_code == 200
+        assert admin.post(f"/documents/{document}/delete", json={"reason": "restore test"}).status_code == 200
         assert latest_change(admin, document) == ("withdrawn", "deleted")
 
     run_script("restore.sh", backup, "--yes", stdin=private_key)
