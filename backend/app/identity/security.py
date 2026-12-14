@@ -22,6 +22,10 @@ _DUMMY_HASH = _hasher.hash("timing-equaliser")
 
 API_KEY_PREFIX = "ak_"
 
+# A clock that is corrected by a fraction of a second, or two servers whose clocks differ
+# slightly, make a token that was just issued look as if it came from the future.
+CLOCK_TOLERANCE = timedelta(seconds=10)
+
 
 def hash_password(password: str) -> str:
     return _hasher.hash(password)
@@ -61,6 +65,7 @@ def decode_access_token(settings: Settings, token: str) -> tuple[uuid.UUID, int]
             algorithms=["HS256"],
             audience=settings.jwt_audience,
             issuer=settings.jwt_issuer,
+            leeway=CLOCK_TOLERANCE,
             options={"require": ["exp", "iat", "sub", "iss", "aud", "ver"]},
         )
         if not isinstance(claims["ver"], int):

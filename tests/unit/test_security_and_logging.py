@@ -1,10 +1,12 @@
 import json
 import logging
 import uuid
+from datetime import timedelta
 
 import pytest
 
 from app.core.config import Settings
+from app.core.db import utcnow
 from app.core.errors import Unauthenticated
 from app.core.logging import JsonFormatter, mask
 from app.identity import security
@@ -32,6 +34,25 @@ def test_token_roundtrip_and_tamper_detection():
     other = settings(jwt_secret="another-secret-of-sufficient-length-0123456789")
     with pytest.raises(Unauthenticated):
         security.decode_access_token(other, token)
+
+
+@pytest.mark.parametrize(("issued", "accepted"), [
+    (timedelta(seconds=5), True),  # the clock was set back since, or another server issued it
+    (timedelta(seconds=60), False),
+    (-timedelta(minutes=60, seconds=5), True),  # just expired
+    (-timedelta(minutes=60, seconds=60), False),
+])
+def test_a_small_clock_difference_doesnt_refuse_a_token(monkeypatch, issued, accepted):
+    s = settings(access_token_ttl_minutes=60)
+    now = utcnow()
+    monkeypatch.setattr(security, "utcnow", lambda: now + issued)
+    uid = uuid.uuid4()
+    token, _ = security.create_access_token(s, uid, "reviewer", 0)
+    if accepted:
+        assert security.decode_access_token(s, token) == (uid, 0)
+    else:
+        with pytest.raises(Unauthenticated):
+            security.decode_access_token(s, token)
 
 
 def test_a_token_without_a_version_is_refused():
