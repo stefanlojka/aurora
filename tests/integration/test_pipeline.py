@@ -179,12 +179,12 @@ def test_invalid_iban_routes_to_review_with_reason(client, auth, dispatcher, ses
 def test_search_respects_document_access(client, auth, dispatcher, production_model):
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
     process(r["run_id"], dispatcher)
-    found = client.get("/api/v1/documents/search?q=invoice", headers=auth("reader")).json()
+    found = client.post("/api/v1/documents/search", json={"q": "invoice"}, headers=auth("reader")).json()
     hits = found["items"]
     assert found["total"] == 1
     assert [h["document"]["id"] for h in hits] == [r["document"]["id"]]
     assert hits[0]["snippet"]
-    empty = client.get("/api/v1/documents/search?q=invoice", headers=auth("social")).json()
+    empty = client.post("/api/v1/documents/search", json={"q": "invoice"}, headers=auth("social")).json()
     assert empty == {"items": [], "total": 0}
 
 
@@ -197,8 +197,8 @@ def test_search_pages_cover_every_hit_and_report_the_total(
         process(r["run_id"], dispatcher)
 
     def page(limit, offset):
-        r = client.get(f"/api/v1/documents/search?q=invoice&limit={limit}&offset={offset}",
-                       headers=auth("reader"))
+        r = client.post("/api/v1/documents/search", json={"q": "invoice", "limit": limit, "offset": offset},
+                        headers=auth("reader"))
         assert r.status_code == 200
         body = r.json()
         assert body["total"] == 3
@@ -208,7 +208,21 @@ def test_search_pages_cover_every_hit_and_report_the_total(
     assert len(everything) == len(set(everything)) == 3
     assert page(2, 0) + page(2, 2) == everything
     assert page(2, 4) == []
-    assert client.get("/api/v1/documents/search?q=invoice&offset=-1", headers=auth("reader")).status_code == 422
+
+
+@pytest.mark.parametrize("body", [
+    {}, {"q": "i"}, {"q": "i" * 201}, {"q": "invoice", "offset": -1}, {"q": "invoice", "limit": 101},
+])
+def test_search_refuses_bad_requests(client, auth, body):
+    assert client.post("/api/v1/documents/search", json=body, headers=auth("reader")).status_code == 422
+
+
+def test_search_text_is_not_accepted_in_the_address(client, auth):
+    """Addresses end up in logs and in the browser's history."""
+    r = client.get("/api/v1/documents/search?q=invoice", headers=auth("reader"))
+    assert r.status_code == 422 and "items" not in r.json()
+    r = client.post("/api/v1/documents/search?q=invoice", headers=auth("reader"))
+    assert r.status_code == 422 and "items" not in r.json()
 
 
 # ---------------------------------------------------------------------------

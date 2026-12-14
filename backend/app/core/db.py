@@ -50,6 +50,8 @@ def get_engine() -> Engine:
         pool_size=settings.db_pool_size,
         pool_pre_ping=True,
         future=True,
+        # Errors are logged, and the values can be search texts, page texts or field values.
+        hide_parameters=True,
     )
     timeout = settings.db_statement_timeout_ms
 

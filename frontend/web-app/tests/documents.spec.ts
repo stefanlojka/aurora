@@ -41,27 +41,30 @@ test("the list follows a document until it is processed", async ({ page, api, si
 test("a search match is shown as text, never as HTML", async ({ page, api, signIn }) => {
     await signIn("reader");
     api.on("GET /documents", listed())
-        .on("GET /documents/search", ok({ items: [{ document: document(), page_number: 2, snippet: "<img src=x onerror=alert(1)> <<Total>> 5", rank: 1 }], total: 1 }));
+        .on("POST /documents/search", ok({ items: [{ document: document(), page_number: 2, snippet: "<img src=x onerror=alert(1)> <<Total>> 5", rank: 1 }], total: 1 }));
     await page.goto("/documents");
     await page.getByLabel(/^Full-text search/).fill(" total & tax ");
     await page.getByRole("button", { name: "Search" }).click();
     await expect(page.getByText("<img src=x onerror=alert(1)>")).toBeVisible();
     await expect(page.locator("mark")).toHaveText("Total");
     await expect(page.locator("main img")).toHaveCount(0);
-    expect(api.sent("GET /documents/search")[0].query.get("q")).toBe("total & tax");
+    const [sent] = api.sent("POST /documents/search");
+    expect(sent.body).toEqual({ q: "total & tax", limit: 25, offset: 0 });
+    expect([...sent.query]).toEqual([]); // addresses end up in logs
+    expect(new URL(page.url()).search).toBe("");
 });
 
 test("a search that is too short says so instead of showing older matches", async ({ page, api, signIn }) => {
     await signIn("reader");
     api.on("GET /documents", listed())
-        .on("GET /documents/search", ok({ items: [{ document: document(), page_number: 1, snippet: "<<Total>> 5", rank: 1 }], total: 1 }));
+        .on("POST /documents/search", ok({ items: [{ document: document(), page_number: 1, snippet: "<<Total>> 5", rank: 1 }], total: 1 }));
     await page.goto("/documents");
     for (const [query, shown] of [["total", "Total 5"], ["t", "Type at least two characters."]]) {
         await page.getByLabel(/^Full-text search/).fill(query);
         await page.getByRole("button", { name: "Search" }).click();
         await expect(page.getByRole("cell").last()).toHaveText(shown);
     }
-    expect(api.sent("GET /documents/search")).toHaveLength(1);
+    expect(api.sent("POST /documents/search")).toHaveLength(1);
 });
 
 test("the list goes back when its last page has disappeared", async ({ page, api, signIn }) => {

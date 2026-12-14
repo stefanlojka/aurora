@@ -1,6 +1,6 @@
 # Plan: a search that finds what people mean
 
-**Status: planned (2026-12-14), nothing built.**
+**Status: step 1 is done (2026-12-14), steps 2 and 3 are planned.** "Today" below means before the change.
 
 ## Goal
 
@@ -23,7 +23,7 @@ Two more gaps follow from the code:
 - **A value a reviewer corrected can't be found.** The search reads the page's text, where the misread value still stands.
 - **File names aren't searched.**
 
-**And a privacy problem:** the search text is part of the address (`/documents/search?q=...`), and nginx writes every address into its log, after an error also into its error log. I confirmed it with an invented name. Someone who looks for a patient leaves the patient's name in a log that isn't covered by the access groups. The API's own logs leave the search text out.
+**And a privacy problem:** the search text is part of the address (`/documents/search?q=...`), and nginx writes every address into its log, after an error also into its error log. I confirmed it with an invented name. Someone who looks for a patient leaves the patient's name in a log that isn't covered by the access groups. The API's request log leaves the search text out.
 
 ## Recommendation
 
@@ -32,6 +32,10 @@ Three parts. PostgreSQL stays the only search engine, and the access check stays
 ### 1. Keep the search text out of the logs
 
 The app sends the search as `POST /documents/search` with the text in the body, which nginx doesn't log. The `GET` version is removed: only the web app uses it, and integration clients aren't allowed to search. nginx also stops logging the part of an address after the `?`, for anything added later.
+
+**Found while building it:** when the database refuses a search, for example because it takes too long, the API logged the error together with the search text. The same could happen to page texts and field values, in the workers too. Database errors are now logged without such values.
+
+**What remains:** nginx always writes the full address into its own error messages. Two addresses can still hold free text: the file-name filter `GET /documents?q=`, which the web app doesn't use and step 3 can replace, and the reason for a deletion (`DELETE /documents/{id}?reason=`).
 
 ### 2. Word forms and accents
 
@@ -76,14 +80,14 @@ Without an index this took 28 ms for 97,718 fields. I'd leave the index out unti
 
 Each step is its own commit, with tests and documents.
 
-1. **The logs.** Small and independent. Test: after a search, neither nginx log contains the text.
+1. **The logs** (done). Small and independent. Test: after a search, neither nginx log contains the text.
 2. **Word forms and accents.** A migration, the query, the highlighted words. Tests: the word lists of this plan, Swedish and English; quotation marks, `or` and `-word`; exact matches first; paging without gaps or repeats.
 3. **Fields and file names.** Tests: part of a number, an IBAN with and without spaces, a corrected value, a rejected one, another group's document, characters such as `%` and `_`. In the app, each result says where the match is.
 
 ## Done when
 
 - Every example in the first table finds its document.
-- The search text is in no log.
+- The search text is in no log (done).
 - [ADR 0003](../adr/0003-postgresql-and-object-storage.md), the [API overview](../api/README.md), the [threat model](../security/threat-model.md) and the [to-do list](../todo.md) match.
 
 ## Known limits

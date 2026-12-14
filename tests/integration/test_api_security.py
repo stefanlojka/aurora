@@ -1,11 +1,14 @@
 """Authentication and authorization at the HTTP boundary."""
 
+import logging
 import uuid
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 
 from app.audit.models import AuditEvent
+from app.core.logging import JsonFormatter
 from tests.integration.helpers import upload
 
 pytestmark = pytest.mark.integration
@@ -14,7 +17,7 @@ pytestmark = pytest.mark.integration
 PROTECTED = [
     ("get", "/api/v1/documents"),
     ("get", f"/api/v1/documents/{uuid.uuid4()}"),
-    ("get", "/api/v1/documents/search?q=invoice"),
+    ("post", "/api/v1/documents/search"),
     ("get", "/api/v1/review/queue"),
     ("get", "/api/v1/models"),
     ("get", "/api/v1/admin/users"),
@@ -108,6 +111,18 @@ def test_security_headers_and_request_id(client):
     r = client.get("/health/live", headers={"X-Request-ID": "test-req-1"})
     assert r.headers["x-request-id"] == "test-req-1"
     assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_failed_queries_do_not_log_their_values(session, caplog):
+    """SQLAlchemy adds a statement's parameters to its errors: search texts, page texts, field values."""
+    typed = "Invented Patient"  # not on the failing line: the traceback quotes that one
+    with pytest.raises(DBAPIError) as failed:
+        session.execute(text("SELECT 1/0 WHERE :typed <> ''"), {"typed": typed})
+    with caplog.at_level(logging.ERROR):
+        logging.getLogger("aurora.test").error("unhandled error", exc_info=failed.value)
+    line = JsonFormatter("api").format(caplog.records[-1])
+    assert "division by zero" in line
+    assert typed not in line
 
 
 def test_errors_do_not_leak_internals(client, auth):

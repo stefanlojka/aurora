@@ -53,7 +53,7 @@ export function showEverything(api: MockApi) {
     };
     const failed: FailedRun = { document: doc, run: run({ status: "failed", error: "The PDF is damaged" }), stages: [stage("ocr", { status: "failed" })] };
     api.on("GET /overview", ok(overview))
-        .on("GET /documents", ok({ items: [listed], total: 1093 })).on("GET /documents/search", ok({ items: [hit], total: 1 }))
+        .on("GET /documents", ok({ items: [listed], total: 1093 })).on("POST /documents/search", ok({ items: [hit], total: 1 }))
         .on("GET /documents/doc-1", ok(detail)).on("GET /documents/doc-1/results", ok(results({ document: doc, run: current, fields })))
         .on("GET /documents/doc-1/pages", ok([documentPage(1), documentPage(2)])).on("GET /documents/doc-1/history", ok(history))
         .on("GET /documents/doc-1/pages/1/image", image).on("GET /documents/doc-1/pages/2/image", image)

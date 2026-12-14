@@ -98,7 +98,7 @@ Details in the [threat model](security/threat-model.md).
 - [x] **Login throttling** (2026-12-11, [ADR 0008](adr/0008-authentication-and-document-authorization.md)): 5 failures per account or 20 per address in 15 minutes lock it for 15 minutes; admins can unlock.
 - [x] **Ending sessions** (2026-12-11): sign-out, an admin's *End sessions* and deactivation make the user's tokens stop working.
 - [x] **A new sign-in is no longer refused when the server's clock is set back slightly** (2026-12-14, [ADR 0008](adr/0008-authentication-and-document-authorization.md)). A failure test found it; a difference of up to 10 seconds is now accepted.
-- [ ] **Search text ends up in nginx's log** (found 2026-12-14): someone who looks for a patient leaves the name there. Step 1 of the [search plan](architecture/search.md).
+- [x] **Search text ended up in logs** (found and fixed 2026-12-14, step 1 of the [search plan](architecture/search.md)): nginx logged it with the address, and the API logged it when the database refused a search. Such database errors could also hold page texts and field values.
 - [ ] No SSO (OIDC) and no MFA: deferred to an OIDC provider (decided 2026-12-11, ADR 0008).
 - [ ] Signing out ends all of a user's sessions, not just one (no session table). The token stays in `sessionStorage` (ADR 0008's trade-off, with a strict CSP).
 - [x] **The OCR worker has its own database role** (2026-12-11): `aurora_ocr`, five tables, insert-only audit; our containers drop all capabilities and run read-only with `no-new-privileges`.

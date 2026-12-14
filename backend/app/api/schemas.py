@@ -247,6 +247,12 @@ class HistoryOut(BaseModel):
     decisions: list[ReviewDecisionOut]
 
 
+class SearchRequest(BaseModel):
+    q: str = Field(min_length=2, max_length=200)
+    limit: int = Field(default=20, ge=1, le=100)
+    offset: int = Field(default=0, ge=0)
+
+
 class SearchHit(BaseModel):
     document: DocumentOut
     page_number: int

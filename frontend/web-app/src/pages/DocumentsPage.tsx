@@ -121,8 +121,9 @@ export function DocumentsPage() {
     });
     const hits = useQuery({
         queryKey: ["search", search, hitPaging.page, hitPaging.pageSize],
-        queryFn: () => api.get<SearchResults>(
-            `/documents/search?q=${encodeURIComponent(search)}&limit=${hitPaging.pageSize}&offset=${hitPaging.page * hitPaging.pageSize}`),
+        // Not in the address: the web server logs those, and people search for patients' names.
+        queryFn: () => api.post<SearchResults>(
+            "/documents/search", { q: search, limit: hitPaging.pageSize, offset: hitPaging.page * hitPaging.pageSize }),
         enabled: search.length >= 2,
         placeholderData: keepPreviousData,
     });

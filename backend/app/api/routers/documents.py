@@ -20,6 +20,7 @@ from app.api.schemas import (
     ResultsOut,
     RunOut,
     SearchHit,
+    SearchRequest,
     SearchResults,
     StageOut,
     UploadResponse,
@@ -101,16 +102,18 @@ def list_documents(
     )
 
 
-@router.get("/search", response_model=SearchResults)
+@router.post("/search", response_model=SearchResults)
 def search(
-    q: str = Query(min_length=2, max_length=200),
-    limit: int = Query(default=20, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
+    body: SearchRequest,
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
 ) -> SearchResults:
-    """Full-text search over extracted text; only documents the caller may read are returned."""
-    rows, total = queries.search(session, principal, q, limit=limit, offset=offset)
+    """Full-text search over extracted text; only documents the caller may read are returned.
+
+    A POST because what people search for, such as a patient's name, would end up in the web
+    server's log as part of the address.
+    """
+    rows, total = queries.search(session, principal, body.q, limit=body.limit, offset=body.offset)
     items = [
         SearchHit(
             document=DocumentOut.model_validate(h["document"]),

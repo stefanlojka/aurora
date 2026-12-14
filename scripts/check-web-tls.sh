@@ -3,7 +3,7 @@
 #   no certificate -> plain HTTP on 8080
 #   certificate    -> HTTPS on 8443, HTTP 8080 redirects to it (308)
 #   half a pair    -> the container refuses to start
-# and that the scripts are sent compressed.
+# and that the scripts are sent compressed and the logs hold no search text.
 # Usage: scripts/check-web-tls.sh [image]   (default aurora/web:local)
 set -eu
 image=${1:-aurora/web:local}
@@ -44,6 +44,21 @@ small=$(curl -s -o /dev/null -w '%{size_download}' -H 'Accept-Encoding: gzip' "h
 code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/assets/from-before-an-update.js)
 [ "$code" = 404 ] || fail "a missing script: expected 404, got $code"
 echo "ok: scripts are compressed ($plain -> $small bytes), a missing one is a 404"
+
+# There is no API here, so nginx writes these searches to its error log too.
+curl -s -o /dev/null -H 'Content-Type: application/json' -d '{"q": "Invented Patient"}' \
+    http://127.0.0.1:18080/api/v1/documents/search
+curl -s -o /dev/null -H 'Referer: http://localhost/from?q=Invented-Referer' 'http://127.0.0.1:18080/a-page?q=Invented-Query'
+i=0
+until docker logs "$name" 2>&1 | grep -q '"GET /a-page HTTP/1.1" 200 .* "http://localhost/from"'; do
+    i=$((i + 1))
+    [ "$i" -le 50 ] || fail "the access log doesn't show the request for /a-page as expected"
+    sleep 0.1
+done
+docker logs "$name" 2>&1 | grep -q '"POST /api/v1/documents/search HTTP/1.1" 50' || fail "the search isn't in the access log"
+docker logs "$name" 2>&1 | grep -q '\[error\].*POST /api/v1/documents/search' || fail "the search isn't in the error log"
+docker logs "$name" 2>&1 | grep -qi invented && fail "a log holds what somebody typed"
+echo "ok: the logs hold addresses without what somebody typed"
 
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj /CN=localhost \
     -addext "subjectAltName=DNS:localhost" -keyout "$work/pair/key.pem" -out "$work/pair/cert.pem" 2>/dev/null

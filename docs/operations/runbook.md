@@ -118,7 +118,7 @@ The web container serves HTTPS on port 8443 when `infrastructure/tls/` holds `ce
 
 Every service logs JSON lines to stdout (`make logs`, or `docker compose logs <service>`). Each line includes `ts`, `level`, `service`, `logger` and `msg`, plus context: `request_id` for API requests (also returned in the `X-Request-ID` header and in error bodies), and `run_id`, `stage` and `attempt` for worker stages.
 
-Document text is never logged. Emails, IBAN-like strings, personal identity numbers and bearer tokens are masked by a redaction filter. Logs rotate at 3 × 10 MB per container.
+Document text is never logged, and neither is what people search for: the web app sends it in the request body, nginx logs addresses without the part after the `?`, and database errors are logged without their values. One exception: nginx's own error messages contain the full address. Emails, IBAN-like strings, personal identity numbers and bearer tokens are masked by a redaction filter. Logs rotate at 3 × 10 MB per container.
 
 ## Metrics, dashboard, alerts
 
