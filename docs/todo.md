@@ -134,9 +134,9 @@ Details in the [threat model](security/threat-model.md).
 - [ ] The API is entirely synchronous, and the database pool (10) was never tuned against the request thread pool.
 - [x] **Old runs no longer fill the storage** (2026-12-13): page images and OCR files of a replaced run are deleted after 30 days ([ADR 0014](adr/0014-scheduled-retention-and-maintenance-worker.md)); its database records stay.
   - [x] **Bug found on the way:** deleting a document while a worker was processing it let the worker store its text or values again. Fixed and tested for both stages.
-- [ ] If the database fails between storing an uploaded file and saving its record, the file stays without a document. Nothing finds such originals yet. [Planned](operations/stray-uploads.md) (2026-12-13); the deployment has none.
+- [x] **A failed upload no longer leaves its file behind** (2026-12-14, [how](operations/stray-uploads.md)). If the database failed between storing an uploaded file and saving its record, the file stayed without a document, and nothing found it.
   - [x] Step 1: an upload announces its file before storing it.
-  - [ ] Step 2: a daily job deletes the files of failed uploads.
+  - [x] Step 2: a daily job deletes the files of failed uploads.
 - [x] **Integration clients learn when an approved result is withdrawn, and why** (2026-12-13): they poll a list of changes ([API](api/README.md#polling-for-changes), [plan](api/withdrawn-results.md)).
 - [x] **A client that polled `/results` could miss one of two overlapping approvals** (found and fixed 2026-12-13): approvals are now saved one after the other, with times in the same order.
 - [ ] Full-text search uses the `simple` configuration (no stemming).
@@ -165,7 +165,7 @@ Details in the [threat model](security/threat-model.md).
 
 - [ ] Semantic search and RAG (a stretch goal in the spec; [ADR 0010](adr/README.md#index) is therefore not written).
 - [ ] OIDC integration, layout-aware extraction models, DVC.
-- [ ] Week 8 items from the [roadmap](07-roadmap.md): the [case study](case-study.md) is drafted (2026-12-12); the demo video's script has to be finished and rehearsed, and the video recorded.
+- [ ] Week 8 items from the [roadmap](07-roadmap.md): the [case study](case-study.md) is drafted (2026-12-12); the demo video isn't made.
 
 ## Housekeeping
 

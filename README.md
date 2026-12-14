@@ -79,7 +79,7 @@ The specification lives in [`docs/01`–`08`](CLAUDE.md#read-the-project-documen
 | Area | Implementation |
 |---|---|
 | Backend | Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2, Alembic |
-| Workers | Celery 5 on Redis (queues `ocr`, `inference`, `maintenance`); beat triggers the reconciler and the daily retention purge |
+| Workers | Celery 5 on Redis (queues `ocr`, `inference`, `maintenance`); beat triggers the reconciler and the daily cleanups |
 | OCR | Text layer via PDFium when present, otherwise Tesseract 5 with word boxes |
 | ML | scikit-learn: TF-IDF + logistic regression, sigmoid-calibrated; rule-based extraction with provenance |
 | Storage | PostgreSQL 17 (state, audit, full-text search), MinIO (S3 API) |

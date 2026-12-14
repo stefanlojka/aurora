@@ -10,14 +10,13 @@ import pytest
 from sqlalchemy import select, update
 
 from app.audit.models import AuditEvent
-from app.core.config import Settings, get_settings
+from app.core.config import get_settings
 from app.core.db import get_session_factory, utcnow
-from app.core.db_roles import service_roles
 from app.core.storage import StorageError, ocr_artifact_key, page_image_key, run_prefix
 from app.documents.models import Document
 from app.workflows import processing, retention
 from app.workflows.models import DocumentPage, ExtractedField, ProcessingRun
-from tests.integration.helpers import connected_as, process, upload
+from tests.integration.helpers import process, upload
 from workers.ocr import tasks as ocr_tasks
 
 pytestmark = pytest.mark.integration
@@ -54,14 +53,6 @@ def test_zero_days_turns_retention_off(client, auth, session, storage):
     assert retention.purge_expired(get_session_factory(), storage, 0).deleted == 0
     session.expire_all()
     assert session.get(Document, uuid.UUID(old)).deleted_at is None
-
-
-@pytest.fixture
-def maintenance_sessions(database):
-    """Connected with exactly the rights of the maintenance worker."""
-    grants = {name: grants for name, _, grants in service_roles(Settings(_env_file=None, profile="test"))}
-    with connected_as(database, "aurora_maintenance_test", grants["aurora_maintenance"]) as factory:
-        yield factory
 
 
 def _files(storage, doc_id: str, run_id: str) -> list[str]:

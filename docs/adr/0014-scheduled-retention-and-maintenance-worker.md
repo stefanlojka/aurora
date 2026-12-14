@@ -19,12 +19,16 @@ The obvious home for a daily job was the existing beat `scheduler` and the `main
    - Only files go, because they can be made again from the original. The run's database records stay, so every past prediction and decision remains traceable to its run, page text and model version.
    - The current run's files stay, and so do those of the run behind a published result ([ADR 0007](0007-human-review-and-confidence-routing.md)).
    - The job starts from the stored files, not from the database, so it also removes what a worker stored after its document was deleted (the OCR worker may only write, not delete). Files the database doesn't know are counted but never deleted: otherwise a lost or wrongly restored database would make the job delete everything.
+7. **Files of failed uploads are deleted** (added 2026-12-14), daily at 03:45 UTC ([plan](../operations/stray-uploads.md)). An upload announces its file in `pending_uploads` before storing it, and saving the document removes the announcement. The job takes every announcement older than one hour, deletes that file and the announcement, and records `upload.abandoned` in the audit trail.
+   - There is no setting: the job never touches a document, so nobody has a reason to turn it off.
+   - Deleting the announcement also locks it. If the job and a very slow upload meet, only one of them gets it: either the document is saved and the file stays, or the upload fails and the file goes.
+   - As in 6, originals that the database doesn't know are counted but never deleted.
 
 ## Consequences
 
 - Retention is enforced without operator action. A deployment that must keep documents longer sets `AURORA_RETENTION_DAYS`; one that must not delete automatically sets it to 0.
 - One more container (0.5 CPU, 512 MB limit) and one more secret in `.env` (`AURORA_MAINTENANCE_S3_SECRET_KEY`).
-- The maintenance worker has its own database role, `aurora_maintenance`, and only its own credentials (since 2026-12-13, [ADR 0013](0013-deployment-hardening-and-supply-chain.md)). It can delete page text, predictions, fields and approved results, and redact review decisions. Before that it connected as the database owner.
+- The maintenance worker has its own database role, `aurora_maintenance`, and only its own credentials (since 2026-12-13, [ADR 0013](0013-deployment-hardening-and-supply-chain.md)). It can delete page text, predictions, fields and approved results, and redact review decisions, and read and delete the announcements of uploads. Before that it connected as the database owner.
 - Objects deleted before a failed commit are gone while the document row remains; the next run deletes the row and records the deletion then.
 - Restoring a backup brings back documents purged after it was taken; the next run deletes them again if they are still past retention.
 

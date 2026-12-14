@@ -163,6 +163,11 @@ def derived_prefix(document_id: str) -> str:
     return f"documents/{document_id}/"
 
 
+def document_of_key(key: str) -> str | None:
+    match = re.match(r"documents/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/", key)
+    return match[1] if match else None
+
+
 def run_prefix(document_id: str, run_id: str) -> str:
     return f"documents/{document_id}/runs/{run_id}/"
 

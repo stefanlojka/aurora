@@ -140,6 +140,22 @@ def remove_old_run_files(args: argparse.Namespace) -> int:
     return 1 if result.failed else 0
 
 
+def remove_abandoned_uploads(args: argparse.Namespace) -> int:
+    from app.core.db import get_session_factory
+    from app.documents import uploads
+
+    result = uploads.remove_abandoned_uploads(
+        get_session_factory(), get_storage(), dry_run=args.dry_run)
+    if args.dry_run:
+        print(f"{result.found} failed uploads would be cleaned up")
+    else:
+        print(f"cleaned up {result.cleaned} of {result.found} failed uploads ({result.objects} files)"
+              + (f"; {result.failed} failed (see the log)" if result.failed else ""))
+    if result.unknown:
+        print(f"kept {result.unknown} originals the database doesn't know")
+    return 1 if result.failed else 0
+
+
 def export_feedback(args: argparse.Namespace) -> int:
     from app.workflows import queries
 
@@ -206,6 +222,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--days", type=int, default=None)
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=remove_old_run_files)
+    p = sub.add_parser("remove-abandoned-uploads")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(fn=remove_abandoned_uploads)
     p = sub.add_parser("export-feedback")
     p.add_argument("--output", default="data/feedback/reviewed.jsonl")
     p.set_defaults(fn=export_feedback)

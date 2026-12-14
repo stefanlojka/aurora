@@ -26,6 +26,6 @@ The system stores two kinds of data. Binary documents are immutable, up to 15 Mi
 ## Consequences
 
 - Backups need two coordinated steps, `pg_dump` and a bucket mirror. Both are scripted (`scripts/backup.sh`, `scripts/restore.sh`), end up in one encrypted file since 2026-12-13 ([plan](../operations/backups.md)), and a test restores them into an empty system on every push. A document without its file would break downloads, so restore always replaces both.
-- A file without a document is a copy that nobody sees and no deletion reaches. An upload therefore announces its file in `pending_uploads` before storing it, and saving the document removes the announcement in the same transaction (since 2026-12-13, [plan](../operations/stray-uploads.md)).
+- A file without a document is a copy that nobody sees and no deletion reaches. An upload therefore announces its file in `pending_uploads` before storing it, and saving the document removes the announcement in the same transaction (since 2026-12-13, [plan](../operations/stray-uploads.md)). A daily job deletes the files whose announcement stayed ([ADR 0014](0014-scheduled-retention-and-maintenance-worker.md)).
 - Deletion must cover both stores. `delete_document` removes the original, all derived objects and personal data in the database, and keeps the audit trail.
 - The search uses the `simple` configuration: no language-specific stemming. This is good enough for identifiers and names, weaker for prose.

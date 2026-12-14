@@ -59,13 +59,6 @@ def inference_sessions(database, monkeypatch):
         yield factory
 
 
-@pytest.fixture
-def maintenance_sessions(database):
-    grants = _worker_grants("aurora_maintenance")
-    with connected_as(database, "aurora_maintenance_test", grants) as factory:
-        yield factory
-
-
 def test_the_ocr_stage_runs_as_the_restricted_role(client, auth, dispatcher, ocr_sessions, session):
     r = upload(client, auth("reviewer"), "medical-certificate-scan.pdf", access_group="social-services").json()
     run_id = uuid.UUID(r["run_id"])

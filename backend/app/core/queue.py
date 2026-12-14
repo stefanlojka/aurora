@@ -28,6 +28,7 @@ TASK_INFERENCE = "aurora.inference.run"
 TASK_RECONCILE = "aurora.maintenance.reconcile"
 TASK_PURGE_EXPIRED = "aurora.maintenance.purge_expired"
 TASK_REMOVE_OLD_RUN_FILES = "aurora.maintenance.remove_old_run_files"
+TASK_REMOVE_ABANDONED_UPLOADS = "aurora.maintenance.remove_abandoned_uploads"
 
 TASK_ROUTES = {
     TASK_OCR: {"queue": QUEUE_OCR},
@@ -35,6 +36,7 @@ TASK_ROUTES = {
     TASK_RECONCILE: {"queue": QUEUE_MAINTENANCE},
     TASK_PURGE_EXPIRED: {"queue": QUEUE_MAINTENANCE},
     TASK_REMOVE_OLD_RUN_FILES: {"queue": QUEUE_MAINTENANCE},
+    TASK_REMOVE_ABANDONED_UPLOADS: {"queue": QUEUE_MAINTENANCE},
 }
 
 
@@ -85,6 +87,12 @@ def get_celery() -> Celery:
             "remove-old-run-files": {
                 "task": TASK_REMOVE_OLD_RUN_FILES,
                 "schedule": crontab(hour=3, minute=30),
+                "options": {"expires": 23 * 3600},
+            },
+            # Files of uploads that failed before their document was saved.
+            "remove-abandoned-uploads": {
+                "task": TASK_REMOVE_ABANDONED_UPLOADS,
+                "schedule": crontab(hour=3, minute=45),
                 "options": {"expires": 23 * 3600},
             },
         },

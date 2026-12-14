@@ -113,6 +113,13 @@ def api_sessions(database):
 
 
 @pytest.fixture
+def maintenance_sessions(database):
+    """Connected with exactly the rights of the maintenance worker."""
+    with connected_as(database, "aurora_maintenance_test", db_roles.MAINTENANCE_GRANTS) as factory:
+        yield factory
+
+
+@pytest.fixture
 def client(storage, dispatcher, api_sessions):
     """The API, connected to the database as its restricted role. The tests' own `session` is the
     owner's."""

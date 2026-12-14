@@ -132,8 +132,9 @@ def test_the_maintenance_worker_alone_consumes_the_maintenance_queue():
 
 
 @pytest.mark.parametrize(("name", "minute"), [
-    ("aurora.maintenance.purge_expired", 0), ("aurora.maintenance.remove_old_run_files", 30)])
-def test_retention_runs_daily_on_the_maintenance_queue(name, minute):
+    ("aurora.maintenance.purge_expired", 0), ("aurora.maintenance.remove_old_run_files", 30),
+    ("aurora.maintenance.remove_abandoned_uploads", 45)])
+def test_cleanups_run_daily_on_the_maintenance_queue(name, minute):
     from celery.schedules import crontab
 
     from app.core.queue import QUEUE_MAINTENANCE, TASK_ROUTES, get_celery
@@ -170,10 +171,10 @@ def test_workers_take_no_commands_from_redis():
 
 def test_the_scheduler_sends_only_auroras_jobs(tmp_path):
     """Celery adds a cleanup job of its own unless results never expire. No worker reads its queue."""
-    from app.core.queue import TASK_PURGE_EXPIRED, TASK_RECONCILE, TASK_REMOVE_OLD_RUN_FILES, get_celery
+    from app.core.queue import TASK_ROUTES, get_celery
     from workers.maintenance.beat import TickingScheduler
 
     scheduler = TickingScheduler(app=get_celery(), schedule_filename=str(tmp_path / "schedule"))
     sent = {entry.task for entry in scheduler.schedule.values()}
     scheduler.close()
-    assert sent == {TASK_RECONCILE, TASK_PURGE_EXPIRED, TASK_REMOVE_OLD_RUN_FILES}
+    assert sent == {name for name, route in TASK_ROUTES.items() if route["queue"] == "maintenance"}

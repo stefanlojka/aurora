@@ -1,6 +1,6 @@
 # Plan: uploaded files without a document
 
-**Status: accepted (2026-12-13); step 1 is done.** "Today" below means before the change.
+**Status: done (2026-12-14).** "Today" below means before the change.
 
 ## Goal
 
@@ -63,8 +63,9 @@ Each step is its own commit.
 
 1. **The announcement (done 2026-12-13):** the table (migration 0005), the upload, and the database rights. The API may read, add and delete rows, the maintenance worker may read and delete them, the other workers get nothing. With tests for the four rows above and for an upload while the database is down.
    - **Two uploads of the same file at once:** the slower one already deleted its file. If the storage fails at that moment, the announcement now stays, so step 2 finds the file.
-   - **Until step 2, nothing deletes announced files.** They are only recorded.
-2. **The job:** the cleanup, its schedule, the audit event, the count of unknown files and a command with `--dry-run`, like the other two cleanups. With tests for an old row, a new one, a row whose document exists, a job that stops halfway, a job that meets an upload, and an unknown file that stays. Then update ADR 0014, the runbook, the threat model and the list of database rights.
+2. **The job (done 2026-12-14):** the cleanup, its schedule, the audit event, the count of unknown files and a command with `--dry-run`, like the other two cleanups. With tests for an old row, a new one, a row whose document exists, a job that stops halfway, a job that meets an upload, and an unknown file that stays. Then update ADR 0014, the runbook, the threat model and the list of database rights.
+   - **The audit event is about an `upload`, not a `document`.** The audit page links every document event to its document, and here there never was one.
+   - **The job records an event even if no file was stored,** with `objects_removed: 0`. An upload refused because the storage is down leaves such an announcement.
 
 ## Done when
 

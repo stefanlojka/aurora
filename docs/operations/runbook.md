@@ -272,6 +272,10 @@ Backups contain personal data, also when encrypted: include them in the retentio
   - The same job deletes files that a worker stored after their document was deleted.
   - It only deletes what the database says isn't needed. Files of documents or runs the database doesn't know are kept and counted (`unknown` in the log line `old run files deleted`). More than a few mean that the database and the files don't belong together, for example after restoring only one of them.
   - To see what the next run would delete: `docker compose exec worker-maintenance python -m app.cli remove-old-run-files --dry-run` (also takes `--days N`).
+- **Files of failed uploads go daily at 03:45 UTC** ([why](stray-uploads.md)). If an upload stored its file but its document was never saved, the job deletes the file, at the earliest one hour after the upload. The log line is `abandoned uploads removed`, and each one is in the audit trail as `upload.abandoned`. With `objects_removed: 0` the upload failed before anything was stored, for example while the storage was down.
+  - A failed one is tried again the next day.
+  - Originals that the database doesn't know are kept and counted (`unknown`), as above.
+  - To see what the next run would delete: `docker compose exec worker-maintenance python -m app.cli remove-abandoned-uploads --dry-run`.
 
 ## Known limitations
 
