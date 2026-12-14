@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, isNotFound } from "../api/client";
 import type { DocumentDetail, History, Page, Results } from "../api/types";
-import { Confidence, ErrorAlert, PROCESSING, PageTitle, ReasonChips, StatusChip, formatDate } from "../components/common";
+import { Confidence, ErrorAlert, KnownSupplier, PROCESSING, PageTitle, ReasonChips, StatusChip, formatDate } from "../components/common";
 import { PageViewer } from "../components/PageViewer";
 import { useAuth } from "../auth/AuthContext";
 import { DocumentNotFoundPage } from "./MessagePages";
@@ -116,7 +116,7 @@ export function DocumentDetailPage() {
                                     <TableCell><Confidence value={f.confidence} threshold={f.threshold} /></TableCell>
                                     <TableCell>{(f.value && f.page_number) || "–"}</TableCell>
                                     <TableCell>{f.status}</TableCell>
-                                    <TableCell><ReasonChips reasons={f.review_reasons} /></TableCell>
+                                    <TableCell><ReasonChips reasons={f.review_reasons} /><KnownSupplier field={f} routing={results.data.run?.routing} /></TableCell>
                                 </TableRow>
                             ))}
                             {results.data.fields.length === 0 && <TableRow><TableCell colSpan={6}>No extracted fields yet.</TableCell></TableRow>}

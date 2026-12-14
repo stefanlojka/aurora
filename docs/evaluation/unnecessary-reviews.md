@@ -1,6 +1,6 @@
 # Fewer unnecessary reviews (planned)
 
-**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Steps 3 and 4 aren't started. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
+**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Step 3 is built. Step 4 isn't started. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
 
 A review is *unnecessary* here when a document is flagged although its type and every field are right. By default a person approves every document anyway (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH=false`). What can be saved is confirming flagged fields that are right, not opening the document.
 
@@ -80,16 +80,19 @@ In both extra documents another field is wrong, not the date. An earlier simulat
 
 **The risk, measured on the third-party training splits.** On the US forms, 34 unclear dates have the warning, and all 34 are read wrongly. With the setting on, **27 of them would have no warning**, because nothing else on those forms shows the order. The setting is therefore only for operators who receive no American documents.
 
-### Step 3: suppliers a person has already confirmed
+### Step 3: suppliers a person has already confirmed (built 2026-12-14)
 
-The vendor warning is right to exist: on VRDU's real invoices, unlabelled names were mostly label words, the customer or its agency. But it asks again for the same supplier every time.
+The vendor warning is right to exist: on VRDU's real invoices, unlabelled names were mostly label words, the customer or its agency. But it asked again for the same supplier every time.
 
-- **Rule:** no `vendor_unlabelled` flag when people have approved at least two earlier invoices with the same vendor name **and** the same valid IBAN. Automatic approvals don't count. A known name with a new IBAN keeps the warning, which is also the typical sign of invoice fraud.
-- The document page says why there is no warning ("Known supplier: confirmed on 2 earlier invoices"), and the routing record stores it.
-- **Security:** the inference worker can't read approved results today and shouldn't get all of them. It gets one database function that takes a name and an IBAN and returns a count. ADR 0007 and the role tests are updated.
-- **Passes if** tests cover: first and second invoice, new IBAN, invalid IBAN, corrected vendor, automatic approval, withdrawn and deleted results.
+- **Rule:** no `vendor_unlabelled` flag when people have approved at least two other invoices with the same vendor name **and** the same IBAN, which is always valid on an approved invoice. Upper and lower case and extra spaces in the name don't matter. Automatic approvals and withdrawn or deleted results don't count. A known name with a new IBAN keeps the warning, which is also the typical sign of invoice fraud.
+- **Only within the document's access group** (decided while building). Otherwise the note on the page would tell one department about another's suppliers.
+- The review page and the document page say why there is no warning ("Known supplier: confirmed on 2 earlier invoices with this IBAN"), and the routing record and the audit event `routing.decided` store the number.
+- **Security:** the inference worker still can't read approved results. It may call one database function, which takes the document, a name and an IBAN and returns a count. No other account may call it, also after a restore ([ADR 0013](../adr/0013-deployment-hardening-and-supply-chain.md)).
+- **Tested:** first, second and third invoice, new IBAN, invalid and missing IBAN, another name, another group, corrected vendor, automatic approval, reclassified, withdrawn, deleted and expired results, and a reprocessed document, which doesn't count for itself.
+- With 50,000 approved invoices the question takes about 20 ms.
 - **Its benefit can't be measured here.** Synthetic suppliers are random, so none repeats in a realistic way. At most, this step alone brings the 123 down to 72, and together with the setting to 10.
 - **Its cost:** in the simulation with every vendor warning gone, unflagged errors rise from 30 to 36. In five of the six another field is wrong, which a reviewer might have noticed while checking the vendor. In one the vendor itself is wrong. (Corrected on 2026-12-14: this said another field in all six.)
+- **Its limit:** two wrong approvals teach it a wrong vendor. A supplier is forgotten when its approved invoices are deleted (365 days by default).
 
 ### Step 4: how many examples a new layout needs (experiment)
 

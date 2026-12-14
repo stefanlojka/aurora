@@ -167,6 +167,10 @@ def test_a_backup_restores_into_an_empty_system(stack, private_key):
 
     assert snapshot(document) == before
     stack.assert_consistent(document, pages=1)
+    # The backup leaves out who may call the function that counts a supplier's approvals.
+    for role, allowed in (("aurora_inference", "t"), ("aurora_ocr", "f"), ("aurora_api", "f")):
+        assert query("select has_function_privilege('" + role + "', "
+                     "'aurora_supplier_approvals(uuid, text, text)', 'EXECUTE')", document) == [[allowed]], role
     # It also works: the restored database and the restored model belong together.
     assert stack.finish(stack.upload(small_document()), 60)["status"] == "IN_REVIEW"
 

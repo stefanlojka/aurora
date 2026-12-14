@@ -63,6 +63,8 @@ export interface Routing {
     field_reasons: Record<string, Reason[]>;
     classification_threshold: number;
     field_threshold: number;
+    /** Missing in runs from before 2026-12-14. */
+    known_supplier_invoices?: number;
 }
 
 export interface Run {

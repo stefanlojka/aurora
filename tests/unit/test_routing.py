@@ -156,3 +156,18 @@ def test_the_date_order_is_unknown_unless_the_operator_says_day_first(monkeypatc
     monkeypatch.setenv("AURORA_DATE_ORDER", "month-first")  # dates aren't read that way
     with pytest.raises(ValueError, match="day-first"):
         Settings(_env_file=None, profile="test")
+
+
+@pytest.mark.parametrize(("approvals", "asks", "recorded"), [(0, True, 0), (1, True, 0), (2, False, 2), (7, False, 7)])
+def test_a_known_suppliers_name_is_not_questioned(approvals, asks, recorded):
+    r = route_dates(["vendor_unlabelled"], supplier_approvals=approvals)
+    assert r.review_required is asks
+    assert r.as_dict()["known_supplier_invoices"] == recorded
+
+
+def test_a_known_supplier_settles_nothing_else():
+    r = route_dates(["vendor_unlabelled", "ocr_low_confidence"], confidence=0.4, supplier_approvals=2)
+    assert [x["code"] for x in r.field_reasons["letter_date"]] == ["extraction_uncertain", "field_low_confidence"]
+    assert "low confidence" in r.field_reasons["letter_date"][0]["message"]
+    assert route_dates(["date_order_unknown"], supplier_approvals=2).review_required
+    assert route_dates([], supplier_approvals=2).known_supplier_invoices == 0  # it had a label

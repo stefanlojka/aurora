@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, isNotFound } from "../api/client";
 import type { Field, FieldSpec, Page, Results } from "../api/types";
-import { Confidence, ErrorAlert, PageTitle, ReasonChips, useWide } from "../components/common";
+import { Confidence, ErrorAlert, KnownSupplier, PageTitle, ReasonChips, useWide } from "../components/common";
 import { CUTOUT_WIDTH, PageCutout, PageViewer, type Highlight } from "../components/PageViewer";
 import { DocumentNotFoundPage } from "./MessagePages";
 
@@ -20,8 +20,8 @@ const TOUCH = { minHeight: { xs: 44, lg: 0 } };
 
 const markColor = (f: Field) => f.status !== "pending" ? COLORS.done : f.review_reasons.length ? COLORS.flagged : COLORS.ok;
 
-function FieldRow({ field, active, onFocus, onAction, busy, evidence }: {
-    field: Field; active: boolean; busy: boolean; evidence: ReactNode;
+function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
+    field: Field; active: boolean; busy: boolean; evidence: ReactNode; note: ReactNode;
     onFocus: () => void; onAction: (action: string, value?: string) => Promise<unknown>;
 }) {
     const beside = useWide("lg");
@@ -61,7 +61,7 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence }: {
             <Paper id={`field-${field.name}`} onFocus={onFocus} data-testid={`field-${field.name}`} sx={{ ...look, scrollMarginTop: 72 }}>
                 <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, mb: 1 }}>{caption}{confidence}</Box>
                 {evidence}
-                <Box sx={{ my: 1 }}>{editing ? form : shownValue}{predicted}</Box>
+                <Box sx={{ my: 1 }}>{editing ? form : shownValue}{predicted}{note}</Box>
                 {/* They stay after the decision: the next field's buttons must not move under the finger. */}
                 {field.review_reasons.length > 0 && <ReasonChips reasons={field.review_reasons} explain />}
                 {!editing && (
@@ -81,6 +81,7 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence }: {
                     {caption}
                     {editing ? form : shownValue}
                     {predicted}
+                    {note}
                     {flagged && <Box sx={{ mt: 0.5 }}><ReasonChips reasons={field.review_reasons} /></Box>}
                 </Box>
                 {confidence}
@@ -240,7 +241,7 @@ export function ReviewWorkspacePage() {
 
                     {r.fields.map((f) => (
                         <FieldRow key={`${f.id}-${f.status}-${f.final_value}`} field={f} active={activeField === f.name} busy={!inReview || fieldAction.isPending}
-                            evidence={beside ? null : evidence(f)}
+                            evidence={beside ? null : evidence(f)} note={<KnownSupplier field={f} routing={r.run?.routing} />}
                             // Without the page beside it, the page is out of sight, and changing it there would move the fields.
                             onFocus={() => { setActiveField(f.name); if (beside && f.page_number && f.page_number !== page) setPage(f.page_number); }}
                             onAction={(action, value) => fieldAction.mutateAsync({ field: f, action, value })} />

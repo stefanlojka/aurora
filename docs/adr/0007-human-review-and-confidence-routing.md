@@ -23,6 +23,8 @@ Automated results go into decisions about invoices, contracts and social-insuran
 
 **An operator can settle unclear dates** (added 2026-12-14). With `AURORA_DATE_ORDER=day-first`, the hint `date_order_unknown` no longer sends a field to review, unless something on the document puts the month first. It's off by default, because only the operator knows where the documents come from, and it's wrong for installations that receive American documents. The routing lists the dates it settled. Values don't change: unclear dates are read day first either way. [Evidence](../evaluation/unnecessary-reviews.md#step-2-now-a-setting-for-the-operator-built-2026-12-14).
 
+**A known supplier's name isn't questioned** (added 2026-12-14). `vendor_unlabelled` no longer sends an invoice to review once people have approved two other invoices in the same access group with the same vendor name and the same IBAN. Automatic approvals and withdrawn results don't count. The same name with another IBAN is still questioned, because that is how invoice fraud looks. The review page says why there is no question, and the routing record and `routing.decided` hold the number of invoices. Other departments' approvals don't count, because the note would tell one department about another's suppliers. With `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on, such an invoice can be published without a person looking at it, if nothing else is flagged. [Plan and limits](../evaluation/unnecessary-reviews.md#step-3-suppliers-a-person-has-already-confirmed-built-2026-12-14).
+
 **Straight-through documents still need one human approval by default** (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH=false`). Turning on auto-approval is a business decision, not a technical default.
 
 **Review mechanics:**

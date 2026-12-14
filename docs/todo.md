@@ -22,7 +22,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
     - [x] Step 1: measure every reason for a review ([report](evaluation/review-load-1.1.6.md), checked in CI).
     - [x] Step 2: dates with full stops are day first. **Not built:** a training contract writes `04.18.2018`, so full stops prove nothing ([result](evaluation/unnecessary-reviews.md#step-2-dates-with-full-stops-are-day-first-stopped-2026-12-14-not-built)).
     - [x] In place of step 2: `AURORA_DATE_ORDER=day-first`, off by default (2026-12-14). On validation, unnecessary reviews fall from 123 to 67. Not for operators who receive American documents ([risk](evaluation/unnecessary-reviews.md#step-2-now-a-setting-for-the-operator-built-2026-12-14)).
-    - [ ] Step 3: no vendor warning for suppliers that people have confirmed.
+    - [x] Step 3: no vendor warning for suppliers that people have confirmed on two invoices with the same IBAN (2026-12-14). The gain on real invoices isn't known, because synthetic suppliers don't repeat.
     - [ ] Step 4: measure how many examples a new layout needs.
     - [ ] At the next model release: report the review rate of known and unseen layouts on the test split.
   - Fix in progress ([ADR 0011](adr/0011-external-data-sources.md)), in slices:

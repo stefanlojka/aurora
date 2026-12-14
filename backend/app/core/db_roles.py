@@ -26,8 +26,11 @@ from sqlalchemy.engine import Connection
 
 from app.core.config import Settings
 
-# table -> privileges. Column lists restrict a privilege to those columns.
+# table -> privileges. Column lists restrict a privilege to those columns. EXECUTE is for a function.
 Grants = dict[str, tuple[str, ...]]
+
+# Returns how many of a supplier's invoices people approved, and nothing else (migration 0009).
+SUPPLIER_APPROVALS = "aurora_supplier_approvals(uuid, text, text)"
 
 # Claim, renew, finish and fail a stage. Audit events are insert only; the new row's id is
 # read back (RETURNING), nothing else.
@@ -48,6 +51,7 @@ INFERENCE_GRANTS: Grants = {
     **_STAGE,
     "document_pages": ("SELECT",),
     "model_versions": ("SELECT",),
+    SUPPLIER_APPROVALS: ("EXECUTE",),
     # DELETE replaces the results of a retried attempt.
     "classification_predictions": ("SELECT", "INSERT", "DELETE"),
     "extracted_fields": ("SELECT", "INSERT", "DELETE"),
@@ -139,7 +143,12 @@ def ensure_role(conn: Connection, role: str, password: str, grants: Grants) -> N
         cur.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {}").format(name))
         cur.execute(sql.SQL("REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {}").format(name))
         cur.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(name))
+        # PostgreSQL lets everyone call a new function, and a restore creates it anew.
+        cur.execute(sql.SQL("REVOKE ALL ON FUNCTION " + SUPPLIER_APPROVALS + " FROM PUBLIC, {}").format(name))
         for table, privileges in grants.items():
+            if privileges == ("EXECUTE",):
+                cur.execute(sql.SQL("GRANT EXECUTE ON FUNCTION " + table + " TO {}").format(name))
+                continue
             for privilege in privileges:
                 cur.execute(sql.SQL("GRANT " + privilege + " ON TABLE {} TO {}").format(
                     sql.Identifier(table), name))

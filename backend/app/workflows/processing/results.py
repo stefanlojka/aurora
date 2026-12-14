@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
@@ -24,7 +24,7 @@ from app.workflows.models import (
     ProcessingRun,
     ValidationResult,
 )
-from app.workflows.processing.routing import Routing, route
+from app.workflows.processing.routing import VENDOR_UNLABELLED, Routing, route
 from app.workflows.processing.stages import StageTicket, fenced_stage, finish_stage, safe_dispatch
 from app.workflows.schemas import fields_for
 
@@ -99,6 +99,7 @@ def complete_inference(
         cls, output.fields, outcomes, classification_threshold=cls_threshold,
         field_threshold=fld_threshold,
         dates_are_day_first=settings.date_order == "day-first" and not output.shows_month_first,
+        supplier_approvals=_supplier_approvals(session, document, output),
     )
 
     _store_prediction(session, run, cls, cls_threshold)
@@ -116,6 +117,20 @@ def complete_inference(
         review.approve_internal(session, document, run, SYSTEM, mode="auto")
     session.commit()
     return True
+
+
+def _supplier_approvals(session: Session, document: Document, output: InferenceOutput) -> int:
+    """How many earlier invoices of the document's group, with this vendor and this IBAN, people
+    approved. Asked only when the vendor would be flagged. The same name with another IBAN counts
+    for nothing: that is how invoice fraud looks."""
+    fields = {f.name: f for f in output.fields}
+    vendor, iban = fields.get("vendor_name"), fields.get("iban")
+    if vendor is None or not vendor.value or VENDOR_UNLABELLED not in vendor.review_hints:
+        return 0
+    if iban is None or not iban.value:  # an invalid one was never approved
+        return 0
+    return session.scalar(
+        select(func.aurora_supplier_approvals(document.id, vendor.value, iban.value))) or 0
 
 
 def _store_prediction(
@@ -217,6 +232,7 @@ def _record_decision(
             "document_reasons": [r["code"] for r in routing.document_reasons],
             "fields_flagged": sorted(routing.field_reasons),
             "dates_settled_by_setting": sorted(routing.dates_settled_by_setting),
+            "known_supplier_invoices": routing.known_supplier_invoices,
         },
     }
     for action, details in events.items():

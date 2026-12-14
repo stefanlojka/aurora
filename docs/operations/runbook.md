@@ -28,6 +28,9 @@ All configuration is in environment variables, prefixed `AURORA_`. It is read by
     - **Don't use it if American documents can arrive.** On American forms in the training data it would have silenced 27 of 34 correct warnings ([measurement](../evaluation/unnecessary-reviews.md#step-2-now-a-setting-for-the-operator-built-2026-12-14)).
     - Each run records which dates the setting settled (`dates_settled_by_setting` in its routing and in the audit event `routing.decided`).
   - `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` (default off).
+- **Known suppliers:** after two approved invoices with the same vendor name and IBAN in the same access group, AURORA stops asking whether the company is the vendor.
+  - It remembers a supplier only as long as it keeps the approved invoices (`AURORA_RETENTION_DAYS`). After that it asks again.
+  - If a wrong company was approved as the vendor twice, reprocess those invoices and correct or reject them. The question then comes back.
   - `AURORA_STAGE_MAX_ATTEMPTS`, `AURORA_STAGE_LEASE_SECONDS` and `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
   - `AURORA_OCR_TIMEOUT_SECONDS` (one Tesseract call) and `AURORA_OCR_TASK_TIMEOUT_SECONDS` (a whole OCR task; it plus 60 s must stay below `AURORA_STAGE_MAX_RUNTIME_SECONDS`, which startup validation enforces). `AURORA_INFERENCE_TIMEOUT_SECONDS` is the same budget for an inference task (default 60 s, same rule). `AURORA_OCR_CONCURRENCY` and `AURORA_INFERENCE_CONCURRENCY` set the number of worker processes per container (default 2 each).
   - `AURORA_STORAGE_OUTAGE_WAIT_MINUTES` (60): how long documents wait for unreachable object storage.

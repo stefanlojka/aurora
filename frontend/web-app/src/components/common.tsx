@@ -2,7 +2,7 @@ import { Alert, Box, Chip, LinearProgress, Link, Tooltip, Typography, useMediaQu
 import { useEffect, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router";
 import { errorMessage } from "../api/client";
-import type { DocumentStatus, Reason } from "../api/types";
+import type { DocumentStatus, Field, Reason, Routing } from "../api/types";
 
 const STATUS_COLOR: Record<DocumentStatus, ChipProps["color"]> = {
     RECEIVED: "default",
@@ -57,6 +57,12 @@ export function ReasonChips({ reasons, explain = false }: { reasons: Reason[]; e
             {explain && reasons.map((r, i) => <Typography key={i} variant="caption" sx={{ width: "100%" }}>{r.message}</Typography>)}
         </Box>
     );
+}
+
+/** Why a vendor without a label on the invoice isn't flagged. */
+export function KnownSupplier({ field, routing }: { field: Field; routing?: Routing | null }) {
+    if (field.name !== "vendor_name" || field.status === "corrected" || !routing?.known_supplier_invoices) return null;
+    return <Typography variant="caption" color="text.secondary" component="div">Known supplier: confirmed on {routing.known_supplier_invoices} earlier invoices with this IBAN</Typography>;
 }
 
 export function ErrorAlert({ error }: { error: unknown }) {

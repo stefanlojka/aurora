@@ -23,6 +23,8 @@ class Routing:
     field_threshold: float = 0.0
     # Dates that were left unflagged only because the operator set AURORA_DATE_ORDER.
     dates_settled_by_setting: list[str] = field(default_factory=list)
+    # The approved invoices because of which the vendor was left unflagged; 0 if that isn't why.
+    known_supplier_invoices: int = 0
 
     def as_dict(self) -> dict:
         return {
@@ -33,11 +35,16 @@ class Routing:
             "classification_threshold": self.classification_threshold,
             "field_threshold": self.field_threshold,
             "dates_settled_by_setting": self.dates_settled_by_setting,
+            "known_supplier_invoices": self.known_supplier_invoices,
         }
 
 
 # The extractor's hint for a date it read day first although it could be month first.
 DATE_ORDER_UNKNOWN = "date_order_unknown"
+# Its hint for a company without a label such as "Vendor:", which could be the customer.
+VENDOR_UNLABELLED = "vendor_unlabelled"
+# So many earlier invoices with the same name and IBAN, approved by people, answer that.
+KNOWN_SUPPLIER_INVOICES = 2
 
 REVIEW_HINT_MESSAGES = {
     "possibly_truncated": "The value ends at a line break without a terminator and may be incomplete",
@@ -56,7 +63,7 @@ REVIEW_HINT_MESSAGES = {
         "The name is one word, contains a digit or runs onto the next line; it may be incomplete or "
         "misread"
     ),
-    "vendor_unlabelled": (
+    VENDOR_UNLABELLED: (
         "No label such as \"Vendor:\" names this company; check that it issued the invoice and isn't "
         "the customer"
     ),
@@ -86,9 +93,11 @@ def route(
     classification_threshold: float,
     field_threshold: float,
     dates_are_day_first: bool = False,
+    supplier_approvals: int = 0,
 ) -> Routing:
     """`dates_are_day_first`: unclear dates need no review, because the operator says so and the
-    document shows nothing else. The extractor reads them day first already."""
+    document shows nothing else. The extractor reads them day first already.
+    `supplier_approvals`: the earlier invoices with this vendor and IBAN that people approved."""
     routing = Routing(
         review_required=False,
         classification_threshold=classification_threshold,
@@ -121,6 +130,9 @@ def route(
         for hint in out.review_hints:
             if hint == DATE_ORDER_UNKNOWN and dates_are_day_first:
                 routing.dates_settled_by_setting.append(spec.name)
+                continue
+            if hint == VENDOR_UNLABELLED and supplier_approvals >= KNOWN_SUPPLIER_INVOICES:
+                routing.known_supplier_invoices = supplier_approvals
                 continue
             add(spec.name, "extraction_uncertain", REVIEW_HINT_MESSAGES.get(hint, hint))
         if out.confidence is not None and out.confidence < field_threshold:
