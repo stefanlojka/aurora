@@ -74,6 +74,8 @@ MAINTENANCE_GRANTS: Grants = {
     # Announces that a deleted document's result is withdrawn.
     "result_changes": ("SELECT", "UPDATE (change, kind, reason, changed_at)"),
     "review_decisions": ("SELECT", "UPDATE (before, after, comment)"),
+    # Cleaning up after failed uploads.
+    "pending_uploads": ("SELECT", "DELETE"),
 }
 
 # The integration tests run the API as this role, so a feature that needs more fails there.
@@ -86,6 +88,8 @@ API_GRANTS: Grants = {
     "documents": ("SELECT", "INSERT",
                   "UPDATE (status, document_type, failure_reason, current_run_id, filename, deleted_at, "
                   "updated_at)"),
+    # SELECT is for the WHERE of the DELETE.
+    "pending_uploads": ("SELECT", "INSERT", "DELETE"),
     "processing_runs": ("SELECT", "INSERT", "UPDATE (status)"),
     "stage_executions": ("SELECT", "INSERT"),
     # DELETE removes a deleted document's content.

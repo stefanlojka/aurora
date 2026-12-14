@@ -6,7 +6,7 @@ import logging
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -17,7 +17,7 @@ from app.core.errors import Conflict, Forbidden
 from app.core.storage import ObjectStorage, StorageError, derived_prefix, original_key
 from app.documents import access
 from app.documents.file_validation import ValidatedFile
-from app.documents.models import Document, DocumentStatus
+from app.documents.models import Document, DocumentStatus, PendingUpload
 from app.identity.policy import Permission, Principal
 
 log = logging.getLogger(__name__)
@@ -26,6 +26,11 @@ log = logging.getLogger(__name__)
 class StorageUnavailable(Conflict):
     status_code = 503
     code = "storage_unavailable"
+
+
+class UploadExpired(Conflict):
+    status_code = 503
+    code = "upload_expired"
 
 
 def resolve_access_group(principal: Principal, requested: str | None) -> str:
@@ -60,7 +65,12 @@ def create_document(
     access_group: str,
     source: str,
 ) -> Document:
-    """Persist the immutable original and its metadata record (not yet committed)."""
+    """Store the immutable original and add its metadata record (not yet committed).
+
+    The file is announced and the announcement committed before it is stored, so that a
+    failed upload can be cleaned up later. A failure alone doesn't say that the file can go:
+    when the connection is lost during the commit, the document may have been saved.
+    """
     existing = find_duplicate(session, access_group, validated.sha256)
     if existing:
         audit.record(
@@ -79,6 +89,8 @@ def create_document(
 
     document_id = new_id()
     key = original_key(str(document_id), validated.sha256)
+    session.add(PendingUpload(document_id=document_id))
+    session.commit()
     try:
         storage.put(
             storage.buckets.originals, key, data, validated.content_type, immutable=True
@@ -86,6 +98,14 @@ def create_document(
     except StorageError as exc:
         log.error("original upload failed", extra={"document_id": str(document_id)})
         raise StorageUnavailable("Document storage is temporarily unavailable") from exc
+
+    # Removed before the document is added: whoever removes the row decides about the file.
+    announced = session.execute(
+        delete(PendingUpload).where(PendingUpload.document_id == document_id)
+    )
+    if announced.rowcount != 1:
+        _discard_upload(session, storage, document_id)
+        raise UploadExpired("The upload took too long. Please try again")
 
     document = Document(
         id=document_id,
@@ -105,8 +125,7 @@ def create_document(
         session.flush()
     except IntegrityError as exc:
         # Concurrent upload of the same content won the race.
-        session.rollback()
-        storage.delete_prefix(storage.buckets.originals, derived_prefix(str(document_id)))
+        _discard_upload(session, storage, document_id)
         raise Conflict("This document was already uploaded") from exc
     audit.record(
         session,
@@ -124,6 +143,21 @@ def create_document(
         },
     )
     return document
+
+
+def _discard_upload(session: Session, storage: ObjectStorage, document_id: uuid.UUID) -> None:
+    """Remove the file of an upload whose document certainly wasn't saved.
+
+    If the storage fails, the announcement stays, if there is one.
+    """
+    session.rollback()
+    try:
+        storage.delete_prefix(storage.buckets.originals, derived_prefix(str(document_id)))
+    except StorageError:
+        log.exception("removing a discarded upload failed", extra={"document_id": str(document_id)})
+        return
+    session.execute(delete(PendingUpload).where(PendingUpload.document_id == document_id))
+    session.commit()
 
 
 def list_documents(

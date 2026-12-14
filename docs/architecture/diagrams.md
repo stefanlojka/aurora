@@ -146,8 +146,9 @@ sequenceDiagram
 
     U->>API: POST /documents (file, access_group)
     API->>API: validate (magic bytes, size, page/pixel limits, PDF opens, not encrypted)
+    API->>DB: announce the file in pending_uploads (its own transaction)
     API->>S3: put documents/{doc}/original/{sha256} (originals bucket, immutable)
-    API->>DB: document RECEIVED→QUEUED, run, stage rows, audit (one transaction)
+    API->>DB: remove the announcement, document RECEIVED→QUEUED, run, stage rows, audit (one transaction)
     API->>Q: aurora.ocr.run(run_id) (after commit; on failure the reconciler re-sends)
     API-->>U: 202 {document, run_id}
 
@@ -233,8 +234,11 @@ erDiagram
     extracted_fields { text name; text value; float confidence; int page_number; int span_start; int span_end; jsonb bboxes; text status; text final_value }
     model_versions { text name; text version; text stage; text artifact_sha256; text dataset_version; jsonb metrics; jsonb quality_gates }
     result_changes { bigint change; text kind; text reason; timestamptz changed_at }
+    pending_uploads { uuid document_id; timestamptz created_at }
     audit_events { bigint id; timestamptz occurred_at; text actor_label; text action; text outcome; jsonb details }
 ```
+
+`pending_uploads` has no relation on purpose: a row stands for a stored file whose document isn't saved (yet).
 
 The migrations are in `backend/migrations/versions/`. CI checks that they upgrade and downgrade cleanly and have no drift (`alembic check`).
 

@@ -66,3 +66,15 @@ class Document(TimestampMixin, Base):
             postgresql_where=text("deleted_at IS NULL"),
         ),
     )
+
+
+class PendingUpload(TimestampMixin, Base):
+    """Announces that a file is about to be stored for a document that isn't saved yet.
+
+    Saving the document removes the row in the same transaction, so a stored file always has
+    either its document or this row. An old row belongs to an upload that failed.
+    """
+
+    __tablename__ = "pending_uploads"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
