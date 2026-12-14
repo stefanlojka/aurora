@@ -13,6 +13,11 @@ export interface Me {
     created_at: string;
 }
 
+export interface SignInOptions {
+    password: "all" | "admins" | "none"; // who may use one
+    company: boolean;
+}
+
 export type DocumentStatus =
     | "RECEIVED" | "QUEUED" | "OCR_RUNNING" | "OCR_COMPLETED" | "INFERENCE_RUNNING"
     | "IN_REVIEW" | "APPROVED" | "REJECTED" | "FAILED";
@@ -244,6 +249,7 @@ export interface UserOut {
     access_groups: string[];
     is_active: boolean;
     created_at: string;
+    company_account: boolean; // connected with one
     // Set while too many failed sign-ins lock the account.
     locked_until?: string | null;
 }

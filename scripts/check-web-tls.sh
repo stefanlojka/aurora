@@ -49,12 +49,15 @@ echo "ok: scripts are compressed ($plain -> $small bytes), a missing one is a 40
 curl -s -o /dev/null -H 'Content-Type: application/json' -d '{"q": "Invented Patient"}' \
     http://127.0.0.1:18080/api/v1/documents/search
 curl -s -o /dev/null -H 'Referer: http://localhost/from?q=Invented-Referer' 'http://127.0.0.1:18080/a-page?q=Invented-Query'
+headers=$(curl -s -D - -o /dev/null 'http://127.0.0.1:18080/signed-in?code=Invented-Code&state=Invented-State')
+echo "$headers" | grep -qi '^referrer-policy: no-referrer' || fail "the pages' address may be passed on"
 i=0
 until docker logs "$name" 2>&1 | grep -q '"GET /a-page HTTP/1.1" 200 .* "http://localhost/from"'; do
     i=$((i + 1))
     [ "$i" -le 50 ] || fail "the access log doesn't show the request for /a-page as expected"
     sleep 0.1
 done
+docker logs "$name" 2>&1 | grep -q '"GET /signed-in HTTP/1.1" 200' || fail "the way back isn't in the access log"
 docker logs "$name" 2>&1 | grep -q '"POST /api/v1/documents/search HTTP/1.1" 50' || fail "the search isn't in the access log"
 docker logs "$name" 2>&1 | grep -q '\[error\].*POST /api/v1/documents/search' || fail "the search isn't in the error log"
 docker logs "$name" 2>&1 | grep -qi invented && fail "a log holds what somebody typed"

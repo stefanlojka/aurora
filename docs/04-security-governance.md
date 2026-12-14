@@ -75,7 +75,7 @@ The threat model is in [security/threat-model.md](security/threat-model.md); the
 
 - **Identity.**
   - Implemented: RBAC with the four roles named in §1 (admin, reviewer, reader, integration), document-level access groups, and authorization in the data-access layer for every endpoint, list and search query. Invisible documents return 404.
-  - Authentication is **local**: Argon2id passwords, JWT, API keys for integrations. An OIDC provider can be connected in the API, but the web app doesn't offer it yet ([plan](security/company-sign-in.md)).
+  - Authentication is **local**: Argon2id passwords, JWT, API keys for integrations. An OIDC provider can be connected for company accounts; this hasn't been tried with a real provider yet ([details](security/company-sign-in.md)).
   - Failed sign-ins lock the account or client address for a while, and signing out ends the user's sessions in that browser, or on all devices, on the server (ADR 0008). No MFA for AURORA passwords: it comes with an OIDC provider.
   - Multi-tenancy is not implemented. Access groups provide the isolation, and it is tested at the data-access layer.
 - **Data protection.**

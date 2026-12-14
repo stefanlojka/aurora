@@ -30,6 +30,9 @@ export function isNotFound(err: unknown): boolean {
     return err instanceof ApiError && (err.status === 404 || err.code === "request_validation_failed");
 }
 
+/** Where a 401 says nothing about the session of this tab. */
+const NO_SESSION = ["/auth/token", "/auth/logout", "/auth/oidc/finish"];
+
 let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(fn: () => void) {
     onUnauthorized = fn;
@@ -48,7 +51,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<Respons
         } catch {
             /* non-JSON error */
         }
-        if (res.status === 401 && path !== "/auth/token" && path !== "/auth/logout") onUnauthorized();
+        if (res.status === 401 && !NO_SESSION.includes(path)) onUnauthorized();
         throw new ApiError(res.status, body.error ?? "error", body.message ?? res.statusText, body.details, body.request_id);
     }
     return res as Response & { json(): Promise<T> };

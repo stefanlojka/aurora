@@ -98,7 +98,7 @@ test("a tab that is loaded again after the sign-out shows nothing", async ({ pag
     api.on("POST /auth/logout", { status: 204 });
     await page.goto("/documents");
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
-    expect(api.calls.map((c) => c.path)).toEqual(["/auth/me", "/auth/logout"]);
+    expect(api.calls.map((c) => c.path)).toEqual(["/auth/me", "/auth/logout", "/auth/options"]);
 });
 
 test("another user's sign-out, or an earlier one, ends nothing", async ({ page, api }) => {
@@ -144,4 +144,16 @@ test("a short outage of the API doesn't end the session", async ({ page, api, si
     api.on("GET /auth/me", ok(user("reader")));
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByRole("heading", { name: "Documents" })).toBeVisible();
+});
+
+test("a session that ends while the sign-in page is loading doesn't leave it waiting", async ({ page, api, signIn }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    await signIn("reader");
+    await page.addInitScript(() => localStorage.setItem("aurora.signed-out.user-reader", "since this tab signed in"));
+    api.on("POST /auth/logout", { status: 204 }).on("GET /auth/options", async () => { await held; return ok({ password: "all", company: false }); });
+    await page.goto("/documents");
+    await expect.poll(() => page.evaluate(() => sessionStorage.length)).toBe(0); // the session has ended
+    answer();
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 });

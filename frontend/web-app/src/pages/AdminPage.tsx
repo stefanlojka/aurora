@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import {
-    Alert, Box, Button, Chip, Link, MenuItem, Paper, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
+    Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, Paper, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
     Tabs, TextField, Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,18 +9,59 @@ import { api } from "../api/client";
 import type { AuditEvent, FailedRun, UserOut } from "../api/types";
 import { ErrorAlert, PageTitle, formatDate } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
+import { useSignInOptions } from "../auth/companySignIn";
+
+/** Connects a user with a company account by its permanent id, or disconnects them. */
+function CompanyAccountDialog({ user, canConnect, onClose }: { user: UserOut; canConnect: boolean; onClose: () => void }) {
+    const queryClient = useQueryClient();
+    const [subject, setSubject] = useState("");
+    const save = useMutation({
+        mutationFn: (id: string | null) => api.post<UserOut>(`/admin/users/${user.id}/company-account`, { subject: id }),
+        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["users"] }); onClose(); },
+    });
+    const connect = (e: FormEvent) => { e.preventDefault(); save.mutate(subject.trim()); };
+    return (
+        <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+            <DialogTitle>Company account of {user.email}</DialogTitle>
+            <DialogContent>
+                <Typography variant="body2" sx={{ mb: 2 }}>
+                    {user.company_account
+                        ? "This user signs in with a company account, and not with an AURORA password."
+                        : "Not connected yet. Usually that happens by itself when the user signs in with the company account for the first time and the email address is the same."}
+                    {" "}A change ends all of the user's sessions.
+                </Typography>
+                {canConnect && (
+                    <Box component="form" id="company-account" onSubmit={connect}>
+                        <TextField
+                            size="small" fullWidth required label="Permanent id of the company account" value={subject} onChange={(e) => setSubject(e.target.value)}
+                            helperText="Not the email address. The administrators of the company accounts know it." slotProps={{ htmlInput: { maxLength: 255 } }}
+                        />
+                    </Box>
+                )}
+                <ErrorAlert error={save.error} />
+            </DialogContent>
+            <DialogActions>
+                <Button onClick={onClose}>Cancel</Button>
+                {user.company_account && <Button color="error" disabled={save.isPending} onClick={() => save.mutate(null)}>Disconnect</Button>}
+                {canConnect && <Button type="submit" form="company-account" disabled={save.isPending}>{user.company_account ? "Change" : "Connect"}</Button>}
+            </DialogActions>
+        </Dialog>
+    );
+}
 
 function Users() {
     const queryClient = useQueryClient();
     const users = useQuery({ queryKey: ["users"], queryFn: () => api.get<UserOut[]>("/admin/users") });
     const [form, setForm] = useState({ email: "", display_name: "", role: "reviewer", access_groups: "", password: "" });
     const [apiKey, setApiKey] = useState<string | null>(null);
+    const [connecting, setConnecting] = useState<UserOut | null>(null);
+    const company = useSignInOptions().data?.company ?? false;
     const refresh = () => queryClient.invalidateQueries({ queryKey: ["users"] });
     const create = useMutation({
         mutationFn: () => api.post<UserOut>("/admin/users", {
             ...form,
             access_groups: form.access_groups.split(",").map((g) => g.trim()).filter(Boolean),
-            password: form.role === "integration" ? null : form.password,
+            password: form.role === "integration" ? null : form.password || null,
         }),
         onSuccess: () => { refresh(); setForm({ email: "", display_name: "", role: "reviewer", access_groups: "", password: "" }); },
     });
@@ -44,7 +85,7 @@ function Users() {
                     {["admin", "reviewer", "reader", "integration"].map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}
                 </TextField>
                 <TextField size="small" label="Groups (comma separated)" value={form.access_groups} onChange={(e) => setForm({ ...form, access_groups: e.target.value })} />
-                {form.role !== "integration" && <TextField size="small" type="password" label="Initial password (≥ 12)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />}
+                {form.role !== "integration" && <TextField size="small" type="password" label={company ? "Initial password (≥ 12, optional)" : "Initial password (≥ 12)"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!company} sx={{ minWidth: company ? 260 : undefined }} />}
                 <Button type="submit" variant="contained" disabled={create.isPending}>Create user</Button>
             </Paper>
             <TableContainer component={Paper}>
@@ -59,6 +100,7 @@ function Users() {
                                 <TableCell>
                                     <Switch size="small" checked={u.is_active} onChange={() => toggle.mutate(u)} slotProps={{ input: { "aria-label": `${u.email} is active` } }} />
                                     {u.locked_until && <Chip size="small" color="warning" label={`Locked until ${formatDate(u.locked_until)}`} />}
+                                    {u.company_account && <Chip size="small" variant="outlined" label="Company account" />}
                                 </TableCell>
                                 <TableCell>{formatDate(u.created_at)}</TableCell>
                                 <TableCell>
@@ -66,12 +108,14 @@ function Users() {
                                     {u.role === "integration"
                                         ? <Button size="small" disabled={newKey.isPending} onClick={() => newKey.mutate(u)}>New API key</Button>
                                         : <Button size="small" onClick={() => endSessions.mutate(u)}>End sessions</Button>}
+                                    {u.role !== "integration" && (company || u.company_account) && <Button size="small" onClick={() => setConnecting(u)}>Company account</Button>}
                                 </TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
                 </Table>
             </TableContainer>
+            {connecting && <CompanyAccountDialog user={connecting} canConnect={company} onClose={() => setConnecting(null)} />}
         </>
     );
 }

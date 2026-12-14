@@ -29,7 +29,7 @@ All configuration is in environment variables, prefixed `AURORA_`. It is read by
   - `AURORA_STORAGE_OUTAGE_WAIT_MINUTES` (60): how long documents wait for unreachable object storage.
   - `AURORA_RETENTION_DAYS`.
   - Login throttling: `AURORA_LOGIN_MAX_FAILURES_PER_ACCOUNT` (5), `AURORA_LOGIN_MAX_FAILURES_PER_ADDRESS` (20), `AURORA_LOGIN_FAILURE_WINDOW_MINUTES` (15) and `AURORA_LOGIN_LOCKOUT_MINUTES` (15); 0 turns a limit off. A locked user is unlocked early under *Admin → Users* (an address lock only expires). Every lock is audited as `auth.locked`. The address is the one nginx saw: behind another proxy all clients share its address, so raise or turn off the address limit there.
-  - Signing in with a company account: `AURORA_OIDC_…` and `AURORA_PASSWORD_SIGN_IN` ([settings](../security/company-sign-in.md#step-1-the-api)). Off by default, and the web app has no button for it yet.
+  - Signing in with a company account: `AURORA_OIDC_…` and `AURORA_PASSWORD_SIGN_IN` ([settings](../security/company-sign-in.md#step-1-the-api)). Off by default. Not tried with a real provider yet.
 
 ## Start, stop, upgrade
 

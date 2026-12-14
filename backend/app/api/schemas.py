@@ -35,7 +35,7 @@ class TokenResponse(BaseModel):
 
 
 class SignInOptions(BaseModel):
-    password: bool
+    password: Literal["all", "admins", "none"]  # who may use one
     company: bool
 
 

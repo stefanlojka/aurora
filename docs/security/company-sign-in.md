@@ -1,6 +1,6 @@
 # Signing in with a company account
 
-**Status:** planned and [decided](#decisions) on 2026-12-14. [Step 1](#step-1-the-api), the API, was built the same day. The web app has no button for it yet, and it hasn't been tried with a real provider; steps 2 and 3 do that.
+**Status:** planned and [decided](#decisions) on 2026-12-14. [Step 1](#step-1-the-api), the API, and [step 2](#step-2-the-web-app), the web app, were built the same day. Step 3, Keycloak, is on hold (decided 2026-12-14), so it hasn't been tried with a real provider yet.
 
 ## The problem
 
@@ -34,7 +34,7 @@ A provider names each person with a permanent id (`sub`). AURORA stores it with 
 - **Later:** only the id counts. A changed email doesn't matter, and an address given to a new employee doesn't open the old account.
 - **No match:** refused with a text that says to ask an administrator. The attempt is audited.
 
-Not every provider says whether an address is verified. Microsoft advises against using the email address to decide who somebody is in Entra ID and recommends the permanent object id (`oid`) instead ([claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference)). For such a provider an administrator enters the id in AURORA, and a setting names the claim it is in. Which settings each provider needs is checked in step 3.
+Not every provider says whether an address is verified. Microsoft advises against using the email address to decide who somebody is in Entra ID and recommends the permanent object id (`oid`) instead ([claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference)). For such a provider an administrator enters the id in AURORA, and a setting names the claim it is in. Which settings each provider needs hasn't been checked yet; that was meant for step 3.
 
 ## Decisions
 
@@ -82,8 +82,8 @@ Most tests don't need it. They use a small stand-in inside the test suite that s
 ## Steps
 
 1. **The API** ([built](#step-1-the-api)). Migration 0008, both endpoints, all checks, the audit entries, the password setting, and the tests with the stand-in provider. Needs the package `cryptography`, which is already in the [experiments lock](../../constraints-experiments.txt), to check the signatures.
-2. **The web app.** The button, the `/signed-in` page, error texts, *Company account* in the user administration, and screen tests.
-3. **Keycloak.** The Compose profile with a prepared setup, an end-to-end test with a second factor, and instructions for connecting a real provider.
+2. **The web app** ([built](#step-2-the-web-app)). The button, the `/signed-in` page, error texts, *Company account* in the user administration, and screen tests.
+3. **Keycloak** (on hold since 2026-12-14). The Compose profile with a prepared setup, an end-to-end test with a second factor, and instructions for connecting a real provider.
 
 Steps 1 and 2 change nothing for anyone until a provider is configured.
 
@@ -93,7 +93,7 @@ Built on 2026-12-14. The exchange with the provider is in `app/identity/oidc.py`
 
 | Address | Purpose |
 |---|---|
-| `GET /auth/options` | which ways to sign in exist, for the sign-in page |
+| `GET /auth/options` | who may use a password, and whether company accounts are on, for the sign-in page |
 | `POST /auth/oidc/start`, `POST /auth/oidc/finish` | the two halves of a sign-in |
 | `POST /admin/users/{id}/company-account` | an administrator connects a user by id, or disconnects them |
 
@@ -127,6 +127,29 @@ An administrator who signs in with the company account is connected too, and can
 ### Tests
 
 `tests/integration/test_company_sign_in.py` uses a small provider that signs its own tokens, so it can also hand out wrong ones. 22 deliberate mistakes in the checks were tried one at a time. The tests caught 21. The missed one removed the `state` comparison: the PKCE verifier and the `nonce` still refused every case. A test for `state` alone catches it now.
+
+## Step 2: the web app
+
+Built on 2026-12-14.
+
+- **The sign-in page** asks the API which ways to sign in exist.
+
+  | Setting | What people see |
+  |---|---|
+  | no provider | the form, as before |
+  | `all` | the company button, then the form with a note that the password works only until the company account is first used |
+  | `admins` | the company button, and a small button that opens the form for administrators |
+  | `none` | the company button only |
+
+  If the API doesn't answer, the form is shown, and using it shows what is wrong.
+- **The way back,** `/signed-in`, takes the code out of the address and the browser's history before it sends the code. Then it opens the page that was asked for at the beginning. The tab remembers that page while the person is at the provider.
+- **When it fails,** the page shows AURORA's reason and a way back to the sign-in page. A text from the provider is never shown: anybody could put one into a link.
+- **User administration:** connected users are marked. *Company account* connects a user by id, changes the id, or disconnects them. A new user's password is optional once a provider is configured.
+- **The web server** logs no codes: since the search work it has logged addresses only up to the "?". It now also sends `Referrer-Policy: no-referrer` with the pages themselves. It was meant to before, but nginx drops such a header where a block sets others of its own.
+
+**A bug found on the way:** when a session ended while the sign-in page was still asking for the ways to sign in, that page would have stayed on the loading circle. An older test caught it before it was committed.
+
+**Tests.** 15 new screen tests with a simulated API, and one for the bug. Of 14 deliberate mistakes in the web app, 12 were caught at first and all 14 after two tests were improved. The whole way was also tried once with a script in a real browser, with the real API, a throwaway database and the stand-in provider on another site: two sign-ins worked, the cookie came along and was removed afterwards, and a code opened in another browser was refused. Step 3 would make this a permanent end-to-end test.
 
 ## Left out
 

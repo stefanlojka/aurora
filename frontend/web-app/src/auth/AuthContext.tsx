@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useQueryClient } from "@tanstack/react-query";
 import { api, setUnauthorizedHandler, tokenStore } from "../api/client";
 import type { Me } from "../api/types";
+import { SIGN_IN_OPTIONS } from "./companySignIn";
 import { otherTabs } from "./otherTabs";
 
 interface AuthState {
@@ -11,6 +12,8 @@ interface AuthState {
     error: unknown;
     retry: () => void;
     login: (email: string, password: string) => Promise<void>;
+    /** The second half of signing in with a company account: with what the company's page sent back. */
+    finishCompanySignIn: (proof: { code: string; state: string }) => Promise<void>;
     /** Ends the user's sessions in this browser, even when the server can't be reached. */
     logout: () => void;
     /** Ends all sessions of the user. Fails when the server can't be reached: the others would go on. */
@@ -32,7 +35,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         otherTabs.forget();
         setMe(null);
         setError(null);
-        queryClient.clear();
+        // Everything the user has seen goes. The sign-in page may be waiting for its own question.
+        queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SIGN_IN_OPTIONS });
+        queryClient.getMutationCache().clear();
     }, [queryClient]);
 
     // Ends this tab's session on the server too: its token stops working.
@@ -88,17 +93,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         restore();
     }, [clearSession, restore]);
 
-    const login = useCallback(async (email: string, password: string) => {
-        const res = await api.post<{ access_token: string }>("/auth/token", { email, password });
+    const begin = useCallback(async (path: string, proof: object) => {
+        const res = await api.post<{ access_token: string }>(path, proof);
         tokenStore.set(res.access_token);
         const user = await api.get<Me>("/auth/me");
         otherTabs.signedIn(user.id);
         setMe(user);
     }, []);
+    const login = useCallback((email: string, password: string) => begin("/auth/token", { email, password }), [begin]);
+    const finishCompanySignIn = useCallback((proof: { code: string; state: string }) => begin("/auth/oidc/finish", proof), [begin]);
 
     const value = useMemo<AuthState>(
-        () => ({ me, loading, error, retry: restore, login, logout, logoutEverywhere, can: (p: string) => Boolean(me?.permissions.includes(p)) }),
-        [me, loading, error, restore, login, logout, logoutEverywhere],
+        () => ({ me, loading, error, retry: restore, login, finishCompanySignIn, logout, logoutEverywhere, can: (p: string) => Boolean(me?.permissions.includes(p)) }),
+        [me, loading, error, restore, login, finishCompanySignIn, logout, logoutEverywhere],
     );
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

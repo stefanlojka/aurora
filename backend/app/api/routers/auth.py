@@ -38,7 +38,7 @@ def login(
 @router.get("/options", response_model=SignInOptions)
 def sign_in_options(settings: Settings = Depends(settings_dep)) -> SignInOptions:
     """The ways to sign in, for the sign-in page."""
-    return SignInOptions(password=not settings.passwords_for_nobody, company=bool(settings.oidc_issuer))
+    return SignInOptions(password=settings.password_sign_in, company=bool(settings.oidc_issuer))
 
 
 def company_sign_in(settings: Settings = Depends(settings_dep)) -> Settings:

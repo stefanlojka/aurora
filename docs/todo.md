@@ -101,8 +101,8 @@ Details in the [threat model](security/threat-model.md).
 - [x] **Search text ended up in logs** (found and fixed 2026-12-14, step 1 of the [search plan](architecture/search.md)): nginx logged it with the address, and the API logged it when the database refused a search. Such database errors could also hold page texts and field values.
 - [ ] Signing in with a company account (OIDC), which also brings a second factor ([plan](security/company-sign-in.md)):
   - [x] **Step 1, the API** (2026-12-14). Off until a provider is configured.
-  - [ ] Step 2, the web app.
-  - [ ] Step 3, Keycloak for demos and tests, and a first try with a real provider.
+  - [x] **Step 2, the web app** (2026-12-14): the button, the way back, and *Company account* in the user administration.
+  - [ ] Step 3, Keycloak for demos and tests: on hold (decided 2026-12-14). Until then nobody has tried the sign-in with a real provider; do that before relying on it.
 - [x] **Signing out ends only this browser's sessions** (2026-12-14, [plan](security/sign-out.md)). Before, it ended all of the user's sessions; *Sign out on all devices* still does.
 - [ ] The token stays in `sessionStorage` (ADR 0008's trade-off, with a strict CSP).
 - [x] **The OCR worker has its own database role** (2026-12-11): `aurora_ocr`, five tables, insert-only audit; our containers drop all capabilities and run read-only with `no-new-privileges`.
@@ -174,7 +174,7 @@ Details in the [threat model](security/threat-model.md).
 ## Not built
 
 - [ ] Semantic search and RAG (a stretch goal in the spec; [ADR 0010](adr/README.md#index) is therefore not written).
-- [ ] OIDC integration, layout-aware extraction models, DVC.
+- [ ] Layout-aware extraction models, DVC.
 - [ ] Week 8 items from the [roadmap](07-roadmap.md): the [case study](case-study.md) is drafted (2026-12-12); the demo video isn't made.
 
 ## Housekeeping

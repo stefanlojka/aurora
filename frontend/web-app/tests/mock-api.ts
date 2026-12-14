@@ -58,7 +58,7 @@ export function user(role: Role): Me {
 
 export const test = base.extend<{ api: MockApi; signIn: (role: Role) => Promise<void> }>({
     api: [async ({ page }, use) => {
-        const api = new MockApi();
+        const api = new MockApi().on("GET /auth/options", ok({ password: "all", company: false }));
         const errors: string[] = [];
         page.on("pageerror", (error) => errors.push(error.message));
         await page.route("**/api/**", (route) => api.handle(route));

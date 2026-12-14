@@ -6,6 +6,7 @@ import { useAuth } from "./auth/AuthContext";
 import { Layout } from "./components/Layout";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage, PageNotLoaded, Require } from "./pages/MessagePages";
+import { BackToWork, SignedInPage } from "./pages/SignedInPage";
 
 /** A page whose code is loaded when it is first opened. */
 const page = (load: () => Promise<ComponentType>) => lazy(() => load().catch(() => PageNotLoaded).then((component) => ({ default: component })));
@@ -32,9 +33,17 @@ export function App() {
             </Box>
         );
     }
-    if (!me) return <LoginPage />;
+    if (!me) {
+        return (
+            <Routes>
+                <Route path="signed-in" element={<SignedInPage />} />
+                <Route path="*" element={<LoginPage />} />
+            </Routes>
+        );
+    }
     return (
         <Routes>
+            <Route path="signed-in" element={<BackToWork />} />
             <Route element={<Layout />}>
                 <Route index element={<OverviewPage />} />
                 <Route path="documents" element={<DocumentsPage />} />

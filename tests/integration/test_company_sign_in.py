@@ -342,11 +342,11 @@ def test_passwords_can_be_limited_to_administrators_or_turned_off(client, config
 
 
 def test_the_sign_in_page_learns_what_is_possible(client, configure):
-    assert client.get(f"{AUTH}/options").json() == {"password": True, "company": True}
-    configure(password_sign_in="none")
-    assert client.get(f"{AUTH}/options").json() == {"password": False, "company": True}
+    for passwords in ("all", "admins", "none"):
+        configure(password_sign_in=passwords)
+        assert client.get(f"{AUTH}/options").json() == {"password": passwords, "company": True}
     configure(oidc_issuer="")
-    assert client.get(f"{AUTH}/options").json() == {"password": True, "company": False}
+    assert client.get(f"{AUTH}/options").json() == {"password": "all", "company": False}
     assert client.post(f"{AUTH}/oidc/start").status_code == 404
     assert finish(client, "a", "b").status_code == 404
 
