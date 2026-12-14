@@ -1,6 +1,6 @@
 # Plan: a search that finds what people mean
 
-**Status: step 1 is done (2026-12-14), steps 2 and 3 are planned.** "Today" below means before the change.
+**Status: steps 1 and 2 are done (2026-12-14), step 3 is planned.** "Today" below means before the change.
 
 ## Goal
 
@@ -42,7 +42,7 @@ The app sends the search as `POST /documents/search` with the text in the body, 
 - **Accents are ignored** on both sides, with PostgreSQL's own `unaccent` extension.
 - **A typed word also matches the beginning of words.** It is shortened to its stem first, in English and in Swedish: `invoices` becomes `invoic…` and finds invoice, invoices and invoiced; `faktura` becomes `faktur…` and finds fakturan and fakturor. A stem that ends in `i` also stands for `y` (`parties` finds party).
 - **Exact matches come first.** Otherwise pages with "certificate" push those with the typed "certificates" off the first page: of the first 25 results, 0 were exact without this rule and 25 with it.
-- **Unchanged:** words under four letters, numbers, text in quotation marks and excluded words (`-word`) must match exactly, apart from accents.
+- **Unchanged:** typed words under four letters, numbers, text in quotation marks and excluded words (`-word`) must match exactly, apart from accents.
 
 I compared it with the usual solution, which indexes every page with an English and a Swedish dictionary as well:
 
@@ -50,8 +50,10 @@ I compared it with the usual solution, which indexes every page with an English 
 |---|---|---|---|
 | Word pairs that should match (31) | 0 | 17 | 26 |
 | Word pairs that shouldn't (21) | 0 | 7 | 13 |
-| Typical time for a search, `invoice` / `parties` | 63 / 3 ms | not measured | 17 / 3 ms |
-| Index for 20,622 pages | 6.6 MB | not measured | 6.6 MB |
+| Typical time for a search, `invoice` / `parties` | 63 / 3 ms | not measured | 34 / 14 ms |
+| Index for 20,622 pages | 6.6 MB | not measured | 6.3 MB |
+
+The last column was measured with the finished code, whose query also joins the documents. The first attempt took 17 and 3 ms without that.
 
 **It finds more, and more that is wrong:** `party` also finds "partial", and `contract` finds "contractor". I wrote both lists myself and chose difficult words for the second, so the numbers compare the solutions, but don't say how often this happens. I accept the wrong matches because they come after the exact ones, while a document that isn't found at all goes unnoticed.
 
@@ -81,7 +83,7 @@ Without an index this took 28 ms for 97,718 fields. I'd leave the index out unti
 Each step is its own commit, with tests and documents.
 
 1. **The logs** (done). Small and independent. Test: after a search, neither nginx log contains the text.
-2. **Word forms and accents.** A migration, the query, the highlighted words. Tests: the word lists of this plan, Swedish and English; quotation marks, `or` and `-word`; exact matches first; paging without gaps or repeats.
+2. **Word forms and accents** (done). A migration, the query, the highlighted words. Tests: the word lists of this plan, Swedish and English; quotation marks, `or` and `-word`; exact matches first; paging without gaps or repeats.
 3. **Fields and file names.** Tests: part of a number, an IBAN with and without spaces, a corrected value, a rejected one, another group's document, characters such as `%` and `_`. In the app, each result says where the match is.
 
 ## Done when
@@ -93,6 +95,7 @@ Each step is its own commit, with tests and documents.
 ## Known limits
 
 - **Some Swedish forms stay separate.** `fakturan` doesn't find "faktura", `avtalet` doesn't find "avtal", and `ansökan` and `ansökningar` don't find each other. Typing the shorter form helps for the first two.
+- **Short words have no other forms:** `taxes` finds "tax", but `tax` doesn't find "taxes".
 - **The Swedish part is tested with single words only.** All of AURORA's documents are in English, with some Swedish names.
 - **All words must be on the same page,** as today.
 - **Misread words** are only found if the beginning is right: "invoicc" is, "lnvoice" isn't.

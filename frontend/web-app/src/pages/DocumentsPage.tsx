@@ -138,7 +138,7 @@ export function DocumentsPage() {
             <PageTitle title="Documents" subtitle={docs.data ? `${docs.data.total} documents` : undefined} />
             {can("documents:upload") && <UploadPanel />}
             <Box component="form" onSubmit={(e) => { e.preventDefault(); hitPaging.setPage(0); setSearch(query.trim()); }} sx={{ display: "flex", gap: 1, mb: 2 }}>
-                <TextField size="small" fullWidth label="Full-text search in extracted text" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <TextField size="small" fullWidth label="Full-text search in extracted text" placeholder='"Quotation marks" search exactly' value={query} onChange={(e) => setQuery(e.target.value)} />
                 <Button type="submit" variant="outlined" sx={{ flexShrink: { xs: 0, md: 1 } }}>Search</Button>
                 {search && <Button sx={{ flexShrink: { xs: 0, md: 1 } }} onClick={() => { setSearch(""); setQuery(""); }}>Clear</Button>}
             </Box>

@@ -41,10 +41,10 @@ test("reviewer corrects a flagged IBAN and approves; the decision is audited", a
     // OCR + classification + extraction run asynchronously in the workers.
     await expect(row.getByText("in review")).toBeVisible({ timeout: 60_000 });
 
-    // Its text can be searched now.
-    await page.getByLabel(/^Full-text search/).fill("invoice");
+    // Its text can be searched now, also with another form of a word.
+    await page.getByLabel(/^Full-text search/).fill("invoicing");
     await page.getByRole("button", { name: "Search" }).click();
-    await expect(page.locator("mark").first()).toHaveText(/^invoice$/i);
+    await expect(page.locator("mark").first()).toHaveText(/^invoice/i);
 
     // Open it from the review queue.
     await page.getByRole("link", { name: "Review" }).first().click();

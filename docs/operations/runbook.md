@@ -48,6 +48,8 @@ The `init` job is idempotent and runs on every `up`:
 
 Application services start only after `init` exits successfully. An upgrade is therefore `git pull && make up`. Migrations run before new code serves traffic.
 
+**Upgrading from before 2026-12-14 (migration 0006, search).** The migration computes the search column of every page again. Pages can't be read or written meanwhile: about a second for 20,000 pages.
+
 **Upgrading from before 2026-12-13 (migration 0004, changes of published results).** Upgrade while nobody is approving documents: the old API runs for a few seconds after the migration, and a result approved then is published but missing from `/changes` until the document is processed and approved again.
 
 **Upgrading a `.env` made before 2026-12-11.** Redis now requires a password, and `docker compose` refuses to start without `REDIS_PASSWORD`. Add it, and the matching URL for host-side tools, without printing it:

@@ -57,7 +57,7 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 |---|---|
 | `POST /documents` (multipart: `file`, `access_group`) | Upload. Returns **202** with the document and `run_id`. Processing is asynchronous. |
 | `GET /documents?q=&limit=&offset=` | `{items, total}`: visible documents, newest first (`limit` up to 200, default 50). `document_type` is set once a person has decided; `predicted_type` is the model's answer for the current run. |
-| `POST /documents/search` | `{"q", "limit"?, "offset"?}`, answered with `{items, total}`: full-text search over extracted text (PostgreSQL `websearch_to_tsquery`), with highlighted snippets; `q` has 2 to 200 characters, `limit` up to 100, default 20. A POST, so that the search text stays out of addresses, which web servers log |
+| `POST /documents/search` | `{"q", "limit"?, "offset"?}`, answered with `{items, total}`: full-text search over extracted text (PostgreSQL `websearch_to_tsquery`), with highlighted snippets. It also finds other forms of the words and ignores accents; text in quotation marks must match exactly, apart from accents. Pages with the words as typed come first, then by `rank`. `q` has 2 to 200 characters, `limit` up to 100, default 20. A POST, so that the search text stays out of addresses, which web servers log |
 | `GET /documents/{id}` | Metadata and status |
 | `GET /documents/{id}/results` | Current run: classification, fields with confidence, page, span and boxes, validation, routing reasons. A field with the reason `field_likely_missed` has no value; its page, span and boxes are its label's |
 | `GET /documents/{id}/history` | All runs, review decisions and audit events |

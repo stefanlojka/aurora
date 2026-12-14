@@ -100,7 +100,7 @@ class DocumentPage(Base):
     height: Mapped[int | None] = mapped_column(Integer)
     image_key: Mapped[str | None] = mapped_column(String(300))
     search_vector: Mapped[str] = mapped_column(
-        TSVECTOR, Computed("to_tsvector('simple', text)", persisted=True)
+        TSVECTOR, Computed("to_tsvector('aurora', text)", persisted=True)
     )
 
     __table_args__ = (

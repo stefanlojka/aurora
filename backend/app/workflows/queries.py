@@ -5,7 +5,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, cast, func, select
+from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session
 
 from app.audit.models import AuditEvent
@@ -15,6 +16,7 @@ from app.documents import access
 from app.documents.models import Document
 from app.documents.models import DocumentStatus as S
 from app.identity.policy import Permission, Principal
+from app.workflows import search_query
 from app.workflows.models import (
     ApprovedResult,
     ClassificationPrediction,
@@ -156,17 +158,22 @@ def search(
 ) -> tuple[list[dict], int]:
     """Full-text search over OCR text of current runs, filtered by document access.
 
+    It also finds other forms of the words (`search_query`). Pages with the words as typed
+    come first.
+
     The authorization filter is part of the SQL query itself, so results the
     principal may not see are never loaded.
     """
     access.require(principal, Permission.DOCUMENT_READ)
-    tsquery = func.websearch_to_tsquery("simple", query)
+    typed = search_query.build(session, query)
+    tsquery = cast(typed.broad, TSQUERY)
+    as_typed = DocumentPage.search_vector.op("@@")(cast(typed.exact, TSQUERY))
     stmt = (
         select(
             Document,
             DocumentPage.page_number,
             func.ts_headline(
-                "simple",
+                search_query.CONFIG,
                 DocumentPage.text,
                 tsquery,
                 "MaxFragments=2, MaxWords=18, MinWords=6, StartSel=<<, StopSel=>>",
@@ -188,7 +195,10 @@ def search(
         select(func.count()).select_from(stmt.with_only_columns(DocumentPage.id).subquery())
     ) or 0
     page = stmt.order_by(
-        func.ts_rank(DocumentPage.search_vector, tsquery).desc(), Document.id, DocumentPage.page_number
+        as_typed.desc(),
+        func.ts_rank(DocumentPage.search_vector, tsquery).desc(),
+        Document.id,
+        DocumentPage.page_number,
     ).limit(min(limit, 100)).offset(offset)
     hits = [
         {"document": doc, "page_number": pn, "snippet": snippet, "rank": float(rank)}
