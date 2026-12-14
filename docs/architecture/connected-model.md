@@ -1,6 +1,6 @@
 # Plan: let operators connect their own language model
 
-**Status: planned on 2026-12-14. Nothing is built.** It needs a new decision record first, because [ADR 0005](../adr/0005-classification-and-extraction-baselines.md) and [ADR 0009](../adr/0009-self-hosted-inference.md) rule out a language model and hosted services.
+**Status: on hold (decided 2026-12-14). Nothing is built.** It needs a new decision record first, because [ADR 0005](../adr/0005-classification-and-extraction-baselines.md) and [ADR 0009](../adr/0009-self-hosted-inference.md) rule out a language model and hosted services.
 
 ## Goal
 
