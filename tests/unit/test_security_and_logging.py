@@ -79,7 +79,8 @@ def test_api_keys_are_stored_hashed():
     assert not security.api_key_matches(full + "x", digest)
 
 
-def test_strict_profiles_reject_insecure_secrets():
+def test_strict_profiles_reject_insecure_secrets(monkeypatch):
+    monkeypatch.delenv("AURORA_S3_SECRET_KEY", raising=False)  # CI sets one
     with pytest.raises(ValueError, match="AURORA_S3_SECRET_KEY"):
         Settings(_env_file=None, profile="production")  # the development storage key
     with pytest.raises(ValueError, match="AURORA_S3_SECRET_KEY"):
