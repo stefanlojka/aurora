@@ -3,8 +3,6 @@
 # all Python images. Don't edit by hand; scripts/lock_dependencies.sh explains updating.
 alembic==1.20.1
     # via aurora
-amqp==5.4.2
-    # via kombu
 annotated-doc==0.0.7
     # via fastapi
 annotated-types==0.8.0
@@ -19,16 +17,12 @@ argon2-cffi==25.1.0
     # via aurora
 argon2-cffi-bindings==26.2.0
     # via argon2-cffi
-billiard==4.3.2
-    # via celery
 boto3==1.44.22
     # via aurora
 botocore==1.44.22
     # via
     #   boto3
     #   s3transfer
-celery==5.7.0
-    # via aurora
 certifi==2026.11.20
     # via
     #   httpcore
@@ -41,18 +35,8 @@ charset-normalizer==3.5.3
     # via reportlab
 click==8.5.1
     # via
-    #   celery
-    #   click-didyoumean
-    #   click-plugins
-    #   click-repl
     #   import-linter
     #   uvicorn
-click-didyoumean==0.3.1
-    # via celery
-click-plugins==1.1.1.2
-    # via celery
-click-repl==0.4.1
-    # via celery
 cloudpickle==3.1.3
     # via joblib
 coverage==7.18.0
@@ -91,8 +75,6 @@ joblib==1.6.0
     # via
     #   aurora
     #   scikit-learn
-kombu==5.7.0
-    # via celery
 mako==1.4.3
     # via alembic
 markdown-it-py==4.3.0
@@ -111,9 +93,7 @@ numpy==2.5.5
 opentelemetry-api==1.46.1
     # via fastapi
 packaging==26.3
-    # via
-    #   kombu
-    #   pytest
+    # via pytest
 pillow==13.0.0
     # via
     #   aurora
@@ -124,8 +104,6 @@ pluggy==1.7.0
     #   pytest-cov
 prometheus-client==0.26.0
     # via aurora
-prompt-toolkit==3.0.53
-    # via click-repl
 psycopg==3.3.10
     # via aurora
 psycopg-binary==3.3.10
@@ -159,9 +137,7 @@ pytest==9.2.0
 pytest-cov==7.1.0
     # via aurora (pyproject.toml)
 python-dateutil==2.9.0.post0
-    # via
-    #   botocore
-    #   celery
+    # via botocore
 python-dotenv==1.2.4
     # via
     #   pydantic-settings
@@ -170,10 +146,6 @@ python-multipart==0.0.34
     # via aurora
 pyyaml==6.0.4
     # via uvicorn
-redis==8.2.0
-    # via
-    #   aurora
-    #   kombu
 reportlab==5.1.3
     # via aurora
 rich==15.0.0
@@ -202,7 +174,6 @@ typing-extensions==4.16.0
     # via
     #   alembic
     #   anyio
-    #   click-repl
     #   fastapi
     #   opentelemetry-api
     #   pydantic
@@ -215,22 +186,13 @@ typing-inspection==0.4.5
     #   fastapi
     #   pydantic
     #   pydantic-settings
-tzlocal==5.4.5
-    # via celery
 urllib3==2.8.0
     # via botocore
 uvicorn==0.56.0
     # via aurora
 uvloop==0.24.0
     # via uvicorn
-vine==5.1.0
-    # via
-    #   amqp
-    #   celery
-    #   kombu
 watchfiles==1.3.0
     # via uvicorn
-wcwidth==0.9.6
-    # via prompt-toolkit
 websockets==17.4
     # via uvicorn

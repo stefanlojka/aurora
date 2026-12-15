@@ -31,12 +31,8 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U aurora" --health-interval 5s --health-timeout 3s --health-retries 20
-      redis:
-        image: redis:8.6-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
-        ports: ["6379:6379"]
     env:
       AURORA_TEST_DATABASE_URL: postgresql+psycopg://aurora:ci-only-password@localhost:5432/aurora_test
-      AURORA_REDIS_URL: redis://localhost:6379/0
       AURORA_S3_ENDPOINT_URL: http://localhost:9000
       AURORA_S3_ACCESS_KEY: ci-only-access
       AURORA_S3_SECRET_KEY: ci-only-secret-key
@@ -198,9 +194,6 @@ jobs:
           npx playwright install --with-deps chromium
           export AURORA_DEMO_PASSWORD="$(grep '^AURORA_DEMO_PASSWORD=' ../../.env | cut -d= -f2-)"
           npx playwright test
-      # After the browser tests, so that it also sees whether Redis refused a service a command.
-      - name: Each service's Redis user can do only what its queues need
-        run: ./scripts/check-redis-users.sh
       - name: An alert is sent as an email (to a mail server in a container)
         run: python3 scripts/check_alert_email.py
       - name: Service logs on failure

@@ -15,7 +15,7 @@ from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Seconds between the soft time limit (raises in the task) and the hard limit (the child
-# process is killed): workers/runner.py for the stages, Celery's prefork pool for maintenance.
+# process is killed by workers/runner.py).
 TASK_KILL_GRACE_SECONDS = 60
 
 DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me-0123456789"  # noqa: S105 - dev/test only
@@ -67,9 +67,6 @@ class Settings(BaseSettings):
     # Read-only, for backups (docs/operations/backups.md).
     backup_db_role: str = "aurora_backup"
     backup_db_password: str | None = None
-
-    # --- Queue ---------------------------------------------------------------
-    redis_url: str = "redis://localhost:6379/0"
 
     # --- Object storage (S3-compatible) -------------------------------------
     s3_endpoint_url: str | None = "http://localhost:9000"
@@ -227,17 +224,12 @@ class Settings(BaseSettings):
             # The development default too.
             if self.s3_secret_key.lower() in INSECURE_PLACEHOLDERS | {DEV_S3_SECRET}:
                 problems.append("AURORA_S3_SECRET_KEY uses an insecure placeholder")
-            redis_password = urlsplit(self.redis_url).password or ""
-            if len(redis_password) < 16:
-                problems.append("AURORA_REDIS_URL must carry a Redis password of >= 16 characters "
-                                "(redis://<user>:<password>@host:6379/0; see .env.example)")
             if self.seed_demo_users and not self.demo_password:
                 problems.append("AURORA_DEMO_PASSWORD is required when seeding demo users")
             placeholders = [name for name, value in (
                 ("AURORA_JWT_SECRET", self.jwt_secret),
                 ("AURORA_S3_SECRET_KEY", self.s3_secret_key),
                 ("AURORA_DEMO_PASSWORD", self.demo_password or ""),
-                ("the password in AURORA_REDIS_URL", urlsplit(self.redis_url).password or ""),
                 ("AURORA_API_DB_PASSWORD", self.api_db_password or ""),
                 ("AURORA_OCR_DB_PASSWORD", self.ocr_db_password or ""),
                 ("AURORA_INFERENCE_DB_PASSWORD", self.inference_db_password or ""),

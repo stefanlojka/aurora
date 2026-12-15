@@ -51,8 +51,8 @@ install: ## Create .venv with all Python extras (versions from constraints.txt) 
 lock: ## Re-resolve both constraints files (exact versions of every Python package) in python:3.14-slim; needs Docker
 	./scripts/lock_dependencies.sh
 
-infra: ## Start only PostgreSQL, Redis and MinIO (for local development and tests)
-	$(COMPOSE) up -d --wait postgres redis minio
+infra: ## Start only PostgreSQL and MinIO (for local development and tests)
+	$(COMPOSE) up -d --wait postgres minio
 
 # Files whose indentation width is checked by editorconfig-checker (Python is checked by ruff,
 # which understands docstrings and continuation lines).

@@ -88,8 +88,8 @@ class JsonFormatter(logging.Formatter):
 
 
 def configure_logging(service: str, level: str = "INFO") -> None:
-    # sys.__stdout__, not sys.stdout: Celery replaces sys.stdout with a proxy that
-    # feeds back into logging, which would silently drop our records.
+    # sys.__stdout__, the process's own stream, even where a library has replaced sys.stdout
+    # (Celery did, with a proxy that fed back into logging and dropped our records).
     handler = logging.StreamHandler(sys.__stdout__)
     handler.setFormatter(JsonFormatter(service))
     root = logging.getLogger()

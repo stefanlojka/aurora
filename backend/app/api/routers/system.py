@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 
-import redis
 from fastapi import APIRouter, Depends, Response
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
 from prometheus_client.core import GaugeMetricFamily
@@ -14,7 +13,6 @@ from sqlalchemy.orm import Session
 from app.api.deps import current_principal, get_db, unqueued_db
 from app.core import metrics
 from app.core.db import get_engine, utcnow
-from app.core.queue import ping_broker
 from app.core.storage import get_storage
 from app.documents.models import Document, DocumentStatus
 from app.identity.policy import Principal
@@ -44,7 +42,6 @@ def ready(response: Response) -> dict:
         checks["database"] = "ok"
     except Exception:
         checks["database"] = "unavailable"
-    checks["broker"] = "ok" if ping_broker() else "unavailable"
     checks["object_storage"] = "ok" if get_storage().ping() else "unavailable"
     healthy = all(v == "ok" for v in checks.values())
     response.status_code = 200 if healthy else 503
@@ -75,13 +72,12 @@ class _State:
     def collect(self) -> Iterator[GaugeMetricFamily]:
         reachable = GaugeMetricFamily(
             "aurora_dependency_up", "Whether the API can reach it (1) or not (0)", labels=["dependency"])
-        for name, read in (("database", self._documents), ("queue", self._broker)):
-            try:
-                yield from read()
-                reachable.add_metric([name], 1)
-            except (OperationalError, redis.RedisError):
-                log.warning("metrics without the %s", name)
-                reachable.add_metric([name], 0)
+        try:
+            yield from self._documents()
+            reachable.add_metric(["database"], 1)
+        except OperationalError:
+            log.warning("metrics without the database")
+            reachable.add_metric(["database"], 0)
         reachable.add_metric(["storage"], int(get_storage().ping()))
         yield reachable
 
@@ -102,13 +98,6 @@ class _State:
         for stage, ready in processing.ready_counts(self._session).items():
             waiting.add_metric([stage], ready)
         return [by_status, age, waiting]
-
-    @staticmethod
-    def _broker() -> list[GaugeMetricFamily]:
-        """Redis, which Celery still needs for the maintenance jobs (until step 3)."""
-        if not ping_broker():
-            raise redis.RedisError("no answer")
-        return []
 
 
 @router.get("/api/v1/overview", tags=["overview"])

@@ -103,7 +103,6 @@ x-worker-health: &worker-health
 
 x-depends-infra: &depends-infra
   postgres: { condition: service_healthy }
-  redis: { condition: service_healthy }
   minio: { condition: service_healthy }
 
 services:
@@ -118,54 +117,6 @@ services:
     ports: ["127.0.0.1:5432:5432"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aurora} -d ${POSTGRES_DB:-aurora}"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    restart: unless-stopped
-
-  redis:
-    image: redis:8.6-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
-    # One user per service (docs/security/redis-accounts.md), each limited to its own queues; a
-    # worker also keeps its open messages in keys that start with its service name. Whoever adds
-    # jobs to a queue may also read its length, because Celery asks for it first. A refused
-    # command only shows in `ACL LOG`, and documents stop, so check changes with
-    # scripts/check-redis-users.sh. The default user (REDIS_PASSWORD) may do everything.
-    command: >-
-      redis-server --appendonly yes --maxmemory-policy noeviction
-      --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
-
-      --user aurora-api on '>${AURORA_API_REDIS_PASSWORD:?set AURORA_API_REDIS_PASSWORD in .env}'
-      resetchannels -@all +ping '+client|setinfo' +multi +exec
-      '(%W~ocr* +lpush +llen)' '(%R~inference* %R~maintenance* +llen)' '(%W~_kombu.binding* +sadd)'
-
-      --user aurora-ocr on '>${AURORA_OCR_REDIS_PASSWORD:?set AURORA_OCR_REDIS_PASSWORD in .env}'
-      resetchannels -@all +ping '+client|setinfo' +multi +exec +unwatch '+script|load'
-      '(~ocr* +brpop +lpush +rpush +llen)'
-      '(~aurora-worker-ocr.* +watch +hset +hget +hdel +zadd +zrem +zrange +set +get +del +evalsha)'
-      '(%W~inference* +lpush +llen)' '(%W~_kombu.binding* +sadd)'
-
-      --user aurora-inference on '>${AURORA_INFERENCE_REDIS_PASSWORD:?set AURORA_INFERENCE_REDIS_PASSWORD in .env}'
-      resetchannels -@all +ping '+client|setinfo' +multi +exec +unwatch '+script|load'
-      '(~inference* +brpop +lpush +rpush +llen)'
-      '(~aurora-worker-inference.* +watch +hset +hget +hdel +zadd +zrem +zrange +set +get +del +evalsha)'
-      '(%W~_kombu.binding* +sadd)'
-
-      --user aurora-maintenance on '>${AURORA_MAINTENANCE_REDIS_PASSWORD:?set AURORA_MAINTENANCE_REDIS_PASSWORD in .env}'
-      resetchannels -@all +ping '+client|setinfo' +multi +exec +unwatch '+script|load'
-      '(~maintenance* +brpop +lpush +rpush +llen)'
-      '(~aurora-worker-maintenance.* +watch +hset +hget +hdel +zadd +zrem +zrange +set +get +del +evalsha)'
-      '(%W~ocr* +lpush +llen)' '(%W~inference* +lpush +llen)' '(%W~_kombu.binding* +sadd)'
-
-      --user aurora-scheduler on '>${AURORA_SCHEDULER_REDIS_PASSWORD:?set AURORA_SCHEDULER_REDIS_PASSWORD in .env}'
-      resetchannels -@all +ping '+client|setinfo' +multi +exec
-      '(%W~maintenance* +lpush +llen)' '(%W~_kombu.binding* +sadd)'
-    environment:
-      REDISCLI_AUTH: ${REDIS_PASSWORD}
-    volumes: [redis-data:/data]
-    ports: ["127.0.0.1:6379:6379"]
-    healthcheck:
-      # Without the password redis-cli prints NOAUTH and still exits 0: look for the reply.
-      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -215,7 +166,6 @@ services:
     env_file: .env
     environment:
       AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
     command: ["/app/scripts/bootstrap.sh"]
     restart: "no"
@@ -236,7 +186,6 @@ services:
       # Least-privilege role (backend/app/core/db_roles.py), created by `init`. Only `init` and
       # the database container itself use the owner role, which is a superuser.
       AURORA_DATABASE_URL: postgresql+psycopg://aurora_api:${AURORA_API_DB_PASSWORD:?set AURORA_API_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_REDIS_URL: redis://aurora-api:${AURORA_API_REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-api
       AURORA_S3_SECRET_KEY: ${AURORA_API_S3_SECRET_KEY:?set AURORA_API_S3_SECRET_KEY in .env}
@@ -268,7 +217,6 @@ services:
       <<: *settings
       # Least-privilege role (backend/app/core/db_roles.py), created by `init`.
       AURORA_DATABASE_URL: postgresql+psycopg://aurora_ocr:${AURORA_OCR_DB_PASSWORD:?set AURORA_OCR_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_REDIS_URL: redis://aurora-ocr:${AURORA_OCR_REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-ocr
       AURORA_S3_SECRET_KEY: ${AURORA_OCR_S3_SECRET_KEY:?set AURORA_OCR_S3_SECRET_KEY in .env}
@@ -293,7 +241,6 @@ services:
     environment:
       <<: *settings
       AURORA_DATABASE_URL: postgresql+psycopg://aurora_inference:${AURORA_INFERENCE_DB_PASSWORD:?set AURORA_INFERENCE_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_REDIS_URL: redis://aurora-inference:${AURORA_INFERENCE_REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-inference
       AURORA_S3_SECRET_KEY: ${AURORA_INFERENCE_S3_SECRET_KEY:?set AURORA_INFERENCE_S3_SECRET_KEY in .env}
@@ -319,7 +266,6 @@ services:
     environment:
       <<: *settings
       AURORA_DATABASE_URL: postgresql+psycopg://aurora_maintenance:${AURORA_MAINTENANCE_DB_PASSWORD:?set AURORA_MAINTENANCE_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_REDIS_URL: redis://aurora-maintenance:${AURORA_MAINTENANCE_REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-maintenance
       AURORA_S3_SECRET_KEY: ${AURORA_MAINTENANCE_S3_SECRET_KEY:?set AURORA_MAINTENANCE_S3_SECRET_KEY in .env}
@@ -443,7 +389,6 @@ services:
 
 volumes:
   postgres-data:
-  redis-data:
   minio-data:
   prometheus-data:
   grafana-data:

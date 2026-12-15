@@ -1,4 +1,6 @@
-"""The database, the queue or object storage goes away while a document is read.
+"""The database or object storage goes away while a document is read.
+
+The job queue is in the database, so a database outage is also a queue outage.
 
 Run with `make failure-test`; see test_worker_failures.py for the shortened waiting times.
 
@@ -35,18 +37,6 @@ def test_a_database_outage_loses_nothing(stack):
     assert stack.finish(document, RECOVERY)["status"] == "IN_REVIEW"
     assert stack.ocr(document) == Stage("succeeded", 2)  # so the outage did interrupt attempt 1
     assert_left_nothing(stack, refused)
-    stack.assert_consistent(document, pages=PAGES)
-
-
-def test_a_queue_outage_loses_nothing(stack):
-    """Uploads are accepted meanwhile, and the reconciler sends their messages later."""
-    document = stack.in_ocr(PAGES)
-    with stack.outage("redis"):
-        stack.assert_hit(document)
-        uploaded = stack.upload(small_document())
-    assert stack.finish(document, RECOVERY)["status"] == "IN_REVIEW"
-    assert stack.finish(uploaded, RECOVERY)["status"] == "IN_REVIEW"
-    stack.assert_consistent(uploaded, pages=1)
     stack.assert_consistent(document, pages=PAGES)
 
 

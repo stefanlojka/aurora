@@ -80,35 +80,21 @@ def test_api_keys_are_stored_hashed():
 
 
 def test_strict_profiles_reject_insecure_secrets():
-    redis = {"redis_url": "redis://:" + "r" * 40 + "@redis:6379/0"}
     with pytest.raises(ValueError, match="AURORA_S3_SECRET_KEY"):
-        Settings(_env_file=None, profile="production", **redis)  # the development storage key
+        Settings(_env_file=None, profile="production")  # the development storage key
     with pytest.raises(ValueError, match="AURORA_S3_SECRET_KEY"):
-        Settings(_env_file=None, profile="production", **redis, s3_secret_key="minioadmin")
-    Settings(_env_file=None, profile="production", **redis, s3_secret_key="s3-" + "y" * 30)
-    with pytest.raises(ValueError):
-        Settings(_env_file=None, profile="production", jwt_secret="x" * 40, s3_secret_key="s3-" + "y" * 30,
-                 seed_demo_users=True, demo_password="Demo-password-1")
+        Settings(_env_file=None, profile="production", s3_secret_key="minioadmin")
+    Settings(_env_file=None, profile="production", s3_secret_key="s3-" + "y" * 30)
 
 
 def test_strict_profiles_reject_unreplaced_example_placeholders():
     ok = {"jwt_secret": "x" * 40, "s3_secret_key": "s3-" + "y" * 30, "seed_demo_users": True,
-          "demo_password": "Demo-password-1", "redis_url": "redis://:" + "r" * 40 + "@redis:6379/0"}
+          "demo_password": "Demo-password-1"}
     Settings(_env_file=None, profile="demo", **ok)  # valid configuration is accepted
     for key in ("jwt_secret", "s3_secret_key", "demo_password"):
         values = {**ok, key: "CHANGE-ME-generate-a-long-random-value-here"}
         with pytest.raises(ValueError, match="CHANGE-ME"):
             Settings(_env_file=None, profile="demo", **values)
-    with pytest.raises(ValueError, match="CHANGE-ME"):
-        Settings(_env_file=None, profile="demo", **{**ok, "redis_url": "redis://:CHANGE-ME-redis-password@redis:6379/0"})
-
-
-def test_strict_profiles_require_a_redis_password():
-    ok = {"jwt_secret": "x" * 40, "s3_secret_key": "s3-" + "y" * 30}
-    for url in ("redis://redis:6379/0", "redis://:short@redis:6379/0"):
-        with pytest.raises(ValueError, match="Redis password"):
-            Settings(_env_file=None, profile="production", **ok, redis_url=url)
-    Settings(_env_file=None, profile="production", **ok, redis_url="redis://:" + "r" * 40 + "@redis:6379/0")
 
 
 def test_masking_of_personal_data():
@@ -142,7 +128,7 @@ def test_nginx_overwrites_the_forwarded_client_address():
 
 def test_a_process_without_a_jwt_secret_fails_closed(monkeypatch):
     """The OCR worker gets no AURORA_JWT_SECRET: accepted, but nothing can sign or check tokens."""
-    ok = {"s3_secret_key": "s3-" + "y" * 30, "redis_url": "redis://:" + "r" * 40 + "@redis:6379/0"}
+    ok = {"s3_secret_key": "s3-" + "y" * 30}
     s = Settings(_env_file=None, profile="production", **ok)
     assert s.jwt_secret == ""
     with pytest.raises(RuntimeError, match="AURORA_JWT_SECRET is not set"):

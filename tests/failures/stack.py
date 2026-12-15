@@ -25,7 +25,7 @@ ENV_FILE = DIR / ".env"
 LOGS = ROOT / "artifacts" / "failure-logs"
 API = "http://localhost:18080/api/v1"
 METRICS = "http://localhost:18000/metrics"
-DEPENDENCY = {"postgres": "database", "redis": "queue", "minio": "storage"}
+DEPENDENCY = {"postgres": "database", "minio": "storage"}
 FINAL = ("IN_REVIEW", "FAILED", "APPROVED")
 
 # Runs in the worker container. The busy child process (workers/runner.py) is the parent of Tesseract.
@@ -65,12 +65,12 @@ def save_logs(name: str) -> None:
     parts = {
         "containers": ("ps", "--all"),
         "unfinished stages": ("exec", "-T", "postgres", "psql", "-U", "aurora", "-d", "aurora", "-c", """
-            select r.document_id, s.run_id, s.stage, s.status, s.attempts, s.locked_until, s.updated_at, now()
+            select r.document_id, s.run_id, s.stage, s.status, s.attempts, s.available_at, s.locked_until,
+                s.updated_at, now()
             from stage_executions s join processing_runs r on r.id = s.run_id
             where r.status in ('queued', 'running') order by s.updated_at"""),
-        "waiting ocr jobs": ("exec", "-T", "redis", "redis-cli", "llen", "ocr"),
-        "waiting inference jobs": ("exec", "-T", "redis", "redis-cli", "llen", "inference"),
-        "redis connections": ("exec", "-T", "redis", "redis-cli", "client", "list"),
+        "maintenance timetable": ("exec", "-T", "postgres", "psql", "-U", "aurora", "-d", "aurora", "-c",
+                                  "select * from scheduled_jobs order by name"),
         "logs": ("logs", "--timestamps"),
     }
     with (LOGS / f"{name}.log").open("w") as out:
@@ -200,8 +200,6 @@ class Stack:
     @contextmanager
     def outage(self, service: str, seconds: float = 30) -> Iterator[None]:
         """Kill a service for this long, then start it and wait until it is healthy."""
-        if service == "redis":
-            self.assert_nothing_refused()  # the restart empties its log
         compose("kill", service)
         killed = time.monotonic()
         try:
@@ -237,11 +235,6 @@ class Stack:
             ENV_FILE.write_text(settings)
             compose(*restart)
 
-    def assert_nothing_refused(self) -> None:
-        """Every service had the Redis rights it needs. A missing one gives no visible error."""
-        entries = json.loads(compose("exec", "-T", "redis", "redis-cli", "--json", "acl", "log"))
-        assert not [f"{e['username']}: {e['object']}" for e in entries if e["reason"] != "auth"]
-
     def ocr_metric(self, sample: str) -> float:
         """A sample of the OCR worker's metrics, such as `name{label="x"}`; 0 when it isn't there."""
         text = compose("exec", "-T", "worker-ocr", "python", "-c",
@@ -260,7 +253,6 @@ class Stack:
     # -- what must hold after every fault ------------------------------------
     def assert_consistent(self, document_id: str, *, pages: int, runs: int = 1) -> None:
         """Nothing lost, nothing stored twice, nothing left behind, and the system still works."""
-        self.assert_nothing_refused()
         [counts] = query("""
             select (select count(*) from processing_runs where document_id = :'document'),
                 (select count(*) from classification_predictions where document_id = :'document'),

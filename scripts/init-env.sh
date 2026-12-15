@@ -10,13 +10,8 @@ if [ -e .env ]; then
 fi
 umask 077
 random() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40; }
-# One Redis password, written into REDIS_PASSWORD and into the host-side AURORA_REDIS_URL.
-redis_password=$(random)
 while IFS= read -r line; do
     case "$line" in
-        *CHANGE-ME-redis-password*)
-            printf '%s\n' "$(printf '%s' "$line" | sed "s/CHANGE-ME-redis-password/$redis_password/")"
-            ;;
         *=CHANGE-ME*)
             key=${line%%=*}
             # URL/shell-safe alphabet; demo password gets a fixed prefix so it always

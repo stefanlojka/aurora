@@ -232,6 +232,8 @@ truststore==0.10.5
     #   httpx2
 typer==0.29.3
     # via transformers
+wcwidth==0.9.6
+    # via prettytable
 werkzeug==3.1.9
     # via
     #   flask

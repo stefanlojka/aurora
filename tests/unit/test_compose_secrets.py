@@ -21,7 +21,7 @@ SERVICES = COMPOSE["services"]
 POLICIES = ROOT / "infrastructure" / "minio" / "policies"
 
 # Settings that each service gets with a value of its own in docker-compose.yml, if at all.
-EXPLICIT = {"service_name", "database_url", "redis_url", "s3_endpoint_url", "s3_access_key",
+EXPLICIT = {"service_name", "database_url", "s3_endpoint_url", "s3_access_key",
             "s3_secret_key", "jwt_secret", "oidc_client_secret"}
 # Settings only `init` gets: the roles' passwords, and seeding (which demands the demo password).
 INIT_ONLY = {"api_db_password", "ocr_db_password", "inference_db_password", "maintenance_db_password",
@@ -34,14 +34,6 @@ HOLDERS = {
     "AURORA_OCR_DB_PASSWORD": {"init", "worker-ocr"},
     "AURORA_INFERENCE_DB_PASSWORD": {"init", "worker-inference"},
     "AURORA_MAINTENANCE_DB_PASSWORD": {"init", "worker-maintenance"},
-    "REDIS_PASSWORD": {"redis", "init"},
-    "AURORA_API_REDIS_PASSWORD": {"redis", "init", "api"},
-    "AURORA_OCR_REDIS_PASSWORD": {"redis", "init", "worker-ocr"},
-    "AURORA_INFERENCE_REDIS_PASSWORD": {"redis", "init", "worker-inference"},
-    "AURORA_MAINTENANCE_REDIS_PASSWORD": {"redis", "init", "worker-maintenance"},
-    # Its Redis user stays until step 4 of docs/architecture/postgres-job-queue.md; no service uses it.
-    "AURORA_SCHEDULER_REDIS_PASSWORD": {"redis", "init"},
-    "AURORA_REDIS_URL": {"init"},  # the host's URL; the others get their own
     "AURORA_S3_SECRET_KEY": {"minio", "storage-users", "init"},
     "AURORA_API_S3_SECRET_KEY": {"storage-users", "init", "api"},
     "AURORA_OCR_S3_SECRET_KEY": {"storage-users", "init", "worker-ocr"},
@@ -126,19 +118,6 @@ def test_services_use_their_own_storage_user_not_the_root_key(service, user, sec
     env = SERVICES[service]["environment"]
     assert env["AURORA_S3_ACCESS_KEY"] == user
     assert env["AURORA_S3_SECRET_KEY"].startswith("${" + secret)
-
-
-@pytest.mark.parametrize(("service", "name"), [("api", "api"), *WORKERS.items()])
-def test_each_service_connects_as_its_own_redis_user(service, name):
-    url = SERVICES[service]["environment"]["AURORA_REDIS_URL"]
-    assert url == f"redis://aurora-{name}:${{AURORA_{name.upper()}_REDIS_PASSWORD}}@redis:6379/0"
-    assert f"--user aurora-{name} on '>${{AURORA_{name.upper()}_REDIS_PASSWORD:?" in SERVICES["redis"]["command"]
-
-
-def test_compose_passes_the_whole_redis_command():
-    """Compose ends a command without an error at an unquoted | > < & or ;."""
-    command = SERVICES["redis"]["command"]
-    assert not re.search(r"[|<>&;]", re.sub(r"'[^']*'", "", command))
 
 
 def _grants() -> dict[tuple[str, str], set[str]]:
