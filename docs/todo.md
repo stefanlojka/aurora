@@ -99,7 +99,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - [x] The release: model 1.1.7 passes its gates and is the default for new deployments ([result](evaluation/date-formats.md#result-2026-12-14-3)).
   - [x] ~~Update the project's deployment to 1.1.7.~~ Replaced by 1.1.8, below.
 - [x] **Extraction rules 1.10.0, released as model 1.1.8** (2026-12-15): the warning for names a second reading reads differently (above), and the start date of contracts that are "valid from … until …" ([result](evaluation/date-formats.md#after-117-contracts-that-are-valid-from), 2026-12-14). 1.1.8 passes every quality gate and is the default for new deployments ([result](evaluation/date-formats.md#release-as-118-2026-12-15)). On synthetic validation 202 documents go to review instead of 215, and 17 start dates more are found.
-  - [ ] Update the project's deployment to 1.1.8 (from 1.1.6; after a backup).
+  - [x] The project's deployment runs 1.1.8 (2026-12-15, from 1.1.6, after a backup). Documents processed earlier keep their values until they are reprocessed.
 - [ ] **Still not measured:** OCR accuracy on real scans, and the Tesseract vs PaddleOCR comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):
   - [x] Swedish letters were lost with English language data (0 of 52 words read correctly). Production reads `eng+swe` since 2026-12-11 ([ADR 0004](adr/0004-ocr-engine.md)). Most diacritic errors that remain are a capital `Ö` read as `O`.
