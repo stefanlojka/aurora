@@ -129,6 +129,20 @@ The same script, settings and machine, on a fresh disposable stack built from co
 - **6 or 7 more idle database connections** (12 and 13 instead of 5 and 7). The plan expected about 8, one `LISTEN` connection per worker process; which connection belongs to which process wasn't checked.
 - **Also on this stack:** the browser tests (`npx playwright test` with `AURORA_E2E_BASE_URL=http://localhost:18080`), 8 passed, and `scripts/check-storage-users.sh`, all checks passed. On the commits themselves: the full suite (1375 passed, 3 skipped) and `make failure-test` (15 passed).
 
+### Afterwards: one thread per Tesseract (2026-12-15)
+
+In the public repository's first CI run with these commits, `test_a_worker_that_wakes_up_too_late_is_ignored` failed: after the frozen worker woke up, its old reading and the new attempt read the same 12 pages side by side, and neither finished within 180 s, where one reading alone had taken 32 s in the same run. Each Tesseract used a thread per CPU, so the OCR worker's two processes slowed each other down. This was older than the queue: with Celery the same test took 166 to 175 s in CI. The OCR worker's image now sets `OMP_THREAD_LIMIT=1` ([ADR 0004](../adr/0004-ocr-engine.md#evidence-measured)). The same measurement again, on a fresh disposable stack with the limit (`artifacts/queue-postgres-omp-{1,2}.json`):
+
+| | Without the limit, run 1 / 2 | With it, run 1 / 2 |
+|---|---|---|
+| 6 two-page scans: upload to end, median / slowest | 13.9 / 21.8 s, 13.1 / 19.5 s | 7.4 / 10.5 s, 6.1 / 8.8 s |
+| … all six done after | 23.2 / 21.1 s | 12.8 / 10.2 s |
+| … wait until OCR starts, median | 7.1 / 6.8 s | 3.5 / 2.8 s |
+| 20 digital documents: upload to end, median | 0.22 / 0.21 s | 0.25 / 0.21 s |
+| OCR worker killed during a 12-page scan: processed after | 36.8 / 84.8 s | 44.0 / 35.5 s |
+
+`make failure-test` passed (15), the failing test in 62 s instead of 87 s on this machine.
+
 ## Costs and risks
 
 - **Code we own instead of Celery's:** the runner and scheduler, perhaps 300 lines. Celery's pool has years of use; ours has our tests. The failure tests (a frozen process, a killed worker, outages) are the check that it behaves the same.

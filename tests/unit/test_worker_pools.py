@@ -89,6 +89,14 @@ def test_ocr_container_reaps_orphaned_tesseract_processes():
     assert compose["services"]["worker-ocr"].get("init") is True
 
 
+def test_each_tesseract_uses_one_thread():
+    """Without the limit, two pages read at once took 2.6 times as long as one (ADR 0004)."""
+    dockerfile = (ROOT / "infrastructure/docker/worker-ocr.Dockerfile").read_text()
+    assert "OMP_THREAD_LIMIT=1" in dockerfile.split("RUN ", 1)[0]
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    assert "OMP_THREAD_LIMIT" not in compose["services"]["worker-ocr"].get("environment", {})
+
+
 @pytest.mark.parametrize("setting", ["retention_days", "old_run_files_days"])
 def test_retention_days_cannot_be_negative(setting):
     assert getattr(Settings(_env_file=None, profile="test", **{setting: 0}), setting) == 0
