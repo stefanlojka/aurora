@@ -85,6 +85,8 @@ Turning `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on or off needs a `make up`, not 
 
 **Infrastructure image upgrades (2026-12-11): Grafana 11.4 → 13.3.2, Prometheus 3.1 → 3.16.** Grafana converts its volume on first start, so going back means removing `grafana-data`. Little lives there: its dashboard and data source are provisioned from the repository.
 
+**Upgrading to the separate networks (2026-12-15, [ADR 0013](../adr/0013-deployment-hardening-and-supply-chain.md)).** Make the backup before `git pull`. With the new `docker-compose.yml`, `make backup` can't find the database until `make up` has created the new networks. `make up` recreates every container once; the data stays.
+
 **Upgrading from before 2026-12-15: no more Redis or `scheduler`** ([ADR 0015](../adr/0015-postgresql-job-queue.md)). The queue is in the database (migrations 0010 and 0011), and the maintenance worker runs its timetable itself. Upgrade while no document is in progress (the *Overview* shows none): the migration makes waiting stages ready, but a stage that an old worker was running is recovered only when its lease expires.
 
 - `make up` removes the old `redis` and `scheduler` containers (`--remove-orphans`). With plain `docker compose up`, add that option once.
