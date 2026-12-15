@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,3 +58,12 @@ def test_every_base_and_service_image_is_pinned_by_digest():
     assert bases and images
     for image in bases + images:
         assert "@sha256:" in image, image
+
+
+@pytest.mark.parametrize("workflow", ["ci.yml", "audit.yml"])
+def test_jobs_start_by_themselves_only_in_the_public_repository(workflow):
+    """GitHub charges for every minute elsewhere. A job that needs a skipped one is skipped too."""
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / workflow).read_text())["jobs"]
+    for name, job in jobs.items():
+        assert job.get("needs") or job.get("if") == (
+            "github.repository == 'stefanlojka/aurora' || github.event_name == 'workflow_dispatch'"), name

@@ -72,12 +72,14 @@ are updated. - Any architectural change is recorded in an ADR.
 
 ## Implementation notes
 
+**Where CI starts by itself.** Only in the public repository, where GitHub doesn't charge for it. In any other copy both workflows run only when started by hand, because a full CI run takes about 50 minutes of paid time: `gh workflow run CI` and `gh workflow run "Dependency audit"`. Elsewhere, run `make lint`, `make test` and `make failure-test` before a push.
+
 CI (`.github/workflows/ci.yml`) runs six jobs, on every push and pull request and every Monday at 05:00 UTC (so images are rebuilt from current base images and rescanned without a code change):
 
 1. **backend**: installs from the lock and checks every installed package is in it (`scripts/check_lock.py`), then ruff, import-linter, the indentation check (below), Alembic upgrade, drift check and downgrade, and pytest against real PostgreSQL, MinIO and Tesseract.
 2. **model**: retrains the synthetic-only release configuration (1.1.9), checks the gates, and verifies the published evaluation numbers. A model trained on third-party data (1.2.1) can't be retrained in CI; `make evaluation-check-external` verifies it by hand where the data has been fetched ([ADR 0011](adr/0011-external-data-sources.md)).
 3. **frontend**: build, type check, and the screen tests (`make web-test`) in Chromium.
-4. **images**: builds all six images and smoke-tests their imports. It checks the web image's HTTP and HTTPS modes and that its logs hold no search text (`scripts/check-web-tls.sh`), and scans every image with Trivy for HIGH and CRITICAL vulnerabilities that have a fix (`scripts/scan-images.sh`, accepted findings in `.trivyignore`).
+4. **images**: builds all seven images and smoke-tests their imports. It checks the web image's HTTP and HTTPS modes and that its logs hold no search text (`scripts/check-web-tls.sh`), and scans every image with Trivy for HIGH and CRITICAL vulnerabilities that have a fix (`scripts/scan-images.sh`, accepted findings in `.trivyignore`).
 5. **e2e**: Playwright against the full compose stack, then `scripts/check-storage-users.sh`, which tries what each service's object-storage user may and may not do (46 checks).
 6. **failures**: `make failure-test`, beside e2e. It prints the service logs when a test fails. Failed tests aren't repeated automatically.
 

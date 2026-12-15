@@ -2,6 +2,8 @@ name: Dependency audit
 
 # Known vulnerabilities in the locked Python and npm dependencies. Separate from CI because
 # it also runs weekly: a new advisory can appear without any change to the code.
+# By itself this runs only in the public repository, where GitHub doesn't charge for it. In any other
+# copy, start it by hand: gh workflow run "Dependency audit"
 on:
   push:
     branches: [main]
@@ -20,6 +22,7 @@ concurrency:
 jobs:
   python:
     name: Python lock (pip-audit)
+    if: github.repository == 'stefanlojka/aurora' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 15
     runs-on: ubuntu-24.04
     steps:
@@ -36,6 +39,7 @@ jobs:
 
   npm:
     name: Frontend lock (npm audit)
+    if: github.repository == 'stefanlojka/aurora' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 15
     runs-on: ubuntu-24.04
     defaults:

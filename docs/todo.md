@@ -4,7 +4,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 
 ## Suggested order
 
-1. ~~Get CI running on a real remote~~ (done: GitHub Actions runs on every push to `main`).
+1. ~~Get CI running on a real remote~~ (done: GitHub Actions runs on every push to `main`, since 2026-12-15 only in the public repository; [how](05-testing-quality.md#implementation-notes)).
 2. ~~Build a small labeled test set from public documents and re-measure~~ (done: CUAD, FATURA and the US forms, [ADR 0011](adr/0011-external-data-sources.md)).
 3. ~~Give the inference worker enforced timeouts~~ (done: prefork).
 

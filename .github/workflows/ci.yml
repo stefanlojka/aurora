@@ -1,5 +1,7 @@
 name: CI
 
+# By itself this runs only in the public repository, where GitHub doesn't charge for it. In any other
+# copy, start it by hand: gh workflow run "CI"
 on:
   push:
     branches: [main]
@@ -20,6 +22,7 @@ concurrency:
 jobs:
   backend:
     name: Lint, architecture rules, tests
+    if: github.repository == 'stefanlojka/aurora' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 45
     runs-on: ubuntu-24.04
     services:
@@ -84,6 +87,7 @@ jobs:
 
   model:
     name: Model quality gates and reproducible evaluation evidence
+    if: github.repository == 'stefanlojka/aurora' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 45
     runs-on: ubuntu-24.04
     steps:
@@ -114,6 +118,7 @@ jobs:
 
   frontend:
     name: Frontend typecheck, build and screen tests
+    if: github.repository == 'stefanlojka/aurora' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 20
     runs-on: ubuntu-24.04
     defaults:
