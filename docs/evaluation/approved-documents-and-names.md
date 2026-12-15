@@ -1,6 +1,6 @@
 # Plan: learn from approved documents, and catch misread names
 
-Status: planned on 2026-12-14. Part A is built and passes ([result](#result-2026-12-14)); step 1 of part B passes ([result](#result-of-step-1-2026-12-14)), and step 2 isn't built. Two independent parts. Each is built, checked and committed on its own.
+Status: planned on 2026-12-14. Part A is built and passes ([result](#result-2026-12-14)); step 1 of part B passes ([result](#result-of-step-1-2026-12-14)), and step 2 is planned (2026-12-15). Two independent parts. Each is built, checked and committed on its own.
 
 | Part | What | Why |
 |---|---|---|
@@ -154,14 +154,49 @@ On the synthetic pages, Swedish only reads nearly every word with `å`, `ä` or 
 
 So step 2 is the way to catch misread names.
 
-### Step 2: possible now, not started
+### Step 2: the warning on the review screen (planned 2026-12-15)
 
-- The OCR worker does the second reading of scanned pages and stores which words differ. The worker that finds the names has no OCR, so the whole page is read again, not only the area around a name. No new service is needed.
-- A name with such a word gets a warning that shows both readings. The value itself isn't replaced.
-- PDFs with their own text aren't read a second time.
-- It costs time: the second reading takes about 1.3 times as long as the first (step 1). Scans and photos only.
-- Swedish only can't simply replace today's reading ([result](#result-2026-12-15)).
-- It needs a new model version only if the extractor changes; otherwise it is an ordinary update.
+A scanned page is read a second time with Swedish only. Where a name reads differently, the name gets a warning that shows the second reading. The value itself isn't replaced, because the second reading is often wrong in other ways ([result](#result-2026-12-15)).
+
+**Two decisions for the project owner**, with a recommendation:
+
+| Question | Recommended | Why |
+|---|---|---|
+| On by default? | **Yes** (`AURORA_OCR_SECOND_LANGUAGE=swe`; empty turns it off) | Misread Swedish names are approved unnoticed today. The cost is time, not reviews: 1 in 500 right names warned |
+| Which fields? | **Names of people only** (applicant, patient, physician) | Only these were measured. Company names and other fields stay as they are |
+
+#### 2a. The OCR worker reads scanned pages twice
+
+- **Only pages that the OCR reads** (scans and photos). PDFs with their own text aren't read again.
+- **The same image as the kept reading:** turned and enlarged the same way. `Reading` records the enlargement as it records the turn, so the second reading doesn't choose again.
+- **The OCR artifact keeps the second reading's words and their places** for each such page. The comparison happens later, where the names are known.
+- **If the second reading fails or runs out of time, the page keeps its first reading**, and the artifact records the failure. The document isn't failed or delayed further, and its names get no warning, as today. A counter in the metrics shows how often it happens.
+- The engine name records it: `pdfium-text-layer+tesseract 5.5.0 (eng+swe, second reading swe)`.
+- The OCR task's time limit (600 s for all pages) is checked against the measured time and raised if needed.
+
+#### 2b. The extractor warns, and the review screen shows it
+
+- **The comparison of step 1 moves into the product unchanged:** the place of the name's words, the slack of a quarter of their height, and what counts as a difference. It moves from `ml/evaluation/second_reading.py` to `ml/extraction`, and the experiment uses it from there.
+- A name whose place reads differently gets the hint `ocr_readings_differ`. The field also carries the second reading's text (`second_reading`, optional in `FieldOutput`).
+- The reason on the review screen names it: "A second reading of the page has 'Öberg'. Check the name against the page."
+- Like any extraction hint, it sends the document to review ([ADR 0007](../adr/0007-human-review-and-confidence-routing.md)).
+- Results from before this change have no second reading, and get no warning.
+- **The extractor changes,** so it is part of `rules-1.10.0`, together with the [start date rule](date-formats.md#after-117-contracts-that-are-valid-from), and needs a new model version (1.1.8).
+
+#### 2c. Checks
+
+**Passes if:**
+
+1. Tests cover each rule above. An integration test sends a scanned image through the OCR and inference workers: a name read differently gets the warning, and a PDF with its own text isn't read twice. A failure test makes the second reading time out: the document is processed as today.
+2. **The product gives what the experiment measured.** On the US forms' training splits, read through the OCR function and the extractor, at least 85% of the wrong names without another warning get it, and at most 1% of the right names do. These forms were used in step 1, so this checks the code, not how well it works.
+3. **Time:** measured per scanned page in the worker's image. If the second reading takes more than 1.5 times as long as the first, it is reported before going on.
+4. On synthetic validation, which has no images, the review load doesn't change.
+
+**Not done:** no test split is read, nothing is downloaded, and no service is added.
+
+#### 2d. The release
+
+Model 1.1.8 with `rules-1.10.0`, as [before](date-formats.md#the-release): its gates, its report, and the review load. The deployment is updated only when the project owner asks.
 
 ### Limits
 
