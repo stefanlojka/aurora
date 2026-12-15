@@ -160,7 +160,7 @@ Found on 2026-12-14: 17 of the 87 required fields missing on synthetic validatio
 
 ### Result (2026-12-14)
 
-**The rule works, but criterion 3 fails as it was written.** It is built as `rules-1.10.0` and not released.
+**The rule works, but criterion 3 fails as it was written.** It is built as `rules-1.10.0`, released as model 1.1.8 ([below](#release-as-118-2026-12-15)).
 
 - **Changed during the check:** the first version, `valid from` and a date, broke criterion 2. On one CUAD training contract it took the date of an attached quality document. The rule now needs both dates, `valid from … until …`, with the two dates in that order. The numbers below are for this version.
 - **Criterion 1 passes:** all 72 clean training contracts are right, and 20 of the 28 with simulated OCR noise. None is wrong.
@@ -176,8 +176,16 @@ Found on 2026-12-14: 17 of the 87 required fields missing on synthetic validatio
 
 - **Its limit:** the wording comes from one synthetic layout, which is also in the validation documents. No contract in CUAD's or VRDU's training splits uses it, so this says nothing about real contracts.
 
+### Release as 1.1.8 (2026-12-15)
+
+`rules-1.10.0` holds this rule and the [warning for names a second reading reads differently](approved-documents-and-names.md#result-of-step-2-2026-12-15-built-and-the-checks-pass). 1.1.8 **passes every quality gate** ([report](document-classifier-1.1.8.md)). The classifier and both thresholds are 1.1.7's.
+
+- **Reviews on synthetic validation** ([report](review-load-1.1.8.md)): the numbers measured for the rule above. 202 of 600 documents are flagged (215 before), on 127 of them nothing is wrong (123), 31 have an error and no flag (31), and 70 required fields are missing (87). The name warning changes nothing here, because synthetic documents have no page images.
+- **The synthetic test split gives exactly 1.1.7's numbers.** That follows from the code, not from looking at the test documents: the layout with `Valid from … until …` came with template set v2, and the test split uses only v1's layouts.
+- **No third-party test split was measured,** as for 1.1.7. The name warning was checked on the US forms' training splits only.
+
 ## Not planned
 
 - **Short years in more places** (`07/26/24`). Two digits at the end are too often something else. The warning already covers an empty due date.
 - **A month-first setting.** AURORA reads American dates correctly when the document shows the order, and asks otherwise.
-- **Misread names.** On the forms' training splits, 77 names are wrong without a warning. A known cause is the text recognition, which often reads a capital `Ö` as `O`; rules can't fix that.
+- **Misread names.** On the forms' training splits, 77 names are wrong without a warning. A known cause is the text recognition, which often reads a capital `Ö` as `O`; rules can't fix that. Since `rules-1.10.0` a second reading of the page warns on most of them ([result](approved-documents-and-names.md#result-of-step-2-2026-12-15-built-and-the-checks-pass)).

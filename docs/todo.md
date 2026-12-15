@@ -18,7 +18,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.
   - On unseen layouts, `contract_value`, `due_date` and `reference_number` score F1 0.0.
-  - Version 1.1.7 (like 1.0.0 and 1.1.0 to 1.1.6) sends 28% of the synthetic test documents to review because of their type, although all types were right. All of them have a layout the model never saw. Recalibrating isn't the remedy ([why](evaluation/unnecessary-reviews.md#why-not-recalibrate)).
+  - Version 1.1.8 (like 1.0.0 and 1.1.0 to 1.1.7) sends 28% of the synthetic test documents to review because of their type, although all types were right. All of them have a layout the model never saw. Recalibrating isn't the remedy ([why](evaluation/unnecessary-reviews.md#why-not-recalibrate)).
   - [ ] **Fewer unnecessary reviews** ([plan](evaluation/unnecessary-reviews.md)): on 123 of 600 synthetic validation documents, nothing is wrong and a person is asked anyway.
     - [x] Step 1: measure every reason for a review ([report](evaluation/review-load-1.1.6.md), checked in CI).
     - [x] Step 2: dates with full stops are day first. **Not built:** a training contract writes `04.18.2018`, so full stops prove nothing ([result](evaluation/unnecessary-reviews.md#step-2-dates-with-full-stops-are-day-first-stopped-2026-12-14-not-built)).
@@ -97,8 +97,9 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - [x] Part B (2026-12-14, **passes**): read the two sick-leave dates one at a time. On synthetic validation, 14 dates more are found, all right.
   - [x] Part C (2026-12-14): dates in separate boxes **pass** on five US forms (181 dates more, all right). The name on the W-7 **fails** (7 of 40 wrong without a warning) and is left out.
   - [x] The release: model 1.1.7 passes its gates and is the default for new deployments ([result](evaluation/date-formats.md#result-2026-12-14-3)).
-  - [ ] Update the project's deployment to 1.1.7.
-- [ ] **Extraction rules 1.10.0:** the warning for names a second reading reads differently (2026-12-15, above), and the start date of contracts that are "valid from … until …" ([result](evaluation/date-formats.md#after-117-contracts-that-are-valid-from), 2026-12-14). All 17 that were missing on clean validation documents are found, and 13 documents fewer go to review. Built, not released; it needs a new model version.
+  - [x] ~~Update the project's deployment to 1.1.7.~~ Replaced by 1.1.8, below.
+- [x] **Extraction rules 1.10.0, released as model 1.1.8** (2026-12-15): the warning for names a second reading reads differently (above), and the start date of contracts that are "valid from … until …" ([result](evaluation/date-formats.md#after-117-contracts-that-are-valid-from), 2026-12-14). 1.1.8 passes every quality gate and is the default for new deployments ([result](evaluation/date-formats.md#release-as-118-2026-12-15)). On synthetic validation 202 documents go to review instead of 215, and 17 start dates more are found.
+  - [ ] Update the project's deployment to 1.1.8 (from 1.1.6; after a backup).
 - [ ] **Still not measured:** OCR accuracy on real scans, and the Tesseract vs PaddleOCR comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):
   - [x] Swedish letters were lost with English language data (0 of 52 words read correctly). Production reads `eng+swe` since 2026-12-11 ([ADR 0004](adr/0004-ocr-engine.md)). Most diacritic errors that remain are a capital `Ö` read as `O`.

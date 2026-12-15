@@ -1,6 +1,6 @@
 # Plan: learn from approved documents, and catch misread names
 
-Status: planned on 2026-12-14. Part A is built and passes ([result](#result-2026-12-14)); step 1 of part B passes ([result](#result-of-step-1-2026-12-14)), and step 2 is planned (2026-12-15). Two independent parts. Each is built, checked and committed on its own.
+Status: planned on 2026-12-14. Part A is built and passes ([result](#result-2026-12-14)); step 1 of part B passes ([result](#result-of-step-1-2026-12-14)), and step 2 is built and passes ([result](#result-of-step-2-2026-12-15-built-and-the-checks-pass)), released as model 1.1.8 on 2026-12-15. Two independent parts. Each is built, checked and committed on its own.
 
 | Part | What | Why |
 |---|---|---|

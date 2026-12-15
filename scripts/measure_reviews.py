@@ -1,7 +1,7 @@
 """Measure which documents are flagged for review, why, and whether something was wrong on them.
 
-    python scripts/measure_reviews.py artifacts/models/document-classifier/1.1.7          # writes the report
-    python scripts/measure_reviews.py artifacts/models/document-classifier/1.1.7 --check  # compares with it
+    python scripts/measure_reviews.py artifacts/models/document-classifier/1.1.8          # writes the report
+    python scripts/measure_reviews.py artifacts/models/document-classifier/1.1.8 --check  # compares with it
 
 The training report counts only the reviews the document type causes. This one runs the
 inference worker's own code, the validation rules and the routing, so it counts every reason.

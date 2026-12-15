@@ -1,6 +1,6 @@
 """Check that documented evaluation evidence is reproduced by the current code.
 
-    python scripts/check_evaluation.py <package-dir> docs/evaluation/document-classifier-1.1.7.json
+    python scripts/check_evaluation.py <package-dir> docs/evaluation/document-classifier-1.1.8.json
 
 Compares every numeric metric in the freshly trained package's evaluation.json with
 the documented one. Timing values are skipped (machine dependent); other values must
