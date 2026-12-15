@@ -80,8 +80,12 @@ def test_api_keys_are_stored_hashed():
 
 
 def test_strict_profiles_reject_insecure_secrets():
-    with pytest.raises(ValueError):
-        Settings(_env_file=None, profile="production")
+    redis = {"redis_url": "redis://:" + "r" * 40 + "@redis:6379/0"}
+    with pytest.raises(ValueError, match="AURORA_S3_SECRET_KEY"):
+        Settings(_env_file=None, profile="production", **redis)  # the development storage key
+    with pytest.raises(ValueError, match="AURORA_S3_SECRET_KEY"):
+        Settings(_env_file=None, profile="production", **redis, s3_secret_key="minioadmin")
+    Settings(_env_file=None, profile="production", **redis, s3_secret_key="s3-" + "y" * 30)
     with pytest.raises(ValueError):
         Settings(_env_file=None, profile="production", jwt_secret="x" * 40, s3_secret_key="s3-" + "y" * 30,
                  seed_demo_users=True, demo_password="Demo-password-1")

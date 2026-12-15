@@ -19,6 +19,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 TASK_KILL_GRACE_SECONDS = 60
 
 DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me-0123456789"  # noqa: S105 - dev/test only
+DEV_S3_SECRET = "aurora-dev-secret"  # noqa: S105 - dev/test only
 INSECURE_PLACEHOLDERS = {"", "change-me", "changeme", "secret", "password", "minioadmin"}
 
 
@@ -74,7 +75,7 @@ class Settings(BaseSettings):
     s3_endpoint_url: str | None = "http://localhost:9000"
     s3_region: str = "us-east-1"
     s3_access_key: str = "aurora"
-    s3_secret_key: str = "aurora-dev-secret"  # noqa: S105 - dev default; rejected in demo/production
+    s3_secret_key: str = DEV_S3_SECRET  # rejected in demo/production
     s3_bucket_originals: str = "aurora-originals"
     s3_bucket_derived: str = "aurora-derived"
     s3_bucket_models: str = "aurora-models"
@@ -223,7 +224,8 @@ class Settings(BaseSettings):
             problems = []
             if self.jwt_secret and (len(self.jwt_secret) < 32 or "insecure" in self.jwt_secret):
                 problems.append("AURORA_JWT_SECRET must be a random value of >= 32 characters")
-            if self.s3_secret_key.lower() in INSECURE_PLACEHOLDERS:
+            # The development default too.
+            if self.s3_secret_key.lower() in INSECURE_PLACEHOLDERS | {DEV_S3_SECRET}:
                 problems.append("AURORA_S3_SECRET_KEY uses an insecure placeholder")
             redis_password = urlsplit(self.redis_url).password or ""
             if len(redis_password) < 16:
