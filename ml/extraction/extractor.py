@@ -49,7 +49,14 @@ from ml.extraction.positions import Boxes, contract_numbers
 # On the training splits and synthetic validation this changes no value. And the two dates of a
 # sick-leave period are read one at a time where the pair can't be read, and dates in separate
 # boxes are read on five US forms, from the filled forms' training split only.
-EXTRACTOR_VERSION = "rules-1.10.0"
+# 1.10.0: a contract's start date from "valid from ... until ...", only with both dates, and a hint
+# on people's names that a second OCR reading reads differently.
+# 1.11.0: an amount with a minus sign, in brackets or with unusual decimals ("100.5") gets a
+# review hint; "KR" is a currency as "kr" is; a contract period that only fits month first is read
+# so; a name from two boxes no longer covers the labels between them. And the patterns don't slow
+# down on pages with many empty lines. What changed on the training splits and
+# synthetic validation is in docs/evaluation/README.md.
+EXTRACTOR_VERSION = "rules-1.11.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -161,6 +168,14 @@ class Extraction:
     review_hints: tuple[str, ...] = ()
     # What a second reading of the page has at the value's place, when it differs.
     second_reading: str | None = None
+    # The places of a value that was read from several boxes; the span also covers what is between.
+    parts: tuple[tuple[int, int], ...] = ()
+
+    @property
+    def spans(self) -> tuple[tuple[int, int], ...]:
+        if self.parts or self.span_start is None or self.span_end is None:
+            return self.parts
+        return ((self.span_start, self.span_end),)
 
 
 def R(pattern: str, strength: float, flags: int = re.IGNORECASE, review_hint: str | None = None,
@@ -179,6 +194,9 @@ VENDOR_UNLABELLED = "vendor_unlabelled"
 NAME_IMPLAUSIBLE = "name_implausible"
 # "03/04/2025" with nothing on the document saying whether the day or the month is first.
 DATE_ORDER_UNKNOWN = "date_order_unknown"
+# A minus sign or brackets ("-500.00", "(500.00)", "500.00-") or digits that don't group as an
+# amount's do ("100.5", "1,23,456.78"). The value is without the sign: it needs a person.
+AMOUNT_UNCLEAR = "amount_unclear"
 # An empty field whose label is on the document with a fitting value after it. The place is the
 # label's, and there is no value.
 LIKELY_MISSED = "likely_missed"
@@ -202,7 +220,7 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
         )),
         FieldDef("invoice_date", "date", (
             R(rf"invoice date\s*[:.]?\s*(?P<v>{D})", 0.97),
-            R(rf"^\s*date\s*[:.]\s*(?P<v>{D})", 0.85, re.IGNORECASE | re.MULTILINE),
+            R(rf"^[^\S\n]*date\s*[:.]\s*(?P<v>{D})", 0.85, re.IGNORECASE | re.MULTILINE),
             R(rf"issued\s*(?:on)?\s*(?P<v>{D})", 0.85),
             # "Tel:+(033)917-7946 Date: 25-Oct-2018": OCR joins a column to the line beside it.
             R(rf"(?<!due )(?<!due_)(?<!ship )(?<!order )(?<!delivery )(?<!expiry )\bdate\s*:\s*"
@@ -215,19 +233,19 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             R(rf"(?:supplier|vendor|seller)\s*:\s*(?P<v>{ORG})$", 0.95, re.IGNORECASE | re.MULTILINE),
             # A line that is a company name: it ends in a legal form and has no label (no colon,
             # so "Bill to: Jensen Group" is not the vendor).
-            R(rf"^(?![^\n]*:){_NOT_A_PARTY}(?P<v>[^\n]{{3,80}}?\b(?:{COMPANY_FORMS}))\.?(?: - billing statement)?\s*$",
+            R(rf"^(?![^\n]*:){_NOT_A_PARTY}(?P<v>[^\n]{{3,80}}?\b(?:{COMPANY_FORMS}))\.?(?: - billing statement)?[^\S\n]*$",
               0.82, re.MULTILINE, VENDOR_UNLABELLED),
             # Letterhead: the line right above the sender's "Address:" line. Weaker, since the
             # line above an address is not always a name. Only name characters; not a heading
             # in capitals, not a line that names the document ("Jensen Group INVOICE", where the
             # OCR joined the title to the name) or another party ("Buyer John Black").
-            R(r"^(?![^\n]*:)(?![A-Z\s]+$)(?![^\n]*(?i:invoice))(?!(?i:buyer|bill|ship|send|sold|customer)\b)"
+            R(r"^(?![^\n]*:)(?!(?:[A-Z]|[^\S\n])+$)(?![^\n]*(?i:invoice))(?!(?i:buyer|bill|ship|send|sold|customer)\b)"
               r"(?P<v>[A-Z][A-Za-z'’&.,\- ]{3,60}?)\s*\n\W{0,2}(?i:address)\s*:", 0.75, re.MULTILINE,
               VENDOR_UNLABELLED),
             # Letterhead under the title: the name alone on the line after "INVOICE" (OCR may
             # add a few stray marks after it).
-            R(rf"^[ \t]*{_TITLE}[ \t]*\n{_NOT_A_PARTY}(?P<v>[A-Z][a-z][A-Za-z'’.\-]*{_NAME_REST}*)"
-              r"(?:[ \t]+\S{1,2})*[ \t]*$", 0.78, re.MULTILINE, VENDOR_UNLABELLED),
+            R(rf"^[ \t]*{_TITLE}[ \t]*\n{_NOT_A_PARTY}(?P<v>[A-Z][a-z][A-Za-z'’.\-]*{_NAME_REST}{{0,8}})"
+              r"(?:[ \t]+\S{1,2}){0,4}[ \t]*$", 0.78, re.MULTILINE, VENDOR_UNLABELLED),
             # The OCR joined the letterhead to the column beside it: a name at the start of a
             # line, followed by the title, an "Address:" or the buyer's block.
             R(rf"^{_NOT_A_PARTY}(?P<v>[A-Z][a-z][A-Za-z'’.\-]*{_NAME_REST}*?)[ \t]+"
@@ -261,7 +279,7 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             R(r"\bcontract[ \t]*/[ \t]*revision[ \t]+alt\.?[ \t]*order[^\n]*\n[ \t]*(?P<v>\d{4,12})\b"
               r"[^\n\w]*/", 0.92),
             R(r"\bcontract[ \t]*#[ \t]*:?\s*(?P<v>\d{4,12})\b(?![/-]\d)", 0.93),
-            R(rf"^\s*ref\.?\s*(?P<v>{REF})\s*$", 0.85, re.IGNORECASE | re.MULTILINE),
+            R(rf"^[^\S\n]*ref\.?\s*(?P<v>{REF})[^\S\n]*$", 0.85, re.IGNORECASE | re.MULTILINE),
         )),
         # Parties have no regex rules: "Party A: ..." labels and prose preambles ("by and
         # between X and Y") are parsed by ml/extraction/parties.py (see _parties).
@@ -328,7 +346,7 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
               0.93),
             # CMS-40B; its second "Date signed" is the witness's
             R(rf"signature of applicant[^\n]*date signed[ \t]*\(mm[^\n]*\n[ \t_|]*{_BOXED_DATE}", 0.93),
-            R(rf"^\s*date\s*[:.]\s*(?P<v>{D})", 0.8, re.IGNORECASE | re.MULTILINE),
+            R(rf"^[^\S\n]*date\s*[:.]\s*(?P<v>{D})", 0.8, re.IGNORECASE | re.MULTILINE),
         )),
         FieldDef("service_requested", "service", (
             R(rf"(?:service requested|benefit\s*/\s*permit)\s*[:.]*\s*(?P<v>{SERVICES_RE})", 0.96),
@@ -368,11 +386,11 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             # CMS certificates of medical necessity, known by the sentence under the date
             R(rf"physician[’'`]?s signature date[ \t]*{_BOXED_DATE}[^\n]{{0,5}}\n[ \t]*signature and date stamps",
               0.93),
-            R(rf"^\s*date\s*[:.]\s*(?P<v>{D})", 0.85, re.IGNORECASE | re.MULTILINE),
+            R(rf"^[^\S\n]*date\s*[:.]\s*(?P<v>{D})", 0.85, re.IGNORECASE | re.MULTILINE),
         )),
         FieldDef("incapacity_from", "date", (
             R(rf"period of incapacity\s*:\s*(?P<v>{D})", 0.96),
-            R(rf"(?:unfit for work|unable to attend work)?\s*(?:from|between)\s+(?P<v>{D})\s+(?:to|until|and)\s+{D}", 0.93),
+            R(rf"(?:from|between)\s+(?P<v>{D})\s+(?:to|until|and)\s+{D}", 0.93),
             # FMLA: "incapacitated for more than three consecutive, full calendar days
             # from: 10/28/2025 (mm/dd/yyyy) to 12/17/2025 (mm/dd/yyyy)"
             # (OCR sometimes puts a stray mark before a date: "to .06/17/2026")
@@ -410,16 +428,16 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             R(rf"(?:our reference|reference|our ref\.?|ref\.? no\.?)\s*:\s*(?P<v>{REF})", 0.96),
         )),
         FieldDef("letter_date", "date", (
-            R(rf"^\s*date\s*[:.]\s*(?P<v>{D})", 0.95, re.IGNORECASE | re.MULTILINE),
-            R(rf"^\s*(?P<v>{D})\s*$", 0.85, re.IGNORECASE | re.MULTILINE),
+            R(rf"^[^\S\n]*date\s*[:.]\s*(?P<v>{D})", 0.95, re.IGNORECASE | re.MULTILINE),
+            R(rf"^[^\S\n]*(?P<v>{D})[^\S\n]*$", 0.85, re.IGNORECASE | re.MULTILINE),
         )),
         FieldDef("sender", "org", (
-            R(r"^\s*from\s*:\s*(?P<v>[^\n]+?)\s*$", 0.95, re.IGNORECASE | re.MULTILINE),
-            R(r"^(?P<v>[^\n]+?)\s+informs:\s*$", 0.9, re.MULTILINE),
-            R(r"on behalf of\s+(?P<v>[^\n]+?)\s*$", 0.88, re.IGNORECASE | re.MULTILINE),
+            R(r"^[^\S\n]*from\s*:\s*(?P<v>[^\n]+?)[^\S\n]*$", 0.95, re.IGNORECASE | re.MULTILINE),
+            R(r"^(?P<v>[^\n]*\S)\s+informs:[^\S\n]*$", 0.9, re.MULTILINE),
+            R(r"on behalf of\s+(?P<v>[^\n]+?)[^\S\n]*$", 0.88, re.IGNORECASE | re.MULTILINE),
         )),
         FieldDef("subject", "text", (
-            R(r"^\s*(?:subject|re|regarding)\s*:\s*(?P<v>[^\n]{3,120}?)\s*$", 0.95,
+            R(r"^[^\S\n]*(?:subject|re|regarding)\s*:\s*(?P<v>[^\n]{3,120}?)[^\S\n]*$", 0.95,
               re.IGNORECASE | re.MULTILINE),
         )),
     ),
@@ -466,22 +484,43 @@ _SYMBOL = r"€|\$|£"
 Words = list[tuple[int, int, float | None]]
 
 
-def _lowest_word_confidence(words: Words, start: int, end: int) -> float | None:
-    confs = [c for s, e, c in words if s < end and e > start and c is not None]
+_MARK = rf"(?:{'|'.join(p.CURRENCY_CODES)}|€|\$|£|kr)"
+_MINUS_BEFORE = re.compile(rf"[-−](?:{_MARK}[ \t]?)?$", re.IGNORECASE)
+_MINUS_AFTER = re.compile(rf"(?:[ \t]?{_MARK})?[-−](?!\w)", re.IGNORECASE)
+_BRACKET_BEFORE = re.compile(rf"\((?:{_MARK}[ \t]?)?$", re.IGNORECASE)
+_BRACKET_AFTER = re.compile(rf"(?:[ \t]?{_MARK})?\)", re.IGNORECASE)
+
+
+def _whole_amount(text: str, start: int, end: int) -> tuple[int, bool]:
+    """Where the amount at start:end really ends, and whether it can be read as it is printed."""
+    if re.match(r"[.,]\d(?!\d)", text[end:end + 3]) and not re.search(r"[.,]\d\d$", text[start:end]):
+        return end + 2, False  # "100.5"
+    before, after = text[max(0, start - 6):start], text[end:end + 6]
+    unclear = (re.match(r"[.,]\d", after) or _MINUS_BEFORE.search(before) or _MINUS_AFTER.match(after)
+               or (_BRACKET_BEFORE.search(before) and _BRACKET_AFTER.match(after)))
+    return end, not unclear
+
+
+def _in_spans(start: int, end: int, spans: tuple[tuple[int, int], ...]) -> bool:
+    return any(start < e and end > s for s, e in spans)
+
+
+def _lowest_word_confidence(words: Words, spans: tuple[tuple[int, int], ...]) -> float | None:
+    confs = [c for s, e, c in words if c is not None and _in_spans(s, e, spans)]
     return min(confs) if confs else None
 
 
 def _compared(e: Extraction, pages: list[str], page_boxes: list[Boxes | None],
               second_readings: list[list[tuple[str, readings.Box]] | None]) -> Extraction:
     """The value with `ocr_readings_differ` if the second reading has other letters at its place."""
-    if not e.value or not e.page_number or e.span_start is None or e.span_end is None:
+    if not e.value or not e.page_number or not e.spans:
         return e
     i = e.page_number - 1
     boxes = page_boxes[i] if i < len(page_boxes) else None
     second = second_readings[i] if i < len(second_readings) else None
     if not boxes or second is None:
         return e
-    words = [(s, end, box) for s, end, box in boxes if s < e.span_end and end > e.span_start]
+    words = [(s, end, box) for s, end, box in boxes if _in_spans(s, end, e.spans)]
     if not words:
         return e
     first = " ".join(pages[i][s:end] for s, end, _ in words)
@@ -579,7 +618,19 @@ def shows_month_first(pages: list[str]) -> bool:
     day first: a numeric date or a printed format, with two-digit years too, or "March 4, 2026".
     Not used to read a date. It keeps `date_order_unknown` where an operator's setting would
     otherwise answer it (backend/app/workflows/processing/routing.py)."""
-    return _order_votes(_with_long_years(pages))["mdy"] or any(_WRITTEN_MONTH_FIRST.search(t) for t in pages)
+    return (_order_votes(_with_long_years(pages))["mdy"]
+            or any(_WRITTEN_MONTH_FIRST.search(t) for t in pages)
+            or any(_month_first_range(m["a"], m["b"]) for regex, _ in _PERIODS for t in pages
+                   for m in regex.finditer(t)))
+
+
+def _month_first_range(a: str, b: str) -> bool:
+    """"05/06/20 - 06/01/20" ends before it starts, unless the month comes first."""
+    raw = [p.expand_short_year(d) for d in (a, b)]
+    if not all(raw):
+        return False
+    (start, end), (us_start, us_end) = ([p.parse_date(r, order)[0] for r in raw] for order in p.DATE_ORDERS)
+    return not (start and end and start <= end) and bool(us_start and us_end and us_start <= us_end)
 
 
 def _ocr_factor(page_confidence: float | None) -> float:
@@ -639,8 +690,8 @@ class RuleBasedExtractor:
                 if kinds.get(e.name) not in WORD_CONFIDENCE_KINDS:
                     continue
                 words = page_words[e.page_number - 1] if e.value and e.page_number else None
-                if words and e.span_start is not None:
-                    lowest = _lowest_word_confidence(words, e.span_start, e.span_end)
+                if words and e.spans:
+                    lowest = _lowest_word_confidence(words, e.spans)
                     if lowest is not None and lowest < LOW_WORD_CONFIDENCE:
                         e.review_hints = (*e.review_hints, OCR_LOW_CONFIDENCE)
         if page_boxes and second_readings:
@@ -655,16 +706,19 @@ class RuleBasedExtractor:
         self, fdef: FieldDef, pages: list[str], confs: list[float | None], order: str | None = None
     ) -> Extraction:
         parser = PARSERS[fdef.kind]
-        candidates: list[tuple[float, str, str, int, int, int, tuple[str, ...]]] = []
+        candidates: list[tuple[float, str, str, int, int, int, tuple[str, ...],
+                               tuple[tuple[int, int], ...]]] = []
         strong_found = False
         for rule_rank, rule in enumerate(fdef.rules):
             regex = re.compile(rule.pattern, rule.flags)
             for page_index, text in enumerate(pages):
                 for m in regex.finditer(text):
                     groups = m.groupdict()
+                    parts: tuple[tuple[int, int], ...] = ()
                     if groups.get("first") and groups.get("last"):
                         raw = f"{m['first']} {m['last']}"
                         start, end = m.start("first"), m.end("last")
+                        parts = (m.span("first"), m.span("last"))
                     elif groups.get("month"):
                         raw = text[m.start("month"):m.end("year")]
                         start, end = m.start("month"), m.end("year")
@@ -678,7 +732,8 @@ class RuleBasedExtractor:
                         if not num:
                             continue
                         start, end = start + num.start(), start + num.end()
-                        raw = num.group(0)
+                        end, clear = _whole_amount(text, start, end)
+                        raw = text[start:end]
                     hints = (rule.review_hint,) if rule.review_hint else ()
                     plausible = True
                     if groups.get("month"):
@@ -697,11 +752,13 @@ class RuleBasedExtractor:
                                 quality *= 0.6
                     else:
                         value, quality = parser(raw)
+                        if fdef.kind == "money" and (quality < 1 or not clear):
+                            hints = (*hints, AMOUNT_UNCLEAR)
                     if value is None:
                         continue
                     score = rule.strength * quality * _ocr_factor(confs[page_index])
                     candidates.append((score - rule_rank * 1e-3, value, raw, page_index + 1, start, end,
-                                       hints))
+                                       hints, parts))
                     strong_found = strong_found or plausible
             if strong_found and rule.strength >= 0.9:
                 # A strong anchored rule matched; do not mix in weaker evidence. An implausible name
@@ -714,7 +771,8 @@ class RuleBasedExtractor:
         distinct = {c[1] for c in candidates}
         agreement = 1.0 if len(distinct) == 1 else 0.8  # conflicting evidence lowers confidence
         confidence = round(max(0.0, min(1.0, best[0] * agreement)), 4)
-        return Extraction(fdef.name, best[2], best[1], confidence, best[3], best[4], best[5], best[6])
+        return Extraction(fdef.name, best[2], best[1], confidence, best[3], best[4], best[5], best[6],
+                          parts=best[7])
 
     def _parties(
         self, pages: list[str], confs: list[float | None], results: dict[str, Extraction]
@@ -771,7 +829,8 @@ class RuleBasedExtractor:
             for page_index, text in enumerate(pages):
                 for m in regex.finditer(text):
                     raw = [p.expand_short_year(m[g]) for g in ("a", "b")]
-                    read = [p.parse_date(r, order) if r else (None, 0.0) for r in raw]
+                    month_first = order is None and _month_first_range(m["a"], m["b"])
+                    read = [p.parse_date(r, "mdy" if month_first else order) if r else (None, 0.0) for r in raw]
                     (start, _), (end, _) = read
                     if start is None or end is None or start > end:
                         continue
@@ -801,7 +860,7 @@ class RuleBasedExtractor:
             window = text[window_start : total.span_end + 6]
             # A written code before a symbol: the OCR misreads digits as "$" and "S" but
             # doesn't invent a code.
-            m = re.search(_CODE, window) or re.search(rf"{_SYMBOL}|\bkr\b", window)
+            m = re.search(_CODE, window) or re.search(rf"{_SYMBOL}|\b(?i:kr)\b", window)
             if m:
                 cur = p.parse_currency(m.group(0))
                 if cur:

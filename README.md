@@ -47,7 +47,7 @@ All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-13 lacks `AUROR
 3. Confirm or correct the flagged fields, then **Approve**. The **History & audit** tab shows every step: OCR, prediction with model version, validation, routing, and your decisions.
 4. As admin, open **Models**.
    - Version 0.9.0 *failed* its quality gates and can't be promoted.
-   - Version 1.1.8 is in production (1.1.1's classifier with extractor `rules-1.10.0`; OCR reads English and Swedish). Version 1.2.1, also trained on third-party data, is installed by hand: `make fetch-model` downloads the pinned pretrained package, then register it (see the runbook). It auto-accepts US government forms as contracts, where the production model sends them to review ([evaluation](docs/evaluation/README.md#third-party-data-medical-certificates-and-applications-slice-3)).
+   - Version 1.1.9 is in production (1.1.1's classifier with extractor `rules-1.11.0`; OCR reads English and Swedish). Version 1.2.1, also trained on third-party data, is installed by hand: `make fetch-model` downloads the pinned pretrained package, then register it (see the runbook). It auto-accepts US government forms as contracts, where the production model sends them to review ([evaluation](docs/evaluation/README.md#third-party-data-medical-certificates-and-applications-slice-3)).
    - Each version links to its evaluation report.
 5. Create an API key for `erp-integration` under **Admin → Users**, then call:
    ```bash
@@ -138,7 +138,7 @@ tests/              unit, ml, integration
 The measured results are summarized here; details are in [evaluation](docs/evaluation/README.md) and the [runbook](docs/operations/runbook.md#known-limitations).
 
 - **Synthetic data only.** Results will be lower on real documents. On held-out *layouts*, some fields are not found at all (rules don't know the wording). Those fields are flagged as missing and go to review; they are not silently wrong.
-- **Reviewers confirm many values that are right.** On synthetic documents with known layouts, 34% are flagged, and on more than half of those nothing is wrong. Two field warnings cause nearly all of that ([report](docs/evaluation/review-load-1.1.8.md), [plan](docs/evaluation/unnecessary-reviews.md)). Documents with a layout the model hasn't seen go to review because of their type, which is intended: it's often wrong there.
+- **Reviewers confirm many values that are right.** On synthetic documents with known layouts, 34% are flagged, and on more than half of those nothing is wrong. Two field warnings cause nearly all of that ([report](docs/evaluation/review-load-1.1.9.md), [plan](docs/evaluation/unnecessary-reviews.md)). Documents with a layout the model hasn't seen go to review because of their type, which is intended: it's often wrong there.
 - **No layout-aware extraction model** has been tried. Two fine-tuned transformer classifiers were compared with the TF-IDF model and not adopted; a follow-up with a better calibration failed too ([result](docs/evaluation/README.md#transformer-comparison-pre-registered)).
 - **Passwords without a second factor.** AURORA can be connected to a company's own sign-in, which brings one, but this hasn't been tried with a real provider yet ([details](docs/security/company-sign-in.md)).
 - **Single-node Docker Compose.** No Kubernetes manifests, because there is no concrete need yet ([ADR 0001](docs/adr/0001-modular-monolith-and-workers.md)).

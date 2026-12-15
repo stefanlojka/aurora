@@ -5,7 +5,7 @@ import pytest
 
 from ml.datasets.synthetic import LABELS, Values, generate_corpus
 from ml.extraction import missed, parsers
-from ml.extraction.extractor import DATE_ORDER_UNKNOWN, LIKELY_MISSED, RuleBasedExtractor
+from ml.extraction.extractor import DATE_ORDER_UNKNOWN, FIELDS, LIKELY_MISSED, RuleBasedExtractor
 
 
 @pytest.mark.parametrize(("raw", "iso"), [
@@ -713,3 +713,79 @@ def test_searching_for_sick_leave_dates_stays_quick_on_a_long_page():
         start = time.perf_counter()
         assert _sick_leave(words * 4_000) == (None, None)
         assert time.perf_counter() - start < 3
+
+
+@pytest.mark.parametrize(("raw", "amount"), [
+    ("100.5", "100.50"), ("1,234.5", "1234.50"), ("1.234,5", "1234.50"), ("12,5", "12.50"), (".50", "0.50")])
+def test_one_decimal_is_not_ten_times_the_amount(raw, amount):
+    assert parsers.parse_amount(raw) == (amount, 0.5)
+
+
+@pytest.mark.parametrize("raw", [".,", "", "SEK", " . "])
+def test_an_amount_needs_a_digit(raw):
+    assert parsers.parse_amount(raw) == (None, 0.0)
+
+
+@pytest.mark.parametrize(("printed", "value", "unclear"), [
+    ("500.00", "500.00", False), ("$1,500.00", "1500.00", False), ("500.00 SEK", "500.00", False),
+    ("500.00. Thank you", "500.00", False), ("500.00 - paid", "500.00", False), ("500, paid", "500.00", False),
+    ("-500.00", "500.00", True), ("$ -500.00", "500.00", True), ("-$500.00", "500.00", True),
+    ("\u2212500.00", "500.00", True), ("500.00-", "500.00", True), ("500.00 SEK-", "500.00", True),
+    ("(500.00)", "500.00", True), ("(USD 500.00)", "500.00", True),
+    ("229903.5 SEK", "229903.50", True), ("1,816,745.5", "1816745.50", True),
+    ("12.3456", "12.00", True), ("1,23,456.78", "1.23", True), ("29,582,50", "29582.50", True),
+])
+def test_an_amount_that_is_not_clear_is_reviewed(printed, value, unclear):
+    """Whatever the field threshold: 0.95 times the low quality is exactly 0.475, which passes."""
+    total = _invoice(f"Invoice number: A-1234\nTotal {printed}\n")["total_amount"]
+    assert total.value == value
+    assert ("amount_unclear" in total.review_hints) is unclear
+
+
+@pytest.mark.parametrize("printed", ["1 500,00 KR", "1 500,00 Kr", "1 500,00 kr"])
+def test_the_swedish_currency_in_any_case(printed):
+    assert _invoice(f"Amount to pay: {printed}\n")["currency"].value == "SEK"
+
+
+def test_a_period_that_only_fits_month_first_is_read_so():
+    from ml.extraction.extractor import shows_month_first
+
+    def period(text):
+        found = {e.name: e for e in RuleBasedExtractor().extract("contract", [text])}
+        return found["start_date"], found["end_date"]
+
+    text = "Contract Dates 05/06/20 - 06/01/20\n"
+    start, end = period(text)
+    assert (start.value, end.value) == ("2020-05-06", "2020-06-01")
+    assert DATE_ORDER_UNKNOWN in start.review_hints and DATE_ORDER_UNKNOWN in end.review_hints
+    assert shows_month_first([text])  # so "all dates are day first" doesn't settle it
+    assert not shows_month_first(["Contract Dates 05/06/20 - 06/07/20\n"])
+    # Neither order fits, or the document shows the day first: misread.
+    assert period("Contract Dates 05/06/20 - 04/05/20\n")[0].value is None
+    assert period("Contract Dates 05/06/20 - 06/01/20\nSigned 29/10/2025\n")[0].value is None
+
+
+def test_a_name_from_two_boxes_does_not_cover_the_labels_between():
+    text = "FIRST NAME\nAnna\nMIDDLE NAME\nMaria\nLAST NAME\nBergman\n"
+    place = {w: (text.index(w), text.index(w) + len(w)) for w in ("Anna", "Maria", "Bergman")}
+
+    def name(**confidence):
+        words = [(*place[w], confidence.get(w, 0.95)) for w in place]
+        found = RuleBasedExtractor().extract("application", [text], [0.9], [words])
+        return next(e for e in found if e.name == "applicant_name")
+
+    assert name().value == "Anna Bergman" and name().spans == (place["Anna"], place["Bergman"])
+    assert name(Maria=0.1).review_hints == ()
+    assert name(Bergman=0.1).review_hints == ("ocr_low_confidence",)
+
+
+@pytest.mark.parametrize("text", [
+    "\n" * 20_000, " \n" * 10_000, " " * 20_000, "INVOICE\n" + "Ab " * 7_000 + "!!!!", "from " * 4_000,
+    "Aa Bb, " * 3_000, "date " * 4_000, "1 " * 10_000,
+])
+def test_a_page_of_nothing_much_is_read_quickly(text):
+    """Empty lines took 8.6 seconds per 8,000, growing with their square."""
+    started = time.perf_counter()
+    for doc_type in FIELDS:
+        RuleBasedExtractor().extract(doc_type, [text + "end"])
+    assert time.perf_counter() - started < 5

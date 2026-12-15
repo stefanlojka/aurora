@@ -111,9 +111,10 @@ def parse_date(raw: str, order: str | None = None) -> tuple[str | None, float]:
 
 
 def parse_amount(raw: str) -> tuple[str | None, float]:
+    """The amount without its currency and without a sign, which the extractor looks for."""
     s = raw.replace(" ", " ").strip()
     s = re.sub(r"[^\d,. ]", "", s).strip()
-    if not s:
+    if not re.search(r"\d", s):
         return None, 0.0
     quality = 1.0
     if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+\.\d{2}|\d+", s):
@@ -124,11 +125,12 @@ def parse_amount(raw: str) -> tuple[str | None, float]:
     elif re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d{2})?", s):
         normalized = s.replace(".", "").replace(",", ".")
     else:
-        # Unrecognised grouping: keep a trailing 2-digit decimal part, drop the rest
-        # of the separators, and flag the result as low quality (-> human review).
-        m = re.fullmatch(r"(.*\d)[.,](\d{2})", s)
-        whole, frac = (m[1], m[2]) if m else (s, "00")
-        normalized = f"{re.sub(r'[ ,.]', '', whole)}.{frac}"
+        # Unrecognised grouping: keep one or two digits at the end as decimals ("100.5" is
+        # 100.50), drop the rest of the separators, and return it with low quality, which the
+        # extractor turns into a review hint.
+        m = re.fullmatch(r"(.*)[.,](\d{1,2})", s)
+        whole, frac = (m[1], m[2].ljust(2, "0")) if m else (s, "00")
+        normalized = f"{re.sub(r'[ ,.]', '', whole) or '0'}.{frac}"
         quality = 0.5
     try:
         return f"{Decimal(normalized):.2f}", quality
@@ -140,7 +142,7 @@ def parse_currency(raw: str | None) -> str | None:
     if not raw:
         return None
     raw = raw.strip()
-    return CURRENCY_SYMBOLS.get(raw, raw.upper() if raw.upper() in CURRENCY_CODES else None)
+    return CURRENCY_SYMBOLS.get(raw.lower(), raw.upper() if raw.upper() in CURRENCY_CODES else None)
 
 
 def normalize_iban(raw: str) -> tuple[str | None, float]:
