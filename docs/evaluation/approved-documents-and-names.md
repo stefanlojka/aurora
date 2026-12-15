@@ -107,13 +107,60 @@ The other variants on the first half:
 - **Nearly all of it is `Ö` read as `O`.** There are only 5 names wrong in another way (4 of them caught), too few to say anything about other misreadings.
 - **The names are invented and largely Swedish, and the forms are filled by a program.** On real scans, and on names from other languages, both numbers can be worse.
 
+### Before step 2: could Swedish only replace today's reading?
+
+If it could, no second reading would be needed. Written down on 2026-12-14, before any page was read for it.
+
+**What is read** with Swedish only, by the production OCR, and compared with today's reading:
+
+| Documents | Number |
+|---|---|
+| US application and medical forms, training splits | 360 and 400 |
+| FATURA, training sample (English invoices) | 800 |
+| VRDU, training split (US broadcasters; only its 49 scanned pages can change) | 300 |
+| Synthetic pages with known text, rendered clean, good, fair and poor | 150 documents |
+
+**It replaces today's reading only if all four hold:**
+
+1. **Names** on the US forms: the wrong ones without a warning fall by at least half, and no fewer are right.
+2. **Other fields**, in each data set: at most 1% fewer are right, and the wrong ones without a warning rise by at most 0.5% of the documents. A value where nothing is annotated counts as wrong.
+3. **Document type**, in each data set, with model 1.1.7: accuracy falls by at most 1 percentage point, and no more documents are accepted automatically with the wrong type.
+4. **Known text**, in each condition: at most 0.1 percentage points more characters are wrong, and at most 0.5 points fewer words without a Swedish letter are found.
+
+Otherwise production keeps both languages, and step 2 stays the way to catch misread names.
+
+- **The comparison favours today's reading.** The extraction rules were developed on these same documents, read with both languages.
+- **What is known already:** step 1 read the pages with names on the US forms with Swedish only. Criterion 1 is therefore likely to hold. The others are open.
+- No test split is read. The stored readings are from before a later change to the OCR, so a sample is read again with both languages first. Where it differs, that data set is read again completely. (Done: the text is the same on 38 forms and 40 invoices, and differs on 6 of 20 scanned VRDU documents, which the OCR now turns upright. VRDU is read again with both.)
+
+#### Result (2026-12-15)
+
+**Swedish only can't replace today's reading.** It breaks criteria 2 and 4 and keeps 1 and 3. Full counts: [ocr-language.json](ocr-language.json).
+
+| Training documents | Both languages | Swedish only |
+|---|---|---|
+| US forms, names right | 953 of 1,160 | 965 |
+| US forms, names wrong without a warning | 77 | **7** |
+| FATURA, invoice numbers right | 680 of 720 | **438** |
+| FATURA, other fields right | 3,353 | 3,057 |
+| FATURA, wrong without a warning | 138 | 170 |
+| Type right, US forms, FATURA, VRDU | 426, 799, 95 | 426, 798, 95 |
+
+On the synthetic pages, Swedish only reads nearly every word with `å`, `ä` or `ö` (97 to 100% against 10 to 22% on clean, good and fair pages). But on fair and poor pages it finds fewer of the other words (93.7% against 94.6%, and 80.9% against 82.6%), and more characters are wrong (1.46% against 1.35%, and 5.90% against 5.67%).
+
+- **English invoice numbers are what Swedish only reads worst.** Of 720, 242 fewer are right, and 10 more are wrong without a warning.
+- On VRDU only 49 pages are scanned, and nothing changes beyond a few values.
+- With both languages, Tesseract reads only 10 to 22% of the words with a Swedish letter right on clean and good synthetic pages. That is about what [ADR 0004](../adr/0004-ocr-engine.md) measured on 60 documents (11.5 to 23%), and it is why a second reading finds so much.
+
+So step 2 is the way to catch misread names.
+
 ### Step 2: possible now, not started
 
 - The OCR worker does the second reading of scanned pages and stores which words differ. The worker that finds the names has no OCR, so the whole page is read again, not only the area around a name. No new service is needed.
 - A name with such a word gets a warning that shows both readings. The value itself isn't replaced.
 - PDFs with their own text aren't read a second time.
 - It costs time: the second reading takes about 1.3 times as long as the first (step 1). Scans and photos only.
-- **To measure first:** whether Swedish only could simply replace today's reading. On these names it would be right more often, without a second reading. Nothing is known about the other fields, the document type or English documents.
+- Swedish only can't simply replace today's reading ([result](#result-2026-12-15)).
 - It needs a new model version only if the extractor changes; otherwise it is an ordinary update.
 
 ### Limits

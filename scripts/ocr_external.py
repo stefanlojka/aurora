@@ -76,7 +76,7 @@ def read_pdf(item: tuple[str, bytes]) -> dict:
 
 
 def run_forms(name: str, data_dir: Path, split: str, workers: int,
-              language: str = ocr.DEFAULT_LANGUAGE) -> Path:
+              language: str = ocr.DEFAULT_LANGUAGE, out_dir: Path | None = None) -> Path:
     form_set = forms.FORM_SETS[name]
     items = forms.documents(form_set, split, data_dir)
     gold = forms.gold_path(data_dir, name, split)
@@ -86,7 +86,7 @@ def run_forms(name: str, data_dir: Path, split: str, workers: int,
         "language_data": ocr.language_data(language),
         "psm": ocr.DEFAULT_PSM, "reader": PDF_READER,
     }
-    out = forms.ocr_path(data_dir, name, split)
+    out = out_dir / f"{name}-{split}.jsonl" if out_dir else forms.ocr_path(data_dir, name, split)
     out.parent.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(workers, initializer=_init, initargs=(language,)) as pool:
         records = list(pool.map(read_pdf, items, chunksize=2))
@@ -103,7 +103,7 @@ def run_forms(name: str, data_dir: Path, split: str, workers: int,
 
 
 def run(source: str, archive: Path, split: str, workers: int,
-        language: str = ocr.DEFAULT_LANGUAGE) -> Path:
+        language: str = ocr.DEFAULT_LANGUAGE, out_dir: Path | None = None) -> Path:
     module = SOURCES[source]
     reader, reader_name, unit = ((read_pdf, PDF_READER, "documents") if source in PDF_SOURCES
                                  else (read, READER, "images"))
@@ -116,7 +116,7 @@ def run(source: str, archive: Path, split: str, workers: int,
         "language": language, "language_data": ocr.language_data(language),
         "psm": ocr.DEFAULT_PSM, "reader": reader_name,
     }
-    out = module.ocr_path(archive, split)
+    out = out_dir / f"{source}-{split}.jsonl" if out_dir else module.ocr_path(archive, split)
     out.parent.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(workers, initializer=_init, initargs=(language,)) as pool:
         records = list(pool.map(reader, items, chunksize=8))
@@ -140,12 +140,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--language", default=ocr.DEFAULT_LANGUAGE,
                         help="Tesseract language(s), as the OCR worker's AURORA_OCR_LANGUAGE")
+    parser.add_argument("--out-dir", type=Path, default=None,
+                        help="write <source>-<split>.jsonl there and leave the stored reading alone")
     args = parser.parse_args(argv)
     from ml.datasets.sources import SOURCES as PINNED
 
     if args.source in forms.FORM_SETS:
         for split in args.split or ["test"]:
-            run_forms(args.source, args.data_dir, split, args.workers, args.language)
+            run_forms(args.source, args.data_dir, split, args.workers, args.language, args.out_dir)
         return 0
     if "validation" in (args.split or []):
         parser.error(f"{args.source} has no validation split of its own")
@@ -155,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 2
     for split in args.split or ["test"]:
-        run(args.source, archive, split, args.workers, args.language)
+        run(args.source, archive, split, args.workers, args.language, args.out_dir)
     return 0
 
 
