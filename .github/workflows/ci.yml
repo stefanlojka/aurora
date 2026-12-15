@@ -53,7 +53,7 @@ jobs:
         run: |
           docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER=ci-only-access -e MINIO_ROOT_PASSWORD=ci-only-secret-key \
-            cgr.dev/chainguard/minio@sha256:a5d54a78afeaed84a5e8b58e68bb19257945156cecf1ed3bf463e9301a514ac4 server /data
+            cgr.dev/chainguard/minio@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c server /data
           for i in $(seq 1 30); do curl -sf http://localhost:9000/minio/health/ready && exit 0; sleep 1; done
           docker logs minio; exit 1
       - run: pip install -c constraints.txt --build-constraint constraints.txt -e ".[dev]"

@@ -149,7 +149,7 @@ services:
     networks: [data, workers]
     <<: *hardening
     logging: *logging
-    image: cgr.dev/chainguard/minio@sha256:a5d54a78afeaed84a5e8b58e68bb19257945156cecf1ed3bf463e9301a514ac4
+    image: cgr.dev/chainguard/minio@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: ${AURORA_S3_ACCESS_KEY:?set AURORA_S3_ACCESS_KEY in .env}
@@ -170,7 +170,7 @@ services:
   storage-users:
     # One-shot: a MinIO user per service, limited by infrastructure/minio/policies/.
     networks: [data]
-    image: cgr.dev/chainguard/minio@sha256:a5d54a78afeaed84a5e8b58e68bb19257945156cecf1ed3bf463e9301a514ac4
+    image: cgr.dev/chainguard/minio@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
     <<: *hardening
     entrypoint: ["bash", "/setup/storage-users.sh"]
     environment:
