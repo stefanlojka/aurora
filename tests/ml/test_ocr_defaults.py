@@ -89,6 +89,13 @@ def test_the_ocr_worker_reads_english_and_swedish_by_default():
     assert Settings.model_fields["ocr_language"].default == ocr.DEFAULT_LANGUAGE
 
 
+def test_scanned_pages_are_read_again_with_swedish_only_by_default():
+    """It shows names whose å, ä or ö the first reading dropped (approved-documents-and-names.md)."""
+    from app.core.config import Settings
+
+    assert Settings.model_fields["ocr_second_language"].default == "swe"
+
+
 def test_missing_language_data_fails_instead_of_reading_with_less(monkeypatch):
     """Tesseract only warns and exits 0 when a language file is missing."""
     import subprocess

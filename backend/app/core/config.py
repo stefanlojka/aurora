@@ -132,6 +132,10 @@ class Settings(BaseSettings):
     # Tesseract language(s), as ml.preprocessing.ocr.DEFAULT_LANGUAGE: Swedish data reads å, ä
     # and ö, which English data drops (ADR 0004). The OCR image has both.
     ocr_language: str = "eng+swe"
+    # Scanned pages are read a second time with this language data, and a person's name that
+    # reads differently gets a warning (docs/evaluation/approved-documents-and-names.md, part B).
+    # Empty: no second reading.
+    ocr_second_language: str = "swe"
     stuck_run_minutes: int = 10
     # How long a stage waits for unreachable object storage before its document fails. These
     # attempts don't count towards stage_max_attempts. 0: they count like any other error.

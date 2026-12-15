@@ -117,6 +117,21 @@ def test_a_correct_text_layer_of_an_upside_down_scan_is_kept(page_image):
     assert LINES[2] in page.text
 
 
+@needs_tesseract
+@pytest.mark.parametrize(("layer", "read_twice"), [(NOISE, True), ("\n".join(LINES), False)])
+def test_a_turned_scan_is_read_a_second_time_only_when_its_reading_is_kept(
+    page_image, layer, read_twice, monkeypatch
+):
+    languages, tesseract = [], ocr._tesseract
+    monkeypatch.setattr(ocr, "_tesseract", lambda *a, language, **k: languages.append(language)
+                        or tesseract(*a, language=language, **k))
+    (page,) = ocr.extract_pdf(_scan_pdf(_turned(page_image), layer), second_language="swe")
+    assert (page.second is not None) == read_twice
+    assert languages.count("swe") == read_twice  # a kept layer costs no second reading
+    if read_twice:  # read upright, as the kept reading was
+        assert LINES[2].split()[0] in [t.text for t in page.second.tokens]
+
+
 def test_pages_that_are_not_scans_are_never_checked(monkeypatch):
     """A born-digital page's text is exact, whatever else is on the page."""
     buf = io.BytesIO()

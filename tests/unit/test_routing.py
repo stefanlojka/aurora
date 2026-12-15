@@ -108,6 +108,19 @@ def test_extractor_review_hint_routes_even_above_field_threshold():
     assert "incomplete" in r.field_reasons["sender"][0]["message"]
 
 
+@pytest.mark.parametrize(("second", "words"), [
+    ("Tomas Öberg", 'has "Tomas Öberg" here'),
+    ("", "found no name here"),
+])
+def test_names_a_second_reading_reads_differently_show_what_it_read(second, words):
+    fs = fields(confidence=0.99)
+    fs[2] = fs[2].model_copy(update={"review_hints": ["ocr_readings_differ"], "second_reading": second})
+    r = route(classification(0.99), fs, [], classification_threshold=0.9, field_threshold=0.5)
+    reason = r.field_reasons["sender"][0]
+    assert r.review_required and reason["code"] == "extraction_uncertain"
+    assert words in reason["message"] and "check the name" in reason["message"]
+
+
 @pytest.mark.parametrize(("hint", "words"), [
     ("ocr_low_confidence", "low confidence"),
     ("currency_marks_doubled", "misread digit"),

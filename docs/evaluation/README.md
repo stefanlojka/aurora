@@ -21,6 +21,7 @@ Every number in this directory was **measured** by the training pipeline (`ml/tr
 | `new-layouts-name-filter.json` | The same experiment with names kept out of the model, as training on approved documents does since 2026-12-14. [Result](approved-documents-and-names.md#result-2026-12-14) |
 | `ocr-language.json` | Swedish only against English and Swedish as the OCR's language, on training splits and synthetic pages (`scripts/compare_languages.py`). [Result](approved-documents-and-names.md#result-2026-12-15) |
 | `second-reading.json` | Whether a second OCR reading shows which names were misread, on the US forms' training splits (`scripts/second_reading.py`). [Result](approved-documents-and-names.md#result-of-step-1-2026-12-14) |
+| `second-reading-warning.json` | The warning built from it, through the OCR function and the extractor, on the same forms, with the time of the second reading (`scripts/check_second_reading.py`). [Result](approved-documents-and-names.md#result-of-step-2-2026-12-15-built-and-the-checks-pass) |
 | `ocr-tesseract.md` / `.json` | OCR accuracy (character and word error rate) on rendered, degraded synthetic pages: scan-quality presets, configuration comparison, one-factor sweeps, confidence versus errors, and the effect on field extraction |
 
 Reproduce:

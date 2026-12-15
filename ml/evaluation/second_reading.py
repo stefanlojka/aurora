@@ -17,13 +17,18 @@ Fixed before any page was read a second time:
 share of its words' height. It was a share of the whole box's height, so where first and last name
 are on different lines, the comparison also took the printed label above them. The control showed
 it: the same reading differed from itself on 40 of 329 right names, all on one form.
+
+The place, the slack and what counts as a difference are in `ml/extraction/readings.py`, which the
+product's warning uses too.
 """
 
 from __future__ import annotations
 
-import statistics
 import unicodedata
 from dataclasses import dataclass
+
+from ml.extraction.readings import Box, letters, read_at
+from ml.extraction.readings import place as place_of
 
 # (times as large, Tesseract's languages). The first is today's reading, as a control.
 CONTROL = "1x eng+swe"
@@ -31,9 +36,6 @@ VARIANTS = {CONTROL: (1, "eng+swe"), "1x swe": (1, "swe"), "2x eng+swe": (2, "en
             "3x eng+swe": (3, "eng+swe"), "2x swe": (2, "swe"), "3x swe": (3, "swe")}
 MAX_RIGHT_WARNED = 0.05
 MIN_WRONG_CAUGHT = 0.5
-LINE_SLACK = 0.25  # of the median height of the name's words, above and below
-
-Box = tuple[float, float, float, float]
 
 
 @dataclass(frozen=True)
@@ -57,10 +59,6 @@ class Name:
             letters(self.value)) else "other"
 
 
-def letters(text: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
-
-
 def without_accents(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
 
@@ -77,16 +75,7 @@ def place(name: Name, control: list[tuple[str, Box]]) -> tuple[Box, float]:
     found = control[name.first_word:name.first_word + len(name.words)]
     if tuple(t for t, _ in found) != name.words:
         raise ValueError(f"{name.document}, page {name.page}: the control read something else")
-    xs0, ys0, xs1, ys1 = zip(*(b for _, b in found), strict=True)
-    height = statistics.median(b - t for t, b in zip(ys0, ys1, strict=True))
-    return (min(xs0), min(ys0), max(xs1), max(ys1)), height * LINE_SLACK
-
-
-def read_at(box: Box, slack: float, words: list[tuple[str, Box]]) -> str:
-    """What a reading has at a place: the words whose middle lies in it, in page order."""
-    x0, y0, x1, y1 = box
-    return " ".join(t for t, (a, b, c, d) in words
-                    if x0 <= (a + c) / 2 <= x1 and y0 - slack <= (b + d) / 2 <= y1 + slack)
+    return place_of([b for _, b in found])
 
 
 def differs(name: Name, second: str) -> bool:

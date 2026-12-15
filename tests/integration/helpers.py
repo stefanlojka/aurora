@@ -40,6 +40,28 @@ def sample(name: str) -> bytes:
     return (SAMPLES / name).read_bytes()
 
 
+def scanned_certificate(patient: str) -> bytes:
+    """A synthetic medical certificate, scanned: a PNG with no text layer."""
+    import io
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    from ml.evaluation.ocr_eval import font_path
+
+    font = ImageFont.truetype(str(font_path()), 30)
+    lines = ["Lakeside Health Centre", "MEDICAL CERTIFICATE", "", f"Patient: {patient}",
+             "Date of issue: 2026-03-02", "",
+             "I certify that the patient has been examined and is unfit for work",
+             "from 2026-03-02 to 2026-03-20.", "", "Physician: Dr. Anna Berg"]
+    page = Image.new("L", (1700, 2200), 255)
+    draw = ImageDraw.Draw(page)
+    for n, line in enumerate(lines):
+        draw.text((150, 150 + 60 * n), line, font=font, fill=20)
+    out = io.BytesIO()
+    page.save(out, "PNG")
+    return out.getvalue()
+
+
 def run_ocr(run_id, dispatcher):
     with get_session_factory()() as s:
         ticket = processing.begin_stage(s, uuid.UUID(str(run_id)), "ocr", get_settings())

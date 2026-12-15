@@ -59,6 +59,9 @@ class FieldOutput(BaseModel):
     # Extractor-reported reasons to doubt the value (e.g. "possibly_truncated"), or, without a
     # value, to doubt that there is none ("likely_missed"; the place is then the label's).
     review_hints: list[str] = Field(default_factory=list)
+    # What a second reading of the page has where the value was read, when it differs
+    # ("ocr_readings_differ").
+    second_reading: str | None = None
 
 
 class InferenceOutput(BaseModel):

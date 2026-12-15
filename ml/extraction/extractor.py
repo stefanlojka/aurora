@@ -16,7 +16,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from ml.extraction import missed
+from ml.extraction import missed, readings
 from ml.extraction import parsers as p
 from ml.extraction.parties import find_labelled, find_parties
 from ml.extraction.positions import Boxes, contract_numbers
@@ -159,6 +159,8 @@ class Extraction:
     span_start: int | None
     span_end: int | None
     review_hints: tuple[str, ...] = ()
+    # What a second reading of the page has at the value's place, when it differs.
+    second_reading: str | None = None
 
 
 def R(pattern: str, strength: float, flags: int = re.IGNORECASE, review_hint: str | None = None,
@@ -450,6 +452,12 @@ CURRENCY_MARKS_DOUBLED = "currency_marks_doubled"
 # OCR had dropped or changed the total's first digit ("795.13" read as "95.13") or read a
 # trailing "$" as a digit ("197.10 $" as "197.108"). Discounts and tax stay well inside.
 TOTAL_FAR_FROM_SUBTOTAL = "total_far_from_subtotal"
+# A second reading of a scanned page, with Swedish data only, has other letters where a person's
+# name was read. On the US forms' training splits it caught 70 of 77 misread names
+# and warned on 3 of 913 right ones (docs/evaluation/approved-documents-and-names.md).
+# Only names of people were measured.
+OCR_READINGS_DIFFER = "ocr_readings_differ"
+SECOND_READING_KINDS = {"name"}
 _SUBTOTAL_RE = re.compile(rf"\bsub[ _-]?total\s*[:.]?\s*(?P<v>{p.MONEY_PATTERN})", re.IGNORECASE)
 _CODE = r"\b(?:SEK|EUR|USD|GBP|NOK|DKK|CHF)\b"
 _SYMBOL = r"€|\$|£"
@@ -461,6 +469,26 @@ Words = list[tuple[int, int, float | None]]
 def _lowest_word_confidence(words: Words, start: int, end: int) -> float | None:
     confs = [c for s, e, c in words if s < end and e > start and c is not None]
     return min(confs) if confs else None
+
+
+def _compared(e: Extraction, pages: list[str], page_boxes: list[Boxes | None],
+              second_readings: list[list[tuple[str, readings.Box]] | None]) -> Extraction:
+    """The value with `ocr_readings_differ` if the second reading has other letters at its place."""
+    if not e.value or not e.page_number or e.span_start is None or e.span_end is None:
+        return e
+    i = e.page_number - 1
+    boxes = page_boxes[i] if i < len(page_boxes) else None
+    second = second_readings[i] if i < len(second_readings) else None
+    if not boxes or second is None:
+        return e
+    words = [(s, end, box) for s, end, box in boxes if s < e.span_end and end > e.span_start]
+    if not words:
+        return e
+    first = " ".join(pages[i][s:end] for s, end, _ in words)
+    there = readings.read_at(*readings.place([box for _, _, box in words]), second)
+    if not readings.differs(first, there):
+        return e
+    return replace(e, review_hints=(*e.review_hints, OCR_READINGS_DIFFER), second_reading=there)
 
 
 def _name_key(name: str) -> str:
@@ -574,10 +602,13 @@ class RuleBasedExtractor:
         page_confidences: list[float | None] | None = None,
         page_words: list[Words | None] | None = None,
         page_boxes: list[Boxes | None] | None = None,
+        second_readings: list[list[tuple[str, readings.Box]] | None] | None = None,
     ) -> list[Extraction]:
         """`page_words` (optional) are the OCR's words per page: values read from a word with
         low OCR confidence get the `ocr_low_confidence` review hint. `page_boxes` (optional) are
-        the words' places on the page, for values the text's order separates from their label."""
+        the words' places on the page, for values the text's order separates from their label.
+        `second_readings` (optional) are the words of a second reading of each page with their
+        places: a person's name that reads differently there gets `ocr_readings_differ`."""
         confs = page_confidences or [None] * len(pages)
         order = date_order(pages)
         results: dict[str, Extraction] = {}
@@ -612,6 +643,11 @@ class RuleBasedExtractor:
                     lowest = _lowest_word_confidence(words, e.span_start, e.span_end)
                     if lowest is not None and lowest < LOW_WORD_CONFIDENCE:
                         e.review_hints = (*e.review_hints, OCR_LOW_CONFIDENCE)
+        if page_boxes and second_readings:
+            kinds = {f.name: f.kind for f in FIELDS.get(doc_type, ())}
+            for name, e in results.items():
+                if kinds.get(name) in SECOND_READING_KINDS:
+                    results[name] = _compared(e, pages, page_boxes, second_readings)
         self._likely_missed(pages, results)
         return [results[f.name] for f in FIELDS.get(doc_type, ()) if f.name in results]
 

@@ -119,7 +119,7 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 | Malformed or unsupported files | `test_invalid_uploads_are_rejected_and_audited`, `tests/unit/test_file_validation.py` |
 | Duplicate delivery | `test_duplicate_delivery_is_skipped` |
 | Worker crash or concurrent claim | `test_concurrent_claim_is_prevented_by_lease`, `test_stale_worker_result_is_discarded`, `test_stale_inference_result_is_discarded`, `test_stale_failure_report_is_discarded`, `test_lease_renewal_is_fenced`, `test_a_crash_on_the_last_attempt_fails_the_document` |
-| A real worker killed, frozen or too slow | `tests/failures/test_worker_failures.py` (`make failure-test`) |
+| A real worker killed, frozen or too slow, or its second reading failing | `tests/failures/test_worker_failures.py` (`make failure-test`) |
 | PostgreSQL, Redis or MinIO killed while a document is read | `tests/failures/test_service_outages.py` (`make failure-test`) |
 | Broker outage or queue delay | `test_broker_outage_does_not_lose_the_upload`, `test_a_lost_inference_message_is_sent_again`, `test_inference_waits_for_ocr` |
 | Storage or database unreachable | `tests/integration/test_outages.py`: a refused connection, a database session that is cut off, waiting and its end, uploads |

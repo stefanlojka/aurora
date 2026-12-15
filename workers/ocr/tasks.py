@@ -40,6 +40,7 @@ def extract_text(ticket: StageTicket) -> OcrOutput:
         dpi=settings.ocr_render_dpi,
         language=settings.ocr_language,
         timeout=settings.ocr_timeout_seconds,
+        second_language=settings.ocr_second_language or None,
     )
     if not any(p.text.strip() for p in pages):
         raise PermanentError("no text could be extracted from any page")
@@ -52,6 +53,13 @@ def extract_text(ticket: StageTicket) -> OcrOutput:
             image_key = page_image_key(doc_id, run_id, page.page_number)
             storage.put(storage.buckets.derived, image_key, page.image_png, "image/png")
         metrics.OCR_PAGES.labels(method=page.method).inc()
+        if page.second is not None:
+            failed = page.second.error is not None
+            metrics.OCR_SECOND_READINGS.labels(outcome="failed" if failed else "read").inc()
+            if failed:
+                log.warning("second reading failed; the page's names get no warning about it",
+                            extra={"run_id": run_id, "page": page.page_number,
+                                   "error": page.second.error})
         results.append(
             PageResult(
                 page_number=page.page_number,
@@ -82,7 +90,9 @@ def engine_name() -> str:
     global _ENGINE
     if _ENGINE is None:
         # The language models are part of the engine: the same build reads differently with them.
-        _ENGINE = f"pdfium-text-layer+{ocr.tesseract_version()} ({get_settings().ocr_language})"
+        settings = get_settings()
+        second = f", second reading {settings.ocr_second_language}" if settings.ocr_second_language else ""
+        _ENGINE = f"pdfium-text-layer+{ocr.tesseract_version()} ({settings.ocr_language}{second})"
     return _ENGINE
 
 

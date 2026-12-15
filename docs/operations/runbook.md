@@ -33,6 +33,7 @@ All configuration is in environment variables, prefixed `AURORA_`. It is read by
   - If a wrong company was approved as the vendor twice, reprocess those invoices and correct or reject them. The question then comes back.
   - `AURORA_STAGE_MAX_ATTEMPTS`, `AURORA_STAGE_LEASE_SECONDS` and `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
   - `AURORA_OCR_TIMEOUT_SECONDS` (one Tesseract call) and `AURORA_OCR_TASK_TIMEOUT_SECONDS` (a whole OCR task; it plus 60 s must stay below `AURORA_STAGE_MAX_RUNTIME_SECONDS`, which startup validation enforces). `AURORA_INFERENCE_TIMEOUT_SECONDS` is the same budget for an inference task (default 60 s, same rule). `AURORA_OCR_CONCURRENCY` and `AURORA_INFERENCE_CONCURRENCY` set the number of worker processes per container (default 2 each).
+  - `AURORA_OCR_SECOND_LANGUAGE` (default `swe`): scanned pages are read a second time with this language data, and a person's name that reads differently gets a warning on the review screen ([ADR 0004](../adr/0004-ocr-engine.md)). Empty turns the second reading off. A second reading that fails leaves the page's first reading; the worker logs `second reading failed` and counts it in `aurora_ocr_second_readings_total{outcome="failed"}`.
   - `AURORA_STORAGE_OUTAGE_WAIT_MINUTES` (60): how long documents wait for unreachable object storage.
   - `AURORA_RETENTION_DAYS`.
   - Login throttling: `AURORA_LOGIN_MAX_FAILURES_PER_ACCOUNT` (5), `AURORA_LOGIN_MAX_FAILURES_PER_ADDRESS` (20), `AURORA_LOGIN_FAILURE_WINDOW_MINUTES` (15) and `AURORA_LOGIN_LOCKOUT_MINUTES` (15); 0 turns a limit off. A locked user is unlocked early under *Admin → Users* (an address lock only expires). Every lock is audited as `auth.locked`. The address is the one nginx saw: behind another proxy all clients share its address, so raise or turn off the address limit there.
@@ -141,6 +142,7 @@ Prometheus (`:9090`) scrapes the API (`/metrics`, internal only), the three work
 | `aurora_queue_depth{queue}`, `aurora_oldest_pending_job_age_seconds` | backlog and job age |
 | `aurora_stage_duration_seconds{stage}`, `aurora_stage_outcomes_total{stage,outcome}` | processing time, success, retry, failure |
 | `aurora_ocr_pages_total{method}`, `aurora_inference_seconds` | OCR mix (text layer vs Tesseract), model latency |
+| `aurora_ocr_second_readings_total{outcome}` | Second readings of scanned pages (`read` or `failed`). A failed one leaves that page's names without the warning for a misread name |
 | `aurora_predictions_total{model_version,label}` | model version usage |
 | `aurora_routing_total{decision}`, `aurora_review_actions_total{action}` | review volume (a model-monitoring proxy) |
 | `aurora_documents_by_status{status}` | pipeline state |
@@ -180,6 +182,7 @@ A larger pool isn't clearly faster, because the processor is the limit; the diff
 | `AuroraQueueBacklog` | a queue holds more than 50 messages for 10 min | check the worker is consuming; scale with `docker compose up -d --scale worker-ocr=2` |
 | `AuroraStuckProcessing` | the oldest pending job is over 15 min old | the reconciler should recover it; check the `scheduler` and `worker-maintenance` logs and *Admin → Failed runs*. If both are fine, `scripts/check-redis-users.sh` shows whether a service lacks a right in Redis |
 | `AuroraStageFailures` | more than 3 failed stages in 15 min | *Admin → Failed runs* shows the stage error; fix the cause, then reprocess |
+| `AuroraSecondReadingsFailing` | more than 3 second readings of scanned pages failed in 15 min | Documents are still processed, but names on those pages got no warning about a misread letter. `docker compose logs worker-ocr \| grep "second reading failed"` shows the error: language data the image doesn't have (check `AURORA_OCR_SECOND_LANGUAGE`) or Tesseract timing out. After the fix, reprocess the scanned documents from that time if their names matter |
 | `AuroraHighServerErrorRate` | over 5% of requests return 5xx for 5 min | API logs, filtered by `level=ERROR`; `request_id` links to client reports |
 | `AuroraReviewRateShift` | over 60% of documents need review over 6 h | possible drift or a bad promotion: compare `aurora_predictions_total` by `model_version`; roll back under *Models* |
 | `AuroraBackupOverdue` | the newest backup is over 36 h old, or there is none, for 30 min | `docker compose logs backup` has the reason: a full disk, a folder that isn't connected or writable, or the database or storage not reachable. It tries again every 10 minutes |

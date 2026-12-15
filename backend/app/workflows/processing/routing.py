@@ -43,6 +43,8 @@ class Routing:
 DATE_ORDER_UNKNOWN = "date_order_unknown"
 # Its hint for a company without a label such as "Vendor:", which could be the customer.
 VENDOR_UNLABELLED = "vendor_unlabelled"
+# Its hint for a person's name that a second reading of the scanned page reads differently.
+OCR_READINGS_DIFFER = "ocr_readings_differ"
 # So many earlier invoices with the same name and IBAN, approved by people, answer that.
 KNOWN_SUPPLIER_INVOICES = 2
 
@@ -83,6 +85,16 @@ def _likely_missed_message(label: str) -> str:
         f"The document mentions {'an' if name[0] in 'aeiou' else 'a'} {name}, but no value could be "
         "read. Enter it, or reject the field if the document has none."
     )
+
+
+def _hint_message(hint: str, out: FieldOutput) -> str:
+    if hint == OCR_READINGS_DIFFER:
+        # The second reading is shown, not used: it reads other characters worse (ADR 0004).
+        if out.second_reading:
+            return (f"A second reading of the page has \"{out.second_reading}\" here; check the name "
+                    "against the page")
+        return "A second reading of the page found no name here; check the name against the page"
+    return REVIEW_HINT_MESSAGES.get(hint, hint)
 
 
 def route(
@@ -134,7 +146,7 @@ def route(
             if hint == VENDOR_UNLABELLED and supplier_approvals >= KNOWN_SUPPLIER_INVOICES:
                 routing.known_supplier_invoices = supplier_approvals
                 continue
-            add(spec.name, "extraction_uncertain", REVIEW_HINT_MESSAGES.get(hint, hint))
+            add(spec.name, "extraction_uncertain", _hint_message(hint, out))
         if out.confidence is not None and out.confidence < field_threshold:
             add(
                 spec.name,

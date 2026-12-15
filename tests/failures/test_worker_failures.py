@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time
 
-from tests.failures.stack import Stage, compose, wait_until
+from tests.failures.stack import Stage, compose, scan, wait_until
 
 RECOVERY = 180
 
@@ -64,6 +64,20 @@ def test_a_process_that_never_answers_is_killed(stack):
         wait_until(lambda: stack.log_entries("worker-ocr", f"pid:{pid} exited with 'signal 9 (SIGKILL)'"),
                    120, "the frozen process to be killed")
         stack.assert_consistent(document, pages=6)
+
+
+def test_a_second_reading_that_fails_leaves_the_document_processed(stack):
+    """Every second reading fails, as with missing language data: the pages keep their first
+    reading, the names get no warning about it, and the failure is logged and counted."""
+    failed = 'aurora_ocr_second_readings_total{outcome="failed"}'
+    with stack.ocr_setting("AURORA_OCR_SECOND_LANGUAGE", "xyz"):
+        before = stack.ocr_metric(failed)
+        document = stack.upload(scan(2))
+        assert stack.finish(document, 120)["status"] == "IN_REVIEW"
+        assert stack.ocr(document) == Stage("succeeded", 1)
+        assert stack.log_entries("worker-ocr", "second reading failed", document) == 2
+        assert stack.ocr_metric(failed) == before + 2
+        stack.assert_consistent(document, pages=2)
 
 
 def test_a_document_that_takes_too_long_fails_with_the_reason(stack):

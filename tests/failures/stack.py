@@ -213,15 +213,18 @@ class Stack:
         finally:
             compose("up", "--detach", "--no-deps", "--wait", service)
 
+    def ocr_time_limit(self, seconds: int):
+        return self.ocr_setting("AURORA_OCR_TASK_TIMEOUT_SECONDS", str(seconds))
+
     @contextmanager
-    def ocr_time_limit(self, seconds: int) -> Iterator[None]:
+    def ocr_setting(self, name: str, value: str) -> Iterator[None]:
+        """The OCR worker restarted with one setting changed, and restarted as it was afterwards."""
         restart = ("up", "--detach", "--no-deps", "--wait", "worker-ocr")
         settings = ENV_FILE.read_text()
         try:
-            ENV_FILE.write_text(f"{settings}AURORA_OCR_TASK_TIMEOUT_SECONDS={seconds}\n")
+            ENV_FILE.write_text(f"{settings}{name}={value}\n")
             compose(*restart)
-            assert compose("exec", "-T", "worker-ocr", "printenv",
-                           "AURORA_OCR_TASK_TIMEOUT_SECONDS").strip() == str(seconds)
+            assert compose("exec", "-T", "worker-ocr", "printenv", name).strip() == value
             yield
         except BaseException:
             save_logs("before-ocr-restart")  # the restart below removes the container
@@ -234,6 +237,14 @@ class Stack:
         """Every service had the Redis rights it needs. A missing one gives no visible error."""
         entries = json.loads(compose("exec", "-T", "redis", "redis-cli", "--json", "acl", "log"))
         assert not [f"{e['username']}: {e['object']}" for e in entries if e["reason"] != "auth"]
+
+    def ocr_metric(self, sample: str) -> float:
+        """A sample of the OCR worker's metrics, such as `name{label="x"}`; 0 when it isn't there."""
+        text = compose("exec", "-T", "worker-ocr", "python", "-c",
+                       "import urllib.request; print(urllib.request.urlopen("
+                       "'http://localhost:9101/metrics', timeout=10).read().decode())")
+        return next((float(line.rsplit(" ", 1)[1]) for line in text.splitlines()
+                     if line.startswith(sample + " ")), 0.0)
 
     def log_entries(self, service: str, message: str, document_id: str | None = None) -> int:
         """Log lines of a service with this message, optionally only about one document's runs."""

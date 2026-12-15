@@ -135,12 +135,15 @@ def infer(
             storage.get(storage.buckets.derived, ocr_artifact_key(document_id, run_id))
         )
         tokens_by_page = {p["page_number"]: p["tokens"] for p in artifact["pages"]}
+        # A failed second reading, and an artifact from before there were any, have no words.
+        second_by_page = {p["page_number"]: [(t["t"], tuple(t["b"])) for t in p["second"]["tokens"]]
+                          for p in artifact["pages"] if "tokens" in p.get("second", {})}
     except StorageUnreachable:
         raise  # wait for it: without the artifact, checks on the fields would be skipped
     except (StorageError, ValueError, KeyError):
         log.warning("OCR artifact unavailable; fields will have no boxes and no word-confidence "
                     "or position check", extra={"run_id": run_id})
-        tokens_by_page = {}
+        tokens_by_page, second_by_page = {}, {}
 
     page_numbers = [n for n, _, _ in pages]
     # Word confidences let the extractor flag values the OCR was unsure of (text-layer pages
@@ -152,8 +155,9 @@ def infer(
                   for n in page_numbers]
     extractor = RuleBasedExtractor()
     started = time.perf_counter()
+    second_readings = [second_by_page.get(n) for n in page_numbers]
     extractions = extractor.extract(label, texts, [conf for _, _, conf in pages], page_words,
-                                    page_boxes)
+                                    page_boxes, second_readings)
     metrics.INFERENCE_LATENCY.labels(component="extractor").observe(time.perf_counter() - started)
 
     fields = []
@@ -170,6 +174,7 @@ def infer(
                 span_end=e.span_end,
                 bboxes=_bboxes_for_span(tokens_by_page.get(page_number, []), e.span_start, e.span_end),
                 review_hints=list(e.review_hints),
+                second_reading=e.second_reading,
             )
         )
     return InferenceOutput(

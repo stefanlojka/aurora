@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import uuid
 from datetime import timedelta
 
@@ -14,6 +15,7 @@ from app.audit.models import AuditEvent
 from app.core.config import Settings, get_settings
 from app.core.db import utcnow
 from app.core.queue import TASK_INFERENCE, TASK_OCR
+from app.core.storage import ocr_artifact_key
 from app.documents.models import Document
 from app.workflows import processing
 from app.workflows.models import (
@@ -24,7 +26,7 @@ from app.workflows.models import (
     ProcessingRun,
     StageExecution,
 )
-from tests.integration.helpers import process, run_ocr, sample, upload
+from tests.integration.helpers import process, run_ocr, sample, scanned_certificate, upload
 from workers.inference import tasks as inference_tasks
 from workers.ocr import tasks as ocr_tasks
 
@@ -168,6 +170,63 @@ def test_scanned_image_goes_through_tesseract(client, auth, dispatcher, session,
     assert storage.exists(storage.buckets.derived, page.image_key)
     img = client.get(f"/api/v1/documents/{r['document']['id']}/pages/1/image", headers=auth("reviewer"))
     assert img.status_code == 200 and img.headers["content-type"] == "image/png"
+
+
+@pytest.mark.ocr
+def test_a_name_a_second_reading_reads_differently_is_flagged(
+    client, auth, dispatcher, session, production_model, storage
+):
+    """English and Swedish data read "Öberg" as "Oberg"; Swedish data alone reads it right."""
+    r = upload(client, auth("reviewer"), "certificate.png", access_group="social-services",
+               data=scanned_certificate("Tomas Öberg")).json()
+    process(r["run_id"], dispatcher)
+    artifact = json.loads(storage.get(storage.buckets.derived,
+                                      ocr_artifact_key(r["document"]["id"], r["run_id"])))
+    assert artifact["engine"].endswith(", second reading swe)")
+    assert "Öberg" in [t["t"] for t in artifact["pages"][0]["second"]["tokens"]]
+    patient = session.scalar(select(ExtractedField).where(
+        ExtractedField.run_id == uuid.UUID(r["run_id"]), ExtractedField.name == "patient_name"))
+    assert patient.value == "Tomas Oberg"
+    assert {"code": "extraction_uncertain",
+            "message": 'A second reading of the page has "Tomas Öberg" here; check the name against the '
+                       "page"} in patient.review_reasons
+    assert _status(session, r["document"]["id"]) == "IN_REVIEW"
+
+
+@pytest.mark.ocr
+def test_a_second_reading_that_times_out_leaves_the_document_as_it_was(
+    client, auth, dispatcher, session, production_model, storage, monkeypatch
+):
+    from ml.preprocessing import ocr
+
+    tesseract = ocr._tesseract
+
+    def slow_swedish(exe, prepared, *, language, **kwargs):
+        if language == "swe":
+            raise ocr.OcrError("tesseract timed out after 120s", retryable=True)
+        return tesseract(exe, prepared, language=language, **kwargs)
+
+    monkeypatch.setattr(ocr, "_tesseract", slow_swedish)
+    r = upload(client, auth("reviewer"), "certificate.png", access_group="social-services",
+               data=scanned_certificate("Tomas Öberg")).json()
+    process(r["run_id"], dispatcher)
+    artifact = json.loads(storage.get(storage.buckets.derived,
+                                      ocr_artifact_key(r["document"]["id"], r["run_id"])))
+    assert artifact["pages"][0]["second"] == {"language": "swe", "error": "tesseract timed out after 120s"}
+    patient = session.scalar(select(ExtractedField).where(
+        ExtractedField.run_id == uuid.UUID(r["run_id"]), ExtractedField.name == "patient_name"))
+    assert patient.value == "Tomas Oberg"
+    assert not any("second reading" in reason["message"] for reason in patient.review_reasons)
+    assert _status(session, r["document"]["id"]) == "IN_REVIEW"
+
+
+def test_a_text_layer_pdf_is_not_read_twice(client, auth, dispatcher, storage, production_model):
+    r = upload(client, auth("finance"), "invoice-digital.pdf").json()
+    process(r["run_id"], dispatcher)
+    artifact = json.loads(storage.get(storage.buckets.derived,
+                                      ocr_artifact_key(r["document"]["id"], r["run_id"])))
+    assert [p["method"] for p in artifact["pages"]] == ["text_layer"]
+    assert "second" not in artifact["pages"][0]
 
 
 def test_invalid_iban_routes_to_review_with_reason(client, auth, dispatcher, session, production_model):

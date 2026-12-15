@@ -158,7 +158,7 @@ So step 2 is the way to catch misread names.
 
 A scanned page is read a second time with Swedish only. Where a name reads differently, the name gets a warning that shows the second reading. The value itself isn't replaced, because the second reading is often wrong in other ways ([result](#result-2026-12-15)).
 
-**Two decisions for the project owner**, with a recommendation:
+**Two decisions for the project owner**, with a recommendation. Both were decided as recommended on 2026-12-15 ("build step 2"):
 
 | Question | Recommended | Why |
 |---|---|---|
@@ -197,6 +197,27 @@ A scanned page is read a second time with Swedish only. Where a name reads diffe
 #### 2d. The release
 
 Model 1.1.8 with `rules-1.10.0`, as [before](date-formats.md#the-release): its gates, its report, and the review load. The deployment is updated only when the project owner asks.
+
+### Result of step 2 (2026-12-15): built, and the checks pass
+
+On the US forms' training splits, all 4,080 pages were read twice in the worker's image (`scripts/check_second_reading.py`; [numbers](second-reading-warning.json)):
+
+| Check | Limit | Measured |
+|---|---|---|
+| Wrong names without another warning that get it | at least 85% | **70 of 77 (90.9%)** |
+| Right names that get it | at most 1% | **3 of 953 (0.3%)**; 2 of them had no other warning |
+| Time of the second reading against the first | at most 1.5 times | **1.36 times** (median 4.83 s against 3.39 s per page, five pages at a time) |
+| Second readings that failed | | 0 of 4,080 |
+
+- **The code gives what the experiment measured.** The wrong names are step 1's 70 of 77, both halves together. Step 1 counted 913 right names and this check 953, because they are selected differently; both warn on 3.
+- **The OCR task's time limit stays at 600 s.** A scan has at most 30 pages, and both readings take about 8.2 s per page, so about 250 s.
+- **The review load on synthetic validation can't change:** its documents have no images, so the extractor gets no second reading, which a unit test checks. The release measures it again (`make review-load` for 1.1.8).
+
+**Changed while building, before any check was judged:**
+
+- **The reason's wording** follows the other reasons: `A second reading of the page has "Tomas Öberg" here; check the name against the page`. When the second reading has nothing at that place, the reason says so.
+- **Found by reviewing the code:** a scan with a text layer that looks turned is read by the OCR to check the layer. That reading did the second reading too, which was thrown away when the layer was kept. Now the second reading is only made when the reading replaces the layer.
+- **An alert, `AuroraSecondReadingsFailing`.** A wrong `AURORA_OCR_SECOND_LANGUAGE` fails every second reading without stopping any document, so without an alert nobody would notice that the warnings had stopped.
 
 ### Limits
 

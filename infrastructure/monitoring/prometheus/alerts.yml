@@ -40,6 +40,13 @@ groups:
         labels:
           severity: warning
           summary: "More than 3 processing runs failed in 15 minutes"
+      - alert: AuroraSecondReadingsFailing
+        # The documents are processed, but names on these pages get no warning about a misread
+        # letter. A wrong AURORA_OCR_SECOND_LANGUAGE fails every page and nothing else shows it.
+        expr: sum(increase(aurora_ocr_second_readings_total{outcome="failed"}[15m])) > 3
+        labels:
+          severity: warning
+          summary: "More than 3 second readings of scanned pages failed in 15 minutes"
       - alert: AuroraHighServerErrorRate
         expr: |
           sum(rate(aurora_http_requests_total{status=~"5.."}[5m]))

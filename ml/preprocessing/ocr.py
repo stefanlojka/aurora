@@ -66,9 +66,10 @@ class Page:
     # Degrees clockwise the page was turned to be upright (0, 90, 180 or 270). The preview and
     # the boxes show it turned, so they differ from the original file.
     turned: int = 0
+    second: SecondReading | None = None
 
     def to_artifact(self) -> dict:
-        return {
+        out = {
             "page_number": self.page_number,
             "method": self.method,
             "width": self.width,
@@ -82,6 +83,26 @@ class Page:
                 for t in self.tokens
             ],
         }
+        if self.second is not None:
+            out["second"] = self.second.to_artifact()
+        return out
+
+
+@dataclass
+class SecondReading:
+    """The same image read again with other language data, to show where a name was misread
+    (docs/evaluation/approved-documents-and-names.md, part B). Only words and their places are
+    kept. If it failed, `error` says why and the page keeps its first reading."""
+
+    language: str
+    tokens: list[Token] = field(default_factory=list)
+    error: str | None = None
+
+    def to_artifact(self) -> dict:
+        if self.error is not None:
+            return {"language": self.language, "error": self.error}
+        return {"language": self.language,
+                "tokens": [{"t": t.text, "b": [round(c, 4) for c in t.bbox]} for t in self.tokens]}
 
 
 # Tesseract's languages: English and Swedish. Swedish data reads å, ä and ö, which English
@@ -161,6 +182,8 @@ class Reading:
     tokens: list[Token]
     confidence: float | None
     turned: int = 0
+    scale: int = 1  # the whole factor the image was enlarged by before reading
+    second: SecondReading | None = None
 
 
 # A page read with a mean word confidence under TURN_BELOW is read again upside down, and that
@@ -191,8 +214,37 @@ def ocr_image(
 def read_image(
     image: Image.Image, *, language: str = DEFAULT_LANGUAGE, timeout: int = 120,
     preprocess: Callable[[Image.Image], Image.Image] | None = None, psm: int = DEFAULT_PSM,
+    second_language: str | None = None,
 ) -> Reading:
-    """`ocr_image`, also saying whether the page was turned."""
+    """`ocr_image`, also saying whether the page was turned. With `second_language`, the image
+    that gave the kept reading is read again with that language data (see SecondReading)."""
+    reading = _read_image(image, language=language, timeout=timeout, preprocess=preprocess, psm=psm)
+    if second_language and preprocess is None and reading.text:
+        reading.second = _second_reading(image, reading, second_language, timeout, psm)
+    return reading
+
+
+def _second_reading(image: Image.Image, reading: Reading, language: str, timeout: int,
+                    psm: int) -> SecondReading:
+    """Turned and enlarged as the kept reading was, so the places match. A failure is recorded,
+    not raised: the first reading is complete without it."""
+    prepared = _preprocess(image)
+    if reading.turned:
+        prepared = prepared.transpose(_TURN[reading.turned])
+    if reading.scale > 1:
+        prepared = _upscaled(prepared, reading.scale)
+    try:
+        _, tokens, _ = _tesseract(shutil.which("tesseract") or "tesseract", prepared,
+                                  language=language, timeout=timeout, psm=psm)
+    except OcrError as exc:
+        return SecondReading(language, error=str(exc))
+    return SecondReading(language, tokens)
+
+
+def _read_image(
+    image: Image.Image, *, language: str, timeout: int,
+    preprocess: Callable[[Image.Image], Image.Image] | None, psm: int,
+) -> Reading:
     exe = shutil.which("tesseract")
     if not exe:
         raise OcrError("tesseract binary not found", retryable=False)
@@ -240,6 +292,7 @@ def _read_scaled(read: Callable[[Image.Image], Reading], prepared: Image.Image) 
     if factor > 1 and reading.text:
         upscaled = read(_upscaled(prepared, factor))
         if (upscaled.confidence or 0.0) > (reading.confidence or 0.0):
+            upscaled.scale = factor
             return upscaled
     return reading
 
@@ -475,11 +528,13 @@ def _page(number: int, image: Image.Image, reading: Reading, method: str, previe
     if reading.turned:
         image = image.transpose(_TURN[reading.turned])
     return Page(number, reading.text, method, image.width, image.height, reading.tokens,
-                reading.confidence, _render_png(image) if preview else None, reading.turned)
+                reading.confidence, _render_png(image) if preview else None, reading.turned,
+                reading.second)
 
 
 def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE,
-                timeout: int = 120, render_previews: bool = True) -> list[Page]:
+                timeout: int = 120, render_previews: bool = True,
+                second_language: str | None = None) -> list[Page]:
     import pypdfium2 as pdfium
 
     with PDFIUM_LOCK:
@@ -506,11 +561,16 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
                     page.close()
             reading = None
             if not has_layer:
-                reading = read_image(image, language=language, timeout=timeout)
+                reading = read_image(image, language=language, timeout=timeout,
+                                     second_language=second_language)
             elif scan and _looks_turned(image, dpi, timeout):
                 reading = read_image(image, language=language, timeout=timeout)
                 if not _contradicts(reading, text):
                     reading = None
+                elif second_language:
+                    # Only once the reading replaces the layer: a kept layer needs no second one.
+                    reading.second = _second_reading(image, reading, second_language, timeout,
+                                                     DEFAULT_PSM)
             if reading is None:
                 reading, method = Reading(text, tokens, None), "text_layer"
             else:
@@ -523,7 +583,7 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
 
 
 def extract_image(data: bytes, *, language: str = DEFAULT_LANGUAGE, timeout: int = 120,
-                  render_previews: bool = True) -> list[Page]:
+                  render_previews: bool = True, second_language: str | None = None) -> list[Page]:
     try:
         img = Image.open(io.BytesIO(data))
     except Exception as exc:
@@ -533,7 +593,8 @@ def extract_image(data: bytes, *, language: str = DEFAULT_LANGUAGE, timeout: int
         img.seek(frame)
         # Apply a photo's rotation tag here, so the preview shows the page the boxes belong to.
         image = ImageOps.exif_transpose(img).convert("RGB")
-        reading = read_image(image, language=language, timeout=timeout)
+        reading = read_image(image, language=language, timeout=timeout,
+                             second_language=second_language)
         pages.append(_page(frame + 1, image, reading, "ocr", render_previews))
     return pages
 

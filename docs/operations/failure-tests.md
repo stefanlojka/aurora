@@ -1,6 +1,6 @@
 # Plan: automated failure tests
 
-**Status: all four steps are built (2026-12-13): `make failure-test` runs all eight scenarios, and CI runs them on every push.** The trial run below describes the system before step 1. [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
+**Status: all four steps are built (2026-12-13): `make failure-test` runs all eight scenarios, a ninth since 2026-12-15, and CI runs them on every push.** The trial run below describes the system before step 1. [A storage outage](#decision-storage-outages): documents wait for up to 1 hour.
 
 ## Goal
 
@@ -56,6 +56,7 @@ For A, only "storage can't be reached" may wait. A missing file or a refused log
 | 6 | Database down 30 s | ready for review; an upload meanwhile gets a 503 and leaves no document behind |
 | 7 | Queue down 30 s | ready for review; an upload meanwhile is accepted and processed |
 | 8 | Storage down 60 s (planned: 30 s) | ready for review after more than three attempts. An upload meanwhile gets a 503 and leaves no document behind |
+| 9 | Every second reading of a scanned page fails (language data the worker doesn't have; added 2026-12-15) | ready for review on attempt 1 with the first reading; the failures are logged and counted in `aurora_ocr_second_readings_total` |
 
 `test_restore.py` (added 2026-12-13) tests the backups with the real scripts: the daily service after two missed days, a read-only folder, a full disk, and [the restores](runbook.md#backup-and-restore).
 

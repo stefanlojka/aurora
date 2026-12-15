@@ -190,6 +190,7 @@ def effective_config(
         "classification_threshold_override": settings.classification_threshold_override,
         "field_threshold_override": settings.field_threshold_override,
         "date_order": settings.date_order,
+        "ocr_second_language": settings.ocr_second_language,
         "auto_approve_straight_through": settings.auto_approve_straight_through,
         "max_upload_bytes": settings.max_upload_bytes,
         "max_pdf_pages": settings.max_pdf_pages,

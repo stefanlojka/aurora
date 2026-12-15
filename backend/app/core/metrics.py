@@ -34,6 +34,11 @@ STAGE_OUTCOMES = Counter(
     ["stage", "outcome"],
 )
 OCR_PAGES = Counter("aurora_ocr_pages_total", "Pages processed", ["method"])
+OCR_SECOND_READINGS = Counter(
+    "aurora_ocr_second_readings_total",
+    "Second readings of scanned pages, which show misread names; a failed one leaves no warning",
+    ["outcome"],
+)
 INFERENCE_LATENCY = Histogram(
     "aurora_inference_seconds",
     "Model inference latency",

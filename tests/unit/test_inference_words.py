@@ -89,3 +89,31 @@ def test_the_worker_reports_a_month_first_date_on_any_page():
 
     assert shown(TEXT, "Invoice date 03/04/2026") is False
     assert shown(TEXT, "Invoice date 03/04/2026", "Printed 04/18/2026") is True
+
+
+def test_a_name_the_second_reading_reads_differently_is_flagged_with_what_it_read():
+    class Certificate:
+        def predict(self, text):
+            return "medical_certificate", 0.99, {"medical_certificate": 0.99}, 1.0
+
+    text = "MEDICAL CERTIFICATE\nPatient: Tomas Oberg\n"
+    places = {"MEDICAL": [0.1, 0.1, 0.3, 0.13], "CERTIFICATE": [0.32, 0.1, 0.6, 0.13],
+              "Patient:": [0.1, 0.2, 0.22, 0.23], "Tomas": [0.24, 0.2, 0.33, 0.23],
+              "Oberg": [0.35, 0.2, 0.45, 0.23]}
+    tokens = [{"t": w, "s": text.index(w), "e": text.index(w) + len(w), "b": b, "c": 0.9}
+              for w, b in places.items()]
+    second = {"language": "swe", "tokens": [{"t": "Öberg" if w == "Oberg" else w, "b": b}
+                                            for w, b in places.items()]}
+    model = LoadedModel("id", "m", "1", "d", 0.9, 0.5, Certificate())
+
+    def patient(page):
+        out = infer(model, [(1, text, 0.9)], FakeStorage({"pages": [page]}), "doc", "run")
+        return next(f for f in out.fields if f.name == "patient_name")
+
+    flagged = patient({"page_number": 1, "tokens": tokens, "second": second})
+    assert flagged.review_hints == ["ocr_readings_differ"]
+    assert flagged.second_reading == "Tomas Öberg"
+    # A failed second reading, or an artifact from before there were any: no warning.
+    for page in ({"page_number": 1, "tokens": tokens, "second": {"language": "swe", "error": "timed out"}},
+                 {"page_number": 1, "tokens": tokens}):
+        assert patient(page).review_hints == [] and patient(page).second_reading is None
