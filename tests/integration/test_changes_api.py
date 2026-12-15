@@ -141,7 +141,8 @@ def test_a_polling_client_ends_up_with_exactly_the_published_results(client, aut
     often, late = (ConnectedSystem(client, auth("integration"), limit) for limit in (1, 2))
     done = set()
     for _ in range(25):
-        doc_id = choose.choice(sorted(states))
+        # In the order they were made: sorted, the random ids would change the choices from run to run.
+        doc_id = choose.choice(list(states))
         if states[doc_id] == "review":
             action = choose.choice(["approve", "approve", "reject", "delete"])
         else:
