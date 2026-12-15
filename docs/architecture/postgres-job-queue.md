@@ -1,6 +1,6 @@
 # Plan: PostgreSQL instead of Celery and Redis
 
-**Status: step 0 done (2026-12-15): the [baseline](#baseline-celery-on-redis-step-0-2026-12-15).** Asked for by the project owner on 2026-12-15, after the [todo](../todo.md) had called Celery on Redis "the most debatable choice". Earlier the decision was to leave it as it is. It changes [ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md) and [ADR 0014](../adr/0014-scheduled-retention-and-maintenance-worker.md), so a new ADR (0015) records it.
+**Status: steps 0 and 1 done (2026-12-15): the [baseline](#baseline-celery-on-redis-step-0-2026-12-15) and the queue in the database, which nothing takes from yet.** Asked for by the project owner on 2026-12-15, after the [todo](../todo.md) had called Celery on Redis "the most debatable choice". Earlier the decision was to leave it as it is. It changes [ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md) and [ADR 0014](../adr/0014-scheduled-retention-and-maintenance-worker.md), so a new ADR (0015) records it.
 
 ## Why
 

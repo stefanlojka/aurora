@@ -18,6 +18,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -66,6 +67,9 @@ class StageExecution(Base):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Object storage has been unreachable since then; unset when it isn't what stops the stage.
     waiting_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The job queue: a worker may take this pending stage from then on. Unset while the stage
+    # isn't ready (inference before its OCR), runs, has ended, or was passed over.
+    available_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     engine: Mapped[str | None] = mapped_column(String(100))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -77,6 +81,8 @@ class StageExecution(Base):
     __table_args__ = (
         UniqueConstraint("run_id", "stage"),
         Index("ix_stage_status_updated", "status", "updated_at"),
+        Index("ix_stage_ready", "stage", "available_at",
+              postgresql_where=text("status = 'pending' AND available_at IS NOT NULL")),
     )
 
 

@@ -22,10 +22,11 @@ from app.workflows.models import (
     DocumentPage,
     ExtractedField,
     ProcessingRun,
+    StageExecution,
     ValidationResult,
 )
 from app.workflows.processing.routing import VENDOR_UNLABELLED, Routing, route
-from app.workflows.processing.stages import StageTicket, fenced_stage, finish_stage, safe_dispatch
+from app.workflows.processing.stages import StageTicket, enqueue, fenced_stage, finish_stage, safe_dispatch
 from app.workflows.schemas import fields_for
 
 
@@ -52,6 +53,11 @@ def complete_ocr(
             )
         )
     finish_stage(row, output.engine)
+    enqueue(session, session.scalar(
+        select(StageExecution)
+        .where(StageExecution.run_id == ticket.run_id, StageExecution.stage == "inference")
+        .with_for_update()
+    ))
     document.page_count = len(output.pages)
     confidences = [p.ocr_confidence for p in output.pages if p.ocr_confidence is not None]
     states.transition(session, document, S.OCR_COMPLETED, SYSTEM)

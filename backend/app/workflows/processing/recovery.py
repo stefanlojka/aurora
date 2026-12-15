@@ -16,7 +16,7 @@ from app.core.queue import Dispatcher
 from app.documents.models import Document
 from app.workflows import states
 from app.workflows.models import ProcessingRun, StageExecution
-from app.workflows.processing.stages import STAGE_RETRY_STATUS, STAGE_TASK, fail_run, safe_dispatch
+from app.workflows.processing.stages import STAGE_RETRY_STATUS, STAGE_TASK, enqueue, fail_run, safe_dispatch
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +52,7 @@ def reconcile(session: Session, dispatcher: Dispatcher, settings: Settings) -> d
             row.status = "pending"
             row.locked_until = None
             row.waiting_since = None
+            enqueue(session, row)
             states.transition(session, document, STAGE_RETRY_STATUS[row.stage], SYSTEM,
                               reason="worker lease expired")
             redispatch.append((STAGE_TASK[row.stage], row.run_id))
@@ -76,6 +77,8 @@ def reconcile(session: Session, dispatcher: Dispatcher, settings: Settings) -> d
             )
             if ocr is None or ocr.status != "succeeded":
                 continue
+        if row.available_at is None:
+            enqueue(session, row)  # a stage left out of the queue, e.g. by an older version
         row.updated_at = now
         redispatch.append((STAGE_TASK[row.stage], row.run_id))
         counts["stale_pending"] += 1

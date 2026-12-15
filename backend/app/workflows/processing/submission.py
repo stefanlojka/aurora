@@ -22,7 +22,7 @@ from app.documents.models import DocumentStatus as S
 from app.identity.policy import Permission, Principal
 from app.workflows import states
 from app.workflows.models import ProcessingRun, StageExecution
-from app.workflows.processing.stages import STAGES, safe_dispatch
+from app.workflows.processing.stages import STAGES, enqueue, safe_dispatch
 
 
 def submit_document(
@@ -86,9 +86,10 @@ def start_run(
     session.add(run)
     session.flush()
     for stage in STAGES:
-        session.add(
-            StageExecution(run_id=run.id, stage=stage, max_attempts=settings.stage_max_attempts)
-        )
+        row = StageExecution(run_id=run.id, stage=stage, max_attempts=settings.stage_max_attempts)
+        session.add(row)
+        if stage == STAGES[0]:
+            enqueue(session, row)
     document.current_run_id = run.id
     states.transition(
         session, document, S.QUEUED, actor, details={"run_id": str(run.id), "trigger": trigger}

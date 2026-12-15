@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
@@ -27,6 +27,8 @@ STAGES = ("ocr", "inference")
 STAGE_TASK = {"ocr": TASK_OCR, "inference": TASK_INFERENCE}
 STAGE_RUNNING_STATUS = {"ocr": S.OCR_RUNNING, "inference": S.INFERENCE_RUNNING}
 STAGE_RETRY_STATUS = {"ocr": S.QUEUED, "inference": S.OCR_COMPLETED}
+# Workers LISTEN here. A notification carries nothing: it only says to look in the table.
+STAGE_CHANNEL = {"ocr": "aurora_ocr", "inference": "aurora_inference"}
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,44 @@ def safe_dispatch(dispatcher: Dispatcher, task: str, run_id: uuid.UUID, countdow
     except Exception:  # broker unavailable
         log.warning("dispatch failed, will be recovered by reconciler", extra={"run_id": str(run_id)})
         return False
+
+
+def enqueue(session: Session, row: StageExecution, delay: float = 0.0) -> None:
+    """Make a pending stage ready for a worker, in the caller's transaction.
+
+    Postgres delivers the notification only when that transaction commits, so a stage is never
+    announced before it can be seen, and never made ready without being announced.
+    """
+    row.available_at = utcnow() + timedelta(seconds=delay)
+    session.execute(select(func.pg_notify(STAGE_CHANNEL[row.stage], "")))
+
+
+def claim_next(session: Session, stage: str, settings: Settings) -> StageTicket | None:
+    """Take the stage that has been ready longest, or None when none is.
+
+    `SKIP LOCKED` passes over the stages other workers are taking at the same moment. A stage
+    that must not run any more (its document was deleted, its run replaced) is passed over and
+    taken out of the queue.
+    """
+    while True:
+        row = session.scalar(
+            select(StageExecution)
+            .where(StageExecution.stage == stage, StageExecution.status == "pending",
+                   StageExecution.available_at <= utcnow())
+            .order_by(StageExecution.available_at)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        if row is None:
+            session.rollback()
+            return None
+        ticket, skipped = _start(session, row, settings)
+        if ticket is not None:
+            return ticket
+        if skipped:
+            row.available_at = None
+            session.commit()
+        # Otherwise its run failed for good (committed): look for the next one.
 
 
 def _lock_stage(session: Session, run_id: uuid.UUID, stage: str) -> StageExecution | None:
@@ -70,6 +110,16 @@ def begin_stage(
         _skip(stage, "unknown_run", run_id)
         session.rollback()
         return None
+    ticket, skipped = _start(session, row, settings)
+    if skipped:
+        session.rollback()
+    return ticket
+
+
+def _start(session: Session, row: StageExecution, settings: Settings) -> tuple[StageTicket | None, bool]:
+    """Start an attempt on a locked stage row. Returns the ticket, or None and whether the stage
+    was skipped (then nothing is committed) rather than failed for good (committed)."""
+    run_id, stage = row.run_id, row.stage
     run = session.get(ProcessingRun, run_id)
     document = session.get(Document, run.document_id, with_for_update=True)
     now = utcnow()
@@ -92,17 +142,17 @@ def begin_stage(
             reason = "prerequisite_not_met"
     if reason:
         _skip(stage, reason, run_id)
-        session.rollback()
-        return None
+        return None, True
 
     if row.attempts >= row.max_attempts:
         # A lease expired after the final attempt (e.g. worker crash): give up.
         fail_run(session, row, run, document, "lease expired after final attempt")
         session.commit()
-        return None
+        return None, False
 
     row.attempts += 1
     row.status = "running"
+    row.available_at = None
     row.locked_until = now + timedelta(seconds=settings.stage_lease_seconds)
     row.started_at = now
     run.status = "running"
@@ -114,7 +164,7 @@ def begin_stage(
         details={"run_id": str(run.id), "attempt": row.attempts},
     )
     session.commit()
-    return StageTicket(run.id, document.id, stage, row.attempts, row.max_attempts)
+    return StageTicket(run.id, document.id, stage, row.attempts, row.max_attempts), False
 
 
 def renew_lease(session: Session, ticket: StageTicket, settings: Settings) -> bool:
@@ -177,6 +227,7 @@ def fail_run(
     row.status = "failed"
     row.finished_at = utcnow()
     row.locked_until = None
+    row.available_at = None
     row.last_error = error[:2000]
     run.status = "failed"
     run.error = error[:2000]
@@ -225,6 +276,7 @@ def fail_stage(
         row.status = "pending"
         row.locked_until = None
         delay = float(min(300, 5 * 2 ** (row.attempts - 1)))
+        enqueue(session, row, delay)
         states.transition(session, document, STAGE_RETRY_STATUS[row.stage], SYSTEM,
                           reason="waiting for storage" if outage_wait else "retry scheduled")
         audit.record(
