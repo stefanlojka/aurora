@@ -181,7 +181,7 @@ Details in the [threat model](security/threat-model.md).
   - A double click created two API keys and showed only one, or sent a rejection twice.
   - A search for one character showed the previous search's matches.
 - [x] **Phones** ([plan](architecture/phone-layout.md), 2026-12-14): every page fits, the lists show everything without scrolling sideways, and on the review page each uncertain value has a cut-out of the page and large buttons, also on a tablet held sideways. Not tried on a real phone, because AURORA can only be reached from this computer.
-- [ ] The Models table scrolls sideways inside its frame on a tablet.
+- [x] **The Models table fits a tablet and a laptop** (2026-12-15). Below 1536 px its six metrics share one column and the stage and dates stand under the version, because beside the menu the eleven columns didn't fit at 1024 px (a tablet held sideways) or even at 1280 px. A browser test checks 768 to 1536 px.
 - [ ] No ESLint: its TypeScript support doesn't work with TypeScript 7.
 - [x] **Loading the web app** (2026-12-14): nginx sent its one 858 kB script uncompressed. Scripts are now compressed, and each page's code is a file of its own, loaded when the page is first opened. The sign-in page loads 183 kB of script instead of 858 kB.
 - [ ] Dependencies are on very new major versions (TypeScript 7, MUI 9, Vite 8, React Router 8).

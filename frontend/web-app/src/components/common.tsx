@@ -90,9 +90,10 @@ export function PageTitle({ title, tabTitle, subtitle, actions }: { title: strin
 
 /**
  * False on a phone or an upright tablet: the menu hides, and the lists show fewer columns.
- * With "lg" also on a tablet held sideways, where a page doesn't fit beside its fields.
+ * With "lg" also on a tablet held sideways, where a page doesn't fit beside its fields, and with
+ * "xl" on most laptops, where the models' eleven columns don't fit beside the menu.
  */
-export function useWide(from: "md" | "lg" = "md"): boolean {
+export function useWide(from: "md" | "lg" | "xl" = "md"): boolean {
     return useMediaQuery((t: Theme) => t.breakpoints.up(from));
 }
 

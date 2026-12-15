@@ -6,7 +6,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { ModelVersion } from "../api/types";
-import { ErrorAlert, PageTitle, formatDate } from "../components/common";
+import { ErrorAlert, PageTitle, formatDate, useWide } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
 
 // The Markdown parser is large and only needed here. Without it, the report is shown as plain text.
@@ -60,13 +60,34 @@ function ReportDialog({ id, onClose }: { id: string; onClose: () => void }) {
     );
 }
 
+/** When a version was created and promoted, in one line for a narrow window. */
+function created(m: ModelVersion) {
+    return `created ${formatDate(m.created_at)}${m.promoted_at ? ` · promoted ${formatDate(m.promoted_at)} by ${m.promoted_by}` : ""}`;
+}
+
 /** A gate's name, which may wrap after each underscore. */
 function breakable(name: string) {
     return name.split(/(?<=_)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
 }
 
+function metric(m: ModelVersion, key: string) {
+    return m.metrics[key] !== undefined ? m.metrics[key].toFixed(3) : "–";
+}
+
+/** Below 1536 px (a tablet, most laptops): the metrics in one column, the stage and dates under the version. */
+function Metrics({ m }: { m: ModelVersion }) {
+    return (
+        <Box sx={{ display: "grid", gridTemplateColumns: "auto auto", columnGap: 1, typography: "caption", lineHeight: 1.5 }}>
+            {HEADLINE.map(([key, label]) => (
+                <Fragment key={key}><Box component="span" sx={{ color: "text.secondary" }}>{label}</Box><Box component="span" sx={{ textAlign: "right" }}>{metric(m, key)}</Box></Fragment>
+            ))}
+        </Box>
+    );
+}
+
 export function ModelsPage() {
     const { can } = useAuth();
+    const wide = useWide("xl");
     const queryClient = useQueryClient();
     const [openId, setOpenId] = useState<string | null>(null);
     const models = useQuery({ queryKey: ["models"], queryFn: () => api.get<ModelVersion[]>("/models") });
@@ -89,26 +110,40 @@ export function ModelsPage() {
             <TableContainer component={Paper}>
                 <Table size="small" data-testid="models-table" sx={{ "& td, & th": { px: 1 } }}>
                     <TableHead>
-                        <TableRow>
-                            <TableCell>Version</TableCell><TableCell>Stage</TableCell><TableCell>Gates</TableCell>
-                            {HEADLINE.map(([, label]) => <TableCell key={label} align="right">{label}</TableCell>)}
-                            <TableCell>Thresholds</TableCell><TableCell>Created / promoted</TableCell><TableCell />
-                        </TableRow>
+                        {wide ? (
+                            <TableRow>
+                                <TableCell>Version</TableCell><TableCell>Stage</TableCell><TableCell>Gates</TableCell>
+                                {HEADLINE.map(([, label]) => <TableCell key={label} align="right">{label}</TableCell>)}
+                                <TableCell>Thresholds</TableCell><TableCell>Created / promoted</TableCell><TableCell />
+                            </TableRow>
+                        ) : (
+                            <TableRow>
+                                <TableCell>Version</TableCell><TableCell>Gates</TableCell><TableCell>Test metrics</TableCell>
+                                <TableCell>Thresholds</TableCell><TableCell />
+                            </TableRow>
+                        )}
                     </TableHead>
                     <TableBody>
                         {(models.data ?? []).map((m) => (
                             <TableRow key={m.id} hover>
-                                <TableCell sx={{ minWidth: 115 }}><b>{m.version}</b><Typography variant="caption" sx={{ display: "block", overflowWrap: "anywhere" }} color="text.secondary">{m.dataset_version}</Typography></TableCell>
-                                <TableCell><Chip size="small" label={m.stage.replace("_", " ")} color={STAGE_COLOR[m.stage] ?? "default"} /></TableCell>
+                                <TableCell sx={{ minWidth: 115 }}>
+                                    <b>{m.version}</b>
+                                    {!wide && <Chip size="small" sx={{ ml: 1 }} label={m.stage.replace("_", " ")} color={STAGE_COLOR[m.stage] ?? "default"} />}
+                                    <Typography variant="caption" sx={{ display: "block", overflowWrap: "anywhere" }} color="text.secondary">{m.dataset_version}</Typography>
+                                    {!wide && <Typography variant="caption" sx={{ display: "block" }} color="text.secondary">{created(m)}</Typography>}
+                                </TableCell>
+                                {wide && <TableCell><Chip size="small" label={m.stage.replace("_", " ")} color={STAGE_COLOR[m.stage] ?? "default"} /></TableCell>}
                                 <TableCell sx={{ minWidth: 150 }}>
                                     <Chip size="small" variant="outlined" color={m.quality_gates.passed ? "success" : "error"} label={m.quality_gates.passed ? "passed" : "failed"} />
                                     {!m.quality_gates.passed && (m.quality_gates.failed ?? []).map((g) => (
                                         <Typography key={g} variant="caption" color="error" sx={{ display: "block", lineHeight: 1.4, mt: 0.5 }}>{breakable(g)}</Typography>
                                     ))}
                                 </TableCell>
-                                {HEADLINE.map(([key]) => <TableCell key={key} align="right">{m.metrics[key] !== undefined ? m.metrics[key].toFixed(3) : "–"}</TableCell>)}
+                                {wide
+                                    ? HEADLINE.map(([key]) => <TableCell key={key} align="right">{metric(m, key)}</TableCell>)
+                                    : <TableCell><Metrics m={m} /></TableCell>}
                                 <TableCell>type ≥ {m.thresholds.classification ?? "–"}<br />field ≥ {m.thresholds.field ?? "–"}</TableCell>
-                                <TableCell>{formatDate(m.created_at)}{m.promoted_at && <Typography variant="caption" sx={{ display: "block" }}>promoted {formatDate(m.promoted_at)} by {m.promoted_by}</Typography>}</TableCell>
+                                {wide && <TableCell>{formatDate(m.created_at)}{m.promoted_at && <Typography variant="caption" sx={{ display: "block" }}>promoted {formatDate(m.promoted_at)} by {m.promoted_by}</Typography>}</TableCell>}
                                 <TableCell>
                                     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                                         <Button size="small" onClick={() => setOpenId(m.id)}>Report</Button>

@@ -2,7 +2,7 @@ import { expect, ok, problem, test, type MockApi } from "./mock-api";
 import type { Page } from "@playwright/test";
 import type { Field, Role } from "../src/api/types";
 import { cutout } from "../src/components/PageViewer";
-import { document, field, page as documentPage, prediction, reason, results, run } from "./data";
+import { document, field, model, page as documentPage, prediction, reason, results, run } from "./data";
 import { hiddenPart, openView, showEverything, tooWide, VIEWS } from "./views";
 
 test.use({ viewport: { width: 390, height: 800 }, hasTouch: true });
@@ -283,4 +283,31 @@ test("a whole review works by touch", async ({ page, api, signIn }) => {
     expect(api.calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([
         { action: "correct", value: "SE11" }, { action: "confirm" }, { action: "reject" }, { comment: null },
     ]);
+});
+
+test("the models fit a tablet held either way and a laptop, with every metric", async ({ page, api, signIn }) => {
+    await signIn("admin");
+    const metrics = {
+        test_macro_f1: 0.987, test_min_class_recall: 0.951, test_holdout_template_accuracy: 0.912,
+        test_ece: 0.067, test_review_rate: 0.358, test_extraction_micro_f1: 0.883,
+    };
+    api.on("GET /models", ok([
+        model("1.1.7", { stage: "production", metrics, promoted_at: "2026-12-12T08:00:00Z", promoted_by: "admin@aurora.example" }),
+        model("1.4.0", {
+            metrics, dataset_version: "synthetic-v2+cuad+fatura+us-medical-forms+us-application-forms",
+            quality_gates: { passed: false, failed: ["test_holdout_template_accuracy", "test_ece"], results: [], recorded_passed: false },
+        }),
+    ]));
+    await page.goto("/models");
+    const row = page.getByTestId("models-table").getByRole("row").filter({ hasText: "1.1.7" });
+    for (const size of [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1535, height: 900 }, { width: 1536, height: 900 }]) {
+        await page.setViewportSize(size);
+        // From 1536 px up each metric has its own column again.
+        await expect(page.getByRole("columnheader", { name: size.width >= 1536 ? "macro F1" : "Test metrics" })).toBeVisible();
+        for (const text of ["production", "0.987", "0.951", "0.912", "0.067", "0.358", "0.883", "type ≥ 0.6", "admin@aurora.example"]) {
+            await expect(row, `at ${size.width} px`).toContainText(text);
+        }
+        expect(await hiddenPart(page), `at ${size.width} px`).toBe(0);
+        expect(await tooWide(page), `at ${size.width} px`).toBe(0);
+    }
 });
