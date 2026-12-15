@@ -20,7 +20,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.
   - On unseen layouts, `contract_value`, `due_date` and `reference_number` score F1 0.0.
-  - Version 1.1.8 (like 1.0.0 and 1.1.0 to 1.1.7) sends 28% of the synthetic test documents to review because of their type, although all types were right. All of them have a layout the model never saw. Recalibrating isn't the remedy ([why](evaluation/unnecessary-reviews.md#why-not-recalibrate)).
+  - Version 1.1.9 (like 1.0.0 and 1.1.0 to 1.1.8) sends 28% of the synthetic test documents to review because of their type, although all types were right. All of them have a layout the model never saw. Recalibrating isn't the remedy ([why](evaluation/unnecessary-reviews.md#why-not-recalibrate)).
   - [ ] **Fewer unnecessary reviews** ([plan](evaluation/unnecessary-reviews.md)): on 123 of 600 synthetic validation documents, nothing is wrong and a person is asked anyway.
     - [x] Step 1: measure every reason for a review ([report](evaluation/review-load-1.1.6.md), checked in CI).
     - [x] Step 2: dates with full stops are day first. **Not built:** a training contract writes `04.18.2018`, so full stops prove nothing ([result](evaluation/unnecessary-reviews.md#step-2-dates-with-full-stops-are-day-first-stopped-2026-12-14-not-built)).
@@ -102,6 +102,8 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - [x] ~~Update the project's deployment to 1.1.7.~~ Replaced by 1.1.8, below.
 - [x] **Extraction rules 1.10.0, released as model 1.1.8** (2026-12-15): the warning for names a second reading reads differently (above), and the start date of contracts that are "valid from … until …" ([result](evaluation/date-formats.md#after-117-contracts-that-are-valid-from), 2026-12-14). 1.1.8 passes every quality gate and is the default for new deployments ([result](evaluation/date-formats.md#release-as-118-2026-12-15)). On synthetic validation 202 documents go to review instead of 215, and 17 start dates more are found.
   - [x] The project's deployment runs 1.1.8 (2026-12-15, from 1.1.6, after a backup). Documents processed earlier keep their values until they are reprocessed.
+- [x] **Extraction rules 1.11.0, released as model 1.1.9** (2026-12-15): amounts printed in an unusual way are read better and flagged ([result](evaluation/README.md#rules-1110-amounts-printed-in-an-unusual-way-model-119)). On synthetic validation, 29 documents have an error and no flag instead of 31.
+  - [ ] Update the project's deployment to 1.1.9 (from 1.1.8; after a backup).
 - [ ] **Still not measured:** OCR accuracy on real scans, and the Tesseract vs PaddleOCR comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):
   - [x] Swedish letters were lost with English language data (0 of 52 words read correctly). Production reads `eng+swe` since 2026-12-11 ([ADR 0004](adr/0004-ocr-engine.md)). Most diacritic errors that remain are a capital `Ö` read as `O`.
@@ -179,6 +181,13 @@ Details in the [threat model](security/threat-model.md).
 - [x] **A client that polled `/results` could miss one of two overlapping approvals** (found and fixed 2026-12-13): approvals are now saved one after the other, with times in the same order.
 - [x] **Search** ([plan](architecture/search.md), 2026-12-14): finds other word forms ("invoices" finds "invoice"), ignores accents ("wikstrom" finds "Wikström"), and finds parts of numbers, values corrected by a reviewer, and file names.
 - [x] **The reason for deleting a document** was part of the address, so nginx's error messages could contain it. It is now sent in the request body, like the search text, and a test checks that no address takes free text (2026-12-14).
+- [x] **A review of the whole project** (2026-12-15) named 71 problems; nearly all were real and are fixed, each with a test where one is possible. The ones that mattered most:
+  - The API's limit on how long a query may run was lost on most connections, and an unusual role change could have given an API key an admin's rights ([ADR 0008](adr/0008-authentication-and-document-authorization.md)).
+  - Deleting a document left names and amounts in its validation messages, and files the storage couldn't delete counted as deleted ([ADR 0014](adr/0014-scheduled-retention-and-maintenance-worker.md)). Migration 0012 cleans up what was left.
+  - A document processed again kept its old type ([ADR 0007](adr/0007-human-review-and-confidence-routing.md)).
+  - Large pages in a small file could use up a worker's memory, and some patterns took minutes on blank lines.
+  - The workers could reach the internet, the API and Grafana ([ADR 0013](adr/0013-deployment-hardening-and-supply-chain.md)).
+  - [x] Looked at and left: the classification threshold is chosen on the documents the calibration was fitted on. Chosen on documents left out of the fit it would be 0.964 (by document) or 0.960 (by layout) instead of 0.971, so today's is the stricter one.
 
 ## Frontend
 
@@ -198,7 +207,7 @@ Details in the [threat model](security/threat-model.md).
 ## Testing gaps
 
 - [x] **[Automated failure tests](operations/failure-tests.md)** (2026-12-13) for worker crashes, time limits and service outages. All four steps are built: documents now wait up to an hour for storage instead of failing after 15 s, inference no longer skips checks when storage is down, and a database outage gives a 503 instead of a 500. `make failure-test` covers all eight scenarios and is a CI job. The job's first run on GitHub passed in 13 min, which makes CI about 22 min long.
-- [x] **The MLflow logging code works** (2026-12-14): a small training run arrived in the locked server with its parameters, metrics, model and report. Tried by hand; no automated test covers it. `metadata.json` isn't among the files, because it is written afterwards with the run's id in it.
+- [x] **The MLflow logging code works** (2026-12-14): a small training run arrived in the locked server with its parameters, metrics, model and report. Tried by hand; no automated test covers it. Since 2026-12-15 `metadata.json` is among the files too; it was written after the upload before.
 
 ## Not built
 
