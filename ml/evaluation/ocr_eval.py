@@ -453,7 +453,8 @@ def confidence_analysis(results: Sequence[PageResult]) -> dict:
     scored = [(r.confidence, r.cer) for r in results if r.confidence is not None]
     conf = np.array([c for c, _ in scored])
     cer = np.array([e for _, e in scored])
-    rho = float(spearmanr(conf, cer).statistic) if len(scored) > 2 and cer.std() > 0 else None
+    varies = len(scored) > 2 and cer.std() > 0 and conf.std() > 0
+    rho = float(spearmanr(conf, cer).statistic) if varies else None
     bins = []
     for lo, hi in CONFIDENCE_BINS:
         mask = (conf >= lo) & (conf < hi)

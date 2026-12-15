@@ -29,8 +29,9 @@ from ml.datasets.cuad import ExternalDocument, normalize_party
 from ml.evaluation import metrics as M
 from ml.evaluation.metrics import bootstrap_ci
 from ml.extraction import missed
-from ml.extraction.extractor import LIKELY_MISSED, RuleBasedExtractor
+from ml.extraction.extractor import FIELDS, LIKELY_MISSED, RuleBasedExtractor
 
+DATE_FIELDS = frozenset(f.name for fields in FIELDS.values() for f in fields if f.kind == "date")
 PARTY_FIELDS = ("party_a", "party_b")
 
 
@@ -88,7 +89,7 @@ def _normalized(text: str) -> str:
 
 def _field(name: str, docs, found, threshold: float) -> dict:
     """Exact match on normalized values, for any field with one gold value per document."""
-    is_date = name.endswith("_date")
+    is_date = name in DATE_FIELDS
     records, hits, swaps, wrong_unflagged, predicted_without_gold = [], [], 0, 0, 0
     correct_flagged = 0  # the cost of flags: correct values a reviewer still has to check
     printed = in_text = 0
@@ -158,7 +159,7 @@ def _party_field(name: str, docs, found, threshold: float) -> dict:
 
 def _found(docs: Sequence[ExternalDocument], extractor: RuleBasedExtractor) -> list[dict]:
     return [{e.name: e for e in extractor.extract(d.label, d.pages, d.page_confidences,
-                                                  d.page_words)}
+                                                  d.page_words, d.page_boxes)}
             for d in docs]
 
 

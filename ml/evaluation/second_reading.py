@@ -122,5 +122,7 @@ def choose(results: dict[str, dict]) -> str | None:
 
 
 def passes(result: dict) -> bool:
-    return (result["wrong_caught_share"] >= MIN_WRONG_CAUGHT
-            and result["right_warned_share"] <= MAX_RIGHT_WARNED)
+    caught, warned = result["wrong_caught_share"], result["right_warned_share"]
+    if caught is None or warned is None:  # no wrong names, or no right ones, to judge it by
+        return False
+    return caught >= MIN_WRONG_CAUGHT and warned <= MAX_RIGHT_WARNED

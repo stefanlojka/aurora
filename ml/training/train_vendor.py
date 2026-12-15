@@ -12,6 +12,7 @@ writes counts only, never a document's text.
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import random
 import sys
@@ -139,16 +140,19 @@ def limits(scored: list[tuple[Invoice, tuple[float, bool, int]]]) -> tuple[float
     for _, _, source in used:
         total[source] += 1
     no_flag, wrong = 1.01, defaultdict(int)
-    for s, right, source in sorted(used, reverse=True):
-        wrong[source] += not right
-        if wrong[source] > MAX_WRONG * total[source]:
+    # Equal scores together: a limit lets all of them through or none.
+    for s, tied in itertools.groupby(sorted(used, reverse=True), key=lambda x: x[0]):
+        for _, right, source in tied:
+            wrong[source] += not right
+        if any(wrong[source] > MAX_WRONG * n for source, n in total.items()):
             break
         no_flag = s
     not_shown, right_so_far = 0.0, 0
     ordered = sorted(used)
     for n, (_, right, _) in enumerate(ordered, 1):
         right_so_far += right
-        if right_so_far < MIN_RIGHT * n:
+        last_of_score = n == len(ordered) or ordered[n][0] != ordered[n - 1][0]
+        if last_of_score and right_so_far < MIN_RIGHT * n:
             not_shown = ordered[n][0] if n < len(ordered) else 1.01
     return no_flag, min(not_shown, no_flag)
 

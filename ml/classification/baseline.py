@@ -45,7 +45,7 @@ class TemperatureScaled:
         return self.model.classes_
 
     def predict_proba(self, texts) -> np.ndarray:
-        scores = self.model.decision_function(texts) / self.temperature
+        scores = _per_class(self.model.decision_function(texts)) / self.temperature
         scores -= scores.max(axis=1, keepdims=True)
         e = np.exp(scores)
         return e / e.sum(axis=1, keepdims=True)
@@ -58,11 +58,18 @@ class TemperatureScaled:
                                           np.array([index[label] for label in labels])))
 
 
+def _per_class(scores: np.ndarray) -> np.ndarray:
+    """One column per class: for two classes, scikit-learn gives the second one's score only."""
+    return np.column_stack([np.zeros(len(scores)), scores]) if scores.ndim == 1 else scores
+
+
 def fit_temperature(scores: np.ndarray, y: np.ndarray) -> float:
     """The temperature T minimizing the log loss of softmax(scores / T) on the class indices
     `y`. Shared by the TF-IDF model's `--calibration temperature` and the transformer
     comparison (docs/evaluation/README.md)."""
     from scipy.optimize import minimize_scalar
+
+    scores = _per_class(scores)
 
     def nll(log_t):
         s = scores / np.exp(log_t)

@@ -68,6 +68,8 @@ class Embedder:
         torch = self._torch
         cls_id, sep_id, pad_id = (self.tokenizer.cls_token_id, self.tokenizer.sep_token_id,
                                   self.tokenizer.pad_token_id)
+        if not len(texts):
+            raise ValueError("no texts to embed")
         owners, chunks = [], []
         for i, text in enumerate(texts):
             for c in self._chunks(text):

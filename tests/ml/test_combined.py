@@ -219,3 +219,8 @@ def test_every_form_set_is_a_training_source(tmp_path):
     assert {"us-medical-forms", "us-application-forms"} <= set(combined.EXTERNAL_SOURCES)
     with pytest.raises(FileNotFoundError, match="build_forms"):
         combined._load_training_split("us-medical-forms", tmp_path)
+
+
+def test_a_source_named_twice_is_refused(synthetic, tmp_path):
+    with pytest.raises(ValueError, match="named twice"):
+        combined.combine(synthetic, ("cuad", "cuad"), tmp_path, 1)

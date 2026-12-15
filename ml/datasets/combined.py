@@ -136,6 +136,9 @@ def combine(synthetic: Dataset, sources: tuple[str, ...], data_dir: Path,
             seed: int) -> Dataset:
     """The synthetic dataset with each source's training split added to train and
     validation. The test split is the synthetic one, unchanged."""
+    if len(set(sources)) != len(sources):
+        # Each would be split on its own, so one's validation documents would be in the other's train.
+        raise ValueError(f"a source is named twice: {', '.join(sources)}")
     train, validation = list(synthetic.train), list(synthetic.validation)
     external: dict[str, dict] = {}
     for i, name in enumerate(sources):

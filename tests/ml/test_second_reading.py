@@ -106,3 +106,8 @@ def test_the_variant_that_catches_most_within_the_limit_is_chosen():
     (0.5, 0.05, True), (0.49, 0.0, False), (1.0, 0.051, False)])
 def test_the_criterion(caught, warned, ok):
     assert sr.passes(result(caught, warned)) == ok
+
+
+def test_nothing_to_judge_by_is_no_pass():
+    for shares in ((None, 0.0), (1.0, None)):
+        assert not sr.passes(dict(zip(("wrong_caught_share", "right_warned_share"), shares, strict=True)))

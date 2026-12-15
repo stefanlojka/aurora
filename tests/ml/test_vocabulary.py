@@ -8,6 +8,7 @@ from ml.classification.vocabulary import (
     approved_names,
     excluded_terms,
     name_like_tokens,
+    names_in_vocabulary,
 )
 from ml.datasets.synthetic import LABELS
 from ml.extraction.extractor import RuleBasedExtractor
@@ -90,3 +91,8 @@ def test_every_extracted_name_is_a_name_field():
     fields = {f for label in LABELS for f in RuleBasedExtractor().field_names(label)}
     assert {f for f in fields if f.endswith("_name") or f.startswith("party_") or f == "sender"
             } == set(NAME_FIELDS)
+
+
+def test_swedish_names_are_found_in_a_vocabulary():
+    found = names_in_vocabulary({"åsa öberg", "erik lind"}, ["Name: Åsa Öberg\nName: Erik Lind\n"])
+    assert found["likely_person_names"] == 2

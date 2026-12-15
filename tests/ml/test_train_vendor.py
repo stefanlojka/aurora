@@ -48,3 +48,10 @@ def test_the_no_flag_limit_allows_one_percent_wrong_in_each_source():
     # One wrong among ten documents of another source is already too many.
     scored += [(_invoice("vrdu", i), (0.905, i > 0, 0)) for i in range(10)]
     assert limits(scored)[0] > 0.9
+
+
+def test_invoices_with_the_same_score_are_let_through_together():
+    scored = [(_invoice("fatura", 0), (0.9, True, 0))] * 50 + [(_invoice("fatura", 0), (0.5, True, 0))] * 48
+    assert limits([*scored, (_invoice("fatura", 0), (0.5, True, 0))])[0] == 0.5
+    # Two wrong of 100 at 0.5: too many, however many right ones share the score.
+    assert limits([*scored, *[(_invoice("fatura", 0), (0.5, False, 0))] * 2])[0] == 0.9

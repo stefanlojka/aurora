@@ -25,10 +25,12 @@ from pathlib import Path
 import joblib
 import numpy as np
 
+from ml import environment
 from ml.classification.embedding_guard import VARIANTS, WEIGHTS_SHA256, Embedder, NoveltyGuard
 from ml.datasets import forms
 from ml.datasets.build import build
 from ml.datasets.combined import combine, source_of
+from ml.releases import RELEASES
 
 DATASET_121 = "synthetic-1.1.0-s42-ac3c4a39eb+cuad+fatura-5c7d255252"
 STAGES = {"training": "train", "validation": "validation"}
@@ -55,9 +57,25 @@ class CachedEmbedder:
                 part = missing[start:start + 64]
                 vectors = self.embedder.embed([t for _, t in part])
                 self.cache.update({k: v for (k, _), v in zip(part, vectors, strict=True)})
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                np.savez(self.path, **self.cache)
+                self._save()
         return np.stack([self.cache[k] for k in keys])
+
+    def _save(self) -> None:
+        """Whole or not at all: a half-written cache couldn't be loaded the next time."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        partial = self.path.with_suffix(".partial.npz")  # savez adds the suffix to other names
+        np.savez(partial, **self.cache)
+        partial.replace(self.path)
+
+
+def load_model(model_dir: Path, meta: dict):
+    """The released 1.2.1, checked before it is unpickled (a pickle can run any code)."""
+    model = model_dir / "model.joblib"
+    if hashlib.sha256(model.read_bytes()).hexdigest() != RELEASES["1.2.1"].model_sha256:
+        raise SystemExit(f"{model} is not the released 1.2.1")
+    if problems := environment.mismatches(meta.get("environment", {})):
+        raise SystemExit(f"{model} needs other library versions: {'; '.join(problems)}")
+    return joblib.load(model)
 
 
 def classify(clf, docs) -> tuple[list[str], np.ndarray]:
@@ -94,7 +112,7 @@ def run(stage: str, model_dir: Path, embedding_dir: Path, data_dir: Path, cache_
     dataset = combine(build(seed=42, template_set="v2"), ("cuad", "fatura"), data_dir, 42)
     if dataset.version != DATASET_121:
         raise SystemExit(f"rebuilt dataset {dataset.version} differs from 1.2.1's {DATASET_121}")
-    clf = joblib.load(model_dir / "model.joblib")
+    clf = load_model(model_dir, meta)
     threshold = float(meta["thresholds"]["classification"])
     emb = CachedEmbedder(embedder or Embedder(embedding_dir), cache_dir)
 

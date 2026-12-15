@@ -1,6 +1,6 @@
 """Reproducible training + evaluation of the document classifier and extractor.
 
-    python -m ml.training.train_classifier --version 1.1.8 --template-set v2 --out artifacts/models
+    python -m ml.training.train_classifier --version 1.1.9 --template-set v2 --out artifacts/models
 
 Produces a model package directory:
     model.joblib            fitted classifier (loaded by the inference worker)
@@ -108,6 +108,8 @@ def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, 
         list(spec["family_gates"]) if families else [])
     results, failed = [], []
     for gate in gates:
+        if gate["op"] not in (">=", "<="):
+            raise ValueError(f"gate {gate['name']} has an unknown comparison {gate['op']!r}")
         value = values.get(gate["name"])
         ok = value is not None and (value >= gate["value"] if gate["op"] == ">=" else value <= gate["value"])
         results.append({**gate, "actual": value, "passed": ok})
@@ -317,8 +319,14 @@ def log_mlflow(meta: dict, evaluation: dict, package_dir: Path) -> str | None:
         mlflow.log_params({"algorithm": meta["algorithm"], "dataset_version": meta["dataset_version"],
                            "seed": meta["seed"], "extractor_version": EXTRACTOR_VERSION})
         mlflow.log_metrics({k: v for k, v in meta["metrics"].items() if isinstance(v, int | float)})
+        meta["mlflow_run_id"] = run.info.run_id
+        _write_metadata(meta, package_dir)  # so the logged package is complete
         mlflow.log_artifacts(str(package_dir))
         return run.info.run_id
+
+
+def _write_metadata(meta: dict, package_dir: Path) -> None:
+    (package_dir / "metadata.json").write_text(json.dumps(meta, indent=2))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -369,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
         report = dataset.manifest["feedback"]
         print(f"approved documents: {report['accepted']} of {report['read']} used, "
               f"rejected: {report['rejected'] or 'none'}")
-    external = tuple(s for s in args.external.split(",") if s)
+    external = tuple(dict.fromkeys(s for s in args.external.split(",") if s))
     unknown = set(external) - set(EXTERNAL_SOURCES)
     if unknown:
         parser.error(f"unknown source(s): {', '.join(sorted(unknown))}")
@@ -471,10 +479,8 @@ def main(argv: list[str] | None = None) -> int:
     (package_dir / "evaluation.json").write_text(json.dumps(ev, indent=2, default=str))
     report = render_report(meta, ev, result["gates"])
     (package_dir / "evaluation_report.md").write_text(report)
-    run_id = log_mlflow(meta, ev, package_dir)
-    if run_id:
-        meta["mlflow_run_id"] = run_id
-    (package_dir / "metadata.json").write_text(json.dumps(meta, indent=2))
+    _write_metadata(meta, package_dir)
+    log_mlflow(meta, ev, package_dir)
     if args.report_dir:
         args.report_dir.mkdir(parents=True, exist_ok=True)
         (args.report_dir / f"{MODEL_NAME}-{version}.md").write_text(report)

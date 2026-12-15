@@ -254,3 +254,10 @@ def test_report_renders_every_section():
     assert "not scorable" in md  # end_date has no gold here
     assert "false positives" not in md  # missing gold isn't evidence the field is absent
     assert "Results per layout" not in md  # CUAD documents have no layout groups
+
+
+def test_swapped_days_and_months_count_for_every_date_field():
+    text = "MEDICAL CERTIFICATE\nUnfit for work from 1 March 2024 to 5 March 2024\n"
+    doc = cuad.ExternalDocument("m-1", "x", "medical_certificate", [text], {"incapacity_from": "2024-01-03"})
+    out = external_eval.extract([doc], RuleBasedExtractor(), 0.5, ["incapacity_from"])
+    assert out["fields"]["incapacity_from"]["wrong_day_month_swapped"] == 1

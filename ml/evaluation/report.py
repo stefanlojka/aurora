@@ -264,8 +264,9 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         _table(["model", "ECE", "overconfidence error", "Brier"],
                [["uncalibrated LR", cal["uncalibrated"]["ece"],
                  cal["uncalibrated"]["overconfidence_error"], cal["uncalibrated"]["brier"]],
-                ["sigmoid-calibrated", cal["calibrated"]["ece"],
-                 cal["calibrated"]["overconfidence_error"], cal["calibrated"]["brier"]]]),
+                ["temperature-scaled" if "temperature" in meta["algorithm"] else "sigmoid-calibrated",
+                 cal["calibrated"]["ece"], cal["calibrated"]["overconfidence_error"],
+                 cal["calibrated"]["brier"]]]),
         "",
         "Overconfidence error is the share of ECE where mean confidence exceeds accuracy. "
         "Underconfidence on unseen layouts is expected here: the calibration split contains only "

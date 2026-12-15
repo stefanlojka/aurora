@@ -59,3 +59,19 @@ def test_the_guard_only_ever_removes_auto_accepted_documents():
 
 def test_the_experiment_never_offers_the_test_split():
     assert "test" not in novelty_guard.STAGES.values()
+
+
+def test_only_the_released_model_is_unpickled(tmp_path):
+    (tmp_path / "model.joblib").write_bytes(b"another model")
+    with pytest.raises(SystemExit, match="not the released"):
+        novelty_guard.load_model(tmp_path, {})
+
+
+def test_the_cache_is_kept_for_the_next_run(tmp_path):
+    class Embedder:
+        def embed(self, texts):
+            return np.ones((len(texts), 3))
+
+    novelty_guard.CachedEmbedder(Embedder(), tmp_path).embed(["a", "b"])
+    assert len(novelty_guard.CachedEmbedder(None, tmp_path).embed(["a", "b"])) == 2
+    assert len(list(tmp_path.iterdir())) == 1

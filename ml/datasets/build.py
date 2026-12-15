@@ -40,7 +40,9 @@ def _text_hash(text: str) -> str:
     return hashlib.sha256(" ".join(text.split()).lower().encode()).hexdigest()
 
 
-def load_feedback(path: Path, exclude_hashes: set[str]) -> tuple[list[SyntheticDocument], dict]:
+def load_feedback(path: Path, exclude_hashes: set[str],
+                  validation_hashes: frozenset[str] | set[str] = frozenset(),
+                  ) -> tuple[list[SyntheticDocument], dict]:
     """Quality-check reviewed examples exported by `app.cli export-feedback`."""
     accepted, report = [], {"read": 0, "accepted": 0, "rejected": {}}
 
@@ -61,6 +63,8 @@ def load_feedback(path: Path, exclude_hashes: set[str]) -> tuple[list[SyntheticD
             reject("too_little_text")
         elif th in exclude_hashes:
             reject("overlaps_test_set")  # prevents leakage into evaluation
+        elif th in validation_hashes:
+            reject("overlaps_validation_set")  # the threshold is selected on it
         elif th in seen:
             reject("duplicate")
         else:
@@ -93,7 +97,8 @@ def build(seed: int = 42, n_train: int = 1800, n_val: int = 600, n_test: int = 8
 
     feedback_report = None
     if feedback:
-        extra, feedback_report = load_feedback(feedback, test_hashes)
+        extra, feedback_report = load_feedback(feedback, test_hashes,
+                                               {_text_hash(d.text) for d in validation})
         train = train + extra
 
     content = _digest(train) + _digest(validation) + _digest(test)

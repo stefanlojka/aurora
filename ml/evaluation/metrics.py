@@ -13,6 +13,8 @@ from sklearn.metrics import confusion_matrix, precision_recall_fscore_support
 
 
 def classification_metrics(y_true: Sequence[str], y_pred: Sequence[str], labels: list[str]) -> dict:
+    if not len(y_true):
+        raise ValueError("no documents to evaluate")
     p, r, f, s = precision_recall_fscore_support(y_true, y_pred, labels=labels, zero_division=0)
     mp, mr, mf, _ = precision_recall_fscore_support(
         y_true, y_pred, labels=labels, average="macro", zero_division=0
@@ -34,18 +36,20 @@ def classification_metrics(y_true: Sequence[str], y_pred: Sequence[str], labels:
 
 
 def expected_calibration_error(confidences: np.ndarray, correct: np.ndarray, bins: int = 10) -> dict:
+    if len(confidences) == 0 or not np.isfinite(confidences).all():
+        raise ValueError("calibration needs at least one confidence, and every one a number")
     edges = np.linspace(0, 1, bins + 1)
     ece, over, table = 0.0, 0.0, []
     for lo, hi in itertools.pairwise(edges):
-        mask = (confidences > lo) & (confidences <= hi)
+        mask = ((confidences > lo) | (lo == 0)) & (confidences <= hi)
         n = int(mask.sum())
         if n == 0:
             continue
         acc, conf = float(correct[mask].mean()), float(confidences[mask].mean())
         ece += (n / len(confidences)) * abs(acc - conf)
         over += (n / len(confidences)) * max(0.0, conf - acc)
-        table.append({"bin": f"({lo:.1f}, {hi:.1f}]", "count": n, "accuracy": round(acc, 4),
-                      "mean_confidence": round(conf, 4)})
+        table.append({"bin": f"{'[' if lo == 0 else '('}{lo:.1f}, {hi:.1f}]", "count": n,
+                      "accuracy": round(acc, 4), "mean_confidence": round(conf, 4)})
     # Overconfidence error: the part of ECE where confidence exceeds accuracy.
     # For routing this is the dangerous direction (errors bypass review).
     return {"ece": round(float(ece), 4), "overconfidence_error": round(float(over), 4),

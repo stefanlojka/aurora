@@ -1,9 +1,15 @@
+import json
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
+from ml.classification.baseline import TemperatureScaled, TextClassifier
 from ml.datasets.build import build
 from ml.evaluation.metrics import expected_calibration_error, select_threshold
+from ml.training import train_classifier
 from ml.training.train_classifier import review_by_layout
 
 
@@ -75,3 +81,59 @@ def test_the_review_rate_is_reported_for_known_and_unseen_layouts():
         "known": {"n": 3, "flagged": 1, "review_rate": 0.3333},
         "unseen": {"n": 2, "flagged": 2, "review_rate": 1.0}}
     assert review_by_layout(documents[:1], accepted[:1])["unseen"]["review_rate"] is None
+
+
+def test_a_confidence_of_zero_counts_in_the_calibration_error():
+    out = expected_calibration_error(np.array([0.0, 0.0, 0.9]), np.array([1.0, 1.0, 1.0]))
+    assert out["ece"] == pytest.approx(0.7) and sum(b["count"] for b in out["bins"]) == 3
+    for bad in ([], [0.5, float("nan")]):
+        with pytest.raises(ValueError, match="confidence"):
+            expected_calibration_error(np.array(bad), np.ones(len(bad)))
+
+
+def test_approved_documents_in_validation_do_not_train(tmp_path):
+    validation = build(seed=5, n_train=20, n_val=20, n_test=20).validation
+    path = tmp_path / "feedback.jsonl"
+    path.write_text(json.dumps({"document_id": "d" * 36, "label": validation[0].label,
+                                "pages": validation[0].pages}) + "\n")
+    ds = build(seed=5, n_train=20, n_val=20, n_test=20, feedback=path)
+    assert ds.manifest["feedback"]["rejected"] == {"overlaps_validation_set": 1}
+
+
+def test_temperature_scaling_with_two_classes():
+    texts, labels = ["red apple", "green pear"] * 20, ["a", "b"] * 20
+    _, raw = TextClassifier.train(texts, labels, calibrate=False)
+    scaled = TemperatureScaled.fit(raw.model, texts, labels)
+    proba = scaled.predict_proba(["red apple", "green pear"])
+    assert proba.shape == (2, 2) and proba.sum(1) == pytest.approx([1, 1])
+    assert list(proba.argmax(1)) == [0, 1]
+
+
+def test_a_gate_with_an_unknown_comparison_is_refused(tmp_path, monkeypatch):
+    gates = tmp_path / "gates.json"
+    gates.write_text(json.dumps({"gates": [{"name": "test_ece", "op": "<", "value": 0.1}]}))
+    monkeypatch.setattr(train_classifier, "GATES_FILE", gates)
+    with pytest.raises(ValueError, match="unknown comparison"):
+        train_classifier.check_gates({"test_ece": 0.5})
+
+
+def test_the_logged_package_has_its_metadata(tmp_path, monkeypatch):
+    logged = {}
+
+    class Run:
+        info = SimpleNamespace(run_id="run-1")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+    nothing = lambda *_a, **_k: None  # noqa: E731
+    monkeypatch.setitem(sys.modules, "mlflow", SimpleNamespace(
+        set_experiment=nothing, start_run=lambda **_: Run(), log_params=nothing, log_metrics=nothing,
+        log_artifacts=lambda d: logged.update(json.loads((Path(d) / "metadata.json").read_text()))))
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://mlflow.test")
+    meta = {"name": "m", "version": "1", "algorithm": "a", "dataset_version": "d", "seed": 1, "metrics": {}}
+    assert train_classifier.log_mlflow(meta, {}, tmp_path) == "run-1"
+    assert logged["version"] == "1" and logged["mlflow_run_id"] == "run-1"

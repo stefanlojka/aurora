@@ -106,7 +106,8 @@ def excluded_terms(third_party: Iterable[str], synthetic: Iterable[str],
 # --- Release check: does a vocabulary still hold people's names? -------------------------
 # Names as contracts print them in signature blocks, notices and salutations. Counts only:
 # the check never returns or prints a name.
-_NAME = r"([A-Z][a-z]+(?:\s+[A-Z]\.)?\s+[A-Z][a-z'\-]+)"
+_UPPER, _LOWER = "A-ZÀ-ÖØ-Þ", "a-zß-öø-ÿ"
+_NAME = rf"([{_UPPER}][{_LOWER}]+(?:\s+[{_UPPER}]\.)?\s+[{_UPPER}][{_LOWER}'\-]+)"
 _NAME_PATTERNS = [re.compile(p) for p in (
     rf"\bName\s*:\s*{_NAME}",
     rf"\bBy\s*:\s*(?:/s/\s*)?{_NAME}",
