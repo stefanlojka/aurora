@@ -1,6 +1,6 @@
 # Plan: PostgreSQL instead of Celery and Redis
 
-**Status: steps 0 to 5 done (2026-12-15): the [baseline](#baseline-celery-on-redis-step-0-2026-12-15), the queue in the database, the workers taking from it, the maintenance timetable in the database, Celery and Redis removed, and the docs ([ADR 0015](../adr/0015-postgresql-job-queue.md)). Left: the check (step 6).** Asked for by the project owner on 2026-12-15, after the [todo](../todo.md) had called Celery on Redis "the most debatable choice". Earlier the decision was to leave it as it is. It changes [ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md) and [ADR 0014](../adr/0014-scheduled-retention-and-maintenance-worker.md), so a new ADR (0015) records it.
+**Status: done (2026-12-15).** All six steps: the [baseline](#baseline-celery-on-redis-step-0-2026-12-15), the queue in the database, the workers taking from it, the maintenance timetable in the database, Celery and Redis removed, the docs ([ADR 0015](../adr/0015-postgresql-job-queue.md)), and the [check](#result-postgresql-step-6-2026-12-15). Left: moving the project's deployment, when its owner asks. Asked for by the project owner on 2026-12-15, after the [todo](../todo.md) had called Celery on Redis "the most debatable choice". Earlier the decision was to leave it as it is. It changes [ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md) and [ADR 0014](../adr/0014-scheduled-retention-and-maintenance-worker.md), so a new ADR (0015) records it.
 
 ## Why
 
@@ -104,6 +104,30 @@ Measured with `scripts/measure_queue.py` on the disposable stack (`AURORA_STAGE_
 | Database connections when idle | 5 | 7 |
 
 The scans wait for each other: two OCR processes read six documents. The recovery is the 15 s lease plus the reconciler's next tick (60 s).
+
+## Result: PostgreSQL (step 6, 2026-12-15)
+
+The same script, settings and machine, on a fresh disposable stack built from commit `738ceff`, twice (`artifacts/queue-postgres-{1,2}.json`; the baseline is in `artifacts/queue-celery-{1,2}.json`).
+
+| | Celery, run 1 / 2 | PostgreSQL, run 1 / 2 |
+|---|---|---|
+| 20 digital documents: wait until OCR starts, median | 0.014 / 0.012 s | 0.005 / 0.005 s |
+| … slowest | 0.574 / 0.811 s | 0.035 / 0.023 s |
+| … wait between OCR and inference, median / slowest | 0.011 / 0.389 s, 0.011 / 0.169 s | 0.007 / 0.046 s, 0.008 / 0.018 s |
+| … upload to end of inference, median / slowest | 0.366 / 2.577 s, 0.275 / 1.536 s | 0.216 / 1.614 s, 0.207 / 0.328 s |
+| 6 two-page scans: upload to end, median / slowest | 14.5 / 20.6 s, 15.3 / 23.6 s | 13.9 / 21.8 s, 13.1 / 19.5 s |
+| … wait between OCR and inference, median | 0.070 / 0.073 s | 0.017 / 0.017 s |
+| OCR worker killed during a 12-page scan: processed after | 87.0 / 72.3 s | 36.8 / 84.8 s |
+| CPU in 60 s idle: the three workers | 3.62 / 4.03 s | 4.87 / 5.05 s |
+| … `redis` + `scheduler` | 1.62 / 1.85 s | gone |
+| … all containers | 7.90 / 8.88 s | 7.50 / 7.62 s |
+| Database connections when idle | 5 / 7 | 12 / 13 |
+
+- **Not slower:** every pipeline time is the same or shorter; the waits between stages are shorter and vary less. Two runs each, on one machine, so small differences say little.
+- **Recovery** still takes the lease plus the reconciler's next tick (up to 60 s), so it varies with when the kill falls: 36.8 and 84.8 s now, 87.0 and 72.3 s before.
+- **The workers use more CPU when idle** (about 1.0 to 1.3 s more a minute together): each child process polls every 5 s and holds a `LISTEN` connection. Without `redis` and `scheduler`, the whole stack uses less.
+- **6 or 7 more idle database connections** (12 and 13 instead of 5 and 7). The plan expected about 8, one `LISTEN` connection per worker process; which connection belongs to which process wasn't checked.
+- **Also on this stack:** the browser tests (`npx playwright test` with `AURORA_E2E_BASE_URL=http://localhost:18080`), 8 passed, and `scripts/check-storage-users.sh`, all checks passed. On the commits themselves: the full suite (1375 passed, 3 skipped) and `make failure-test` (15 passed).
 
 ## Costs and risks
 

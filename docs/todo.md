@@ -164,7 +164,7 @@ Details in the [threat model](security/threat-model.md).
 - [x] **Celery on Redis was the most debatable choice.** The database already held the leases, fencing and reconciler, so Celery was mostly a wake-up signal plus beat scheduling.
   - [x] Replaced on 2026-12-15 ([plan](architecture/postgres-job-queue.md), [ADR 0015](adr/0015-postgresql-job-queue.md)): PostgreSQL takes the jobs (`SKIP LOCKED`, `LISTEN`/`NOTIFY`), `workers/runner.py` keeps the time limits, the maintenance worker runs the schedule. Two services, six secrets and 11 packages fewer.
   - [x] **Bug found on the way:** production accepted the development storage key; the check for the Redis password had hidden it. It is now refused.
-  - [ ] The check (step 6): end-to-end tests and the step 0 measurements again.
+  - [x] The check (step 6): end-to-end, failure and full tests pass, and the pipeline is not slower; idle workers use a little more CPU and hold 6 or 7 more database connections ([measured](architecture/postgres-job-queue.md#result-postgresql-step-6-2026-12-15)).
   - [ ] Move the project's deployment (a backup, then `make up`), when the owner asks.
 - [x] **Many requests at once no longer lock up the API** (2026-12-14, [measured](operations/runbook.md#metrics-dashboard-alerts)). With 128 clients at once it fell to 3 answers per second, and 37% of the requests failed. Only as many requests are now let in as there are database connections, and the others wait their turn. The pool stays at 10, because more connections weren't faster.
   - [x] **Bug fixed on the way:** an upload stopped all other requests while it was checked and stored. It now runs in a thread like the rest. With four small uploads at a time, the health check's median answer took 5 ms instead of 49.
