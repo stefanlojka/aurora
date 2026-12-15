@@ -4,6 +4,7 @@ the transaction that makes them so, and workers take them with SKIP LOCKED."""
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -48,10 +49,10 @@ def claim(name: str, factory=None) -> processing.StageTicket | None:
         return processing.claim_next(s, name, get_settings())
 
 
-def finish_ocr(ticket, dispatcher, factory=None) -> None:
+def finish_ocr(ticket, factory=None) -> None:
     output = ocr_tasks.extract_text(ticket)
     with (factory or get_session_factory())() as s:
-        assert processing.complete_ocr(s, dispatcher, ticket, output)
+        assert processing.complete_ocr(s, ticket, output)
 
 
 def test_an_upload_makes_only_its_ocr_ready(client, auth, session):
@@ -87,10 +88,10 @@ def test_workers_taking_work_at_once_never_take_the_same_stage(client, auth):
     assert sorted(taken) == sorted(runs)
 
 
-def test_inference_is_ready_only_once_its_ocr_succeeded(client, auth, dispatcher, session):
+def test_inference_is_ready_only_once_its_ocr_succeeded(client, auth, session):
     run_id = new_run(client, auth)
     assert claim("inference") is None
-    finish_ocr(claim("ocr"), dispatcher)
+    finish_ocr(claim("ocr"))
     assert stage(session, run_id, "inference").available_at is not None
     ticket = claim("inference")
     assert (ticket.run_id, ticket.attempt) == (run_id, 1)
@@ -125,19 +126,19 @@ def test_a_stage_of_a_deleted_document_is_taken_out_of_the_queue(client, auth, s
     assert (row.status, row.attempts, row.available_at) == ("pending", 0, None)
 
 
-def test_an_expired_lease_puts_the_stage_back_in_the_queue(client, auth, dispatcher, session):
+def test_an_expired_lease_puts_the_stage_back_in_the_queue(client, auth, session):
     run_id = new_run(client, auth)
     claim("ocr")
     session.execute(update(StageExecution).where(StageExecution.run_id == run_id)
                     .values(locked_until=utcnow() - timedelta(seconds=1)))
     session.commit()
     with get_session_factory()() as s:
-        assert processing.reconcile(s, dispatcher, get_settings())["expired_leases"] == 1
+        assert processing.reconcile(s, get_settings())["expired_leases"] == 1
     ticket = claim("ocr")
     assert (ticket.run_id, ticket.attempt) == (run_id, 2)
 
 
-def test_a_waiting_stage_left_out_of_the_queue_is_put_back(client, auth, dispatcher, session):
+def test_a_waiting_stage_left_out_of_the_queue_is_put_back(client, auth, session):
     """A stage made pending by an older version, or by hand, which has no `available_at`."""
     run_id = new_run(client, auth)
     session.execute(update(StageExecution).where(StageExecution.run_id == run_id)
@@ -145,7 +146,7 @@ def test_a_waiting_stage_left_out_of_the_queue_is_put_back(client, auth, dispatc
     session.commit()
     assert claim("ocr") is None
     with get_session_factory()() as s:
-        assert processing.reconcile(s, dispatcher, get_settings())["stale_pending"] == 1
+        assert processing.reconcile(s, get_settings())["stale_pending"] == 1
     assert claim("ocr").run_id == run_id
 
 
@@ -159,7 +160,7 @@ def heard(conn: psycopg.Connection, seconds: float = 1.0) -> list[str]:
     return [n.channel for n in conn.notifies(timeout=seconds, stop_after=1)]
 
 
-def test_workers_are_woken_only_when_the_ready_stage_is_committed(client, auth, database, dispatcher):
+def test_workers_are_woken_only_when_the_ready_stage_is_committed(client, auth, database):
     with listener(database, "aurora_ocr") as ocr, listener(database, "aurora_inference") as inference:
         run_id = new_run(client, auth)
         assert heard(ocr) == ["aurora_ocr"]
@@ -173,11 +174,11 @@ def test_workers_are_woken_only_when_the_ready_stage_is_committed(client, auth, 
             s.rollback()
         assert heard(ocr, 0.5) == []  # nor after a rollback
 
-        finish_ocr(claim("ocr"), dispatcher)
+        finish_ocr(claim("ocr"))
         assert heard(inference) == ["aurora_inference"]
 
 
-def test_the_api_and_each_worker_use_the_queue_with_their_own_rights(client, auth, database, dispatcher,
+def test_the_api_and_each_worker_use_the_queue_with_their_own_rights(client, auth, database,
                                                                       monkeypatch, maintenance_sessions,
                                                                       session):
     run_id = new_run(client, auth)  # the API's role makes the OCR ready
@@ -185,7 +186,7 @@ def test_the_api_and_each_worker_use_the_queue_with_their_own_rights(client, aut
         monkeypatch.setattr(ocr_tasks, "new_session", ocr)
         ticket = claim("ocr", ocr)
         assert ticket.run_id == run_id
-        finish_ocr(ticket, dispatcher, ocr)
+        finish_ocr(ticket, ocr)
     with connected_as(database, "aurora_inference_queue_test", db_roles.INFERENCE_GRANTS) as inference:
         ticket = claim("inference", inference)
         assert ticket.run_id == run_id
@@ -194,7 +195,7 @@ def test_the_api_and_each_worker_use_the_queue_with_their_own_rights(client, aut
                         .values(locked_until=utcnow() - timedelta(seconds=1)))
         session.commit()
     with maintenance_sessions() as s:
-        assert processing.reconcile(s, dispatcher, get_settings())["expired_leases"] == 1
+        assert processing.reconcile(s, get_settings())["expired_leases"] == 1
     assert stage(session, run_id, "inference").available_at is not None
 
 
@@ -239,3 +240,30 @@ def test_the_migration_queues_the_stages_that_were_waiting(database):
     finally:
         with psycopg.connect(admin, autocommit=True) as conn:
             conn.execute("DROP DATABASE aurora_queue_migration_test WITH (FORCE)")
+
+
+def test_a_waiting_worker_is_woken_when_its_stage_is_queued(client, auth):
+    """workers/common.py Notifications: the OCR worker hears an upload, the inference one doesn't."""
+    from workers.common import Notifications
+
+    ocr, inference = Notifications("ocr"), Notifications("inference")
+    try:
+        assert not ocr.wait(0.1) and not inference.wait(0.1)  # listening, nothing yet
+        new_run(client, auth)
+        assert ocr.wait(5)
+        assert not inference.wait(0.5)
+    finally:
+        for listener in (ocr, inference):
+            listener.connection.close()
+
+
+def test_a_worker_that_cant_listen_still_polls(monkeypatch):
+    """Without a connection it waits the time given, then looks in the queue anyway."""
+    from workers import common
+
+    monkeypatch.setattr(common.Notifications, "__init__", lambda self, stage: None)
+    listener = common.Notifications("ocr")
+    listener.channel, listener.url, listener.connection = "aurora_ocr", "postgresql://nobody@127.0.0.1:1/x", None
+    started = time.monotonic()
+    assert listener.wait(0.3) is False
+    assert 0.3 <= time.monotonic() - started < 10

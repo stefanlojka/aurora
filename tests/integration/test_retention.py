@@ -59,17 +59,17 @@ def _files(storage, doc_id: str, run_id: str) -> list[str]:
     return list(storage.keys(storage.buckets.derived, run_prefix(doc_id, run_id)))
 
 
-def _processed(client, auth, dispatcher, name="invoice-digital.pdf") -> tuple[str, str]:
+def _processed(client, auth, name="invoice-digital.pdf") -> tuple[str, str]:
     r = upload(client, auth("admin"), name).json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     return r["document"]["id"], r["run_id"]
 
 
-def _reprocessed(client, auth, dispatcher, doc_id: str) -> str:
+def _reprocessed(client, auth, doc_id: str) -> str:
     r = client.post(f"/api/v1/documents/{doc_id}/reprocess", headers=auth("admin"))
     assert r.status_code == 202, r.text
     run_id = r.json()["id"]
-    process(run_id, dispatcher)
+    process(run_id)
     return run_id
 
 
@@ -81,10 +81,10 @@ def _replaced(session, run_id: str, days: int) -> None:
 
 
 def test_only_the_files_of_replaced_runs_are_deleted(
-        client, auth, dispatcher, production_model, maintenance_sessions, session, storage):
-    doc_id, first = _processed(client, auth, dispatcher)
-    second = _reprocessed(client, auth, dispatcher, doc_id)
-    third = _reprocessed(client, auth, dispatcher, doc_id)
+        client, auth, production_model, maintenance_sessions, session, storage):
+    doc_id, first = _processed(client, auth)
+    second = _reprocessed(client, auth, doc_id)
+    third = _reprocessed(client, auth, doc_id)
     _replaced(session, second, 31)  # the first run was replaced 31 days ago, the second 29
     _replaced(session, third, 29)
     before = len(_files(storage, doc_id, first))
@@ -112,8 +112,8 @@ def test_only_the_files_of_replaced_runs_are_deleted(
 
 
 def test_a_published_results_files_stay_until_a_new_result_replaces_it(
-        client, auth, dispatcher, production_model, maintenance_sessions, session, storage):
-    doc_id, first = _processed(client, auth, dispatcher, "contract-service-agreement.pdf")
+        client, auth, production_model, maintenance_sessions, session, storage):
+    doc_id, first = _processed(client, auth, "contract-service-agreement.pdf")
 
     def approve():
         fields = client.get(f"/api/v1/documents/{doc_id}/results", headers=auth("admin")).json()["fields"]
@@ -125,7 +125,7 @@ def test_a_published_results_files_stay_until_a_new_result_replaces_it(
         assert r.status_code == 200, r.text
 
     approve()
-    _replaced(session, _reprocessed(client, auth, dispatcher, doc_id), 40)
+    _replaced(session, _reprocessed(client, auth, doc_id), 40)
     assert retention.remove_old_run_files(maintenance_sessions, storage, 30).found == 0
     approve()
     assert retention.remove_old_run_files(maintenance_sessions, storage, 30).cleaned == 1
@@ -133,15 +133,15 @@ def test_a_published_results_files_stay_until_a_new_result_replaces_it(
 
 
 def test_zero_days_keeps_the_files_of_replaced_runs(
-        client, auth, dispatcher, production_model, maintenance_sessions, session, storage):
-    doc_id, first = _processed(client, auth, dispatcher)
-    _replaced(session, _reprocessed(client, auth, dispatcher, doc_id), 400)
+        client, auth, production_model, maintenance_sessions, session, storage):
+    doc_id, first = _processed(client, auth)
+    _replaced(session, _reprocessed(client, auth, doc_id), 400)
     assert retention.remove_old_run_files(maintenance_sessions, storage, 0).found == 0
     assert _files(storage, doc_id, first)
 
 
 def test_files_stored_while_their_document_was_deleted_are_removed(
-        client, auth, dispatcher, maintenance_sessions, session, storage, monkeypatch):
+        client, auth, maintenance_sessions, session, storage, monkeypatch):
     """The OCR worker can't delete files, so the cleanup removes what it stored too late."""
     r = upload(client, auth("admin"), "invoice-digital.pdf").json()
     doc_id, extract = r["document"]["id"], ocr_tasks.ocr.extract
@@ -177,11 +177,11 @@ def test_files_the_database_does_not_know_are_kept(maintenance_sessions, storage
 
 
 def test_a_failed_cleanup_is_finished_by_the_next_one(
-        client, auth, dispatcher, production_model, maintenance_sessions, session, storage, monkeypatch):
+        client, auth, production_model, maintenance_sessions, session, storage, monkeypatch):
     replaced = []
     for name in ("invoice-digital.pdf", "contract-service-agreement.pdf"):
-        doc_id, run_id = _processed(client, auth, dispatcher, name)
-        _replaced(session, _reprocessed(client, auth, dispatcher, doc_id), 40)
+        doc_id, run_id = _processed(client, auth, name)
+        _replaced(session, _reprocessed(client, auth, doc_id), 40)
         replaced.append((doc_id, run_id))
     broken, delete_prefix = replaced[0][0], storage.delete_prefix
 

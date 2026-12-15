@@ -28,7 +28,7 @@ METRICS = "http://localhost:18000/metrics"
 DEPENDENCY = {"postgres": "database", "redis": "queue", "minio": "storage"}
 FINAL = ("IN_REVIEW", "FAILED", "APPROVED")
 
-# Runs in the worker container. The busy child of the pool is the parent of Tesseract.
+# Runs in the worker container. The busy child process (workers/runner.py) is the parent of Tesseract.
 SIGNAL_BUSY_CHILD = """
 import os, signal, sys
 for pid in filter(str.isdigit, os.listdir("/proc")):

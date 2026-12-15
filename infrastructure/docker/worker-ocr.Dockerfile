@@ -19,4 +19,4 @@ COPY ml ./ml
 COPY workers ./workers
 RUN pip install -c constraints.txt ".[ocr]"
 USER aurora
-CMD ["/app/workers/start-prefork.sh", "ocr"]
+CMD ["python", "-m", "workers.runner", "ocr"]

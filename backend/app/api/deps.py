@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.db import get_session_factory
 from app.core.errors import Forbidden, Overloaded, Unauthenticated
-from app.core.queue import CeleryDispatcher, Dispatcher
 from app.core.storage import ObjectStorage, get_storage
 from app.identity import service as identity
 from app.identity.policy import Permission, Principal
@@ -64,10 +63,6 @@ def settings_dep() -> Settings:
 
 def storage_dep() -> ObjectStorage:
     return get_storage()
-
-
-def dispatcher_dep() -> Dispatcher:
-    return CeleryDispatcher()
 
 
 def current_principal(

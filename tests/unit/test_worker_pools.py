@@ -1,5 +1,5 @@
-"""The OCR and inference workers run in Celery's prefork pool; these tests guard what that
-relies on."""
+"""The OCR and inference workers run under workers/runner.py, the maintenance worker in Celery's
+prefork pool; these tests guard what that relies on (tests/unit/test_runner.py tests the runner)."""
 
 import json
 import subprocess
@@ -18,16 +18,16 @@ from workers.ocr import tasks
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_tasks_are_killed_before_their_lease_stops_renewing():
-    """A hung task must die before the lease lapses, or two attempts could overlap."""
+def test_stages_are_killed_before_their_lease_stops_renewing():
+    """A hung stage must die before the lease lapses, or two attempts could overlap."""
     settings = Settings(_env_file=None, profile="test")
-    assert tasks.run_ocr.soft_time_limit == settings.ocr_task_timeout_seconds
-    assert tasks.run_ocr.time_limit == settings.ocr_task_timeout_seconds + TASK_KILL_GRACE_SECONDS
-    assert tasks.run_ocr.time_limit < settings.stage_max_runtime_seconds
-    run_inference = inference_tasks.run_inference
-    assert run_inference.soft_time_limit == settings.inference_timeout_seconds
-    assert run_inference.time_limit == settings.inference_timeout_seconds + TASK_KILL_GRACE_SECONDS
-    assert run_inference.time_limit < settings.stage_max_runtime_seconds
+    assert tasks.JOB.soft_limit == settings.ocr_task_timeout_seconds
+    assert tasks.JOB.hard_limit == settings.ocr_task_timeout_seconds + TASK_KILL_GRACE_SECONDS
+    assert tasks.JOB.hard_limit < settings.stage_max_runtime_seconds
+    job = inference_tasks.JOB
+    assert job.soft_limit == settings.inference_timeout_seconds
+    assert job.hard_limit == settings.inference_timeout_seconds + TASK_KILL_GRACE_SECONDS
+    assert job.hard_limit < settings.stage_max_runtime_seconds
     # The per-page Tesseract timeout fits inside the whole-task budget.
     assert settings.ocr_timeout_seconds < settings.ocr_task_timeout_seconds
 
@@ -45,18 +45,21 @@ def test_configuration_cannot_let_the_lease_lapse_before_the_kill():
     ("ocr", "worker-ocr.Dockerfile"),
     ("inference", "worker-inference.Dockerfile"),
 ])
-def test_workers_are_started_with_the_prefork_pool(worker, dockerfile):
-    """Task time limits do not work in the threads pool, so a silent switch back would
-    disable them without any error."""
+def test_stage_workers_are_started_by_the_runner(worker, dockerfile):
+    """The runner enforces the time limits; started any other way, a stage could run unbounded."""
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    assert "command" not in compose["services"][f"worker-{worker}"]
+    assert f'CMD ["python", "-m", "workers.runner", "{worker}"]' in (
+        ROOT / "infrastructure/docker" / dockerfile
+    ).read_text()
+
+
+def test_the_maintenance_worker_is_started_with_the_prefork_pool():
+    """Task time limits do not work in Celery's threads pool, so a silent switch would disable
+    them without any error."""
     script = (ROOT / "workers/start-prefork.sh").read_text()
     assert "--pool prefork" in script
     assert "threads" not in script
-    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
-    service = compose["services"][f"worker-{worker}"]
-    assert "threads" not in json.dumps(service.get("command", []))
-    assert f'CMD ["/app/workers/start-prefork.sh", "{worker}"]' in (
-        ROOT / "infrastructure/docker" / dockerfile
-    ).read_text()
 
 
 def test_ocr_container_reaps_orphaned_tesseract_processes():
@@ -81,7 +84,8 @@ def test_forked_child_does_not_reuse_the_parents_database_pool():
 
 
 def test_metrics_of_child_processes_are_visible_to_the_parent(tmp_path):
-    """Counters incremented in forked pool children must show up in the parent's endpoint,
+    """Counters incremented in forked pool children (the maintenance worker's) must show up in the
+    parent's endpoint,
     with a single heartbeat series per worker."""
     script = textwrap.dedent(
         """
@@ -123,8 +127,8 @@ def test_the_maintenance_worker_alone_consumes_the_maintenance_queue():
     """Retention needs the maintenance worker's storage user (list and delete); the
     inference worker's can only read, so maintenance tasks must not land there."""
     script = (ROOT / "workers/start-prefork.sh").read_text()
-    assert "app=workers.inference.app; queues=inference;" in script
     assert "app=workers.maintenance.app; queues=maintenance;" in script
+    assert script.count("app=") == 1
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
     assert compose["worker-maintenance"]["command"] == ["/app/workers/start-prefork.sh", "maintenance"]
     assert compose["scheduler"]["command"][:3] == ["celery", "-A", "workers.maintenance.app"]

@@ -28,11 +28,11 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def in_review(client, auth, dispatcher, production_model):
+def in_review(client, auth, production_model):
     """Uploads a sample and decides its flagged fields, so that it can be approved."""
     def make(name: str = "invoice-digital.pdf") -> str:
         body = upload(client, auth("finance"), name).json()
-        process(body["run_id"], dispatcher)
+        process(body["run_id"])
         decide_fields(client, auth, body["document"]["id"])
         return body["document"]["id"]
     return make
@@ -64,13 +64,13 @@ def withdrawals(session) -> list[tuple]:
     return [(e.resource_id, e.details["reason"], e.details["change"], e.actor_label) for e in events]
 
 
-def reprocess(client, auth, dispatcher, doc_id):
+def reprocess(client, auth, doc_id):
     run = client.post(f"/api/v1/documents/{doc_id}/reprocess", headers=auth("finance")).json()
-    process(run["id"], dispatcher)
+    process(run["id"])
     decide_fields(client, auth, doc_id)
 
 
-def test_approval_replacement_and_rejection(client, auth, dispatcher, in_review, session):
+def test_approval_replacement_and_rejection(client, auth, in_review, session):
     doc_id = in_review()
     assert changes(session) == []
     decide(client, auth, doc_id, "approve")
@@ -78,17 +78,17 @@ def test_approval_replacement_and_rejection(client, auth, dispatcher, in_review,
     # The change and the result carry the same time.
     assert session.scalar(select(ApprovedResult.created_at)) == session.scalar(select(ResultChange.changed_at))
 
-    reprocess(client, auth, dispatcher, doc_id)
+    reprocess(client, auth, doc_id)
     assert changes(session) == [(1, doc_id, "approved", None)]  # still published during the new review
     decide(client, auth, doc_id, "approve")
     assert changes(session) == [(2, doc_id, "approved", None)]
 
-    reprocess(client, auth, dispatcher, doc_id)
+    reprocess(client, auth, doc_id)
     decide(client, auth, doc_id, "reject", reason="Not a genuine invoice")
     assert changes(session) == [(3, doc_id, "withdrawn", "rejected")]
     assert withdrawals(session) == [(doc_id, "rejected", 3, "finance@aurora.example")]
 
-    reprocess(client, auth, dispatcher, doc_id)
+    reprocess(client, auth, doc_id)
     decide(client, auth, doc_id, "approve")
     assert changes(session) == [(4, doc_id, "approved", None)]
 
@@ -109,10 +109,10 @@ def test_deletion_withdraws_the_result(client, auth, in_review, session):
     assert withdrawals(session) == [(doc_id, "deleted", 2, "admin@aurora.example")]
 
 
-def test_deleting_a_rejected_document_keeps_the_first_reason(client, auth, dispatcher, in_review, session):
+def test_deleting_a_rejected_document_keeps_the_first_reason(client, auth, in_review, session):
     doc_id = in_review()
     decide(client, auth, doc_id, "approve")
-    reprocess(client, auth, dispatcher, doc_id)
+    reprocess(client, auth, doc_id)
     decide(client, auth, doc_id, "reject", reason="Not a genuine invoice")
     assert client.post(f"/api/v1/documents/{doc_id}/delete", json={"reason": "test"}, headers=auth("admin")).status_code == 200
     assert changes(session) == [(2, doc_id, "withdrawn", "rejected")]
@@ -226,13 +226,13 @@ def test_the_database_refuses_an_unclear_change(client, auth, in_review, session
                              "VALUES (:d, 1, :k, :r, now())"), {"d": doc_id, "k": kind, "r": reason})
 
 
-def test_the_migration_lists_the_results_published_today(client, auth, dispatcher, in_review, session):
+def test_the_migration_lists_the_results_published_today(client, auth, in_review, session):
     first, second, withdrawn = in_review(), in_review("invoice-supplier-b.pdf"), in_review("contract-unseen-layout.pdf")
     for doc_id in (first, second, withdrawn):
         decide(client, auth, doc_id, "approve")
-    reprocess(client, auth, dispatcher, first)
+    reprocess(client, auth, first)
     decide(client, auth, first, "approve")  # replaces its first result, so it comes last
-    reprocess(client, auth, dispatcher, withdrawn)
+    reprocess(client, auth, withdrawn)
     decide(client, auth, withdrawn, "reject", reason="Not a genuine contract")
     assert session.scalar(select(func.count()).select_from(ApprovedResult)) == 4
     session.rollback()

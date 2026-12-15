@@ -19,9 +19,9 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def invoice_in_review(client, auth, dispatcher, production_model):
+def invoice_in_review(client, auth, production_model):
     r = upload(client, auth("finance"), "invoice-invalid-iban.pdf").json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     return r["document"]["id"]
 
 
@@ -82,7 +82,7 @@ def _pending(session, doc_id, *, review_required: bool, created_at=None):
 
 
 def test_review_queue_pages_cover_every_pending_document_in_order(
-    client, auth, dispatcher, production_model, session
+    client, auth, production_model, session
 ):
     """Past one page nothing is hidden: the total is reported and the pages tile the queue."""
     from datetime import timedelta
@@ -94,7 +94,7 @@ def test_review_queue_pages_cover_every_pending_document_in_order(
     for n in range(5):
         r = upload(client, auth("finance"), "invoice-invalid-iban.pdf",
                    data=sample("invoice-invalid-iban.pdf") + f"\n% {n}".encode()).json()
-        process(r["run_id"], dispatcher)
+        process(r["run_id"])
         doc_id = r["document"]["id"]
         ids.append(doc_id)
         # documents 1 and 3 are unflagged ("confirm and approve") and must sort last
@@ -174,9 +174,9 @@ def test_correct_approve_and_export(client, auth, invoice_in_review, session):
                        json={}).status_code == 409
 
 
-def test_integration_only_sees_its_groups_and_approved_results(client, auth, dispatcher, production_model):
+def test_integration_only_sees_its_groups_and_approved_results(client, auth, production_model):
     r = upload(client, auth("reviewer"), "correspondence-letter.pdf", access_group="social-services").json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     single = client.get(f"/api/v1/integration/v1/documents/{r['document']['id']}/result",
                         headers=auth("integration"))
     assert single.status_code == 404  # wrong group, and not approved
@@ -189,13 +189,13 @@ def test_reject_requires_reason(client, auth, invoice_in_review):
     assert r.status_code == 200 and r.json()["status"] == "REJECTED"
 
 
-def test_rejection_withdraws_an_earlier_approval(client, auth, invoice_in_review, dispatcher, session):
+def test_rejection_withdraws_an_earlier_approval(client, auth, invoice_in_review, session):
     doc_id = invoice_in_review
     _resolve_flags(client, auth, doc_id, corrections={"iban": "SE45 5000 0000 0583 9825 7466"})
     assert client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("finance"),
                        json={}).status_code == 200
     run_id = client.post(f"/api/v1/documents/{doc_id}/reprocess", headers=auth("finance")).json()["id"]
-    process(run_id, dispatcher)
+    process(run_id)
 
     def published():
         single = client.get(f"/api/v1/integration/v1/documents/{doc_id}/result", headers=auth("integration"))
@@ -318,10 +318,10 @@ def _order_contract() -> bytes:
 
 @pytest.mark.parametrize("decision", ["correct", "reject"])
 def test_a_likely_missed_value_blocks_approval_and_its_label_is_not_published_as_a_source(
-    client, auth, dispatcher, production_model, decision
+    client, auth, production_model, decision
 ):
     r = upload(client, auth("finance"), "contract.pdf", data=_order_contract()).json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     doc_id = r["document"]["id"]
     results = _results(client, auth, doc_id)
     assert results["prediction"]["label"] == "contract"

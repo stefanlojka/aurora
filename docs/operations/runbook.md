@@ -123,7 +123,7 @@ The web container serves HTTPS on port 8443 when `infrastructure/tls/` holds `ce
 | `GET :8000/health/live` | process is up |
 | `GET :8000/health/ready` | database, broker and object storage reachable (used by the compose health check) |
 | Worker heartbeat metric | each worker updates `aurora_worker_last_heartbeat_timestamp` every 15 s, independent of traffic |
-| Container health of the workers, the scheduler and the backup service | a worker is healthy once Celery is ready and while its heartbeat is under 120 s old; the scheduler while it has ticked in the last 120 s; the backup service while the newest backup is under 36 h old, one is being written, or there is no key (`workers/healthcheck.py`, `workers/backup/healthcheck.py`). `make up` waits for all and fails if one can't start. Docker doesn't restart an unhealthy container. See why one is unhealthy with `docker inspect --format '{{json .State.Health}}' aurora-worker-ocr-1` |
+| Container health of the workers, the scheduler and the backup service | a worker is healthy once it has started its processes (OCR and inference: `workers/runner.py`; maintenance: Celery) and while its heartbeat is under 120 s old; the scheduler while it has ticked in the last 120 s; the backup service while the newest backup is under 36 h old, one is being written, or there is no key (`workers/healthcheck.py`, `workers/backup/healthcheck.py`). `make up` waits for all and fails if one can't start. Docker doesn't restart an unhealthy container. See why one is unhealthy with `docker inspect --format '{{json .State.Health}}' aurora-worker-ocr-1` |
 
 ## Logs
 
@@ -214,16 +214,16 @@ The alerts live in Prometheus only; a new one is emailed without further setup. 
 
 | Situation | What happens |
 |---|---|
-| Message lost (broker restart, dispatch failure after commit) | The reconciler (every 60 s) re-dispatches stages that have been `pending` for over 10 min. |
-| Worker crashes or is restarted mid-stage | The stage stays `running` until its lease (300 s, renewed every 100 s by a live worker) expires. The reconciler then re-dispatches it as a new attempt. |
-| OCR task hangs | The soft limit (600 s) interrupts it and the normal retry path applies. If it doesn't react, the child process is killed after 60 s more, its lease lapses (≤ 300 s), and the reconciler re-dispatches the stage. |
-| Inference thread hangs (a thread can't be killed) | Lease renewal stops after `stage_max_runtime_seconds` (900 s), the lease expires, and the stage is re-dispatched. The hung thread keeps running, and its late result is discarded by the attempt fence. |
+| A stage becomes ready | It is queued in the same transaction (`stage_executions.available_at`), so it can't be lost. The worker is woken by a notification after the commit, and looks every 5 s anyway (`AURORA_QUEUE_POLL_SECONDS`). A waiting stage out of the queue for over 10 min, which nothing should leave behind, is put back by the reconciler (every 60 s). |
+| Worker crashes or is restarted mid-stage | The stage stays `running` until its lease (300 s, renewed every 100 s by a live worker) expires. The reconciler then puts it back in the queue as a new attempt. |
+| OCR task hangs | The soft limit (600 s) interrupts it and the normal retry path applies. If it doesn't react, the worker runner kills the child process after 60 s more and starts another; the lease lapses (≤ 300 s), and the reconciler puts the stage back in the queue. |
+| Inference thread hangs (a thread can't be killed) | Lease renewal stops after `stage_max_runtime_seconds` (900 s), the lease expires, and the stage is put back in the queue. The hung thread keeps running, and its late result is discarded by the attempt fence. |
 | Object storage can't be reached | Documents wait: the stage is tried again after 5 s, 10 s and so on, at most every 5 min, for up to `AURORA_STORAGE_OUTAGE_WAIT_MINUTES` (60; 0 turns waiting off). The document's history shows `waiting for storage`. After that it goes to `FAILED`. Uploads get a 503 (`storage_unavailable`). |
 | Database can't be reached | Running attempts are lost and recovered like a worker crash. API requests get a 503 (`database_unavailable`). |
-| Queue (Redis) can't be reached | Uploads are accepted, and the reconciler sends their messages later. When Redis comes back, a Celery worker may stop with `Unrecoverable error: AttributeError`; Docker restarts it. |
+| Redis can't be reached | Documents are processed as usual: their queue is in the database. Only the maintenance jobs wait (until step 3 of the [job-queue plan](../architecture/postgres-job-queue.md)). When Redis comes back, the maintenance worker may stop with `Unrecoverable error: AttributeError`; Docker restarts it. |
 | Retryable error (timeout, model temporarily unavailable) | Backoff of 5 s · 2^(n−1), capped at 300 s, for at most 3 attempts. |
 | Permanent error (no text found, corrupt artifact, model integrity failure) or attempts exhausted | Run and document go to `FAILED` (dead letter) with the error recorded. |
-| Duplicate delivery | `begin_stage` sees the stage already succeeded or is leased, and skips it. |
+| Several workers look for work at once | Each takes a different stage (`SELECT … FOR UPDATE SKIP LOCKED`); a stage that has succeeded or is leased is never taken. |
 
 **Reprocessing.** Under *Admin → Failed runs*, select a run and choose **Reprocess**, or call `POST /api/v1/documents/{id}/reprocess`. Each reprocess creates a new run; earlier runs and their audit trail are kept. If the document was approved, its result stays published to integration clients until a new approval replaces it or a rejection withdraws it (`results.withdraw` in the audit log). To unpublish a wrong result: reprocess the document, then reject it. Integration clients that poll `/changes` are told at their next poll ([API](../api/README.md#polling-for-changes)).
 
@@ -327,7 +327,7 @@ Backups contain personal data, also when encrypted: include them in the retentio
 - **Operations gaps.**
   - Alert emails come from the same host: if the host, Docker or Grafana stops, nobody is told.
 - **Processing limits.**
-  - Both workers run the prefork pool, so task time limits are enforced (OCR 600 s soft, inference 60 s soft, each killed 60 s later). Startup fails if a kill time is not before `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
+  - Both workers run under `workers/runner.py`, which enforces the time limits (OCR 600 s soft, inference 60 s soft, each killed 60 s later). Startup fails if a kill time is not before `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
   - A hard-killed OCR task takes its Tesseract subprocess with it (`setpriv --pdeathsig`, Linux only; tested in CI).
   - Each inference child process holds its own copy of the model (`AURORA_INFERENCE_CONCURRENCY`, default 2). Mind the container memory limit when raising it or loading a larger model.
   - OCR throughput is set by `AURORA_OCR_CONCURRENCY` processes per container and by the number of containers (`--scale worker-ocr=N`).

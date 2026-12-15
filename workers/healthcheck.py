@@ -6,9 +6,10 @@
 Exits 0 when healthy, 1 otherwise. Only the standard library is used: this runs every few
 seconds, and importing Celery each time would cost more CPU than some workers use when idle.
 
-A worker's metrics endpoint starts when Celery reports it ready, so a worker that can't import
-its code, reach Redis or start its pool never becomes healthy. Afterwards the heartbeat shows that the
-main process runs; it doesn't show that a task can finish (the queue and stuck-run alerts do).
+A worker's metrics endpoint starts once its code is imported and its processes are started
+(workers/runner.py; for maintenance, when Celery reports it ready), so a worker that can't import its
+code never becomes healthy. Afterwards the heartbeat shows that the main process runs; it doesn't show
+that a stage can finish (the queue and stuck-run alerts do).
 """
 
 from __future__ import annotations

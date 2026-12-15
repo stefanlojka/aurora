@@ -124,7 +124,7 @@ def test_tesseract_dies_when_the_worker_process_is_killed(tmp_path):
         assert time.monotonic() < deadline and worker.poll() is None, "fake tesseract never started"
         time.sleep(0.05)
     tesseract_pid = int(pid_file.read_text())
-    worker.kill()  # what Celery does at the hard time limit
+    worker.kill()  # what the worker runner does at the hard time limit
     worker.wait()
     deadline = time.monotonic() + 10
     while _alive(tesseract_pid):

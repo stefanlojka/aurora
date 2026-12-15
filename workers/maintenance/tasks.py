@@ -10,7 +10,6 @@ from app.core.queue import (
     TASK_RECONCILE,
     TASK_REMOVE_ABANDONED_UPLOADS,
     TASK_REMOVE_OLD_RUN_FILES,
-    CeleryDispatcher,
     get_celery,
 )
 from app.core.storage import get_storage
@@ -29,7 +28,7 @@ PURGE_TIME_LIMIT_SECONDS = 1800
 def reconcile() -> dict:
     session = new_session()
     try:
-        return processing.reconcile(session, CeleryDispatcher(), get_settings())
+        return processing.reconcile(session, get_settings())
     finally:
         session.close()
 

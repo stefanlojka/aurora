@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import uuid
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import psycopg
@@ -12,7 +11,7 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.api.deps import dispatcher_dep, get_db, unqueued_db
+from app.api.deps import get_db, unqueued_db
 from app.audit.service import SYSTEM
 from app.core import db_roles
 from app.core.config import get_settings
@@ -28,19 +27,6 @@ from tests.integration.helpers import connected_as
 ROOT = Path(__file__).resolve().parents[2]
 PASSWORD = "Test-password-2026"
 pytestmark = pytest.mark.integration
-
-
-@dataclass
-class FakeDispatcher:
-    """Records dispatches instead of sending them to the broker."""
-
-    sent: list[tuple[str, str, int | None]] = field(default_factory=list)
-    fail: bool = False
-
-    def dispatch(self, task_name: str, run_id: str, countdown: int | None = None) -> None:
-        if self.fail:
-            raise ConnectionError("broker unavailable")
-        self.sent.append((task_name, run_id, countdown))
 
 
 def _plain_url(sqlalchemy_url: str) -> str:
@@ -99,11 +85,6 @@ def session(database):
     s.close()
 
 
-@pytest.fixture
-def dispatcher() -> FakeDispatcher:
-    return FakeDispatcher()
-
-
 @pytest.fixture(scope="session")
 def api_sessions(database):
     """Sessions of the API's restricted role, under a name of its own: a local deployment's role
@@ -120,7 +101,7 @@ def maintenance_sessions(database):
 
 
 @pytest.fixture
-def client(storage, dispatcher, api_sessions):
+def client(storage, api_sessions):
     """The API, connected to the database as its restricted role. The tests' own `session` is the
     owner's."""
     def restricted_db():
@@ -130,7 +111,6 @@ def client(storage, dispatcher, api_sessions):
     app = create_app()
     app.dependency_overrides[get_db] = restricted_db
     app.dependency_overrides[unqueued_db] = restricted_db
-    app.dependency_overrides[dispatcher_dep] = lambda: dispatcher
     with TestClient(app) as c:
         yield c
 

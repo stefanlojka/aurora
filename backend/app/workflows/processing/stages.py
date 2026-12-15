@@ -15,7 +15,6 @@ from app.audit.service import SYSTEM
 from app.core import metrics
 from app.core.config import Settings
 from app.core.db import utcnow
-from app.core.queue import TASK_INFERENCE, TASK_OCR, Dispatcher
 from app.documents.models import Document
 from app.documents.models import DocumentStatus as S
 from app.workflows import states
@@ -24,7 +23,6 @@ from app.workflows.models import ProcessingRun, StageExecution
 log = logging.getLogger(__name__)
 
 STAGES = ("ocr", "inference")
-STAGE_TASK = {"ocr": TASK_OCR, "inference": TASK_INFERENCE}
 STAGE_RUNNING_STATUS = {"ocr": S.OCR_RUNNING, "inference": S.INFERENCE_RUNNING}
 STAGE_RETRY_STATUS = {"ocr": S.QUEUED, "inference": S.OCR_COMPLETED}
 # Workers LISTEN here. A notification carries nothing: it only says to look in the table.
@@ -38,16 +36,6 @@ class StageTicket:
     stage: str
     attempt: int
     max_attempts: int
-
-
-def safe_dispatch(dispatcher: Dispatcher, task: str, run_id: uuid.UUID, countdown=None) -> bool:
-    """Dispatch after commit. Failure is tolerated: the reconciler re-dispatches."""
-    try:
-        dispatcher.dispatch(task, str(run_id), countdown=countdown)
-        return True
-    except Exception:  # broker unavailable
-        log.warning("dispatch failed, will be recovered by reconciler", extra={"run_id": str(run_id)})
-        return False
 
 
 def enqueue(session: Session, row: StageExecution, delay: float = 0.0) -> None:
@@ -86,6 +74,15 @@ def claim_next(session: Session, stage: str, settings: Settings) -> StageTicket 
             row.available_at = None
             session.commit()
         # Otherwise its run failed for good (committed): look for the next one.
+
+
+def ready_counts(session: Session) -> dict[str, int]:
+    """Stages a worker could take now, per stage (the backlog, for the metrics)."""
+    counts = dict(session.execute(
+        select(StageExecution.stage, func.count())
+        .where(StageExecution.status == "pending", StageExecution.available_at <= utcnow())
+        .group_by(StageExecution.stage)).all())
+    return {stage: counts.get(stage, 0) for stage in STAGES}
 
 
 def _lock_stage(session: Session, run_id: uuid.UUID, stage: str) -> StageExecution | None:
@@ -171,7 +168,7 @@ def renew_lease(session: Session, ticket: StageTicket, settings: Settings) -> bo
     """Extend the lease of a running attempt (worker heartbeat).
 
     Fenced by attempt number: returns False if this attempt no longer owns the
-    stage (lease expired and the work was re-dispatched), so the caller can stop.
+    stage (lease expired and the stage was put back in the queue), so the caller can stop.
     """
     result = session.execute(
         update(StageExecution)

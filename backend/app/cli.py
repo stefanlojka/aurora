@@ -16,7 +16,6 @@ from app.audit.service import SYSTEM
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.core.logging import configure_logging
-from app.core.queue import CeleryDispatcher
 from app.core.storage import StorageError, get_storage
 
 log = logging.getLogger("aurora.cli")
@@ -174,7 +173,7 @@ def reconcile(_: argparse.Namespace) -> int:
     from app.workflows import processing
 
     with session_scope() as session:
-        counts = processing.reconcile(session, CeleryDispatcher(), get_settings())
+        counts = processing.reconcile(session, get_settings())
     print(json.dumps(counts))
     return 0
 

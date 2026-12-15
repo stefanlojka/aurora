@@ -7,7 +7,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_principal, dispatcher_dep, get_db, settings_dep, storage_dep
+from app.api.deps import current_principal, get_db, settings_dep, storage_dep
 from app.api.schemas import (
     DeleteRequest,
     DocumentDetail,
@@ -28,7 +28,6 @@ from app.api.schemas import (
 )
 from app.core.config import Settings
 from app.core.errors import FileTooLarge, NotFound
-from app.core.queue import Dispatcher
 from app.core.storage import ObjectStorage, StorageError
 from app.documents import service as documents
 from app.identity.policy import Principal
@@ -52,7 +51,6 @@ def upload_document(
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
     storage: ObjectStorage = Depends(storage_dep),
-    dispatcher: Dispatcher = Depends(dispatcher_dep),
     settings: Settings = Depends(settings_dep),
 ) -> UploadResponse:
     """Upload a PDF or image. Processing is asynchronous: poll the status URL."""
@@ -60,7 +58,6 @@ def upload_document(
     document, run = processing.submit_document(
         session,
         storage,
-        dispatcher,
         settings,
         principal,
         data,
@@ -240,10 +237,9 @@ def reprocess(
     document_id: uuid.UUID,
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
-    dispatcher: Dispatcher = Depends(dispatcher_dep),
     settings: Settings = Depends(settings_dep),
 ) -> RunOut:
-    run = processing.reprocess(session, dispatcher, settings, principal, document_id)
+    run = processing.reprocess(session, settings, principal, document_id)
     return RunOut.model_validate(run)
 
 

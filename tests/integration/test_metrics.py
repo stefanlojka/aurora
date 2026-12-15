@@ -60,35 +60,44 @@ def test_a_status_without_documents_is_zero_again(client, auth):
 
 
 def test_everything_reachable(client, monkeypatch):
-    monkeypatch.setattr(system, "queue_depths", lambda: {"ocr": 3, "inference": 0})
+    monkeypatch.setattr(system, "ping_broker", lambda: True)
     found = scrape(client)
     assert [found[up(name)] for name in ("database", "queue", "storage")] == [1, 1, 1]
-    assert found['aurora_queue_depth{queue="ocr"}'] == 3
     assert found["aurora_oldest_pending_job_age_seconds"] == 0
+
+
+def test_the_backlog_is_the_stages_ready_for_a_worker(client, auth, session, monkeypatch):
+    """Counted in the job queue (the stage table): waiting for a retry or for OCR isn't ready."""
+    monkeypatch.setattr(system, "ping_broker", lambda: True)
+    for name in ("invoice-digital.pdf", "contract-service-agreement.pdf"):
+        assert upload(client, auth("admin"), name).status_code == 202
+    found = scrape(client)
+    assert (found['aurora_queue_depth{queue="ocr"}'], found['aurora_queue_depth{queue="inference"}']) == (2, 0)
 
 
 def test_the_counters_are_served_while_the_database_is_down(client, monkeypatch):
     """They hold the failed requests, which matter most now."""
-    monkeypatch.setattr(system, "queue_depths", lambda: {"ocr": 3})
+    monkeypatch.setattr(system, "ping_broker", lambda: True)
     client.get("/health/live")
     engine = create_engine("postgresql+psycopg://nobody:x@127.0.0.1:1/none")
     client.app.dependency_overrides[unqueued_db] = lambda: Session(engine)
     found = scrape(client)
     assert (found[up("database")], found[up("queue")]) == (0, 1)
-    assert found['aurora_queue_depth{queue="ocr"}'] == 3
-    assert not [name for name in found if name.startswith(("aurora_documents_by_status", "aurora_oldest"))]
+    assert not [name for name in found
+                if name.startswith(("aurora_documents_by_status", "aurora_oldest", "aurora_queue_depth"))]
     assert found['aurora_http_requests_total{method="GET",route="/health/live",status="200"}'] >= 1
 
 
-def test_the_backlog_is_left_out_while_the_queue_or_the_storage_is_down(client, monkeypatch):
+def test_the_backlog_is_counted_while_redis_or_the_storage_is_down(client, monkeypatch):
+    """It is in the database, not in Redis (until step 4 the maintenance jobs still need Redis)."""
     def refuse():
         raise redis.ConnectionError
 
-    monkeypatch.setattr(system, "queue_depths", refuse)
+    monkeypatch.setattr(system, "ping_broker", refuse)
     monkeypatch.setattr(ObjectStorage, "ping", lambda self: False)
     found = scrape(client)
     assert [found[up(name)] for name in ("database", "queue", "storage")] == [1, 0, 0]
-    assert not [name for name in found if name.startswith("aurora_queue_depth")]
+    assert found['aurora_queue_depth{queue="ocr"}'] == 0
     assert found[status("FAILED")] == 0
 
 

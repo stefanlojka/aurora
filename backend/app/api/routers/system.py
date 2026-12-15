@@ -14,11 +14,11 @@ from sqlalchemy.orm import Session
 from app.api.deps import current_principal, get_db, unqueued_db
 from app.core import metrics
 from app.core.db import get_engine, utcnow
-from app.core.queue import ping_broker, queue_depths
+from app.core.queue import ping_broker
 from app.core.storage import get_storage
 from app.documents.models import Document, DocumentStatus
 from app.identity.policy import Principal
-from app.workflows import queries
+from app.workflows import processing, queries
 from app.workflows.schemas import DOCUMENT_TYPES
 
 log = logging.getLogger(__name__)
@@ -75,7 +75,7 @@ class _State:
     def collect(self) -> Iterator[GaugeMetricFamily]:
         reachable = GaugeMetricFamily(
             "aurora_dependency_up", "Whether the API can reach it (1) or not (0)", labels=["dependency"])
-        for name, read in (("database", self._documents), ("queue", self._queues)):
+        for name, read in (("database", self._documents), ("queue", self._broker)):
             try:
                 yield from read()
                 reachable.add_metric([name], 1)
@@ -97,13 +97,18 @@ class _State:
         age = GaugeMetricFamily(
             "aurora_oldest_pending_job_age_seconds", "Age of the oldest unfinished processing run",
             value=max((utcnow() - oldest).total_seconds(), 0) if oldest else 0)
-        return [by_status, age]
+        waiting = GaugeMetricFamily("aurora_queue_depth", "Stages ready for a worker that none has taken yet",
+                                    labels=["queue"])
+        for stage, ready in processing.ready_counts(self._session).items():
+            waiting.add_metric([stage], ready)
+        return [by_status, age, waiting]
 
-    def _queues(self) -> list[GaugeMetricFamily]:
-        waiting = GaugeMetricFamily("aurora_queue_depth", "Messages waiting in the broker", labels=["queue"])
-        for queue, depth in queue_depths().items():
-            waiting.add_metric([queue], depth)
-        return [waiting]
+    @staticmethod
+    def _broker() -> list[GaugeMetricFamily]:
+        """Redis, which Celery still needs for the maintenance jobs (until step 3)."""
+        if not ping_broker():
+            raise redis.RedisError("no answer")
+        return []
 
 
 @router.get("/api/v1/overview", tags=["overview"])

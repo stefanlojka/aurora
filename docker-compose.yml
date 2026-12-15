@@ -75,6 +75,9 @@ x-settings: &settings
   AURORA_OCR_TIMEOUT_SECONDS:
   AURORA_OCR_TASK_TIMEOUT_SECONDS:
   AURORA_INFERENCE_TIMEOUT_SECONDS:
+  AURORA_OCR_CONCURRENCY:
+  AURORA_INFERENCE_CONCURRENCY:
+  AURORA_QUEUE_POLL_SECONDS:
   AURORA_OCR_RENDER_DPI:
   AURORA_OCR_LANGUAGE:
   AURORA_OCR_SECOND_LANGUAGE:
@@ -88,7 +91,7 @@ x-settings: &settings
   AURORA_RETENTION_DAYS:
   AURORA_OLD_RUN_FILES_DAYS:
 
-# Healthy once Celery is ready and its heartbeat is recent (workers/healthcheck.py), so
+# Healthy once the worker has started and its heartbeat is recent (workers/healthcheck.py), so
 # `make up` fails when a worker can't start. Docker doesn't restart an unhealthy container;
 # the AuroraWorkerHeartbeatStale alert reports one that stops later.
 x-worker-health: &worker-health
@@ -263,7 +266,6 @@ services:
     image: aurora/worker-ocr:local
     environment:
       <<: *settings
-      AURORA_OCR_CONCURRENCY:
       # Least-privilege role (backend/app/core/db_roles.py), created by `init`.
       AURORA_DATABASE_URL: postgresql+psycopg://aurora_ocr:${AURORA_OCR_DB_PASSWORD:?set AURORA_OCR_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
       AURORA_REDIS_URL: redis://aurora-ocr:${AURORA_OCR_REDIS_PASSWORD}@redis:6379/0
@@ -272,8 +274,8 @@ services:
       AURORA_S3_SECRET_KEY: ${AURORA_OCR_S3_SECRET_KEY:?set AURORA_OCR_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-worker-ocr
       WORKER_METRICS_PORT: "9101"
-    # Prefork pool, started by the image's CMD (workers/start-prefork.sh ocr).
-    # A task killed at its hard time limit takes its Tesseract with it (setpriv --pdeathsig,
+    # Child processes under time limits, started by the image's CMD (workers/runner.py ocr).
+    # A stage killed at its hard time limit takes its Tesseract with it (setpriv --pdeathsig,
     # ml/preprocessing/ocr.py); init: reaps what is left.
     init: true
     healthcheck: *worker-health
@@ -290,7 +292,6 @@ services:
     image: aurora/worker-inference:local
     environment:
       <<: *settings
-      AURORA_INFERENCE_CONCURRENCY:
       AURORA_DATABASE_URL: postgresql+psycopg://aurora_inference:${AURORA_INFERENCE_DB_PASSWORD:?set AURORA_INFERENCE_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
       AURORA_REDIS_URL: redis://aurora-inference:${AURORA_INFERENCE_REDIS_PASSWORD}@redis:6379/0
       AURORA_S3_ENDPOINT_URL: http://minio:9000
@@ -298,7 +299,7 @@ services:
       AURORA_S3_SECRET_KEY: ${AURORA_INFERENCE_S3_SECRET_KEY:?set AURORA_INFERENCE_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-worker-inference
       WORKER_METRICS_PORT: "9102"
-    # Prefork pool, started by the image's CMD (workers/start-prefork.sh inference).
+    # Child processes under time limits, started by the image's CMD (workers/runner.py inference).
     # The maintenance worker and the scheduler below use the same image with other commands.
     healthcheck: *worker-health
     depends_on:

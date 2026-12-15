@@ -1,15 +1,13 @@
-"""Task queue configuration and dispatch.
+"""Celery, for the maintenance jobs only (until step 3 of docs/architecture/postgres-job-queue.md).
 
-The business application dispatches work *by task name* so that it never imports
-worker code (an import-linter contract enforces this). Each worker type consumes
-its own queue and can be scaled and deployed independently.
+OCR and inference no longer go through it: their queue is the stage table
+(`app.workflows.processing.enqueue` and `claim_next`). Celery beat still sends the
+maintenance jobs to the `maintenance` queue, which the maintenance worker consumes.
 """
 
 from __future__ import annotations
 
-import logging
 from functools import lru_cache
-from typing import Protocol
 
 from celery import Celery
 from celery.schedules import crontab
@@ -17,22 +15,14 @@ from kombu import Queue
 
 from app.core.config import get_settings
 
-log = logging.getLogger(__name__)
-
-QUEUE_OCR = "ocr"
-QUEUE_INFERENCE = "inference"
 QUEUE_MAINTENANCE = "maintenance"
 
-TASK_OCR = "aurora.ocr.run"
-TASK_INFERENCE = "aurora.inference.run"
 TASK_RECONCILE = "aurora.maintenance.reconcile"
 TASK_PURGE_EXPIRED = "aurora.maintenance.purge_expired"
 TASK_REMOVE_OLD_RUN_FILES = "aurora.maintenance.remove_old_run_files"
 TASK_REMOVE_ABANDONED_UPLOADS = "aurora.maintenance.remove_abandoned_uploads"
 
 TASK_ROUTES = {
-    TASK_OCR: {"queue": QUEUE_OCR},
-    TASK_INFERENCE: {"queue": QUEUE_INFERENCE},
     TASK_RECONCILE: {"queue": QUEUE_MAINTENANCE},
     TASK_PURGE_EXPIRED: {"queue": QUEUE_MAINTENANCE},
     TASK_REMOVE_OLD_RUN_FILES: {"queue": QUEUE_MAINTENANCE},
@@ -45,7 +35,7 @@ def get_celery() -> Celery:
     settings = get_settings()
     celery = Celery("aurora", broker=settings.redis_url)
     celery.conf.update(
-        task_queues=[Queue(QUEUE_OCR), Queue(QUEUE_INFERENCE), Queue(QUEUE_MAINTENANCE)],
+        task_queues=[Queue(QUEUE_MAINTENANCE)],
         task_routes=TASK_ROUTES,
         task_serializer="json",
         accept_content=["json"],
@@ -98,25 +88,6 @@ def get_celery() -> Celery:
         },
     )
     return celery
-
-
-class Dispatcher(Protocol):
-    def dispatch(self, task_name: str, run_id: str, *, countdown: float | None = None) -> None:
-        ...
-
-
-class CeleryDispatcher:
-    def dispatch(self, task_name: str, run_id: str, *, countdown: float | None = None) -> None:
-        get_celery().send_task(task_name, args=[run_id], countdown=countdown)
-        log.info("job dispatched", extra={"task": task_name, "run_id": run_id})
-
-
-def queue_depths() -> dict[str, int]:
-    """Number of messages waiting in each broker queue (Redis list length)."""
-    import redis
-
-    client = redis.Redis.from_url(get_settings().redis_url, socket_timeout=2)
-    return {q: int(client.llen(q)) for q in (QUEUE_OCR, QUEUE_INFERENCE, QUEUE_MAINTENANCE)}
 
 
 def ping_broker() -> bool:

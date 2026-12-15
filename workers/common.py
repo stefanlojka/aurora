@@ -2,7 +2,8 @@
 
 Long-running work (OCR, inference) happens *outside* database transactions; the
 processing service is called only to claim the stage, record the result or record
-the failure, each in its own short transaction.
+the failure, each in its own short transaction. `stage_job` describes such a worker
+for workers/runner.py.
 """
 
 from __future__ import annotations
@@ -11,24 +12,25 @@ import logging
 import os
 import threading
 import time
-import uuid
 from collections.abc import Callable
 from datetime import timedelta
 from typing import TypeVar
 
-from celery.exceptions import SoftTimeLimitExceeded
+import psycopg
 from celery.signals import setup_logging, worker_process_init, worker_process_shutdown
 from prometheus_client import multiprocess, start_http_server
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.core import metrics
-from app.core.config import get_settings
+from app.core.config import TASK_KILL_GRACE_SECONDS, get_settings
 from app.core.db import get_session_factory
 from app.core.logging import configure_logging
-from app.core.queue import CeleryDispatcher
 from app.core.storage import StorageError, StorageUnreachable
 from app.workflows import processing
 from app.workflows.processing import StageTicket
+from app.workflows.processing.stages import STAGE_CHANNEL
+from workers.runner import Job, StageTimeLimit
 
 log = logging.getLogger("aurora.worker")
 T = TypeVar("T")
@@ -45,7 +47,7 @@ class RetryableError(Exception):
 
 
 def install_logging(service: str) -> None:
-    """Use AURORA's JSON logging in a Celery process (worker or beat).
+    """Use AURORA's JSON logging in a Celery process (the maintenance worker or beat).
 
     Connecting to `setup_logging` makes Celery skip its own logging configuration,
     so its records (task received/succeeded, beat schedule) are JSON as well.
@@ -110,7 +112,7 @@ def classify_error(exc: BaseException) -> tuple[bool, str]:
         return retryable_attr, str(exc)[:500]
     if isinstance(exc, PermanentError):
         return False, str(exc)[:500]
-    if isinstance(exc, RetryableError | StorageError | SoftTimeLimitExceeded | TimeoutError |
+    if isinstance(exc, RetryableError | StorageError | StageTimeLimit | TimeoutError |
                   ConnectionError):
         return True, f"{type(exc).__name__}: {str(exc)[:300]}"
     # Unknown errors are retried; retries are bounded so this cannot loop forever.
@@ -159,24 +161,80 @@ class LeaseRenewer(threading.Thread):
         self._stopped.set()
 
 
-def run_stage(
-    run_id: str,
+class Notifications:
+    """Waits for a stage's NOTIFY (app.workflows.processing.enqueue) on a connection of its own.
+
+    If the connection can't be made or drops, it waits the time given and says nothing came: the
+    worker then looks in the queue as it does after every poll interval.
+    """
+
+    def __init__(self, stage: str) -> None:
+        self.channel = STAGE_CHANNEL[stage]
+        self.url = make_url(get_settings().database_url).set(drivername="postgresql").render_as_string(
+            hide_password=False)
+        self.connection: psycopg.Connection | None = None
+
+    def wait(self, seconds: float) -> bool:
+        try:
+            if self.connection is None or self.connection.closed:
+                self.connection = psycopg.connect(self.url, autocommit=True, connect_timeout=5)
+                self.connection.execute(f"LISTEN {self.channel}")  # a fixed name, never user input
+            return any(True for _ in self.connection.notifies(timeout=seconds, stop_after=1))
+        except psycopg.Error as exc:
+            log.warning("can't listen for new work; looking in the queue instead",
+                        extra={"channel": self.channel, "error": type(exc).__name__})
+            if self.connection is not None:
+                self.connection.close()
+            self.connection = None
+            time.sleep(seconds)
+            return False
+
+
+def claim(stage: str) -> StageTicket | None:
+    session = new_session()
+    try:
+        return processing.claim_next(session, stage, get_settings())
+    finally:
+        session.close()
+
+
+def stage_job(
     stage: str,
-    task_name: str,
+    service: str,
+    work: Callable[[StageTicket], T],
+    complete: Callable[[Session, StageTicket, T], bool],
+    *,
+    soft_limit: float,
+    processes: int,
+) -> Job:
+    """A worker that takes `stage` from the queue and runs it under `soft_limit`."""
+
+    def start() -> Callable[[float], bool]:
+        configure_logging(service, get_settings().log_level)
+        return Notifications(stage).wait
+
+    return Job(
+        service=service,
+        processes=processes,
+        soft_limit=soft_limit,
+        hard_limit=soft_limit + TASK_KILL_GRACE_SECONDS,
+        take=lambda: claim(stage),
+        run=lambda ticket: run_stage(ticket, work, complete, service),
+        poll_seconds=get_settings().queue_poll_seconds,
+        start=start,
+    )
+
+
+def run_stage(
+    ticket: StageTicket,
     work: Callable[[StageTicket], T],
     complete: Callable[[Session, StageTicket, T], bool],
     service: str,
 ) -> str:
+    """Run one claimed attempt: the work, then its result or its failure."""
     settings = get_settings()
     metrics.WORKER_HEARTBEAT.labels(worker=service).set_to_current_time()
-    session = new_session()
-    try:
-        ticket = processing.begin_stage(session, uuid.UUID(run_id), stage, settings)
-    finally:
-        session.close()
-    if ticket is None:
-        return "skipped"
-
+    stage, run_id = ticket.stage, str(ticket.run_id)
     started = time.perf_counter()
     log.info("stage started", extra={"stage": stage, "run_id": run_id, "attempt": ticket.attempt})
     renewer = LeaseRenewer(ticket, settings.stage_lease_seconds / 3, settings.stage_max_runtime_seconds)
@@ -202,10 +260,7 @@ def run_stage(
             )
         finally:
             session.close()
-        if delay is not None:
-            processing.safe_dispatch(CeleryDispatcher(), task_name, ticket.run_id, countdown=delay)
-            return "retry_scheduled"
-        return "failed"
+        return "failed" if delay is None else "retry_scheduled"
 
     renewer.stop()
     session = new_session()

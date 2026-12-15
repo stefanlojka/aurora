@@ -64,7 +64,8 @@ def test_a_process_that_never_answers_is_killed(stack):
         assert stack.finish(document, RECOVERY)["status"] == "IN_REVIEW"
         assert stack.ocr(document) == Stage("succeeded", 2)
         # Killed 60 s after the limit, long after another process has done the work.
-        wait_until(lambda: stack.log_entries("worker-ocr", f"pid:{pid} exited with 'signal 9 (SIGKILL)'"),
+        wait_until(lambda: [line for line in compose("logs", "--no-log-prefix", "worker-ocr").splitlines()
+                            if "killed at its hard time limit" in line and f'"pid": {pid}' in line],
                    120, "the frozen process to be killed")
         stack.assert_consistent(document, pages=6)
 
@@ -88,7 +89,7 @@ def test_a_document_that_takes_too_long_fails_with_the_reason(stack):
         document = stack.in_ocr()
         failed = stack.finish(document, 90)
         assert failed["status"] == "FAILED"
-        assert "SoftTimeLimitExceeded" in failed["failure_reason"]
+        assert "StageTimeLimit" in failed["failure_reason"]
         assert stack.ocr(document) == Stage("failed", 3)
     stack.reprocess(document)
     assert stack.finish(document, 90)["status"] == "IN_REVIEW"

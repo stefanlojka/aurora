@@ -1,12 +1,12 @@
 #!/bin/sh
-# Start a Celery worker (ocr, inference or maintenance) with the prefork pool.
+# Start the Celery maintenance worker with the prefork pool.
 #
-# Usage: start-prefork.sh <ocr|inference|maintenance> [extra celery args]
+# Usage: start-prefork.sh maintenance [extra celery args]
 #
-# Why prefork: it is the only pool in which Celery enforces task time limits (a hung
-# native call is killed instead of occupying a worker thread forever), and each
-# concurrent task gets its own process, so a crash or heap corruption in a native
-# library cannot take down a sibling task.
+# Only the maintenance jobs still run on Celery; the OCR and inference workers run under
+# workers/runner.py, and step 3 of docs/architecture/postgres-job-queue.md moves these too.
+#
+# Why prefork: it is the only pool in which Celery enforces task time limits.
 #
 # Metrics: counters are incremented in the child processes, so prometheus_client runs in
 # multiprocess mode. The directory is wiped at start so stale files from a previous run
@@ -18,18 +18,12 @@
 set -eu
 
 case "${1:-}" in
-    ocr)
-        app=workers.ocr.app; queues=ocr; node=ocr
-        concurrency="${AURORA_OCR_CONCURRENCY:-2}" ;;
-    inference)
-        app=workers.inference.app; queues=inference; node=inference
-        concurrency="${AURORA_INFERENCE_CONCURRENCY:-2}" ;;
     maintenance)
         # Two processes, so the reconciler (every 60 s) isn't held up by a long purge.
         app=workers.maintenance.app; queues=maintenance; node=maintenance
         concurrency=2 ;;
     *)
-        echo "usage: $0 <ocr|inference|maintenance> [celery args]" >&2
+        echo "usage: $0 maintenance [celery args]" >&2
         exit 64 ;;
 esac
 shift

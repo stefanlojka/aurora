@@ -1,9 +1,8 @@
-"""Recover runs whose messages were lost or whose worker died."""
+"""Recover stages whose worker died, and stages left out of the queue."""
 
 from __future__ import annotations
 
 import logging
-import uuid
 from datetime import timedelta
 
 from sqlalchemy import select
@@ -12,24 +11,22 @@ from sqlalchemy.orm import Session
 from app.audit.service import SYSTEM
 from app.core.config import Settings
 from app.core.db import utcnow
-from app.core.queue import Dispatcher
 from app.documents.models import Document
 from app.workflows import states
 from app.workflows.models import ProcessingRun, StageExecution
-from app.workflows.processing.stages import STAGE_RETRY_STATUS, STAGE_TASK, enqueue, fail_run, safe_dispatch
+from app.workflows.processing.stages import STAGE_RETRY_STATUS, enqueue, fail_run
 
 log = logging.getLogger(__name__)
 
 
-def reconcile(session: Session, dispatcher: Dispatcher, settings: Settings) -> dict[str, int]:
-    """Recover runs whose messages were lost or whose worker died.
+def reconcile(session: Session, settings: Settings) -> dict[str, int]:
+    """Put stages whose worker died back in the queue, or fail them after their last attempt.
 
-    Safe to run concurrently with workers: it only re-dispatches; `begin_stage`
+    Safe to run concurrently with workers: it only makes stages ready; `claim_next`
     decides under a lock whether the work is actually executed.
     """
     now = utcnow()
     stale_before = now - timedelta(minutes=settings.stuck_run_minutes)
-    redispatch: list[tuple[str, uuid.UUID]] = []
     counts = {"expired_leases": 0, "stale_pending": 0, "failed": 0}
 
     expired = session.scalars(
@@ -55,7 +52,6 @@ def reconcile(session: Session, dispatcher: Dispatcher, settings: Settings) -> d
             enqueue(session, row)
             states.transition(session, document, STAGE_RETRY_STATUS[row.stage], SYSTEM,
                               reason="worker lease expired")
-            redispatch.append((STAGE_TASK[row.stage], row.run_id))
             counts["expired_leases"] += 1
 
     pending = session.scalars(
@@ -63,6 +59,7 @@ def reconcile(session: Session, dispatcher: Dispatcher, settings: Settings) -> d
         .join(ProcessingRun, ProcessingRun.id == StageExecution.run_id)
         .where(
             StageExecution.status == "pending",
+            StageExecution.available_at.is_(None),
             StageExecution.updated_at < stale_before,
             ProcessingRun.status.in_(["queued", "running"]),
         )
@@ -77,15 +74,11 @@ def reconcile(session: Session, dispatcher: Dispatcher, settings: Settings) -> d
             )
             if ocr is None or ocr.status != "succeeded":
                 continue
-        if row.available_at is None:
-            enqueue(session, row)  # a stage left out of the queue, e.g. by an older version
+        enqueue(session, row)  # left out of the queue, e.g. by an older version or by hand
         row.updated_at = now
-        redispatch.append((STAGE_TASK[row.stage], row.run_id))
         counts["stale_pending"] += 1
 
     session.commit()
-    for task, run_id in redispatch:
-        safe_dispatch(dispatcher, task, run_id)
     if any(counts.values()):
         log.info("reconciliation completed", extra=counts)
     return counts

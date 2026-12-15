@@ -12,7 +12,6 @@ from app.audit.service import SYSTEM
 from app.core import metrics
 from app.core.config import Settings
 from app.core.db import utcnow
-from app.core.queue import TASK_INFERENCE, Dispatcher
 from app.documents.models import Document
 from app.documents.models import DocumentStatus as S
 from app.workflows import review, states, validation
@@ -26,13 +25,11 @@ from app.workflows.models import (
     ValidationResult,
 )
 from app.workflows.processing.routing import VENDOR_UNLABELLED, Routing, route
-from app.workflows.processing.stages import StageTicket, enqueue, fenced_stage, finish_stage, safe_dispatch
+from app.workflows.processing.stages import StageTicket, enqueue, fenced_stage, finish_stage
 from app.workflows.schemas import fields_for
 
 
-def complete_ocr(
-    session: Session, dispatcher: Dispatcher, ticket: StageTicket, output: OcrOutput
-) -> bool:
+def complete_ocr(session: Session, ticket: StageTicket, output: OcrOutput) -> bool:
     row = fenced_stage(session, ticket)
     if row is None:
         return False
@@ -79,7 +76,6 @@ def complete_ocr(
         },
     )
     session.commit()
-    safe_dispatch(dispatcher, TASK_INFERENCE, ticket.run_id)
     return True
 
 

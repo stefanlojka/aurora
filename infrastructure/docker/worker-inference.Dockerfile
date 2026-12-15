@@ -14,7 +14,7 @@ COPY ml ./ml
 COPY workers ./workers
 RUN pip install -c constraints.txt ".[inference]"
 USER aurora
-CMD ["/app/workers/start-prefork.sh", "inference"]
+CMD ["python", "-m", "workers.runner", "inference"]
 
 FROM worker AS ops
 USER root

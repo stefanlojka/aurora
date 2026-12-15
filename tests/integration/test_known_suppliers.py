@@ -46,7 +46,7 @@ def worker(database, monkeypatch):
 
 
 @pytest.fixture
-def receive(client, auth, dispatcher, production_model, worker):
+def receive(client, auth, production_model, worker):
     """Upload and process an invoice with the vendor in its letterhead; returns the document's id."""
     numbers = itertools.count(1001)
 
@@ -62,7 +62,7 @@ def receive(client, auth, dispatcher, production_model, worker):
         page.save()
         r = upload(client, auth("reviewer"), "invoice.pdf", group, pdf.getvalue())
         assert r.status_code == 202, r.text
-        run_ocr(r.json()["run_id"], dispatcher)
+        run_ocr(r.json()["run_id"])
         infer(worker, r.json()["run_id"])
         return r.json()["document"]["id"]
     return make
@@ -77,11 +77,11 @@ def infer(worker, run_id: str) -> None:
 
 
 @pytest.fixture
-def reprocess(client, auth, dispatcher, worker):
+def reprocess(client, auth, worker):
     def make(doc_id: str) -> None:
         r = client.post(f"/api/v1/documents/{doc_id}/reprocess", headers=auth("admin"))
         assert r.status_code == 202, r.text
-        run_ocr(r.json()["id"], dispatcher)
+        run_ocr(r.json()["id"])
         infer(worker, r.json()["id"])
     return make
 

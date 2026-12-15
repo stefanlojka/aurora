@@ -59,7 +59,7 @@ def inference_sessions(database, monkeypatch):
         yield factory
 
 
-def test_the_ocr_stage_runs_as_the_restricted_role(client, auth, dispatcher, ocr_sessions, session):
+def test_the_ocr_stage_runs_as_the_restricted_role(client, auth, ocr_sessions, session):
     r = upload(client, auth("reviewer"), "medical-certificate-scan.pdf", access_group="social-services").json()
     run_id = uuid.UUID(r["run_id"])
     with ocr_sessions() as s:
@@ -69,7 +69,7 @@ def test_the_ocr_stage_runs_as_the_restricted_role(client, auth, dispatcher, ocr
         assert processing.renew_lease(s, ticket, get_settings())
     output = ocr_tasks.extract_text(ticket)
     with ocr_sessions() as s:
-        assert processing.complete_ocr(s, dispatcher, ticket, output)
+        assert processing.complete_ocr(s, ticket, output)
 
     document = session.get(Document, uuid.UUID(r["document"]["id"]))
     assert document.status == "OCR_COMPLETED"
@@ -105,18 +105,18 @@ def _run_inference(factory, run_id: str, settings=None, change=None) -> bool:
 
 
 def test_the_inference_stage_runs_as_the_restricted_role(
-        client, auth, dispatcher, production_model, inference_sessions, session):
+        client, auth, production_model, inference_sessions, session):
     r = upload(client, auth("reviewer"), "invoice-digital.pdf").json()
-    run_ocr(r["run_id"], dispatcher)
+    run_ocr(r["run_id"])
     assert _run_inference(inference_sessions, r["run_id"])
     assert session.get(Document, uuid.UUID(r["document"]["id"])).status == "IN_REVIEW"
     assert session.scalar(select(func.count()).select_from(ExtractedField)) > 0
 
 
 def test_a_failed_inference_attempt_is_recorded_as_the_restricted_role(
-        client, auth, dispatcher, inference_sessions, session):
+        client, auth, inference_sessions, session):
     r = upload(client, auth("reviewer"), "invoice-digital.pdf").json()
-    run_ocr(r["run_id"], dispatcher)
+    run_ocr(r["run_id"])
     with inference_sessions() as s:
         ticket = processing.begin_stage(s, uuid.UUID(r["run_id"]), "inference", get_settings())
     with inference_sessions() as s:
@@ -132,10 +132,10 @@ def _certain(output) -> None:
 
 
 def test_auto_approval_works_only_with_the_grants_its_setting_adds(
-        client, auth, database, dispatcher, production_model, inference_sessions, session, monkeypatch):
+        client, auth, database, production_model, inference_sessions, session, monkeypatch):
     on = get_settings().model_copy(update={"auto_approve_straight_through": True})
     r = upload(client, auth("reviewer"), "contract-service-agreement.pdf").json()
-    run_ocr(r["run_id"], dispatcher)
+    run_ocr(r["run_id"])
     with pytest.raises(ProgrammingError, match="permission denied"):
         _run_inference(inference_sessions, r["run_id"], on, _certain)
     assert session.scalar(select(func.count()).select_from(ApprovedResult)) == 0
@@ -152,7 +152,7 @@ def test_auto_approval_works_only_with_the_grants_its_setting_adds(
 
 
 def test_stuck_runs_are_recovered_as_the_maintenance_role(
-        client, auth, dispatcher, maintenance_sessions, session):
+        client, auth, maintenance_sessions, session):
     retried = upload(client, auth("reviewer"), "invoice-digital.pdf").json()["run_id"]
     given_up = upload(client, auth("reviewer"), "contract-service-agreement.pdf").json()["run_id"]
     for run_id in (retried, given_up):
@@ -163,14 +163,14 @@ def test_stuck_runs_are_recovered_as_the_maintenance_role(
                     .values(attempts=StageExecution.max_attempts))
     session.commit()
     with maintenance_sessions() as s:
-        counts = processing.reconcile(s, dispatcher, get_settings())
+        counts = processing.reconcile(s, get_settings())
     assert (counts["expired_leases"], counts["failed"]) == (1, 1)
 
 
 def test_expired_documents_are_deleted_as_the_maintenance_role(
-        client, auth, dispatcher, production_model, maintenance_sessions, session, storage):
+        client, auth, production_model, maintenance_sessions, session, storage):
     r = upload(client, auth("admin"), "contract-service-agreement.pdf").json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     document_id = uuid.UUID(r["document"]["id"])
     r = client.post(f"/api/v1/documents/{document_id}/review/reject", headers=auth("admin"),
                     json={"reason": "a reason that names Someone"})

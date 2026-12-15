@@ -14,7 +14,6 @@ from sqlalchemy import func, select, update
 from app.audit.models import AuditEvent
 from app.core.config import Settings, get_settings
 from app.core.db import utcnow
-from app.core.queue import TASK_INFERENCE, TASK_OCR
 from app.core.storage import ocr_artifact_key
 from app.documents.models import Document
 from app.workflows import processing
@@ -49,14 +48,14 @@ def _stage(session, run_id, stage) -> StageExecution:
 # ---------------------------------------------------------------------------
 
 
-def test_upload_stores_original_and_dispatches_after_commit(client, auth, dispatcher, session, storage):
+def test_upload_stores_original_and_queues_its_ocr(client, auth, session, storage):
     r = upload(client, auth("finance"), "invoice-digital.pdf")
     assert r.status_code == 202, r.text
     body = r.json()
     doc = session.get(Document, uuid.UUID(body["document"]["id"]))
     assert doc.status == "QUEUED" and doc.access_group == "finance"
     assert storage.get(storage.buckets.originals, doc.storage_key) == sample("invoice-digital.pdf")
-    assert dispatcher.sent == [(TASK_OCR, body["run_id"], None)]
+    assert _stage(session, body["run_id"], "ocr").available_at is not None
     assert body["status_url"].endswith(body["document"]["id"])
 
 
@@ -73,42 +72,13 @@ def test_duplicate_upload_returns_existing_document(client, auth):
     ("invalid/corrupt.pdf", 422), ("invalid/encrypted.pdf", 415),
     ("invalid/notes.txt", 415), ("invalid/renamed-text.pdf", 415),
 ])
-def test_invalid_uploads_are_rejected_and_audited(client, auth, session, dispatcher, name, status):
+def test_invalid_uploads_are_rejected_and_audited(client, auth, session, name, status):
     r = upload(client, auth("finance"), name)
     assert r.status_code == status, r.text
-    assert dispatcher.sent == []
     assert session.scalar(select(Document)) is None
+    assert session.scalar(select(StageExecution)) is None
     event = session.scalar(select(AuditEvent).where(AuditEvent.action == "document.upload"))
     assert event.outcome == "rejected"
-
-
-def test_broker_outage_does_not_lose_the_upload(client, auth, dispatcher, session):
-    dispatcher.fail = True
-    r = upload(client, auth("finance"), "invoice-digital.pdf")
-    assert r.status_code == 202  # accepted: the work is recorded in the database
-    run_id = r.json()["run_id"]
-    dispatcher.fail = False
-    # Age the pending stage beyond the stuck threshold, then reconcile.
-    session.execute(update(StageExecution).values(updated_at=utcnow() - timedelta(hours=1)))
-    session.commit()
-    counts = processing.reconcile(session, dispatcher, get_settings())
-    assert counts["stale_pending"] == 1
-    assert dispatcher.sent == [(TASK_OCR, run_id, None)]
-
-
-def test_a_lost_inference_message_is_sent_again(client, auth, dispatcher, session):
-    """The broker fails between the stages: the OCR result is kept, inference is sent again."""
-    run_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["run_id"]
-    dispatcher.fail = True
-    assert run_ocr(run_id, dispatcher) is not None
-    dispatcher.fail = False
-    dispatcher.sent.clear()
-    assert run_ocr(run_id, dispatcher) is None  # OCR isn't repeated if its message comes twice
-    session.execute(update(StageExecution).values(updated_at=utcnow() - timedelta(hours=1)))
-    session.commit()
-    counts = processing.reconcile(session, dispatcher, get_settings())
-    assert counts == {"expired_leases": 0, "stale_pending": 1, "failed": 0}
-    assert dispatcher.sent == [(TASK_INFERENCE, run_id, None)]
 
 
 # ---------------------------------------------------------------------------
@@ -116,11 +86,10 @@ def test_a_lost_inference_message_is_sent_again(client, auth, dispatcher, sessio
 # ---------------------------------------------------------------------------
 
 
-def test_born_digital_invoice_is_processed_end_to_end(client, auth, dispatcher, session, production_model):
+def test_born_digital_invoice_is_processed_end_to_end(client, auth, session, production_model):
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
     doc_id, run_id = r["document"]["id"], r["run_id"]
-    process(run_id, dispatcher)
-    assert (TASK_INFERENCE, run_id, None) in dispatcher.sent
+    process(run_id)
 
     # Governance default: a human approves every result, even confident ones.
     assert _status(session, doc_id) == "IN_REVIEW"
@@ -147,9 +116,9 @@ def test_born_digital_invoice_is_processed_end_to_end(client, auth, dispatcher, 
         assert expected in actions
 
 
-def test_audit_events_of_a_run_are_written_in_order(client, auth, dispatcher, session, production_model):
+def test_audit_events_of_a_run_are_written_in_order(client, auth, session, production_model):
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     events = session.scalars(select(AuditEvent).where(
         AuditEvent.resource_id == r["document"]["id"]).order_by(AuditEvent.id)).all()
     shown = [e.details["to"] if e.action == "document.status_changed" else e.action for e in events]
@@ -162,9 +131,9 @@ def test_audit_events_of_a_run_are_written_in_order(client, auth, dispatcher, se
 
 
 @pytest.mark.ocr
-def test_scanned_image_goes_through_tesseract(client, auth, dispatcher, session, production_model, storage):
+def test_scanned_image_goes_through_tesseract(client, auth, session, production_model, storage):
     r = upload(client, auth("reviewer"), "medical-certificate-scan.pdf", access_group="social-services").json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     page = session.scalar(select(DocumentPage).where(DocumentPage.run_id == uuid.UUID(r["run_id"])))
     assert page.method == "ocr" and page.ocr_confidence is not None
     assert storage.exists(storage.buckets.derived, page.image_key)
@@ -174,12 +143,12 @@ def test_scanned_image_goes_through_tesseract(client, auth, dispatcher, session,
 
 @pytest.mark.ocr
 def test_a_name_a_second_reading_reads_differently_is_flagged(
-    client, auth, dispatcher, session, production_model, storage
+    client, auth, session, production_model, storage
 ):
     """English and Swedish data read "Öberg" as "Oberg"; Swedish data alone reads it right."""
     r = upload(client, auth("reviewer"), "certificate.png", access_group="social-services",
                data=scanned_certificate("Tomas Öberg")).json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     artifact = json.loads(storage.get(storage.buckets.derived,
                                       ocr_artifact_key(r["document"]["id"], r["run_id"])))
     assert artifact["engine"].endswith(", second reading swe)")
@@ -195,7 +164,7 @@ def test_a_name_a_second_reading_reads_differently_is_flagged(
 
 @pytest.mark.ocr
 def test_a_second_reading_that_times_out_leaves_the_document_as_it_was(
-    client, auth, dispatcher, session, production_model, storage, monkeypatch
+    client, auth, session, production_model, storage, monkeypatch
 ):
     from ml.preprocessing import ocr
 
@@ -209,7 +178,7 @@ def test_a_second_reading_that_times_out_leaves_the_document_as_it_was(
     monkeypatch.setattr(ocr, "_tesseract", slow_swedish)
     r = upload(client, auth("reviewer"), "certificate.png", access_group="social-services",
                data=scanned_certificate("Tomas Öberg")).json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     artifact = json.loads(storage.get(storage.buckets.derived,
                                       ocr_artifact_key(r["document"]["id"], r["run_id"])))
     assert artifact["pages"][0]["second"] == {"language": "swe", "error": "tesseract timed out after 120s"}
@@ -220,26 +189,26 @@ def test_a_second_reading_that_times_out_leaves_the_document_as_it_was(
     assert _status(session, r["document"]["id"]) == "IN_REVIEW"
 
 
-def test_a_text_layer_pdf_is_not_read_twice(client, auth, dispatcher, storage, production_model):
+def test_a_text_layer_pdf_is_not_read_twice(client, auth, storage, production_model):
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     artifact = json.loads(storage.get(storage.buckets.derived,
                                       ocr_artifact_key(r["document"]["id"], r["run_id"])))
     assert [p["method"] for p in artifact["pages"]] == ["text_layer"]
     assert "second" not in artifact["pages"][0]
 
 
-def test_invalid_iban_routes_to_review_with_reason(client, auth, dispatcher, session, production_model):
+def test_invalid_iban_routes_to_review_with_reason(client, auth, session, production_model):
     r = upload(client, auth("finance"), "invoice-invalid-iban.pdf").json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     iban = session.scalar(select(ExtractedField).where(
         ExtractedField.run_id == uuid.UUID(r["run_id"]), ExtractedField.name == "iban"))
     assert any(reason["code"] == "validation_error" for reason in iban.review_reasons)
 
 
-def test_search_respects_document_access(client, auth, dispatcher, production_model):
+def test_search_respects_document_access(client, auth, production_model):
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     found = client.post("/api/v1/documents/search", json={"q": "invoice"}, headers=auth("reader")).json()
     hits = found["items"]
     assert found["total"] == 1
@@ -250,12 +219,12 @@ def test_search_respects_document_access(client, auth, dispatcher, production_mo
 
 
 def test_search_pages_cover_every_hit_and_report_the_total(
-    client, auth, dispatcher, production_model
+    client, auth, production_model
 ):
     for n in range(3):
         r = upload(client, auth("finance"), "invoice-digital.pdf",
                    data=sample("invoice-digital.pdf") + f"\n% {n}".encode()).json()
-        process(r["run_id"], dispatcher)
+        process(r["run_id"])
 
     def page(limit, offset):
         r = client.post("/api/v1/documents/search", json={"q": "invoice", "limit": limit, "offset": offset},
@@ -291,9 +260,9 @@ def test_search_text_is_not_accepted_in_the_address(client, auth):
 # ---------------------------------------------------------------------------
 
 
-def test_duplicate_delivery_is_skipped(client, auth, dispatcher, session, production_model):
+def test_duplicate_delivery_is_skipped(client, auth, session, production_model):
     run_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["run_id"]
-    process(run_id, dispatcher)
+    process(run_id)
     pages_before = session.scalars(select(DocumentPage)).all()
     # Redelivery of both messages (at-least-once queue): nothing is executed again.
     assert processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings()) is None
@@ -314,27 +283,27 @@ def test_concurrent_claim_is_prevented_by_lease(client, auth, session):
     assert processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings()) is None
 
 
-def test_stale_worker_result_is_discarded(client, auth, dispatcher, session):
+def test_stale_worker_result_is_discarded(client, auth, session):
     """A worker whose lease expired must not overwrite the newer attempt's result."""
     run_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["run_id"]
     stale = processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
     session.execute(update(StageExecution).values(locked_until=utcnow() - timedelta(seconds=1)))
     session.commit()
-    processing.reconcile(session, dispatcher, get_settings())
+    processing.reconcile(session, get_settings())
     fresh = processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
     assert fresh.attempt == stale.attempt + 1
 
     from workers.ocr.tasks import extract_text
     output = extract_text(stale)
-    assert processing.complete_ocr(session, dispatcher, stale, output) is False  # fenced
-    assert processing.complete_ocr(session, dispatcher, fresh, output) is True
+    assert processing.complete_ocr(session, stale, output) is False  # fenced
+    assert processing.complete_ocr(session, fresh, output) is True
 
 
-def _take_over(session, dispatcher, run_id, stage):
+def _take_over(session, run_id, stage):
     """One worker loses its lease and another takes the stage. Returns both tickets."""
     stale = processing.begin_stage(session, uuid.UUID(run_id), stage, get_settings())
     _expire_lease(session, run_id, stage)
-    processing.reconcile(session, dispatcher, get_settings())
+    processing.reconcile(session, get_settings())
     return stale, processing.begin_stage(session, uuid.UUID(run_id), stage, get_settings())
 
 
@@ -343,12 +312,12 @@ def _expire_lease(session, run_id, stage) -> None:
     session.commit()
 
 
-def test_stale_inference_result_is_discarded(client, auth, dispatcher, session, production_model):
+def test_stale_inference_result_is_discarded(client, auth, session, production_model):
     from workers.inference.tasks import predict
 
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
-    assert run_ocr(r["run_id"], dispatcher) is not None
-    stale, fresh = _take_over(session, dispatcher, r["run_id"], "inference")
+    assert run_ocr(r["run_id"]) is not None
+    stale, fresh = _take_over(session, r["run_id"], "inference")
     output = predict(stale)
     assert processing.complete_inference(session, get_settings(), stale, output) is False
     assert session.scalar(select(ClassificationPrediction)) is None
@@ -360,10 +329,10 @@ def test_stale_inference_result_is_discarded(client, auth, dispatcher, session, 
     assert _status(session, r["document"]["id"]) == "IN_REVIEW"
 
 
-def test_stale_failure_report_is_discarded(client, auth, dispatcher, session):
+def test_stale_failure_report_is_discarded(client, auth, session):
     """A worker that lost its lease can't fail the attempt that replaced it."""
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
-    stale, fresh = _take_over(session, dispatcher, r["run_id"], "ocr")
+    stale, fresh = _take_over(session, r["run_id"], "ocr")
     for retryable in (True, False):
         assert processing.fail_stage(session, stale, "late error", retryable=retryable) is None
     stage = _stage(session, r["run_id"], "ocr")
@@ -400,17 +369,16 @@ def test_a_message_for_a_deleted_document_is_skipped(client, auth, session):
 @pytest.mark.parametrize("stage", ["ocr", "inference"])
 @pytest.mark.parametrize("outcome", ["result", "failure"])
 def test_a_document_deleted_during_a_stage_gets_nothing_back(
-        client, auth, dispatcher, production_model, session, monkeypatch, stage, outcome):
+        client, auth, production_model, session, monkeypatch, stage, outcome):
     """A worker finishes after the deletion: its text and values must not be stored again."""
     monkeypatch.setenv("AURORA_AUTO_APPROVE_STRAIGHT_THROUGH", "true")
     settings = Settings(profile="test")
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
     doc_id, run_id = r["document"]["id"], r["run_id"]
     if stage == "inference":
-        run_ocr(run_id, dispatcher)
+        run_ocr(run_id)
     ticket = processing.begin_stage(session, uuid.UUID(run_id), stage, settings)
     output = (ocr_tasks.extract_text if stage == "ocr" else inference_tasks.predict)(ticket)
-    sent = len(dispatcher.sent)
     r = client.post(f"/api/v1/documents/{doc_id}/delete", headers=auth("admin"), json={"reason": "test"})
     assert r.status_code < 300, r.text
     session.expire_all()
@@ -420,13 +388,14 @@ def test_a_document_deleted_during_a_stage_gets_nothing_back(
     if outcome == "failure":
         assert processing.fail_stage(session, ticket, "storage timeout", retryable=True) is None
     elif stage == "ocr":
-        assert not processing.complete_ocr(session, dispatcher, ticket, output)
+        assert not processing.complete_ocr(session, ticket, output)
     else:
         assert not processing.complete_inference(session, settings, ticket, output)
     assert _status(session, doc_id) == status
     for model in (DocumentPage, ClassificationPrediction, ExtractedField, ApprovedResult):
         assert session.scalar(select(func.count()).select_from(model)) == 0, model.__name__
-    assert len(dispatcher.sent) == sent
+    queued = select(func.count()).select_from(StageExecution).where(StageExecution.available_at.is_not(None))
+    assert session.scalar(queued) == 0  # no retry and no next stage
     assert session.scalar(select(AuditEvent.action).order_by(AuditEvent.id.desc())) == "document.deleted"
 
 
@@ -445,7 +414,7 @@ def test_retryable_failures_back_off_then_dead_letter(client, auth, session):
     assert processing.begin_stage(session, run_id, "ocr", get_settings()) is None
 
 
-def test_failed_runs_are_visible_to_admins_and_reprocessable(client, auth, session, dispatcher):
+def test_failed_runs_are_visible_to_admins_and_reprocessable(client, auth, session):
     doc_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["document"]["id"]
     run_id = session.get(Document, uuid.UUID(doc_id)).current_run_id
     processing.fail_stage(session, processing.begin_stage(session, run_id, "ocr", get_settings()),
@@ -458,19 +427,19 @@ def test_failed_runs_are_visible_to_admins_and_reprocessable(client, auth, sessi
     assert session.get(ProcessingRun, run_id).status == "failed"  # history is kept
 
 
-def test_a_document_being_processed_cannot_be_reprocessed(client, auth, session, dispatcher, production_model):
+def test_a_document_being_processed_cannot_be_reprocessed(client, auth, session, production_model):
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     new_run = client.post(f"/api/v1/documents/{r['document']['id']}/reprocess",
                           headers=auth("finance")).json()["id"]
     newer = client.post(f"/api/v1/documents/{r['document']['id']}/reprocess", headers=auth("finance"))
     assert newer.status_code == 409  # QUEUED documents are already being reprocessed
-    assert run_ocr(new_run, dispatcher) is not None
+    assert run_ocr(new_run) is not None
     runs = session.scalars(select(ProcessingRun).order_by(ProcessingRun.run_number)).all()
     assert [run.run_number for run in runs] == [1, 2]
 
 
-def test_lease_renewal_is_fenced(client, auth, dispatcher, session):
+def test_lease_renewal_is_fenced(client, auth, session):
     run_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["run_id"]
     first = processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
     session.execute(update(StageExecution).values(locked_until=utcnow() + timedelta(seconds=5)))
@@ -480,7 +449,7 @@ def test_lease_renewal_is_fenced(client, auth, dispatcher, session):
     # Once the lease expired and another attempt took over, the old worker cannot renew.
     session.execute(update(StageExecution).values(locked_until=utcnow() - timedelta(seconds=1)))
     session.commit()
-    processing.reconcile(session, dispatcher, get_settings())
+    processing.reconcile(session, get_settings())
     second = processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
     assert not processing.renew_lease(session, first, get_settings())
     assert processing.renew_lease(session, second, get_settings())
@@ -491,23 +460,23 @@ def test_worker_records_failure_and_schedules_retry(client, auth, session, monke
     from workers import common
 
     run_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["run_id"]
-    sent = []
-    monkeypatch.setattr(common, "CeleryDispatcher", lambda: type("D", (), {
-        "dispatch": lambda self, task, rid, countdown=None: sent.append((task, rid, countdown))})())
 
     def boom(_ticket):
         raise common.RetryableError("object storage timeout")
 
-    outcome = common.run_stage(run_id, "ocr", TASK_OCR, boom, lambda *_: True, "test")
-    assert outcome == "retry_scheduled"
-    assert sent == [(TASK_OCR, run_id, 5.0)]
+    def take():
+        return processing.begin_stage(session, uuid.UUID(run_id), "ocr", get_settings())
+
+    before = utcnow()
+    assert common.run_stage(take(), boom, lambda *_: True, "test") == "retry_scheduled"
     stage = _stage(session, run_id, "ocr")
     assert stage.status == "pending" and "object storage timeout" in stage.last_error
+    assert stage.available_at >= before + timedelta(seconds=5)  # back in the queue, after the backoff
 
     def bad_input(_ticket):
         raise common.PermanentError("no text")
 
-    assert common.run_stage(run_id, "ocr", TASK_OCR, bad_input, lambda *_: True, "test") == "failed"
+    assert common.run_stage(take(), bad_input, lambda *_: True, "test") == "failed"
     assert _status(session, session.scalar(select(ProcessingRun.document_id).where(
         ProcessingRun.id == uuid.UUID(run_id))).hex) == "FAILED"
 
@@ -527,10 +496,10 @@ def test_lease_renewer_stops_at_max_runtime(client, auth, session, monkeypatch):
     assert 1 <= len(renewals) <= 6
 
 
-def test_overview_counts_processed_documents(client, auth, dispatcher, production_model):
+def test_overview_counts_processed_documents(client, auth, production_model):
     """With data in it: grouping by the routing decision once failed on PostgreSQL."""
     r = upload(client, auth("reviewer"), "invoice-digital.pdf").json()
-    process(r["run_id"], dispatcher)
+    process(r["run_id"])
     response = client.get("/api/v1/overview", headers=auth("reviewer"))
     assert response.status_code == 200
     routing = response.json()["routing"]
@@ -546,7 +515,7 @@ def test_overview_counts_processed_documents(client, auth, dispatcher, productio
     ("day-first", "Printed 10/29/2026", "2026-03-04", False, []),
 ])
 def test_the_operators_date_order_settles_unclear_dates(
-        client, auth, dispatcher, production_model, session, monkeypatch,
+        client, auth, production_model, session, monkeypatch,
         setting, printed, read_as, flagged, settled):
     monkeypatch.setattr(get_settings(), "date_order", setting)
     pdf = io.BytesIO()
@@ -560,7 +529,7 @@ def test_the_operators_date_order_settles_unclear_dates(
     r = upload(client, auth("social"), "letter.pdf", "social-services", pdf.getvalue())
     assert r.status_code == 202, r.text
     doc_id, run_id = r.json()["document"]["id"], r.json()["run_id"]
-    process(run_id, dispatcher)
+    process(run_id)
 
     results = client.get(f"/api/v1/documents/{doc_id}/results", headers=auth("social")).json()
     field = next(f for f in results["fields"] if f["name"] == "letter_date")

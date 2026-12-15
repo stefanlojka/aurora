@@ -156,8 +156,8 @@ jobs:
       - name: Each image can import what it runs (catches missing per-image dependencies)
         run: |
           docker run --rm --entrypoint python aurora/api:ci -c "import app.main"
-          docker run --rm --entrypoint python aurora/worker-ocr:ci -c "import workers.ocr.app"
-          docker run --rm --entrypoint python aurora/worker-inference:ci -c "import workers.inference.app, workers.maintenance.app"
+          docker run --rm --entrypoint python aurora/worker-ocr:ci -c "import workers.ocr.tasks, workers.runner"
+          docker run --rm --entrypoint python aurora/worker-inference:ci -c "import workers.inference.tasks, workers.runner, workers.maintenance.app"
           docker run --rm --entrypoint python aurora/ops:ci -c "import app.cli, ml.training.train_classifier"
           docker run --rm --entrypoint python aurora/backup:ci -c "import workers.backup.service"
           docker run --rm --entrypoint sh aurora/backup:ci -c "age --version && pg_dump --version"

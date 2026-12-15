@@ -16,13 +16,13 @@ from tests.integration.test_result_changes import decide
 pytestmark = pytest.mark.integration
 
 
-def test_only_documents_that_people_approved_reach_the_training(client, auth, dispatcher,
+def test_only_documents_that_people_approved_reach_the_training(client, auth,
                                                                 production_model, tmp_path):
     ids = {}
     for name in ("invoice-digital.pdf", "invoice-supplier-b.pdf"):
         r = upload(client, auth("finance"), name)
         assert r.status_code == 202, r.text
-        process(r.json()["run_id"], dispatcher)
+        process(r.json()["run_id"])
         ids[name] = r.json()["document"]["id"]
 
     doc_id = ids["invoice-digital.pdf"]

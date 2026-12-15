@@ -14,8 +14,8 @@ from urllib.parse import urlsplit
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Seconds between Celery's soft time limit (raises in the task) and the hard limit (the
-# prefork child is killed).
+# Seconds between the soft time limit (raises in the task) and the hard limit (the child
+# process is killed): workers/runner.py for the stages, Celery's prefork pool for maintenance.
 TASK_KILL_GRACE_SECONDS = 60
 
 DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me-0123456789"  # noqa: S105 - dev/test only
@@ -119,15 +119,21 @@ class Settings(BaseSettings):
     stage_lease_seconds: int = 300
     # Upper bound on one stage attempt. Workers renew their lease while running, but
     # stop renewing after this long, so a hung attempt (one that survives the
-    # Celery time limits) is recovered by the reconciler instead of holding forever.
+    # worker's time limits) is recovered by the reconciler instead of holding forever.
     stage_max_runtime_seconds: int = 900
     ocr_timeout_seconds: int = 120  # one Tesseract call (one page)
-    # Budget for a whole OCR task (all pages). Enforced by Celery's prefork pool: a soft
-    # limit raises inside the task (retry path), and the child is killed after the grace
-    # period if it does not react. Must end before stage_max_runtime_seconds.
+    # Budget for a whole OCR task (all pages). Enforced by the worker runner (workers/runner.py):
+    # a soft limit raises inside the task (retry path), and the child process is killed after
+    # the grace period if it does not react. Must end before stage_max_runtime_seconds.
     ocr_task_timeout_seconds: int = 600
     # Budget for one inference task; enforced like the OCR budget above.
     inference_timeout_seconds: int = 60
+    # Processes per worker container, each taking one stage at a time.
+    ocr_concurrency: int = Field(default=2, ge=1)
+    inference_concurrency: int = Field(default=2, ge=1)
+    # A worker is woken by a notification when a stage becomes ready, and looks anyway this
+    # often, in case one was missed (a restart, a dropped connection).
+    queue_poll_seconds: float = Field(default=5.0, gt=0, le=60)
     ocr_render_dpi: int = 200
     # Tesseract language(s), as ml.preprocessing.ocr.DEFAULT_LANGUAGE: Swedish data reads å, ä
     # and ö, which English data drops (ADR 0004). The OCR image has both.

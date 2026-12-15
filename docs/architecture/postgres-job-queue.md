@@ -1,6 +1,6 @@
 # Plan: PostgreSQL instead of Celery and Redis
 
-**Status: steps 0 and 1 done (2026-12-15): the [baseline](#baseline-celery-on-redis-step-0-2026-12-15) and the queue in the database, which nothing takes from yet.** Asked for by the project owner on 2026-12-15, after the [todo](../todo.md) had called Celery on Redis "the most debatable choice". Earlier the decision was to leave it as it is. It changes [ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md) and [ADR 0014](../adr/0014-scheduled-retention-and-maintenance-worker.md), so a new ADR (0015) records it.
+**Status: steps 0 to 2 done (2026-12-15): the [baseline](#baseline-celery-on-redis-step-0-2026-12-15), the queue in the database, and the OCR and inference workers taking from it. Celery and Redis still run the maintenance jobs.** Asked for by the project owner on 2026-12-15, after the [todo](../todo.md) had called Celery on Redis "the most debatable choice". Earlier the decision was to leave it as it is. It changes [ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md) and [ADR 0014](../adr/0014-scheduled-retention-and-maintenance-worker.md), so a new ADR (0015) records it.
 
 ## Why
 
@@ -23,8 +23,8 @@ PostgreSQL already decides everything about a job: `stage_executions` holds its 
 | Queues `ocr`, `inference`, `maintenance` | The stage name. Maintenance jobs aren't queued: the maintenance worker's scheduler runs them. |
 | Prefork pool with soft and hard time limits | A small supervisor in each worker (`workers/runner.py`): N child processes. The soft limit raises a retryable exception in the child, as `SoftTimeLimitExceeded` does today. A child past its hard limit is killed and replaced. The kill-before-lease-lapses validation stays. |
 | Celery beat in the `scheduler` container | A scheduler loop in the maintenance worker: the reconciler every 60 s, the three daily cleanups at 03:00, 03:30 and 03:45 UTC. A `scheduled_jobs` table records each job's last run, so a restart doesn't repeat it and a run missed by more than 23 h is skipped, as now. |
-| Reconciler: expired leases, and pending stages whose message was lost | Expired leases stay. Lost messages can't happen any more, so that half goes. |
-| `aurora_queue_depth{queue}` from Redis list lengths; Redis in the API's health | Counted in `stage_executions` (ready and waiting). The metric and the AuroraQueueBacklog alert keep their names. Redis leaves the health check. |
+| Reconciler: expired leases, and pending stages whose message was lost | Expired leases stay. Lost messages can't happen any more; that half now only puts back a waiting stage that is out of the queue, which nothing should leave behind. |
+| `aurora_queue_depth{queue}` from Redis list lengths; Redis in the API's health | Counted in `stage_executions`: the stages ready for a worker (`processing.ready_counts`). The metric and the AuroraQueueBacklog alert keep their names; the `maintenance` value goes, because those jobs aren't queued. Redis leaves the health check in step 4. |
 | Redis users per service | Each service's database role, which already limits it (`app/core/db_roles.py`). Taking work needs only the `SELECT, UPDATE` on `stage_executions` the workers already have. Anyone who can `NOTIFY` can only wake a worker, which then finds nothing. |
 
 **Unchanged:** the state machine, leases and fencing, attempts, backoff, waiting for storage, dead-lettering to `FAILED`, Tesseract's own timeouts and its parent-death kill, per-child resource resets, Prometheus multiprocess metrics, the heartbeat and its alert, the UI's polling, and the import-linter boundary (the business code still doesn't import worker code).
@@ -50,8 +50,10 @@ PostgreSQL already decides everything about a job: `stage_executions` holds its 
      - a deleted document is skipped;
      - a rolled-back upload leaves nothing to take.
 2. **The worker runner.**
-   - `workers/runner.py` replaces `start-prefork.sh` and the three Celery entry points.
-   - Its tests cover what `tests/unit/test_worker_pools.py` checks today:
+   - `workers/runner.py` replaces `start-prefork.sh` and the Celery entry points for OCR and inference. The maintenance worker keeps them until step 3.
+   - The `Dispatcher` goes everywhere in the same step, so no messages pile up in Redis that nothing reads.
+   - New settings: `AURORA_QUEUE_POLL_SECONDS` (5), and `AURORA_OCR_CONCURRENCY` and `AURORA_INFERENCE_CONCURRENCY` (2 each), which compose already passed to the start script.
+   - Its tests (`tests/unit/test_runner.py`) cover what `tests/unit/test_worker_pools.py` checked for Celery:
      - the soft limit;
      - the hard kill and a replacement child;
      - a crashed child;
@@ -102,7 +104,7 @@ The scans wait for each other: two OCR processes read six documents. The recover
 - **Code we own instead of Celery's:** the runner and scheduler, perhaps 300 lines. Celery's pool has years of use; ours has our tests. The failure tests (a frozen process, a killed worker, outages) are the check that it behaves the same.
 - **Database load:** each worker process polls every few seconds with an indexed query and holds one `LISTEN` connection. That's about 8 connections more, so step 0 also records the connection count.
 - **The database becomes the only way work moves:** if it is down, nothing moves. That is already true, because `begin_stage` needs it.
-- **Python 3.14 starts Linux child processes with `forkserver` by default.** The runner chooses `fork` explicitly, so the children keep the parent's loaded code, as with Celery's prefork pool.
+- **The runner starts its children with `spawn`, not `fork`** (decided in step 2). The plan was `fork`, to keep the parent's loaded code as Celery's prefork pool does. But the parent runs threads (the metrics endpoint, the heartbeat), and forking a process that has threads can deadlock a child on a lock another thread held. With `spawn` a child imports the code itself: a replacement takes a second or two longer to start, and each child holds its own copy of the code.
 - **Not a gain in speed by design:** the goal is fewer moving parts. If step 6 shows the pipeline slower by more than 10% than step 0, that is reported before anything is committed.
 
 ## Affected files (expected)

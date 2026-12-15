@@ -12,11 +12,10 @@ from sqlalchemy import select
 
 from app.audit.models import AuditEvent
 from app.audit.service import SYSTEM
-from app.core.queue import TASK_INFERENCE
 from app.documents.models import Document
 from app.mlops import service as registry
 from app.mlops.models import ModelVersion
-from tests.integration.helpers import run_ocr, upload
+from tests.integration.helpers import queued_again, run_ocr, upload, worker_runs
 
 pytestmark = pytest.mark.integration
 
@@ -186,15 +185,12 @@ def test_model_recording_only_some_libraries_still_loads(session, storage, model
     assert ModelCache().get(mv, storage).version == "9.1.0"
 
 
-def test_inference_without_production_model_is_retryable(client, auth, dispatcher, session, monkeypatch):
+def test_inference_without_production_model_is_retryable(client, auth, session, monkeypatch):
     """As before the first model is promoted: the stage is tried again, not given up."""
-    from workers import common
     from workers.inference import tasks
 
-    monkeypatch.setattr(common, "CeleryDispatcher", lambda: dispatcher)
     r = upload(client, auth("finance"), "invoice-digital.pdf").json()
-    run_ocr(r["run_id"], dispatcher)
-    dispatcher.sent.clear()
-    assert tasks.run_inference(r["run_id"]) == "retry_scheduled"
-    assert dispatcher.sent == [(TASK_INFERENCE, r["run_id"], 5.0)]
+    run_ocr(r["run_id"])
+    assert worker_runs(tasks.JOB, r["run_id"]) == "retry_scheduled"
+    assert queued_again(session, r["run_id"], "inference")
     assert session.get(Document, uuid.UUID(r["document"]["id"])).status == "OCR_COMPLETED"

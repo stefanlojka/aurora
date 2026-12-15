@@ -17,12 +17,12 @@ CHANGES = "/api/v1/integration/v1/changes"
 
 
 @pytest.fixture
-def in_review(client, auth, dispatcher, production_model):
+def in_review(client, auth, production_model):
     """Uploads a document of its own for every `tag` and decides its flagged fields."""
     def make(tag: str = "", group: str = "finance") -> str:
         data = sample("invoice-digital.pdf") + f"\n% {tag}\n".encode()
         body = upload(client, auth("reviewer"), "invoice-digital.pdf", group, data).json()
-        process(body["run_id"], dispatcher)
+        process(body["run_id"])
         decide_fields(client, auth, body["document"]["id"], who="reviewer")
         return body["document"]["id"]
     return make
@@ -65,7 +65,7 @@ def published(client, auth) -> dict[str, dict]:
     return {item["document_id"]: item for item in r.json()["items"]}
 
 
-def test_approval_and_withdrawal_are_listed(client, auth, dispatcher, in_review):
+def test_approval_and_withdrawal_are_listed(client, auth, in_review):
     assert get(client, auth) == {"items": [], "next_after": 0, "has_more": False}
     doc_id = in_review()
     decide(client, auth, doc_id, "approve")
@@ -77,7 +77,7 @@ def test_approval_and_withdrawal_are_listed(client, auth, dispatcher, in_review)
     assert item["changed_at"] == item["result"]["approved_at"]
 
     assert get(client, auth, after=1) == {"items": [], "next_after": 1, "has_more": False}
-    reprocess(client, auth, dispatcher, doc_id)
+    reprocess(client, auth, doc_id)
     assert get(client, auth, after=1)["items"] == []  # in review again, still published
     decide(client, auth, doc_id, "reject", reason="Belongs to Erik Svensson")
     [item] = get(client, auth, after=1)["items"]
@@ -118,7 +118,7 @@ def test_a_position_from_before_a_restore_is_refused(client, auth, in_review):
         assert client.get(CHANGES, headers=auth("integration"), params={"after": wrong}).status_code == 422
 
 
-def test_reading_changes_is_audited(client, auth, dispatcher, in_review, session):
+def test_reading_changes_is_audited(client, auth, in_review, session):
     doc_id = in_review()
     decide(client, auth, doc_id, "approve")
     get(client, auth)
@@ -133,7 +133,7 @@ def test_reading_changes_is_audited(client, auth, dispatcher, in_review, session
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])
-def test_a_polling_client_ends_up_with_exactly_the_published_results(client, auth, dispatcher, in_review, seed):
+def test_a_polling_client_ends_up_with_exactly_the_published_results(client, auth, in_review, seed):
     """Documents are approved, processed again, rejected and deleted in a random order, while one
     client polls now and then and another only at the end."""
     choose = random.Random(seed)
@@ -153,7 +153,7 @@ def test_a_polling_client_ends_up_with_exactly_the_published_results(client, aut
             del states[doc_id]
             states[in_review(str(choose.random()))] = "review"
         elif action == "reprocess":
-            reprocess(client, auth, dispatcher, doc_id)
+            reprocess(client, auth, doc_id)
             states[doc_id] = "review"
         else:
             decide(client, auth, doc_id, action, **({"reason": "test"} if action == "reject" else {}))

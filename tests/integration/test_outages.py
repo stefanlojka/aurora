@@ -15,12 +15,11 @@ from app.api.deps import get_db
 from app.audit.models import AuditEvent
 from app.core.config import get_settings
 from app.core.db import is_unreachable, utcnow
-from app.core.queue import TASK_INFERENCE, TASK_OCR
 from app.core.storage import ObjectStorage, StorageError, StorageUnreachable
 from app.documents.models import Document
 from app.workflows import processing
 from app.workflows.models import ClassificationPrediction, ExtractedField, StageExecution
-from tests.integration.helpers import run_inference, run_ocr, upload
+from tests.integration.helpers import queued_again, run_inference, run_ocr, upload, worker_runs
 from workers import common
 from workers.inference import tasks as inference_tasks
 from workers.ocr import tasks as ocr_tasks
@@ -34,19 +33,6 @@ HOUR = timedelta(hours=1)
 @pytest.fixture
 def unreachable() -> ObjectStorage:
     return ObjectStorage(get_settings().model_copy(update={"s3_endpoint_url": f"http://{NOWHERE}"}))
-
-
-@pytest.fixture
-def sent(monkeypatch) -> list:
-    """What the worker wrapper puts on the queue."""
-    messages: list = []
-
-    class Dispatcher:
-        def dispatch(self, task, run_id, countdown=None):
-            messages.append((task, run_id, countdown))
-
-    monkeypatch.setattr(common, "CeleryDispatcher", Dispatcher)
-    return messages
 
 
 def _stage(session, run_id, name) -> StageExecution:
@@ -83,7 +69,7 @@ def test_only_an_unreachable_storage_counts_as_an_outage(storage, unreachable):
         assert not isinstance(exc.value, StorageUnreachable)
 
 
-def test_a_document_waits_for_storage_beyond_its_three_attempts(client, auth, dispatcher, session):
+def test_a_document_waits_for_storage_beyond_its_three_attempts(client, auth, session):
     body = upload(client, auth("finance"), "invoice-digital.pdf").json()
     delays = [_fail(session, body["run_id"]) for _ in range(8)]
     assert delays == [5.0, 10.0, 20.0, 40.0, 80.0, 160.0, 300.0, 300.0]
@@ -93,7 +79,7 @@ def test_a_document_waits_for_storage_beyond_its_three_attempts(client, auth, di
         AuditEvent.action == "document.status_changed")).all()
     assert reasons.count("waiting for storage") == 8
 
-    assert run_ocr(body["run_id"], dispatcher) is not None  # storage is back
+    assert run_ocr(body["run_id"]) is not None  # storage is back
     stage = _stage(session, body["run_id"], "ocr")
     assert (stage.status, stage.attempts, stage.waiting_since) == ("succeeded", 9, None)
 
@@ -121,26 +107,26 @@ def test_an_outage_leaves_the_attempts_for_other_errors(client, auth, session):
     assert _document(session, body).status == "FAILED"
 
 
-def test_a_crash_ends_the_wait(client, auth, dispatcher, session):
+def test_a_crash_ends_the_wait(client, auth, session):
     """A later outage gets its full time again."""
     body = upload(client, auth("finance"), "invoice-digital.pdf").json()
     _fail(session, body["run_id"])
     assert processing.begin_stage(session, uuid.UUID(body["run_id"]), "ocr", get_settings())
     _stage(session, body["run_id"], "ocr").locked_until = utcnow() - timedelta(minutes=1)
     session.commit()
-    assert processing.reconcile(session, dispatcher, get_settings())["expired_leases"] == 1
+    assert processing.reconcile(session, get_settings())["expired_leases"] == 1
     assert _stage(session, body["run_id"], "ocr").waiting_since is None
 
 
 @pytest.mark.parametrize(("minutes", "max_attempts"), [(60, 4), (0, 3)])
-def test_the_ocr_worker_waits_for_storage(client, auth, session, unreachable, sent, monkeypatch,
+def test_the_ocr_worker_waits_for_storage(client, auth, session, unreachable, monkeypatch,
                                           minutes, max_attempts):
     body = upload(client, auth("finance"), "invoice-digital.pdf").json()
     settings = get_settings().model_copy(update={"storage_outage_wait_minutes": minutes})
     monkeypatch.setattr(common, "get_settings", lambda: settings)
     monkeypatch.setattr(ocr_tasks, "get_storage", lambda: unreachable)
-    assert ocr_tasks.run_ocr(body["run_id"]) == "retry_scheduled"
-    assert sent == [(TASK_OCR, body["run_id"], 5.0)]
+    assert worker_runs(ocr_tasks.JOB, body["run_id"]) == "retry_scheduled"
+    assert queued_again(session, body["run_id"], "ocr")
     stage = _stage(session, body["run_id"], "ocr")
     assert stage.max_attempts == max_attempts
     assert (stage.waiting_since is not None) == (minutes > 0)
@@ -148,7 +134,7 @@ def test_the_ocr_worker_waits_for_storage(client, auth, session, unreachable, se
 
 @pytest.mark.parametrize("model_loaded", [True, False])
 def test_inference_waits_for_storage_instead_of_skipping_checks(
-        client, auth, dispatcher, production_model, session, storage, unreachable, sent, monkeypatch,
+        client, auth, production_model, session, storage, unreachable, monkeypatch,
         model_loaded):
     """Without the OCR artifact a result has no word confidences or boxes, so fields the OCR
     was unsure of wouldn't be flagged. An outage must not cause that."""
@@ -156,11 +142,11 @@ def test_inference_waits_for_storage_instead_of_skipping_checks(
     if model_loaded:
         inference_tasks.MODELS.get(production_model, storage)
     body = upload(client, auth("finance"), "invoice-digital.pdf").json()
-    run_ocr(body["run_id"], dispatcher)
+    run_ocr(body["run_id"])
     with monkeypatch.context() as outage:
         outage.setattr(inference_tasks, "get_storage", lambda: unreachable)
-        assert inference_tasks.run_inference(body["run_id"]) == "retry_scheduled"
-    assert sent == [(TASK_INFERENCE, body["run_id"], 5.0)]
+        assert worker_runs(inference_tasks.JOB, body["run_id"]) == "retry_scheduled"
+    assert queued_again(session, body["run_id"], "inference")
     assert _stage(session, body["run_id"], "inference").waiting_since is not None
     assert session.scalars(select(ClassificationPrediction)).all() == []
 

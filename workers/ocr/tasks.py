@@ -8,18 +8,16 @@ import logging
 from sqlalchemy.orm import Session
 
 from app.core import metrics
-from app.core.config import TASK_KILL_GRACE_SECONDS, get_settings
-from app.core.queue import TASK_OCR, CeleryDispatcher, get_celery
+from app.core.config import get_settings
 from app.core.storage import get_storage, ocr_artifact_key, page_image_key
 from app.documents.models import Document
 from app.workflows import processing
 from app.workflows.contracts import OcrOutput, PageResult
 from app.workflows.processing import StageTicket
 from ml.preprocessing import ocr
-from workers.common import PermanentError, new_session, run_stage
+from workers.common import PermanentError, new_session, stage_job
 
 log = logging.getLogger("aurora.worker.ocr")
-celery = get_celery()
 SERVICE = "aurora-worker-ocr"
 
 
@@ -97,16 +95,12 @@ def engine_name() -> str:
 
 
 def complete(session: Session, ticket: StageTicket, output: OcrOutput) -> bool:
-    return processing.complete_ocr(session, CeleryDispatcher(), ticket, output)
+    return processing.complete_ocr(session, ticket, output)
 
 
-# Time limits are enforced only by the prefork pool (see workers/start-prefork.sh): the soft
-# limit raises SoftTimeLimitExceeded inside run_stage (retryable), the hard limit kills
-# the child process, and the lease then lapses so the reconciler retries the stage.
-@celery.task(
-    name=TASK_OCR,
-    soft_time_limit=get_settings().ocr_task_timeout_seconds,
-    time_limit=get_settings().ocr_task_timeout_seconds + TASK_KILL_GRACE_SECONDS,
-)
-def run_ocr(run_id: str) -> str:
-    return run_stage(run_id, "ocr", TASK_OCR, extract_text, complete, SERVICE)
+# Run by workers/runner.py: the soft limit raises StageTimeLimit inside run_stage (retryable),
+# the hard limit kills the child process, and the lease then lapses so the reconciler puts the
+# stage back in the queue.
+JOB = stage_job("ocr", SERVICE, extract_text, complete,
+                soft_limit=get_settings().ocr_task_timeout_seconds,
+                processes=get_settings().ocr_concurrency)

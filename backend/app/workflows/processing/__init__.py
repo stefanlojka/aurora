@@ -19,8 +19,8 @@ Reliability model (see ADR 0002):
 * The job queue is the stage table: `enqueue` makes a stage ready in the caller's
   transaction (`available_at`, plus a NOTIFY delivered on commit), and `claim_next`
   takes the oldest ready one with SKIP LOCKED.
-* Messages are also dispatched after commit, while the workers still run on Celery.
-  A lost message or crashed worker is recovered by `reconcile`, which runs periodically.
+* A crashed worker's stage is put back in the queue by `reconcile`, which runs
+  periodically, once its lease has expired.
 """
 
 from app.workflows.processing.recovery import reconcile
@@ -31,8 +31,8 @@ from app.workflows.processing.stages import (
     claim_next,
     enqueue,
     fail_stage,
+    ready_counts,
     renew_lease,
-    safe_dispatch,
 )
 from app.workflows.processing.submission import reprocess, submit_document
 
@@ -44,9 +44,9 @@ __all__ = [
     "complete_ocr",
     "enqueue",
     "fail_stage",
+    "ready_counts",
     "reconcile",
     "renew_lease",
     "reprocess",
-    "safe_dispatch",
     "submit_document",
 ]

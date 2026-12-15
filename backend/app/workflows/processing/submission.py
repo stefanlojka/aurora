@@ -12,7 +12,6 @@ from app.audit.service import Actor
 from app.core import metrics
 from app.core.config import Settings
 from app.core.errors import AuroraError, InvalidState
-from app.core.queue import TASK_OCR, Dispatcher
 from app.core.storage import ObjectStorage
 from app.documents import access
 from app.documents import service as documents
@@ -22,13 +21,12 @@ from app.documents.models import DocumentStatus as S
 from app.identity.policy import Permission, Principal
 from app.workflows import states
 from app.workflows.models import ProcessingRun, StageExecution
-from app.workflows.processing.stages import STAGES, enqueue, safe_dispatch
+from app.workflows.processing.stages import STAGES, enqueue
 
 
 def submit_document(
     session: Session,
     storage: ObjectStorage,
-    dispatcher: Dispatcher,
     settings: Settings,
     principal: Principal,
     data: bytes,
@@ -67,7 +65,6 @@ def submit_document(
     run = start_run(session, document, "upload", principal.actor, settings)
     session.commit()
     metrics.DOCUMENTS_UPLOADED.labels(content_type=validated.content_type).inc()
-    safe_dispatch(dispatcher, TASK_OCR, run.id)
     return document, run
 
 
@@ -99,7 +96,6 @@ def start_run(
 
 def reprocess(
     session: Session,
-    dispatcher: Dispatcher,
     settings: Settings,
     principal: Principal,
     document_id: uuid.UUID,
@@ -111,5 +107,4 @@ def reprocess(
         raise InvalidState(f"Documents in status {document.status} cannot be reprocessed")
     run = start_run(session, document, "reprocess", principal.actor, settings)
     session.commit()
-    safe_dispatch(dispatcher, TASK_OCR, run.id)
     return run
