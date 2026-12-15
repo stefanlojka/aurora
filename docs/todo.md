@@ -13,6 +13,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 - [x] **CI runs and is green** on GitHub: all five jobs pass, including the end-to-end job on the full compose stack. The first run failed because an unpinned scikit-learn changed the model's calibration; the ML stack is now pinned (see the next item for the rest).
 - [x] **Python dependencies are locked:** `constraints.txt` (`make lock`) is used by `make install`, CI and every Python image, and CI fails on an unpinned package. The inference worker refuses a model trained under other ML library versions ([ADR 0006](adr/0006-model-registry-and-reproducible-evaluation.md)).
   - [ ] Still unlocked: base image tags (`python:3.12-slim`, Debian packages including Tesseract, which images now upgrade when built), and `setuptools`. No hashes in the lock.
+    - [ ] [Planned](operations/python-3.14-and-base-images.md) (2026-12-15), together with the move to Python 3.14, after release 1.1.8: base images and service images pinned by digest, Tesseract and its language data pinned exactly, the other Debian packages still upgraded at build time (option A, chosen 2026-12-15).
 - [ ] **ML evidence can't support claims about real documents.**
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.
