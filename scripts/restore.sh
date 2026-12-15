@@ -49,7 +49,7 @@ fi
 source_dir=$(cd "$source_dir" && pwd)
 ( cd "$source_dir" && shasum -a 256 -c SHA256SUMS --quiet ) || { echo "checksum verification failed" >&2; exit 1; }
 
-APP_SERVICES="api worker-ocr worker-inference worker-maintenance scheduler web"
+APP_SERVICES="api worker-ocr worker-inference worker-maintenance web"
 # `up` also runs `init` again, which migrates an older backup and gives the services' database
 # roles their rights back: the restore replaced the tables together with their access rights.
 restart() {

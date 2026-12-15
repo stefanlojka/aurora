@@ -7,7 +7,7 @@
 #
 #   aurora-api        originals and derived: read, write, delete (uploads, page images, deletion)
 #   aurora-ocr        originals: read; derived: write
-#   aurora-inference  derived and models: read (the scheduler uses it too)
+#   aurora-inference  derived and models: read
 #   aurora-maintenance  originals and derived: list and delete, not read (retention)
 #   aurora-backup     everything: list and read (only once `make backup-key` has run)
 set -eu

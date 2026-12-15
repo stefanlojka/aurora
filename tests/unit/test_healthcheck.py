@@ -1,17 +1,14 @@
-"""The workers' and the scheduler's container health check (workers/healthcheck.py)."""
+"""The workers' container health check (workers/healthcheck.py)."""
 
 import http.server
-import os
 import threading
 import time
 from pathlib import Path
 
 import pytest
 import yaml
-from celery import Celery
 
 from workers import healthcheck
-from workers.maintenance.beat import TickingScheduler
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKERS = ("worker-ocr", "worker-inference", "worker-maintenance")
@@ -71,38 +68,14 @@ def test_the_heartbeat_is_read_from_the_metric_the_workers_write(metrics):
     assert healthcheck.main(["worker"]) == 0
 
 
-def test_the_scheduler_is_healthy_while_beat_ticks(monkeypatch, tmp_path):
-    tick_file = tmp_path / "tick"
-    monkeypatch.setattr(healthcheck, "BEAT_FILE", tick_file)
-    assert healthcheck.main(["scheduler"]) == 1  # beat hasn't ticked yet
-    scheduler = TickingScheduler(Celery("test", broker="memory://"),
-                                 schedule_filename=str(tmp_path / "schedule"))
-    scheduler.tick()
-    scheduler.close()
-    assert healthcheck.main(["scheduler"]) == 0
-    stale = time.time() - healthcheck.MAX_AGE_SECONDS - 10
-    os.utime(tick_file, (stale, stale))
-    assert healthcheck.main(["scheduler"]) == 1
-
-
 def test_an_unknown_kind_is_a_usage_error():
     assert healthcheck.main([]) == 64
     assert healthcheck.main(["api"]) == 64
+    assert healthcheck.main(["scheduler"]) == 64  # gone: the maintenance worker runs the timetable
 
 
-def test_every_worker_and_the_scheduler_have_a_health_check():
+def test_every_worker_has_a_health_check():
     services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
     for name in WORKERS:
         assert services[name]["healthcheck"]["test"][-2:] == ["workers.healthcheck", "worker"]
         assert "WORKER_METRICS_PORT" in services[name]["environment"]
-    scheduler = services["scheduler"]
-    assert scheduler["healthcheck"]["test"][-2:] == ["workers.healthcheck", "scheduler"]
-    assert "workers.maintenance.beat:TickingScheduler" in scheduler["command"]
-
-
-def test_beat_ticks_more_often_than_the_health_check_allows():
-    from app.core.queue import get_celery
-
-    most_frequent = min(e["schedule"] for e in get_celery().conf.beat_schedule.values()
-                        if isinstance(e["schedule"], float))
-    assert most_frequent * 2 <= healthcheck.MAX_AGE_SECONDS

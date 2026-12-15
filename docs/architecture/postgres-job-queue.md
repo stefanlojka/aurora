@@ -1,6 +1,6 @@
 # Plan: PostgreSQL instead of Celery and Redis
 
-**Status: steps 0 to 2 done (2026-12-15): the [baseline](#baseline-celery-on-redis-step-0-2026-12-15), the queue in the database, and the OCR and inference workers taking from it. Celery and Redis still run the maintenance jobs.** Asked for by the project owner on 2026-12-15, after the [todo](../todo.md) had called Celery on Redis "the most debatable choice". Earlier the decision was to leave it as it is. It changes [ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md) and [ADR 0014](../adr/0014-scheduled-retention-and-maintenance-worker.md), so a new ADR (0015) records it.
+**Status: steps 0 to 3 done (2026-12-15): the [baseline](#baseline-celery-on-redis-step-0-2026-12-15), the queue in the database, the workers taking from it, and the maintenance timetable in the database. Nothing uses Celery any more; Redis is left for step 4.** Asked for by the project owner on 2026-12-15, after the [todo](../todo.md) had called Celery on Redis "the most debatable choice". Earlier the decision was to leave it as it is. It changes [ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md) and [ADR 0014](../adr/0014-scheduled-retention-and-maintenance-worker.md), so a new ADR (0015) records it.
 
 ## Why
 
@@ -63,6 +63,8 @@ PostgreSQL already decides everything about a job: `stage_executions` holds its 
    - the timetable;
    - no double run after a restart;
    - the 23 h skip.
+
+   As built (`app/core/schedule.py`, `workers/maintenance/tasks.py`, migration 0011): the maintenance worker runs under `workers/runner.py` like the others, with two processes and a 30 min limit per job. A process takes a due job with `SKIP LOCKED`, moves its next run on and commits before running it. So a run that ends early (a crash, a kill) isn't repeated; the next one catches up, as each job resumes where the last stopped. The worker adds missing rows itself, and starts a job afresh when its schedule changes in the code. `make up` now removes containers of services that are gone (`--remove-orphans`), so the old `scheduler` doesn't keep running.
 4. **Remove Redis:**
    - the compose service and its users, the six secrets in `init-env.sh` and the settings checks, `check-redis-users.sh` and `tests/failures/test_redis_access.py`;
    - the packages, from the lock;
@@ -110,7 +112,7 @@ The scans wait for each other: two OCR processes read six documents. The recover
 ## Affected files (expected)
 
 - **Removed:** `workers/start-prefork.sh`, `workers/{ocr,inference,maintenance}/app.py`, `workers/maintenance/beat.py`, `scripts/check-redis-users.sh`, `tests/failures/test_redis_access.py`.
-- **New:** `workers/runner.py`, `workers/scheduler.py`, migrations `0010` (the queue) and `0011` (the schedule), `scripts/measure_queue.py`, ADR 0015, and tests.
+- **New:** `workers/runner.py`, `app/core/schedule.py`, migrations `0010` (the queue) and `0011` (the schedule), `scripts/measure_queue.py`, ADR 0015, and tests.
 - **Changed:**
   - backend: `backend/app/core/queue.py`, `config.py`, `db_roles.py` (if a grant is missing), `app/workflows/processing/*`, `app/api/deps.py`, `app/api/routers/{documents,system}.py`, `app/cli.py`;
   - workers: `workers/common.py`, `workers/*/tasks.py`, `workers/healthcheck.py`;

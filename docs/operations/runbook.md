@@ -94,17 +94,19 @@ Turning `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on or off needs a `make up`, not 
 
 **Infrastructure image upgrades (2026-12-11): Redis 7.4 → 8.6, Grafana 11.4 → 13.3.2, Prometheus 3.1 → 3.16.** Redis and Grafana convert their volumes on first start, so going back means removing `redis-data` or `grafana-data`. Little lives there: Redis holds queued tasks and sign-in throttling, and Grafana's dashboard and data source are provisioned from the repository. Let queued work finish first (the *Overview* shows nothing in progress), then `make up`.
 
+**The `scheduler` container is gone (2026-12-15).** The maintenance worker runs the timetable itself (`scheduled_jobs`, migration 0011). `make up` removes the old container (`--remove-orphans`); with plain `docker compose up`, add that option once, or the old scheduler keeps putting jobs in Redis that nothing reads.
+
 **A leftover queue from before 2026-12-13.** Celery's scheduler used to send a daily cleanup job that no worker reads. It no longer does, but the old messages stay in the queue `celery` until you remove it:
 
 ```bash
 docker compose exec redis redis-cli del celery
 ```
 
-**Redis users.** The API, each worker and the scheduler sign in to Redis as their own user, limited to their queues (`redis` in `docker-compose.yml`). Only Redis itself, `init` and tools on the host use `REDIS_PASSWORD`, which may do everything. `make up` recreates Redis when a right or a password changes; the queues are kept. A missing right gives no visible error: documents stop, and the logs say `dispatch failed` at most. After changing a queue or updating Celery, run `scripts/check-redis-users.sh`. It tries what each user may and may not do, and lists the commands Redis has refused since it started.
+**Redis users.** Only the API still signs in to Redis, for its health check; the workers' and the scheduler's users stay unused until Redis is removed (step 4 of the [job-queue plan](../architecture/postgres-job-queue.md)). Each has its own user, limited to its queues (`redis` in `docker-compose.yml`). Only Redis itself, `init` and tools on the host use `REDIS_PASSWORD`, which may do everything. `make up` recreates Redis when a right or a password changes; the queues are kept. A missing right gives no visible error: documents stop, and the logs say `dispatch failed` at most. After changing a queue or updating Celery, run `scripts/check-redis-users.sh`. It tries what each user may and may not do, and lists the commands Redis has refused since it started.
 
 **Object-storage users.** Only MinIO, `init` and the one-shot `storage-users` job hold the root key. The API, the OCR worker, the inference worker and the maintenance worker each have a MinIO user limited by `infrastructure/minio/policies/`. The maintenance worker's may list and delete, but not read or write: it deletes a document's files by prefix. A new feature that touches a bucket in a new way fails with `AccessDenied` until its policy allows it. `scripts/check-storage-users.sh` tries what each user may and may not do against the running stack; CI runs it. The policies name the default buckets, so renaming a bucket means editing them too.
 
-**Hardened containers.** Our containers (api, workers, scheduler, backup, init, web) run read-only with no Linux capabilities and `no-new-privileges`; only `/tmp` (256 MB, in memory) is writable. Something that must write elsewhere fails with "Read-only file system": give it a path under `/tmp`, or another `tmpfs` entry in `docker-compose.yml`.
+**Hardened containers.** Our containers (api, workers, backup, init, web) run read-only with no Linux capabilities and `no-new-privileges`; only `/tmp` (256 MB, in memory) is writable. Something that must write elsewhere fails with "Read-only file system": give it a path under `/tmp`, or another `tmpfs` entry in `docker-compose.yml`.
 
 ## HTTPS
 
@@ -123,7 +125,7 @@ The web container serves HTTPS on port 8443 when `infrastructure/tls/` holds `ce
 | `GET :8000/health/live` | process is up |
 | `GET :8000/health/ready` | database, broker and object storage reachable (used by the compose health check) |
 | Worker heartbeat metric | each worker updates `aurora_worker_last_heartbeat_timestamp` every 15 s, independent of traffic |
-| Container health of the workers, the scheduler and the backup service | a worker is healthy once it has started its processes (OCR and inference: `workers/runner.py`; maintenance: Celery) and while its heartbeat is under 120 s old; the scheduler while it has ticked in the last 120 s; the backup service while the newest backup is under 36 h old, one is being written, or there is no key (`workers/healthcheck.py`, `workers/backup/healthcheck.py`). `make up` waits for all and fails if one can't start. Docker doesn't restart an unhealthy container. See why one is unhealthy with `docker inspect --format '{{json .State.Health}}' aurora-worker-ocr-1` |
+| Container health of the workers and the backup service | a worker is healthy once it has started its processes (`workers/runner.py`) and while its heartbeat is under 120 s old; the backup service while the newest backup is under 36 h old, one is being written, or there is no key (`workers/healthcheck.py`, `workers/backup/healthcheck.py`). `make up` waits for all and fails if one can't start. Docker doesn't restart an unhealthy container. See why one is unhealthy with `docker inspect --format '{{json .State.Health}}' aurora-worker-ocr-1` |
 
 ## Logs
 
@@ -180,7 +182,7 @@ A larger pool isn't clearly faster, because the processor is the limit; the diff
 | `AuroraDependencyDown` | the API hasn't reached the database, the queue or the storage for 2 min | `docker compose ps`; logs of `postgres`, `redis` or `minio` |
 | `AuroraWorkerHeartbeatStale` | no heartbeat for over 120 s | the worker is hung or dead: `docker compose restart worker-…`. Leases make this safe (see below). |
 | `AuroraQueueBacklog` | a queue holds more than 50 messages for 10 min | check the worker is consuming; scale with `docker compose up -d --scale worker-ocr=2` |
-| `AuroraStuckProcessing` | the oldest pending job is over 15 min old | the reconciler should recover it; check the `scheduler` and `worker-maintenance` logs and *Admin → Failed runs*. If both are fine, `scripts/check-redis-users.sh` shows whether a service lacks a right in Redis |
+| `AuroraStuckProcessing` | the oldest pending job is over 15 min old | the reconciler should recover it; check the `worker-maintenance` logs and *Admin → Failed runs*. `select * from scheduled_jobs` shows when each maintenance job last ran and how it went |
 | `AuroraStageFailures` | more than 3 failed stages in 15 min | *Admin → Failed runs* shows the stage error; fix the cause, then reprocess |
 | `AuroraSecondReadingsFailing` | more than 3 second readings of scanned pages failed in 15 min | Documents are still processed, but names on those pages got no warning about a misread letter. `docker compose logs worker-ocr \| grep "second reading failed"` shows the error: language data the image doesn't have (check `AURORA_OCR_SECOND_LANGUAGE`) or Tesseract timing out. After the fix, reprocess the scanned documents from that time if their names matter |
 | `AuroraHighServerErrorRate` | over 5% of requests return 5xx for 5 min | API logs, filtered by `level=ERROR`; `request_id` links to client reports |

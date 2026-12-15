@@ -39,7 +39,8 @@ HOLDERS = {
     "AURORA_OCR_REDIS_PASSWORD": {"redis", "init", "worker-ocr"},
     "AURORA_INFERENCE_REDIS_PASSWORD": {"redis", "init", "worker-inference"},
     "AURORA_MAINTENANCE_REDIS_PASSWORD": {"redis", "init", "worker-maintenance"},
-    "AURORA_SCHEDULER_REDIS_PASSWORD": {"redis", "init", "scheduler"},
+    # Its Redis user stays until step 4 of docs/architecture/postgres-job-queue.md; no service uses it.
+    "AURORA_SCHEDULER_REDIS_PASSWORD": {"redis", "init"},
     "AURORA_REDIS_URL": {"init"},  # the host's URL; the others get their own
     "AURORA_S3_SECRET_KEY": {"minio", "storage-users", "init"},
     "AURORA_API_S3_SECRET_KEY": {"storage-users", "init", "api"},
@@ -75,7 +76,7 @@ def test_every_credential_reaches_only_the_services_that_use_it():
         assert holders == expected, secret
 
 
-@pytest.mark.parametrize("service", ["api", "scheduler", *WORKERS])
+@pytest.mark.parametrize("service", ["api", *WORKERS])
 def test_each_service_gets_every_non_secret_setting_by_name(service):
     env = SERVICES[service]["environment"]
     passed = {name for name, value in env.items() if value is None}
@@ -115,11 +116,6 @@ def test_a_deployment_without_a_backup_key_still_starts():
     assert "profiles" not in SERVICES["backup"]
 
 
-def test_the_scheduler_gets_no_database_or_storage_credentials():
-    env = SERVICES["scheduler"]["environment"]
-    assert not {"AURORA_DATABASE_URL", "AURORA_S3_ACCESS_KEY", "AURORA_S3_SECRET_KEY"} & env.keys()
-
-
 @pytest.mark.parametrize("service, user, secret", [
     ("api", "aurora-api", "AURORA_API_S3_SECRET_KEY"),
     ("worker-ocr", "aurora-ocr", "AURORA_OCR_S3_SECRET_KEY"),
@@ -132,7 +128,7 @@ def test_services_use_their_own_storage_user_not_the_root_key(service, user, sec
     assert env["AURORA_S3_SECRET_KEY"].startswith("${" + secret)
 
 
-@pytest.mark.parametrize(("service", "name"), [("api", "api"), ("scheduler", "scheduler"), *WORKERS.items()])
+@pytest.mark.parametrize(("service", "name"), [("api", "api"), *WORKERS.items()])
 def test_each_service_connects_as_its_own_redis_user(service, name):
     url = SERVICES[service]["environment"]["AURORA_REDIS_URL"]
     assert url == f"redis://aurora-{name}:${{AURORA_{name.upper()}_REDIS_PASSWORD}}@redis:6379/0"
@@ -143,19 +139,6 @@ def test_compose_passes_the_whole_redis_command():
     """Compose ends a command without an error at an unquoted | > < & or ;."""
     command = SERVICES["redis"]["command"]
     assert not re.search(r"[|<>&;]", re.sub(r"'[^']*'", "", command))
-
-
-@pytest.mark.parametrize(("service", "name"), WORKERS.items())
-def test_a_worker_keeps_its_open_messages_where_only_its_redis_user_can_reach_them(service, name, monkeypatch):
-    from app.core import queue
-
-    own = SERVICES[service]["environment"]["AURORA_SERVICE_NAME"]
-    monkeypatch.setattr(queue, "get_settings", lambda: Settings(_env_file=None, profile="test", service_name=own))
-    options = queue.get_celery.__wrapped__().conf.broker_transport_options
-    keys = {value for key, value in options.items() if key.startswith("unacked_")}
-    assert keys == {f"{own}.unacked", f"{own}.unacked_index", f"{own}.unacked_mutex"}
-    users = re.split(r"--user ", SERVICES["redis"]["command"])[1:]
-    assert [user.split()[0] for user in users if f"~{own}.*" in user] == [f"aurora-{name}"]
 
 
 def _grants() -> dict[tuple[str, str], set[str]]:

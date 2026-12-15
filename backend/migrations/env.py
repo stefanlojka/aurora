@@ -6,6 +6,7 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 from app.audit import models as _audit  # noqa: F401
+from app.core import schedule as _schedule  # noqa: F401
 from app.core.config import get_settings
 from app.core.db import Base
 from app.documents import models as _documents  # noqa: F401

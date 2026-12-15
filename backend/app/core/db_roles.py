@@ -80,6 +80,8 @@ MAINTENANCE_GRANTS: Grants = {
     "review_decisions": ("SELECT", "UPDATE (before, after, comment)"),
     # Cleaning up after failed uploads.
     "pending_uploads": ("SELECT", "DELETE"),
+    # Its timetable (app/core/schedule.py): adds missing jobs, takes due ones.
+    "scheduled_jobs": ("SELECT", "INSERT", "UPDATE"),
 }
 
 # The integration tests run the API as this role, so a feature that needs more fails there.
@@ -110,6 +112,8 @@ API_GRANTS: Grants = {
     "result_changes": ("SELECT", "INSERT", "UPDATE (change, kind, reason, changed_at)"),
     "model_versions": ("SELECT", "UPDATE (stage, promoted_at, promoted_by)"),
     "audit_events": ("SELECT", "INSERT"),
+    # The maintenance worker's timetable: no endpoint shows or changes it.
+    "scheduled_jobs": (),
 }
 
 _ROLE_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")

@@ -1,4 +1,4 @@
-# Inference worker (target `worker`, also used by the scheduler) and the
+# Inference worker (target `worker`, also used by the maintenance worker) and the
 # one-shot operations image (target `ops`) that runs migrations, seeds demo
 # users and trains/registers the bootstrap model reproducibly.
 FROM python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS worker

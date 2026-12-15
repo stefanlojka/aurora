@@ -110,8 +110,12 @@ def daily_backup(older: set[Path]) -> str:
 
 
 def snapshot(document: str) -> dict:
-    """What has to be the same after a restore: every table's rows, and every stored file."""
-    tables = [name for [name] in query("select tablename from pg_tables where schemaname = 'public' order by 1", document)]
+    """What has to be the same after a restore: every table's rows, and every stored file.
+
+    Not the maintenance timetable (`scheduled_jobs`): the reconciler updates its row every minute.
+    """
+    tables = [name for [name] in query("select tablename from pg_tables where schemaname = 'public' "
+                                       "and tablename <> 'scheduled_jobs' order by 1", document)]
     rows = " union all ".join(f"select '{t}', count(*), md5(string_agg(x::text, '' order by x::text)) from {t} x"  # noqa: S608
                               for t in tables)
     files = compose("exec", "-T", "minio", "sh", "-c", """
@@ -166,6 +170,7 @@ def test_a_backup_restores_into_an_empty_system(stack, private_key):
     run_script("restore.sh", backup, "--yes", stdin=private_key)
 
     assert snapshot(document) == before
+    assert query("select count(*) from scheduled_jobs", document) == [["4"]]
     stack.assert_consistent(document, pages=1)
     # The backup leaves out who may call the function that counts a supplier's approvals.
     for role, allowed in (("aurora_inference", "t"), ("aurora_ocr", "f"), ("aurora_api", "f")):

@@ -8,9 +8,9 @@
 #
 # Deployables (see docs/02-architecture.md):
 #   api               modular monolith (FastAPI)
-#   worker-ocr        OCR worker          (queue: ocr)
-#   worker-inference  ML inference worker (queues: inference, maintenance)
-#   scheduler         periodic reconciliation trigger (Celery beat)
+#   worker-ocr          OCR worker           (takes OCR stages from the database)
+#   worker-inference    ML inference worker  (takes inference stages from the database)
+#   worker-maintenance  scheduled jobs: recovery, retention, cleanups (timetable in the database)
 #   web               React SPA served by nginx, proxies /api to the API
 #   backup            one encrypted backup a day, once `make backup-key` has run
 #   init              one-shot: migrations, buckets, demo users, bootstrap model
@@ -300,7 +300,7 @@ services:
       AURORA_SERVICE_NAME: aurora-worker-inference
       WORKER_METRICS_PORT: "9102"
     # Child processes under time limits, started by the image's CMD (workers/runner.py inference).
-    # The maintenance worker and the scheduler below use the same image with other commands.
+    # The maintenance worker below uses the same image with another command.
     healthcheck: *worker-health
     depends_on:
       <<: *depends-infra
@@ -310,8 +310,9 @@ services:
         limits: { cpus: "1.0", memory: 1024M }
 
   worker-maintenance:
-    # Reconciles stuck runs and deletes expired documents (AURORA_RETENTION_DAYS), daily
-    # at 03:00 UTC. Its storage user may list and delete, but not read or write, objects.
+    # Reconciles stuck runs every minute and deletes expired documents (AURORA_RETENTION_DAYS)
+    # daily at 03:00 UTC (workers/maintenance/tasks.py). Its storage user may list and delete,
+    # but not read or write, objects.
     <<: *app-base
     build: { context: ., dockerfile: infrastructure/docker/worker-inference.Dockerfile, target: worker }
     image: aurora/worker-inference:local
@@ -324,7 +325,7 @@ services:
       AURORA_S3_SECRET_KEY: ${AURORA_MAINTENANCE_S3_SECRET_KEY:?set AURORA_MAINTENANCE_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-worker-maintenance
       WORKER_METRICS_PORT: "9103"
-    command: ["/app/workers/start-prefork.sh", "maintenance"]
+    command: ["python", "-m", "workers.runner", "maintenance"]
     healthcheck: *worker-health
     depends_on:
       <<: *depends-infra
@@ -332,25 +333,6 @@ services:
     deploy:
       resources:
         limits: { cpus: "0.5", memory: 512M }
-
-  scheduler:
-    # Only puts tasks on the queue: no database or object-storage credentials.
-    <<: *app-base
-    build: { context: ., dockerfile: infrastructure/docker/worker-inference.Dockerfile, target: worker }
-    image: aurora/worker-inference:local
-    environment:
-      <<: *settings
-      AURORA_REDIS_URL: redis://aurora-scheduler:${AURORA_SCHEDULER_REDIS_PASSWORD}@redis:6379/0
-      AURORA_SERVICE_NAME: aurora-scheduler
-    command: ["celery", "-A", "workers.maintenance.app", "beat", "--loglevel", "INFO",
-              "--schedule", "/tmp/celerybeat-schedule",
-              "--scheduler", "workers.maintenance.beat:TickingScheduler"]
-    healthcheck:
-      <<: *worker-health
-      test: ["CMD", "python", "-m", "workers.healthcheck", "scheduler"]
-    depends_on:
-      redis: { condition: service_healthy }
-      init: { condition: service_completed_successfully }
 
   web:
     <<: *hardening

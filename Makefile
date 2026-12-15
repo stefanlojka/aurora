@@ -16,7 +16,7 @@ dev-cert: ## Self-signed certificate for local HTTPS on :8443 (restart web to us
 	./scripts/make-dev-cert.sh
 
 up: ## Build and start the full stack; waits until healthy (first run trains the bootstrap model)
-	$(COMPOSE) up -d --build --wait --wait-timeout 600
+	$(COMPOSE) up -d --build --wait --wait-timeout 600 --remove-orphans
 	@echo "Web UI:      http://localhost:8080   (demo users: see README; password: grep DEMO_PASSWORD .env)"
 	@echo "API docs:    http://localhost:8000/api/v1/docs"
 	@echo "Grafana:     http://localhost:3000   Prometheus: http://localhost:9090"
@@ -32,7 +32,7 @@ ps: ## Service status
 	$(COMPOSE) ps
 
 logs: ## Follow application logs (JSON)
-	$(COMPOSE) logs -f --tail 50 api worker-ocr worker-inference worker-maintenance scheduler backup
+	$(COMPOSE) logs -f --tail 50 api worker-ocr worker-inference worker-maintenance backup
 
 demo: ## Upload all sample documents through the API (stack must be running)
 	$(PY) scripts/demo_upload.py
@@ -57,7 +57,7 @@ infra: ## Start only PostgreSQL, Redis and MinIO (for local development and test
 # Files whose indentation width is checked by editorconfig-checker (Python is checked by ruff,
 # which understands docstrings and continuation lines).
 INDENT_CHECKED := frontend/web-app/src frontend/web-app/e2e frontend/web-app/tests/*.ts frontend/web-app/*.ts \
-	frontend/web-app/index.html scripts/*.sh workers/*.sh infrastructure/docker
+	frontend/web-app/index.html scripts/*.sh infrastructure/docker
 
 lint: ## Ruff, architecture boundaries, indentation (4 spaces, no tabs)
 	.venv/bin/ruff check .

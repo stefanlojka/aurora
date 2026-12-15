@@ -17,8 +17,7 @@ from datetime import timedelta
 from typing import TypeVar
 
 import psycopg
-from celery.signals import setup_logging, worker_process_init, worker_process_shutdown
-from prometheus_client import multiprocess, start_http_server
+from prometheus_client import start_http_server
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -44,48 +43,6 @@ class PermanentError(Exception):
 
 class RetryableError(Exception):
     """A transient dependency problem; the stage will be retried (bounded)."""
-
-
-def install_logging(service: str) -> None:
-    """Use AURORA's JSON logging in a Celery process (the maintenance worker or beat).
-
-    Connecting to `setup_logging` makes Celery skip its own logging configuration,
-    so its records (task received/succeeded, beat schedule) are JSON as well.
-    """
-
-    @setup_logging.connect(weak=False)
-    def _configure(**_kwargs) -> None:
-        configure_logging(service, get_settings().log_level)
-
-
-def install_prefork_hooks() -> None:
-    """Make a prefork worker safe: per-child resources and process-wide metrics.
-
-    The pool forks children from the parent. A database engine or S3 client created
-    before the fork must not be shared with them, and counters incremented in a child
-    are only visible to the parent's metrics endpoint through prometheus_client's
-    multiprocess mode (enabled by PROMETHEUS_MULTIPROC_DIR, see workers/start-prefork.sh).
-    """
-
-    @worker_process_init.connect(weak=False)
-    def _child_started(**_kwargs) -> None:
-        reset_inherited_resources()
-
-    @worker_process_shutdown.connect(weak=False)
-    def _child_stopped(pid=None, **_kwargs) -> None:
-        if os.environ.get("PROMETHEUS_MULTIPROC_DIR") and pid:
-            multiprocess.mark_process_dead(pid)
-
-
-def reset_inherited_resources() -> None:
-    """Forget connection pools and clients inherited from the parent process."""
-    from app.core import db, storage
-
-    if db.get_engine.cache_info().currsize:
-        # close=False: the connections belong to the parent; only drop our references.
-        db.get_engine().dispose(close=False)
-    for cached in (db.get_engine, db.get_session_factory, storage.get_storage):
-        cached.cache_clear()
 
 
 def setup_worker(service: str) -> None:
