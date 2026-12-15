@@ -105,21 +105,26 @@ fetch-data: ## Download and verify the pinned third-party datasets into data/ext
 	$(PY) scripts/fetch_datasets.py fatura
 	$(PY) scripts/fetch_datasets.py vrdu
 
+# Reads files from third parties: without a network, and with nothing of the project but the code.
+OCR_RUN = docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges:true \
+	-v "$(CURDIR)/ml:/src/ml:ro" -v "$(CURDIR)/scripts:/src/scripts:ro" \
+	-v "$(CURDIR)/data/external:/src/data/external" -w /src
+
 external-ocr: ## Read FATURA's test images and training sample with the production OCR (worker-ocr image); run fetch-data first
 	$(COMPOSE) build worker-ocr
-	docker run --rm -v "$(CURDIR):/src:ro" -v "$(CURDIR)/data/external:/src/data/external" -w /src \
+	$(OCR_RUN) \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py fatura --split test --split train
 
 external-vrdu-ocr: ## Read VRDU's development and test documents with the production OCR (worker-ocr image); run fetch-data first
 	$(COMPOSE) build worker-ocr
-	docker run --rm -v "$(CURDIR):/src:ro" -v "$(CURDIR)/data/external:/src/data/external" -w /src \
+	$(OCR_RUN) \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py vrdu --split test --split train
 
 external-forms: ## Fill the pinned US federal forms (downloaded by hand into data/external/forms) and read them with the production OCR (worker-ocr image)
 	$(PY) scripts/build_forms.py
 	$(COMPOSE) build worker-ocr
 	for set in us-medical-forms us-application-forms; do \
-		docker run --rm -v "$(CURDIR):/src:ro" -v "$(CURDIR)/data/external:/src/data/external" -w /src \
+		$(OCR_RUN) \
 			--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py $$set --split test --split train --split validation || exit 1; \
 	done
 

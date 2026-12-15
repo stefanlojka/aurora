@@ -34,13 +34,19 @@ if [ "$saved" != "$private" ]; then
     exit 1
 fi
 
+umask 077
+trap 'rm -f .env.new' EXIT
 set_value() {  # $1 = name, $2 = value
+    [ -n "$2" ] || { echo "no value for $1; .env is unchanged" >&2; exit 1; }
     # A copy with the same permissions is changed and then swapped in: a full disk can't cut .env off.
     cp -p .env .env.new
-    { grep -v "^$1=" .env || true; printf '%s=%s\n' "$1" "$2"; } > .env.new
+    { grep -v "^$1=" .env || [ $? -eq 1 ]; printf '%s=%s\n' "$1" "$2"; } > .env.new  # 1: no other line
     mv .env.new .env
 }
-random() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40 || true; }
+random() {
+    value=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40 || true)  # head ends tr with an error
+    [ "${#value}" -eq 40 ] && printf '%s' "$value"
+}
 for name in AURORA_BACKUP_DB_PASSWORD AURORA_BACKUP_S3_SECRET_KEY; do  # missing in an older .env
     grep -q "^$name=." .env || set_value "$name" "$(random)"
 done

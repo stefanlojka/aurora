@@ -1,0 +1,44 @@
+"""Who can reach whom in docker-compose.yml (ADR 0013)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import yaml
+
+COMPOSE = yaml.safe_load((Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text())
+SERVICES = COMPOSE["services"]
+WORKERS = {"worker-ocr", "worker-inference", "worker-maintenance"}
+
+
+def reachable(name: str) -> set[str]:
+    own = set(SERVICES[name]["networks"])
+    return {other for other, s in SERVICES.items() if other != name and own & set(s["networks"])}
+
+
+def test_the_workers_reach_no_internet_and_only_what_they_need():
+    for name in {*WORKERS, "backup"}:
+        assert all((COMPOSE["networks"][n] or {}).get("internal") for n in SERVICES[name]["networks"]), name
+        # Prometheus has to be on their network to read their metrics.
+        assert reachable(name) == {"postgres", "minio", "prometheus", "backup", *WORKERS} - {name}
+
+
+def test_the_web_server_reaches_only_the_api():
+    assert reachable("web") == {"api"}
+
+
+def test_prometheus_reaches_everything_it_reads():
+    config = Path(__file__).resolve().parents[2] / "infrastructure/monitoring/prometheus/prometheus.yml"
+    jobs = yaml.safe_load(config.read_text())["scrape_configs"]
+    targets = {t.split(":")[0] for job in jobs for c in job["static_configs"] for t in c["targets"]}
+    assert targets <= reachable("prometheus")
+
+
+def test_every_long_running_service_is_limited_watched_and_hardened():
+    for name, service in SERVICES.items():
+        assert "no-new-privileges:true" in service["security_opt"], name
+        # PostgreSQL's image starts as root, to give the data folder to its own user.
+        assert name == "postgres" or (service["cap_drop"] == ["ALL"] and service["read_only"]), name
+        if service.get("restart") != "no":
+            assert service["healthcheck"] and service["logging"], name
+            assert service["deploy"]["resources"]["limits"]["memory"], name

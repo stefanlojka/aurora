@@ -9,6 +9,7 @@ if [ -e .env ]; then
     exit 1
 fi
 umask 077
+trap 'rm -f .env.new' EXIT
 random() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40; }
 while IFS= read -r line; do
     case "$line" in
@@ -22,6 +23,7 @@ while IFS= read -r line; do
             ;;
         *) printf '%s\n' "$line" ;;
     esac
-done < .env.example > .env
+done < .env.example > .env.new
+mv .env.new .env  # whole or not at all
 mkdir -p -m 700 backups  # otherwise Docker creates it for the backup service, owned by root
 echo "created .env with generated secrets"

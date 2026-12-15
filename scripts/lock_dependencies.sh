@@ -21,7 +21,8 @@ cd "$(dirname "$0")/.."
 IMAGE=python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
 PIP_TOOLS=pip-tools==7.7.0
 out=$(mktemp)
-trap 'rm -f "$out"' EXIT
+new=$(mktemp)
+trap 'rm -f "$out" "$new"' EXIT
 
 # resolve <pip-compile options>: the pins, into $out. pip-compile keeps the versions it finds in
 # the file it writes to, so `add` starts from the present lock.
@@ -51,7 +52,8 @@ if [ "$mode" != experiments ]; then
         echo "# all Python images. Don't edit by hand; scripts/lock_dependencies.sh explains updating."
         # The project itself shows up as "aurora @ file:///src"; it is not a dependency.
         awk '/^aurora @ /{skip=1; next} skip && /^ +#/{next} {skip=0; print}' "$out"
-    } > constraints.txt
+    } > "$new"
+    cat "$new" > constraints.txt # only when complete: an interrupted run leaves the old lock
     echo "wrote constraints.txt ($(grep -c '==' constraints.txt) packages)"
 fi
 
@@ -67,5 +69,6 @@ resolve --constraint constraints.txt --extra tracking --extra transformer
     awk 'FNR == NR {if ($0 ~ /^[A-Za-z0-9]/) {split($0, pin, "=="); known[pin[1]] = 1}; next}
         /^[A-Za-z0-9]/ {split($0, pin, "=="); skip = /^aurora @ / || (pin[1] in known)}
         !skip' constraints.txt "$out"
-} > constraints-experiments.txt
+} > "$new"
+cat "$new" > constraints-experiments.txt
 echo "wrote constraints-experiments.txt ($(grep -c '==' constraints-experiments.txt) packages)"

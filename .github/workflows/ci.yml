@@ -15,11 +15,12 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}  # every commit on main gets a result
 
 jobs:
   backend:
     name: Lint, architecture rules, tests
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -53,7 +54,8 @@ jobs:
           docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER=ci-only-access -e MINIO_ROOT_PASSWORD=ci-only-secret-key \
             cgr.dev/chainguard/minio@sha256:a5d54a78afeaed84a5e8b58e68bb19257945156cecf1ed3bf463e9301a514ac4 server /data
-          for i in $(seq 1 30); do curl -sf http://localhost:9000/minio/health/ready && break; sleep 1; done
+          for i in $(seq 1 30); do curl -sf http://localhost:9000/minio/health/ready && exit 0; sleep 1; done
+          docker logs minio; exit 1
       - run: pip install -c constraints.txt --build-constraint constraints.txt -e ".[dev]"
       - name: Every installed package is pinned in constraints.txt
         run: python scripts/check_lock.py
@@ -82,6 +84,7 @@ jobs:
 
   model:
     name: Model quality gates and reproducible evaluation evidence
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -111,6 +114,7 @@ jobs:
 
   frontend:
     name: Frontend typecheck, build and screen tests
+    timeout-minutes: 20
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -137,6 +141,7 @@ jobs:
 
   images:
     name: Container images build and import their entrypoints
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
     needs: [backend]
     steps:
@@ -149,6 +154,7 @@ jobs:
           docker build -f infrastructure/docker/worker-inference.Dockerfile --target ops -t aurora/ops:ci .
           docker build -f infrastructure/docker/web.Dockerfile -t aurora/web:ci .
           docker build -f infrastructure/docker/backup.Dockerfile -t aurora/backup:ci .
+          docker build -f infrastructure/docker/mlflow.Dockerfile -t aurora/mlflow:ci .
       - name: Each image can import what it runs (catches missing per-image dependencies)
         run: |
           docker run --rm --entrypoint python aurora/api:ci -c "import app.main"
@@ -157,6 +163,7 @@ jobs:
           docker run --rm --entrypoint python aurora/ops:ci -c "import app.cli, ml.training.train_classifier"
           docker run --rm --entrypoint python aurora/backup:ci -c "import workers.backup.service"
           docker run --rm --entrypoint sh aurora/backup:ci -c "age --version && pg_dump --version"
+          docker run --rm --entrypoint mlflow aurora/mlflow:ci --version
           docker run --rm --entrypoint tesseract aurora/worker-ocr:ci --version
           # The Tesseract and language data the OCR measurements were made with (ADR 0013).
           docker run --rm -v "$PWD/scripts:/check:ro" --entrypoint python aurora/worker-ocr:ci -I /check/check_ocr_engine.py
@@ -165,10 +172,11 @@ jobs:
       - name: Web serves HTTP, or HTTPS when given a certificate (read-only, no capabilities)
         run: ./scripts/check-web-tls.sh aurora/web:ci
       - name: Scan the images for fixable HIGH and CRITICAL vulnerabilities (Trivy, pinned by digest)
-        run: ./scripts/scan-images.sh aurora/api:ci aurora/worker-ocr:ci aurora/worker-inference:ci aurora/ops:ci aurora/web:ci aurora/backup:ci
+        run: ./scripts/scan-images.sh aurora/api:ci aurora/worker-ocr:ci aurora/worker-inference:ci aurora/ops:ci aurora/web:ci aurora/backup:ci aurora/mlflow:ci
 
   e2e:
     name: End-to-end (docker compose stack + Playwright)
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
     needs: [images, frontend]
     steps:
@@ -180,6 +188,8 @@ jobs:
       - name: Bootstrap log
         if: always()
         run: docker compose logs init | tail -40
+      - name: Prometheus accepts its configuration and alert rules
+        run: docker compose exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
       - name: Each service's object-storage user can do only what its policy allows
         run: ./scripts/check-storage-users.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0

@@ -250,9 +250,10 @@ def test_a_read_only_folder_is_reported_until_a_backup_works_again(stack, privat
 
 
 def test_a_full_disk_leaves_no_half_backup(stack, private_key):
-    """The container's own /tmp (256 MB, in memory) is the full disk."""
+    """The container's own /tmp (256 MB, in memory) is the full disk. It has 1 MB left:
+    less than the model alone needs, so also the backup of an empty system doesn't fit."""
     out = compose("run", "--rm", "--no-deps", "-T", "backup", "sh", "-c", """
-        touch /tmp/.aurora-backup-folder; head -c 254M /dev/zero > /tmp/other-files
+        touch /tmp/.aurora-backup-folder; head -c 255M /dev/zero > /tmp/other-files
         python - <<'END'
 from pathlib import Path
 import os

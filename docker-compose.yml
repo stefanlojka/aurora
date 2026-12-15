@@ -25,12 +25,16 @@ x-hardening: &hardening
   security_opt: ["no-new-privileges:true"]
   tmpfs: ["/tmp:size=256m"]
 
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
 x-app-base: &app-base
   <<: *hardening
   restart: unless-stopped
-  logging:
-    driver: json-file
-    options: { max-size: "10m", max-file: "3" }
+  logging: *logging
+  # Collects what a killed worker process leaves behind, such as its Tesseract.
+  init: true
 
 # Every non-secret setting (app/core/config.py), from .env when set there, otherwise the code
 # default. Services get these and the credentials they use, never the whole .env: only `init`
@@ -101,6 +105,17 @@ x-worker-health: &worker-health
   retries: 4
   start_period: 60s
 
+# Who can reach whom. The workers parse untrusted files: their network has no way out to the
+# internet, and they reach only the database, the object storage and each other, not the API or
+# Grafana. Prometheus is there to read their metrics. tests/unit/test_compose_networks.py checks it.
+networks:
+  web:         # the web server -> the API; the API -> a company's sign-in service
+  data:        # the API and the one-shot jobs -> the database and the object storage
+  workers:     # the workers and the backup -> the database and the object storage
+    internal: true
+  monitoring:  # Prometheus -> the API; Grafana -> Prometheus and the mail server
+  mlops:
+
 x-depends-infra: &depends-infra
   postgres: { condition: service_healthy }
   minio: { condition: service_healthy }
@@ -108,6 +123,9 @@ x-depends-infra: &depends-infra
 services:
   # --------------------------------------------------------------- infrastructure
   postgres:
+    networks: [data, workers]
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
     image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-aurora}
@@ -121,15 +139,22 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "2.0", memory: 1G }
 
   minio:
     # MinIO no longer publishes community images on Docker Hub; this is the
     # Chainguard build of the same AGPL server, pinned by digest (ADR 0003).
+    networks: [data, workers]
+    <<: *hardening
+    logging: *logging
     image: cgr.dev/chainguard/minio@sha256:a5d54a78afeaed84a5e8b58e68bb19257945156cecf1ed3bf463e9301a514ac4
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: ${AURORA_S3_ACCESS_KEY:?set AURORA_S3_ACCESS_KEY in .env}
       MINIO_ROOT_PASSWORD: ${AURORA_S3_SECRET_KEY:?set AURORA_S3_SECRET_KEY in .env}
+      MC_CONFIG_DIR: /tmp/mc  # for the health check, on a read-only root filesystem
     volumes: [minio-data:/data]
     ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
     healthcheck:
@@ -138,12 +163,16 @@ services:
       timeout: 5s
       retries: 20
     restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "2.0", memory: 1G }
 
   storage-users:
     # One-shot: a MinIO user per service, limited by infrastructure/minio/policies/.
+    networks: [data]
     image: cgr.dev/chainguard/minio@sha256:a5d54a78afeaed84a5e8b58e68bb19257945156cecf1ed3bf463e9301a514ac4
     <<: *hardening
-    entrypoint: ["sh", "/setup/storage-users.sh"]
+    entrypoint: ["bash", "/setup/storage-users.sh"]
     environment:
       MINIO_ROOT_USER: ${AURORA_S3_ACCESS_KEY}
       MINIO_ROOT_PASSWORD: ${AURORA_S3_SECRET_KEY}
@@ -152,6 +181,9 @@ services:
       AURORA_INFERENCE_S3_SECRET_KEY: ${AURORA_INFERENCE_S3_SECRET_KEY:?set AURORA_INFERENCE_S3_SECRET_KEY in .env}
       AURORA_MAINTENANCE_S3_SECRET_KEY: ${AURORA_MAINTENANCE_S3_SECRET_KEY:?set AURORA_MAINTENANCE_S3_SECRET_KEY in .env}
       AURORA_BACKUP_S3_SECRET_KEY: ${AURORA_BACKUP_S3_SECRET_KEY:-}  # `make backup-key` sets it
+      AURORA_S3_BUCKET_ORIGINALS:
+      AURORA_S3_BUCKET_DERIVED:
+      AURORA_S3_BUCKET_MODELS:
     volumes: ["./infrastructure/minio:/setup:ro"]
     restart: "no"
     depends_on:
@@ -160,6 +192,7 @@ services:
   # ------------------------------------------------------------------ application
   init:
     # The only service with the whole .env (see x-settings). It runs once and exits.
+    networks: [data]
     <<: *app-base
     build: { context: ., dockerfile: infrastructure/docker/worker-inference.Dockerfile, target: ops }
     image: aurora/ops:local
@@ -174,6 +207,7 @@ services:
       storage-users: { condition: service_completed_successfully }
 
   api:
+    networks: [web, data, monitoring]
     <<: *app-base
     build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile }
     image: aurora/api:local
@@ -185,7 +219,7 @@ services:
       AURORA_OIDC_CLIENT_SECRET: ${AURORA_OIDC_CLIENT_SECRET:-}
       # Least-privilege role (backend/app/core/db_roles.py), created by `init`. Only `init` and
       # the database container itself use the owner role, which is a superuser.
-      AURORA_DATABASE_URL: postgresql+psycopg://aurora_api:${AURORA_API_DB_PASSWORD:?set AURORA_API_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
+      AURORA_DATABASE_URL: postgresql+psycopg://${AURORA_API_DB_ROLE:-aurora_api}:${AURORA_API_DB_PASSWORD:?set AURORA_API_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-api
       AURORA_S3_SECRET_KEY: ${AURORA_API_S3_SECRET_KEY:?set AURORA_API_S3_SECRET_KEY in .env}
@@ -210,13 +244,14 @@ services:
     # least-privilege credentials and nothing else: no owner database password, no root
     # storage key, and no JWT secret, so it can't sign or check tokens at all
     # (Settings.signing_secret).
+    networks: [workers]
     <<: *app-base
     build: { context: ., dockerfile: infrastructure/docker/worker-ocr.Dockerfile }
     image: aurora/worker-ocr:local
     environment:
       <<: *settings
       # Least-privilege role (backend/app/core/db_roles.py), created by `init`.
-      AURORA_DATABASE_URL: postgresql+psycopg://aurora_ocr:${AURORA_OCR_DB_PASSWORD:?set AURORA_OCR_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
+      AURORA_DATABASE_URL: postgresql+psycopg://${AURORA_OCR_DB_ROLE:-aurora_ocr}:${AURORA_OCR_DB_PASSWORD:?set AURORA_OCR_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-ocr
       AURORA_S3_SECRET_KEY: ${AURORA_OCR_S3_SECRET_KEY:?set AURORA_OCR_S3_SECRET_KEY in .env}
@@ -235,12 +270,13 @@ services:
         limits: { cpus: "2.0", memory: 1536M }
 
   worker-inference:
+    networks: [workers]
     <<: *app-base
     build: { context: ., dockerfile: infrastructure/docker/worker-inference.Dockerfile, target: worker }
     image: aurora/worker-inference:local
     environment:
       <<: *settings
-      AURORA_DATABASE_URL: postgresql+psycopg://aurora_inference:${AURORA_INFERENCE_DB_PASSWORD:?set AURORA_INFERENCE_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
+      AURORA_DATABASE_URL: postgresql+psycopg://${AURORA_INFERENCE_DB_ROLE:-aurora_inference}:${AURORA_INFERENCE_DB_PASSWORD:?set AURORA_INFERENCE_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-inference
       AURORA_S3_SECRET_KEY: ${AURORA_INFERENCE_S3_SECRET_KEY:?set AURORA_INFERENCE_S3_SECRET_KEY in .env}
@@ -260,12 +296,13 @@ services:
     # Reconciles stuck runs every minute and deletes expired documents (AURORA_RETENTION_DAYS)
     # daily at 03:00 UTC (workers/maintenance/tasks.py). Its storage user may list and delete,
     # but not read or write, objects.
+    networks: [workers]
     <<: *app-base
     build: { context: ., dockerfile: infrastructure/docker/worker-inference.Dockerfile, target: worker }
     image: aurora/worker-inference:local
     environment:
       <<: *settings
-      AURORA_DATABASE_URL: postgresql+psycopg://aurora_maintenance:${AURORA_MAINTENANCE_DB_PASSWORD:?set AURORA_MAINTENANCE_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
+      AURORA_DATABASE_URL: postgresql+psycopg://${AURORA_MAINTENANCE_DB_ROLE:-aurora_maintenance}:${AURORA_MAINTENANCE_DB_PASSWORD:?set AURORA_MAINTENANCE_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
       AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-maintenance
       AURORA_S3_SECRET_KEY: ${AURORA_MAINTENANCE_S3_SECRET_KEY:?set AURORA_MAINTENANCE_S3_SECRET_KEY in .env}
@@ -281,6 +318,8 @@ services:
         limits: { cpus: "0.5", memory: 512M }
 
   web:
+    networks: [web]
+    logging: *logging
     <<: *hardening
     build: { context: ., dockerfile: infrastructure/docker/web.Dockerfile }
     image: aurora/web:local
@@ -288,16 +327,28 @@ services:
     # makes a self-signed pair); plain HTTP otherwise. See the runbook.
     environment:
       AURORA_HTTPS_PORT: ${AURORA_HTTPS_PORT:-8443}
+      AURORA_HSTS_SECONDS: ${AURORA_HSTS_SECONDS:-0}  # only for a host name of its own (runbook)
     volumes: ["./infrastructure/tls:/etc/nginx/tls:ro"]
     ports: ["127.0.0.1:8080:8080", "127.0.0.1:${AURORA_HTTPS_PORT:-8443}:8443"]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8080"]  # over HTTPS too: 8080 redirects then
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
     depends_on:
       api: { condition: service_healthy }
     restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 384M }
 
   backup:
     # One encrypted backup a day (workers/backup/service.py); idle until `make backup-key` has
     # run. It holds read-only accounts and the public key, so it can neither change data nor open
     # a backup. Unhealthy, and an alert, when the newest backup is over 36 h old.
+    networks: [workers]
     <<: *app-base
     build: { context: ., dockerfile: infrastructure/docker/backup.Dockerfile }
     image: aurora/backup:local
@@ -334,6 +385,9 @@ services:
 
   # ----------------------------------------------------------------- observability
   prometheus:
+    networks: [workers, monitoring]
+    <<: *hardening
+    logging: *logging
     image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
     # auto-reload: `make up` doesn't restart a container when only a mounted file has changed, so
     # changed alert rules would never take effect.
@@ -343,9 +397,22 @@ services:
       - ./infrastructure/monitoring/prometheus:/etc/prometheus:ro
       - prometheus-data:/prometheus
     ports: ["127.0.0.1:9090:9090"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
     restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 512M }
 
   grafana:
+    networks: [monitoring]
+    <<: *hardening
+    logging: *logging
     image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
     environment:
       GF_SECURITY_ADMIN_USER: admin
@@ -368,11 +435,24 @@ services:
       - ./infrastructure/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports: ["127.0.0.1:3000:3000"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+      start_interval: 2s
     depends_on: [prometheus]
     restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 768M }
 
   # ------------------------------------------------------------- optional: MLOps
   mlflow:
+    networks: [mlops]
+    <<: *hardening
+    logging: *logging
     profiles: ["mlops"]
     build: { context: ., dockerfile: infrastructure/docker/mlflow.Dockerfile }
     image: aurora/mlflow:local
@@ -385,7 +465,17 @@ services:
               "--artifacts-destination", "/mlflow/artifacts", "--serve-artifacts"]
     volumes: [mlflow-data:/mlflow]
     ports: ["127.0.0.1:5000:5000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1G }
 
 volumes:
   postgres-data:

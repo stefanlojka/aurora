@@ -15,7 +15,7 @@ FROM nginx:1.30-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c943
 RUN apk upgrade --no-cache && rm /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh
 COPY infrastructure/docker/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY infrastructure/docker/nginx/default.conf /etc/nginx/conf.d/default.conf
-COPY infrastructure/docker/nginx/app.conf infrastructure/docker/nginx/http.conf infrastructure/docker/nginx/https.conf /etc/nginx/aurora/
+COPY infrastructure/docker/nginx/app.conf infrastructure/docker/nginx/headers.conf infrastructure/docker/nginx/http.conf infrastructure/docker/nginx/https.conf /etc/nginx/aurora/
 COPY --chmod=755 infrastructure/docker/nginx/40-aurora-tls.sh /docker-entrypoint.d/
 COPY --from=build /web/dist /usr/share/nginx/html
 USER 101

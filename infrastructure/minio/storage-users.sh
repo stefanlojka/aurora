@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # One object-storage user per service, each limited by its policy in policies/.
 # Runs in the MinIO image (which has mc) on every `docker compose up`, before `init`:
 # it re-applies every policy and resets every secret from .env, so an edit to a policy
@@ -23,8 +23,15 @@ apply() {  # $1 = user, $2 = secret
         echo "storage-users: the secret for $user must have >= 16 characters" >&2
         exit 1
     fi
-    mc admin policy create aurora "$user" "/setup/policies/$user.json" >/dev/null
-    mc admin user add aurora "$user" "$secret" >/dev/null
+    # The policies name the default buckets. The image has no sed.
+    policy=$(cat "/setup/policies/$user.json")
+    policy=${policy//:::aurora-originals/:::${AURORA_S3_BUCKET_ORIGINALS:-aurora-originals}}
+    policy=${policy//:::aurora-derived/:::${AURORA_S3_BUCKET_DERIVED:-aurora-derived}}
+    policy=${policy//:::aurora-models/:::${AURORA_S3_BUCKET_MODELS:-aurora-models}}
+    printf '%s\n' "$policy" > /tmp/policy.json
+    mc admin policy create aurora "$user" /tmp/policy.json >/dev/null
+    # Through stdin: every process on the host can read a command's arguments.
+    printf '%s\n%s\n' "$user" "$secret" | mc admin user add aurora >/dev/null
     # The image has no grep; attaching a policy twice is an error.
     case "$(mc admin user info aurora "$user" --json)" in
         *"\"policyName\":\"$user\""*) ;;

@@ -79,6 +79,8 @@ case "$command" in
     script)
         name=${1:?which script?}
         shift
+        # From the copy's own folder: paths such as backups/... mean this stack's.
+        cd "$DIR"
         # Scripts call plain `docker compose`: these settings keep it on this stack.
         clean_env COMPOSE_PROJECT_NAME="$PROJECT" COMPOSE_FILE="$DIR/docker-compose.yml" \
             "$DIR/scripts/$name" "$@"

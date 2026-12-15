@@ -40,6 +40,14 @@ def test_the_ocr_check_expects_the_language_data_the_ocr_evaluation_recorded():
     assert {k: check_ocr_engine.LANGUAGE_DATA[k] for k in recorded["language_data"]} == recorded["language_data"]
 
 
+def test_the_scripts_use_the_python_image_of_the_dockerfiles():
+    """Dependabot doesn't see these either."""
+    api = (ROOT / "infrastructure/docker/api.Dockerfile").read_text()
+    image = next(line.split()[1] for line in api.splitlines() if line.startswith("FROM "))
+    for name in ("lock_dependencies.sh", "check_alert_email.py"):
+        assert image in (ROOT / "scripts" / name).read_text(), name
+
+
 def test_every_base_and_service_image_is_pinned_by_digest():
     dockerfiles = sorted((ROOT / "infrastructure" / "docker").glob("*.Dockerfile"))
     bases = [line.split()[1] for f in dockerfiles for line in f.read_text().splitlines()

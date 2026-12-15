@@ -10,8 +10,8 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
 
 ## Decision
 
-1. **Containers.** Our containers (api, workers, backup, init, web) run with `cap_drop: [ALL]`, `no-new-privileges` and a read-only root filesystem, plus a 256 MB `/tmp` tmpfs. PostgreSQL and MinIO keep their images' defaults, because their entrypoints change user at start.
-2. **OCR database role.** The OCR worker connects as `aurora_ocr`. This role has `SELECT`/`UPDATE` on documents, runs and stages; `SELECT`/`INSERT`/`DELETE` on document pages; and `INSERT` on audit events, where it can read back only the new id. `init` creates the role and re-applies its grants on every start (`python -m app.cli ensure-db-roles`, `app/core/db_roles.py`), revoking everything first. Tables added later stay closed to the role until they are listed. **Since 2026-12-13 the other workers have roles too:**
+1. **Containers.** Our containers (api, workers, backup, init, web) run with `cap_drop: [ALL]`, `no-new-privileges` and a read-only root filesystem, plus a 256 MB `/tmp` tmpfs. PostgreSQL keeps its image's defaults, because its entrypoint changes user at start; it only gets `no-new-privileges`. Since 2026-12-15 MinIO, Prometheus, Grafana and MLflow are restricted like ours, and every container that keeps running has a memory limit, a log limit and a health check.
+2. **OCR database role.** The OCR worker connects as `aurora_ocr`. This role has `SELECT` on documents, runs and stages, and since 2026-12-15 `UPDATE` only on the columns its work changes (before, on all of them, so it could have moved a document to another access group); `SELECT`/`INSERT`/`DELETE` on document pages; and `INSERT` on audit events, where it can read back only the new id. `init` creates the role and re-applies its grants on every start (`python -m app.cli ensure-db-roles`, `app/core/db_roles.py`), revoking everything first. Tables added later stay closed to the role until they are listed. **Since 2026-12-13 the other workers have roles too:**
    - `aurora_inference` works on documents, runs and stages, reads page text and the model registry, and writes predictions, fields and validation results. It can publish an approved result only while `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` is on: `init` adds those grants with the setting and removes them without it.
      Since 2026-12-14 it may also call `aurora_supplier_approvals`, which runs with the owner's rights and returns only how many invoices with a given vendor and IBAN people approved in a document's access group. The worker still can't read approved results. No other role may call it. `init` closes it to everyone else on every start, because PostgreSQL opens new functions to all roles and a restore leaves access rights out.
    - `aurora_maintenance` recovers stuck runs, and for expired documents deletes the content and redacts the review decisions. It also reads and deletes the announcements of failed uploads.
@@ -20,12 +20,23 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
    **The API has one too, `aurora_api` (same day, [plan and results](../security/api-database-role.md)).** It uses every table, but changes only the columns its code changes. It can't reach beyond AURORA's tables, change the schema or past audit events, or change an existing user's password or email or a model's recorded checksum, metrics and gates. Only `init` and the database container itself use the owner role, which is a superuser.
 
    **Backups have `aurora_backup` (same day, [plan](../operations/backups.md)).** It reads every table and changes nothing, and the storage user `aurora-backup` likewise reads all three buckets. Both exist only once their passwords are set. The container that makes backups holds these two accounts and the public key, so it can't open a backup. It runs all the time to make one a day, as the owner of the backup folder instead of uid 10001.
-3. **Tesseract's lifetime.** On Linux, Tesseract runs under `setpriv --pdeathsig KILL`, so a worker child killed at its hard time limit takes it along.
+3. **Tesseract's lifetime.** On Linux, Tesseract runs under `setpriv --pdeathsig KILL`, so a worker child killed at its hard time limit takes it along. Since 2026-12-15 the containers run with `init: true`, which collects the ended process.
 4. **Credentials per service** (added the same day). The OCR worker gets no `.env`: it gets its own database and object-storage credentials and every non-secret setting by name. It gets no JWT secret; in demo and production a process without one can't sign or check tokens, and the API refuses to start without one. Each service has a MinIO user limited by a policy in `infrastructure/minio/policies/`. A one-shot `storage-users` job applies the policies before `init` on every start, with `mc` from the pinned MinIO image, so there is no new Python dependency. The root key stays with MinIO, `init` (buckets, model registration) and that job. **Since 2026-12-13 no long-running service gets `.env`:** each gets the non-secret settings by name (`x-settings` in `docker-compose.yml`) and only the credentials it uses. The JWT secret goes to the API alone. `tests/unit/test_compose_secrets.py` lists which services may hold each credential and fails for a new one that isn't listed.
 5. **Redis password** (until 2026-12-15). Redis requires a password (`requirepass`), and the strict profiles refuse a Redis URL without one.
    **Since 2026-12-13 each service has its own Redis user** ([plan and results](../security/redis-accounts.md)), limited to the queues it adds to or takes from. The users are part of the Redis command in `docker-compose.yml`, not a mounted file: `make up` then recreates Redis when a right changes, and no file with passwords is needed. `REDIS_PASSWORD` is left to Redis itself, `init` and host tools.
-6. **Edge TLS is optional.** nginx serves HTTPS on 8443 when `infrastructure/tls/` holds a certificate and key, and HTTP on 8080 then redirects to it with a 308. Without them it serves HTTP. With only one of the two files it refuses to start. `make dev-cert` creates a self-signed certificate for local use.
-7. **Supply chain.**
+6. **Edge TLS is optional.** nginx serves HTTPS on 8443 when `infrastructure/tls/` holds a certificate and key, and HTTP on 8080 then redirects to it with a 308. Without them it serves HTTP. With only one of the two files it refuses to start. `make dev-cert` creates a self-signed certificate for local use. Since 2026-12-15 TLS 1.2 accepts only ciphers with forward secrecy, and `AURORA_HSTS_SECONDS` turns on HSTS, which stays off by default: a browser applies it to a host name on every port, so on `localhost` it would cut off Grafana and other local programs.
+7. **Networks** (added 2026-12-15). Before, all services shared one network with a way to the internet, so an exploited OCR worker could have sent documents anywhere.
+
+   | Network | Who | Why |
+   |---|---|---|
+   | `web` | web, api | the only way in; the API also reaches a company's sign-in provider through it |
+   | `data` | api, the one-shot jobs, PostgreSQL, MinIO | |
+   | `workers` | the three workers, backup, PostgreSQL, MinIO, Prometheus | `internal`: no way out to the internet |
+   | `monitoring` | Prometheus, Grafana, api | Grafana sends the alert emails |
+   | `mlops` | MLflow (optional) | |
+
+   `tests/unit/test_compose_networks.py` checks that the workers have only their own network and that it stays internal.
+8. **Supply chain.**
    - Actions are pinned by commit SHA.
    - Trivy runs from its release image, pinned by digest, and gets each image as a tarball rather than the Docker socket. It fails CI on HIGH and CRITICAL findings that have a fix.
    - Every image upgrades its OS packages when it is built (`apt-get upgrade`, `apk upgrade`), so a security fix doesn't wait for the base image to be rebuilt. The first scan found 9 HIGH findings in each Python image and 78 (3 CRITICAL) in the web image, which was on nginx 1.27, a line no longer rebuilt. On 1.30, 6 remained in nginx itself: `nginxinc/nginx-unprivileged` hadn't been rebuilt since 2026-10-19, so it lacked two nginx security releases the official image had. The web image is now built on the official `nginx:1.30-alpine` (the stable line), with its own `nginx.conf` to run as uid 101 on a read-only filesystem.
@@ -38,6 +49,7 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
 ## Alternatives considered
 
 - **HTTPS always, with a generated certificate.** Browsers would warn on every local start and the Playwright suite would need to ignore certificate errors. The user chose optional HTTPS.
+- **Giving `init` only the secrets it uses.** It creates the accounts of every other service, so it needs nearly all of them, and it stops after a few seconds. It keeps the whole `.env`.
 - **A TLS-terminating proxy as a separate service** (Caddy, Traefik). It adds a service only to do what nginx, already the edge, can do.
 - **Per-request database roles or row-level security.** This was rejected in ADR 0008 for the API. Per-service roles give most of the containment for workers without that complexity.
 - **Leaving the API on the owner role.** This was the first decision, because the API serves every table and a role would exclude "little beyond changing the schema". That was wrong: the owner is a superuser, so a flaw in the API could have run programs in the database container, and it could have switched off the trigger that protects the audit trail.
@@ -52,12 +64,13 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
   - delete or list stored documents, or read models;
   - write to the image's filesystem or use capabilities.
 
-  It can still change document statuses and page text, read originals and overwrite derived files.
+  It can still change document statuses and page text, read originals and overwrite derived files. Since 2026-12-15 it has no way to the internet.
 - An exploited inference or maintenance worker can't reach accounts, the signing secret, another service's credentials or the audit trail. It can still change document statuses, and the maintenance worker can delete stored documents: that is its job.
 - An attacker who can run SQL through the API can still read everything in AURORA's tables, and add an admin user or an API key, because the admin pages need that. The API also holds the JWT secret. It can make stages ready in the queue, as uploads do.
 - A feature that touches a table in a new way from a worker or the API fails with "permission denied" until `app/core/db_roles.py` grants it. The integration tests run the API and each worker's stages as their roles.
 - Anything that writes outside `/tmp` now fails with "Read-only file system" ([runbook](../operations/runbook.md#start-stop-upgrade)).
 - An existing `.env` needs `AURORA_OCR_DB_PASSWORD` and the `AURORA_*_S3_SECRET_KEY` values added, and since 2026-12-13 `AURORA_API_DB_PASSWORD`, `AURORA_INFERENCE_DB_PASSWORD` and `AURORA_MAINTENANCE_DB_PASSWORD`. (The Redis passwords it once needed are ignored since 2026-12-15.) Compose stops with an error that names the missing one.
 - Traffic inside the compose network stays plaintext, including database credentials. There is no HSTS by default.
+- **The first `make up` after the change of networks recreates every container.** Volumes and data stay.
 - A newly published, fixable HIGH or CRITICAL vulnerability in a base image turns CI red until the image is rebuilt or the finding is accepted in `.trivyignore` with a reason. The scan runs on every push, and every Monday on freshly built images (CI is scheduled weekly).
 - Upgrading OS packages at build time makes images less reproducible: the same commit can build different package versions on different days. The base image tags already float, so this doesn't lose a guarantee the build had. Since 2026-12-15 the base images are pinned by digest and Tesseract exactly, so what still varies is the security-relevant rest of the Debian packages.

@@ -18,3 +18,5 @@ docs
 tests
 samples
 backups
+infrastructure/tls
+**/*.jsonl

@@ -87,7 +87,8 @@ def test_only_the_api_can_sign_tokens():
 @pytest.mark.parametrize(("service", "name"), [("api", "api"), *WORKERS.items()])
 def test_each_service_connects_as_its_own_database_role(service, name):
     url = SERVICES[service]["environment"]["AURORA_DATABASE_URL"]
-    assert url.startswith(f"postgresql+psycopg://aurora_{name}:${{AURORA_{name.upper()}_DB_PASSWORD")
+    assert url.startswith(f"postgresql+psycopg://${{AURORA_{name.upper()}_DB_ROLE:-aurora_{name}}}:"
+                          f"${{AURORA_{name.upper()}_DB_PASSWORD")
     assert Settings.model_fields[f"{name}_db_role"].default == f"aurora_{name}"
 
 
