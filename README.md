@@ -78,7 +78,7 @@ The specification lives in [`docs/01`–`08`](CLAUDE.md#read-the-project-documen
 
 | Area | Implementation |
 |---|---|
-| Backend | Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2, Alembic |
+| Backend | Python 3.14, FastAPI, Pydantic 2, SQLAlchemy 2, Alembic |
 | Workers | Celery 5 on Redis (queues `ocr`, `inference`, `maintenance`); beat triggers the reconciler and the daily cleanups |
 | OCR | Text layer via PDFium when present, otherwise Tesseract 5 with word boxes |
 | ML | scikit-learn: TF-IDF + logistic regression, sigmoid-calibrated; rule-based extraction with provenance |
@@ -90,7 +90,7 @@ The specification lives in [`docs/01`–`08`](CLAUDE.md#read-the-project-documen
 ## Development
 
 ```bash
-make install   # .venv with all extras + frontend packages (needs Python 3.12, Node 24, Tesseract)
+make install   # .venv with all extras + frontend packages (needs Python 3.14, Node 24, Tesseract)
 make infra     # only PostgreSQL, Redis, MinIO
 make lint      # ruff, import-linter (architecture boundaries), indentation: 4 spaces, no tabs
 make test      # unit, ML and integration tests; integration tests use a separate aurora_test database

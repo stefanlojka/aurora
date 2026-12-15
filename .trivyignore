@@ -1,2 +1,9 @@
 # Vulnerabilities accepted for the container image scan (scripts/scan-images.sh).
 # One id per line, each with a comment: why it doesn't apply, who decided, when to review.
+
+# setuptools 70.3.0, path traversal in setuptools.package_index (its package downloader).
+# Found through the parts list (bom.cdx.json) of pip 26.3 in python:3.14-slim: pip carries
+# only pkg_resources from setuptools, not package_index, and AURORA never calls pip's copy.
+# The images have no setuptools of their own. Decided by the project owner on 2026-12-15;
+# review on 2027-03-15, or sooner when the base image ships a pip that lists a fixed version.
+CVE-2025-47273

@@ -205,12 +205,10 @@ typing-extensions==4.16.0
     #   click-repl
     #   fastapi
     #   opentelemetry-api
-    #   psycopg
     #   pydantic
     #   pydantic-core
     #   pydantic-settings
     #   sqlalchemy
-    #   starlette
     #   typing-inspection
 typing-inspection==0.4.5
     # via

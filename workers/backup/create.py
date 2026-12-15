@@ -13,6 +13,7 @@ Usage: python -m workers.backup.create     (scripts/backup.sh runs it; workers.b
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import os
@@ -116,6 +117,8 @@ def create(target: Path, public_key: str, storage: ObjectStorage, *,
                 age.stdin.close()
             except BaseException:
                 age.kill()  # otherwise it would end the file properly, as if it were complete
+                with contextlib.suppress(OSError):  # what is still buffered can't reach it any more
+                    age.stdin.close()
                 raise
             finally:
                 age.wait()

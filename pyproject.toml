@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "aurora"
 version = "0.1.0"
 description = "AURORA - enterprise AI document processing and decision support"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 # Runtime dependencies are split per deployable (see optional-dependencies) so
 # each container image only installs what it needs.
 dependencies = [
@@ -100,7 +100,7 @@ filterwarnings = ["ignore::DeprecationWarning:celery.*"]
 
 [tool.ruff]
 line-length = 110
-target-version = "py312"
+target-version = "py314"
 indent-width = 4
 extend-exclude = ["frontend", "backend/migrations/versions"]
 

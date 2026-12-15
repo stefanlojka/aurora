@@ -6,7 +6,7 @@ This runbook covers the single-host Docker Compose deployment ([diagrams §7](..
 
 - Docker Engine or Desktop with Compose v2. `--wait` is used, so use a recent version; tested with Compose 5.8.
 - About 4 GB of RAM for the containers and 3 GB of disk for images.
-- For development outside containers: Python 3.12, Node 24, and `tesseract` with English and Swedish language data (Debian: `tesseract-ocr-eng tesseract-ocr-swe`; Homebrew: `brew install tesseract tesseract-lang`).
+- For development outside containers: Python 3.14 (Homebrew: `brew install python@3.14`), Node 24, and `tesseract` with English and Swedish language data (Debian: `tesseract-ocr-eng tesseract-ocr-swe`; Homebrew: `brew install tesseract tesseract-lang`).
 
 ## Configuration
 

@@ -109,4 +109,4 @@ def _unknown_originals(session: Session, storage: ObjectStorage) -> int:
     # Announcements first: an upload that finishes in between is then among the documents.
     stored -= set(session.scalars(select(PendingUpload.document_id)))
     return sum(len(ids) - len(session.scalars(select(Document.id).where(Document.id.in_(ids))).all())
-               for ids in batched(stored, 1000))
+               for ids in batched(stored, 1000, strict=False))

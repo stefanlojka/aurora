@@ -1,6 +1,6 @@
 # Python 3.14 and pinned base images
 
-**Status: planned (2026-12-15), not started.** It starts after release 1.1.8, so that release isn't measured on two Python versions. The Debian packages are pinned with option A ([decision](#decision-the-debian-packages)).
+**Status: done on 2026-12-15, after release 1.1.8** ([result](#result-2026-12-15)). The Debian packages are pinned with option A ([decision](#decision-the-debian-packages)). The project's deployment moves when the project owner asks.
 
 ## Why
 
@@ -64,6 +64,26 @@ If one fails, report what differs before going on.
 - **Record:** add a line to ADR 0013 (base images and Debian packages), plus the decision on Python and the result of step 5. Close the todo item.
 - **Deploy:** the project's own deployment changes only when the project owner asks: a backup, then `make up`, which builds the new images. The stored models keep working, because the ML libraries are the same.
 - **Going back:** revert the commit and rebuild.
+
+## Result (2026-12-15)
+
+Old images: the ones built from release 1.1.8 on Python 3.12.16. New: the same code on Python 3.14.11 (`python:3.14-slim`, Debian 13.8), on this Mac (arm64).
+
+| Check | Result |
+|---|---|
+| 1. Packages | Every pinned package has a 3.14 package for arm64 and amd64, the four ML libraries at their pinned versions. Three pins have none on either Python, 3.12 included: `editorconfig-checker` is built from source, and two CUDA packages are only for the optional torch experiments. The lock keeps every version (`lock_dependencies.sh add`); only two comments change |
+| 2. Models | Packages 1.1.6, 1.1.7 and 1.1.8 load with no version mismatch and give every one of the 600 validation documents the same type and **the same probabilities (difference 0)**. 1.1.8 trained under 3.14 reproduces its published report and review report with 0 differences (`make evaluation-check`) |
+| 3. OCR | Tesseract `5.5.0-1+b1` and language data `1:4.1.0-2` in both; the engine check finds 0 differences. The samples and 198 rendered pages of the OCR evaluation (66 pages as clean, fair and poor scans) give **the same text, words, boxes, confidences and second readings** on all 208 pages |
+| 4. Tests | Lint, 892 unit and ML tests, the integration tests (1,362 with them), 98 browser tests, 19 failure tests and 8 end-to-end tests pass |
+| 5. Security | One new fixable HIGH finding, accepted (below) |
+| 6. Speed | OCR of the rendered pages, five at a time: median per page 4% slower, total 7% faster. Classifier 1.50 ms against 1.47 ms, extractor 0.145 ms against 0.147 ms per document, the mean of two runs each: within noise |
+
+**Found on the way:**
+
+- **The Trivy finding.** pip 26.3, which comes with `python:3.14-slim`, ships a list of its parts (`bom.cdx.json`). It names setuptools 70.3.0, of which pip carries only `pkg_resources`. CVE-2025-47273 is in setuptools' package downloader, which pip doesn't carry. pip 25.0.1 in the old images carries the same code without the list, so Trivy didn't see it. Accepted in `.trivyignore` by the project owner, to be reviewed on 2027-03-15.
+- **A failed backup left a pipe open.** When `age` stopped early, its input wasn't closed. Python 3.14 warns about such leaks in the tests, 3.12 didn't. It is now closed.
+- **One lint rule more:** for 3.13 and later, ruff wants `itertools.batched` to say whether a short last batch is allowed (`strict=False`).
+- **Two tests more are skipped locally:** the torch experiments, because `make install` installs only the `dev` extra, as in CI.
 
 ## Decision: the Debian packages
 

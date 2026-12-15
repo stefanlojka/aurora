@@ -9,7 +9,7 @@
 # constraints-experiments.txt  what the optional `tracking` (MLflow) and `transformer` extras
 #                              add to it, at versions that fit constraints.txt
 #
-# Resolved in python:3.12-slim (the base of every image and the CI runner's Linux), so the
+# Resolved in python:3.14-slim (the base of every image and the CI runner's Linux), so the
 # pins are the ones that get installed. pyproject.toml keeps the ranges a release must
 # satisfy; the locks say which exact versions this commit was tested with. The ML
 # stack is pinned in pyproject.toml itself (it shapes the trained model), and pip-compile
@@ -18,7 +18,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-IMAGE=python:3.12-slim
+IMAGE=python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
 PIP_TOOLS=pip-tools==7.7.0
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT

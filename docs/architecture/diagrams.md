@@ -287,12 +287,14 @@ flowchart TB
 
 | Image | Base | Runs as | Notes |
 |---|---|---|---|
-| `aurora/api` | python:3.12-slim | uid 10001 | `.[api]` only; no ML libraries |
-| `aurora/worker-ocr` | python:3.12-slim + tesseract-ocr-eng, tesseract-ocr-swe | uid 10001 | `.[ocr]` |
-| `aurora/worker-inference` (target `worker`) | python:3.12-slim | uid 10001 | `.[inference]`; also used by the maintenance worker and the scheduler |
+| `aurora/api` | python:3.14-slim | uid 10001 | `.[api]` only; no ML libraries |
+| `aurora/worker-ocr` | python:3.14-slim + Tesseract 5.5.0 with tesseract-ocr-eng and tesseract-ocr-swe 4.1.0, pinned | uid 10001 | `.[ocr]` |
+| `aurora/worker-inference` (target `worker`) | python:3.14-slim | uid 10001 | `.[inference]`; also used by the maintenance worker and the scheduler |
 | `aurora/ops` (target `ops`) | worker + `.[ops]` | uid 10001 | one-shot `init`; contains training code and the bootstrap script |
-| `aurora/backup` | python:3.12-slim + age, postgresql-client-17 | the folder's owner (`AURORA_BACKUP_USER`) | `.[backup]` |
+| `aurora/backup` | python:3.14-slim + age, postgresql-client-17 | the folder's owner (`AURORA_BACKUP_USER`) | `.[backup]` |
 | `aurora/web` | nginx:1.30-alpine, own `nginx.conf` for a non-root user | nginx, uid 101 | static build; CSP and security headers; proxies only `/api/` |
+
+Every base image, and every service image in `docker-compose.yml` and CI, is pinned by digest (`tag@sha256:…`).
 
 The API's `/metrics` and `/health/*` are not exposed through `web`. Prometheus scrapes them inside the network.
 

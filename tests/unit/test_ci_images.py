@@ -25,3 +25,27 @@ def test_ci_minio_matches_compose():
     started = [run for run in runs if "docker run" in run and "minio" in run]
     assert len(started) == 1
     assert COMPOSE["minio"]["image"] in started[0]
+
+
+def test_the_ocr_check_expects_the_language_data_the_ocr_evaluation_recorded():
+    import json
+    import sys
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        import check_ocr_engine
+    finally:
+        sys.path.remove(str(ROOT / "scripts"))
+    recorded = json.loads((ROOT / "docs" / "evaluation" / "ocr-tesseract.json").read_text())["setup"]
+    assert {k: check_ocr_engine.LANGUAGE_DATA[k] for k in recorded["language_data"]} == recorded["language_data"]
+
+
+def test_every_base_and_service_image_is_pinned_by_digest():
+    dockerfiles = sorted((ROOT / "infrastructure" / "docker").glob("*.Dockerfile"))
+    bases = [line.split()[1] for f in dockerfiles for line in f.read_text().splitlines()
+             if line.startswith("FROM ") and not line.split()[1].startswith(("worker", "base"))]
+    images = [s["image"] for s in COMPOSE.values() if "image" in s and not s["image"].startswith("aurora/")]
+    images += [s["image"] for s in BACKEND["services"].values()]
+    assert bases and images
+    for image in bases + images:
+        assert "@sha256:" in image, image

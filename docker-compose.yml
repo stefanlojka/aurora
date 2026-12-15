@@ -106,7 +106,7 @@ x-depends-infra: &depends-infra
 services:
   # --------------------------------------------------------------- infrastructure
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-aurora}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -121,7 +121,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:8.6-alpine
+    image: redis:8.6-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
     # One user per service (docs/security/redis-accounts.md), each limited to its own queues; a
     # worker also keeps its open messages in keys that start with its service name. Whoever adds
     # jobs to a queue may also read its length, because Celery asks for it first. A refused
@@ -405,7 +405,7 @@ services:
 
   # ----------------------------------------------------------------- observability
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
     # auto-reload: `make up` doesn't restart a container when only a mounted file has changed, so
     # changed alert rules would never take effect.
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d",
@@ -417,7 +417,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
