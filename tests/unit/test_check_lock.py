@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 from scripts import check_lock
 
 CONSTRAINTS = """# generated
@@ -59,3 +62,21 @@ def test_every_image_installs_its_python_packages_from_the_lock():
                 if line.startswith("RUN") and "pip install" in line]
     assert len(installs) >= 6
     assert [line for line in installs if "-c constraints.txt" not in line] == []
+
+
+def _project_installs() -> list[str]:
+    root = Path(__file__).resolve().parents[2]
+    files = [*sorted((root / "infrastructure/docker").glob("*.Dockerfile")), root / "Makefile",
+             root / ".github/workflows/ci.yml"]
+    return [f"{path.name}: {line.strip()}" for path in files for line in path.read_text().splitlines()
+            if re.search(r"pip install -c constraints\.txt", line)]
+
+
+def test_the_build_backend_is_pinned_too():
+    """pip builds the project in a separate environment, where -c doesn't reach: setuptools would
+    be whatever version is newest that day."""
+    root = Path(__file__).resolve().parents[2]
+    assert "setuptools" in check_lock.pinned((root / "constraints.txt").read_text())
+    installs = _project_installs()
+    assert len(installs) >= 9
+    assert [line for line in installs if "--build-constraint constraints.txt" not in line] == []

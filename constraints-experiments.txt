@@ -1,6 +1,6 @@
 # What the optional tracking and transformer extras add to constraints.txt (generated: make lock).
 # Used together with it, for example by infrastructure/docker/mlflow.Dockerfile:
-#     pip install -c constraints.txt -c constraints-experiments.txt -e ".[dev,tracking]"
+#     pip install -c constraints.txt -c constraints-experiments.txt --build-constraint constraints.txt -e ".[dev,tracking]"
 # Don't edit by hand; scripts/lock_dependencies.sh explains updating.
 accelerate==1.16.0
     # via aurora (pyproject.toml)

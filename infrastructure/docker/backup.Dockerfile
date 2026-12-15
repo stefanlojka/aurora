@@ -13,6 +13,6 @@ COPY pyproject.toml constraints.txt ./
 COPY backend ./backend
 COPY ml ./ml
 COPY workers ./workers
-RUN pip install -c constraints.txt ".[backup]"
+RUN pip install -c constraints.txt --build-constraint constraints.txt ".[backup]"
 USER aurora
 CMD ["python", "-m", "workers.backup.service"]

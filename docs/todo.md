@@ -14,7 +14,8 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 - [x] **Python dependencies are locked:** `constraints.txt` (`make lock`) is used by `make install`, CI and every Python image, and CI fails on an unpinned package. The inference worker refuses a model trained under other ML library versions ([ADR 0006](adr/0006-model-registry-and-reproducible-evaluation.md)).
   - [x] **Base and service images pinned by digest, Tesseract and its language data exactly, and Python 3.14** (2026-12-15, [result](operations/python-3.14-and-base-images.md#result-2026-12-15)). The same predictions and the same OCR text as on 3.12. The other Debian packages are still upgraded at build time (option A).
     - [ ] Move the project's deployment to the 3.14 images (a backup, then `make up`).
-  - [ ] Still unlocked: `setuptools`, the build backend. No hashes in the lock.
+  - [x] **The build backend is pinned too** (2026-12-15): `setuptools` is in `constraints.txt`, and every install of the project passes `--build-constraint constraints.txt`, without which pip builds it with the newest setuptools of the day. A test checks both.
+  - [ ] No hashes in the lock. With a hash in a constraints file pip checks every hash, and then refuses to install the project from its folder, as every image and CI do. Hashes need another layout: a hashed requirements file per image for the dependencies, then the project with `--no-deps`.
 - [ ] **ML evidence can't support claims about real documents.**
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.

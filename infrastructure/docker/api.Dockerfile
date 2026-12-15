@@ -9,7 +9,7 @@ COPY pyproject.toml constraints.txt ./
 COPY backend ./backend
 COPY ml ./ml
 COPY workers ./workers
-RUN pip install -c constraints.txt ".[api]"
+RUN pip install -c constraints.txt --build-constraint constraints.txt ".[api]"
 COPY scripts ./scripts
 USER aurora
 EXPOSE 8000

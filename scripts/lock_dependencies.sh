@@ -42,7 +42,9 @@ case $mode in all | add | experiments) ;; *) echo "unknown mode: $mode" >&2; exi
 start_from=none
 if [ "$mode" != experiments ]; then
     [ "$mode" = all ] || start_from=constraints.txt
-    resolve --extra dev --extra ops
+    # With the build backend: every `pip install` of the project passes
+    # --build-constraint constraints.txt, so setuptools is pinned as well.
+    resolve --extra dev --extra ops --all-build-deps --allow-unsafe
     {
         echo "# Exact versions of every Python package in the dev and ops sets (generated: make lock)."
         echo "# Used as a constraints file (pip install -c constraints.txt) by make install, CI and"
@@ -59,7 +61,7 @@ resolve --constraint constraints.txt --extra tracking --extra transformer
 {
     echo "# What the optional tracking and transformer extras add to constraints.txt (generated: make lock)."
     echo "# Used together with it, for example by infrastructure/docker/mlflow.Dockerfile:"
-    echo "#     pip install -c constraints.txt -c constraints-experiments.txt -e \".[dev,tracking]\""
+    echo "#     pip install -c constraints.txt -c constraints-experiments.txt --build-constraint constraints.txt -e \".[dev,tracking]\""
     echo "# Don't edit by hand; scripts/lock_dependencies.sh explains updating."
     # Without the packages constraints.txt has already, so that each version is written once.
     awk 'FNR == NR {if ($0 ~ /^[A-Za-z0-9]/) {split($0, pin, "=="); known[pin[1]] = 1}; next}
