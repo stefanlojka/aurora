@@ -213,18 +213,22 @@ class Stack:
         finally:
             compose("up", "--detach", "--no-deps", "--wait", service)
 
-    def ocr_time_limit(self, seconds: int):
-        return self.ocr_setting("AURORA_OCR_TASK_TIMEOUT_SECONDS", str(seconds))
+    def ocr_time_limit(self, seconds: int, **settings: str):
+        return self.ocr_settings(AURORA_OCR_TASK_TIMEOUT_SECONDS=str(seconds), **settings)
+
+    def ocr_setting(self, name: str, value: str):
+        return self.ocr_settings(**{name: value})
 
     @contextmanager
-    def ocr_setting(self, name: str, value: str) -> Iterator[None]:
-        """The OCR worker restarted with one setting changed, and restarted as it was afterwards."""
+    def ocr_settings(self, **changed: str) -> Iterator[None]:
+        """The OCR worker restarted with these settings changed, and restarted as it was afterwards."""
         restart = ("up", "--detach", "--no-deps", "--wait", "worker-ocr")
         settings = ENV_FILE.read_text()
         try:
-            ENV_FILE.write_text(f"{settings}{name}={value}\n")
+            ENV_FILE.write_text(settings + "".join(f"{name}={value}\n" for name, value in changed.items()))
             compose(*restart)
-            assert compose("exec", "-T", "worker-ocr", "printenv", name).strip() == value
+            for name, value in changed.items():
+                assert compose("exec", "-T", "worker-ocr", "printenv", name).strip() == value
             yield
         except BaseException:
             save_logs("before-ocr-restart")  # the restart below removes the container

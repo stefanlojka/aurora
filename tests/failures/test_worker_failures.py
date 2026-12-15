@@ -53,8 +53,11 @@ def test_a_worker_that_wakes_up_too_late_is_ignored(stack):
 
 
 def test_a_process_that_never_answers_is_killed(stack):
-    """A stopped process can't react to the soft limit, like a hung native library."""
-    with stack.ocr_time_limit(20):
+    """A stopped process can't react to the soft limit, like a hung native library.
+
+    Without the second reading, which would double the time per page: on CI's machine the retry
+    then also ran out of the 20 s and the document failed."""
+    with stack.ocr_time_limit(20, AURORA_OCR_SECOND_LANGUAGE=""):
         document = stack.in_ocr(pages=6)
         pid = stack.signal_busy_child("SIGSTOP")
         stack.assert_hit(document)
