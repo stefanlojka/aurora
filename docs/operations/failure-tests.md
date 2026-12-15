@@ -122,7 +122,9 @@ Each step is its own commit.
 - **A slow machine broke the database test, not AURORA.** With the OCR worker limited to half a CPU, scenario 6 failed once: the OCR of 12 pages outlasted the outage, so the worker never needed the database while it was down. The three outage tests now use 6 pages. They then passed 3 times in a row at half speed and once at normal speed.
 - The OCR worker's crash in Celery when the queue comes back was seen again, once. Docker restarted the worker and nothing was lost. The test doesn't require the crash, so it will keep passing if Celery fixes it.
 
-**Added later:** `test_redis_access.py` (2026-12-13) had three tests of Redis: workers ignore remote commands, the OCR worker can't reach the others' jobs, and a worker can put unfinished messages back ([plan](../security/redis-accounts.md)). Since the workers left Celery (2026-12-15, [job-queue plan](../architecture/postgres-job-queue.md)) only the second is left, until Redis goes in step 4. They aren't among the eight scenarios, but need the same stack. After every test, Redis must also have refused none of the services' commands.
+**Added later:** `test_redis_access.py` (2026-12-13) had three tests of Redis: workers ignore remote commands, the OCR worker can't reach the others' jobs, and a worker can put unfinished messages back ([plan](../security/redis-accounts.md)). After every test, Redis also had to have refused none of the services' commands.
+
+**Since 2026-12-15 there is no Redis** ([ADR 0015](../adr/0015-postgresql-job-queue.md)): the queue is in the database. `test_redis_access.py` and the queue outage scenario went; the database outage scenario now also covers the queue. The crash inside Celery when the queue came back can't happen any more. The restore test leaves `scheduled_jobs` out of its row-by-row comparison, because the reconciler updates its row every minute, and checks that the four jobs come back instead.
 
 ## Done when
 

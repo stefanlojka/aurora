@@ -32,7 +32,7 @@ them for decisions with meaningful long-term consequences.
 | ADR | Decision | Status |
 |---|---|---|
 | [0001](0001-modular-monolith-and-workers.md) | Modular monolith with separately deployable OCR and inference workers | accepted |
-| [0002](0002-asynchronous-processing-and-job-lifecycle.md) | Asynchronous processing with database-owned job state, leases, fencing and a reconciler | accepted |
+| [0002](0002-asynchronous-processing-and-job-lifecycle.md) | Asynchronous processing with database-owned job state, leases, fencing and a reconciler | accepted; partly replaced by 0015 |
 | [0003](0003-postgresql-and-object-storage.md) | PostgreSQL (including full-text search) plus S3-compatible object storage | accepted |
 | [0004](0004-ocr-engine.md) | Text layer first, Tesseract for scans | accepted; PaddleOCR comparison not yet measured |
 | [0005](0005-classification-and-extraction-baselines.md) | Calibrated TF-IDF + logistic regression, rule-based extraction, no LLM | accepted; two transformers compared, not adopted (2026-12-12) |
@@ -43,5 +43,6 @@ them for decisions with meaningful long-term consequences.
 | [0011](0011-external-data-sources.md) | Third-party data: pinned, verified, never committed; frozen splits; "wrong and unflagged" as the safety metric | accepted; CUAD, FATURA, US federal forms and VRDU implemented; no usable source for correspondence |
 | [0012](0012-embedding-novelty-guard.md) | A novelty guard in a text-embedding space in front of the classifier (1.2.2) | rejected: failed its pre-registered first stage (2026-12-11) |
 | [0013](0013-deployment-hardening-and-supply-chain.md) | Least privilege per container and an OCR database role, optional HTTPS at nginx, actions pinned by SHA, Trivy and Dependabot | accepted |
-| [0014](0014-scheduled-retention-and-maintenance-worker.md) | Daily retention purge on a separate maintenance worker that may only list and delete stored files | accepted |
+| [0014](0014-scheduled-retention-and-maintenance-worker.md) | Daily retention purge on a separate maintenance worker that may only list and delete stored files | accepted; partly replaced by 0015 |
+| [0015](0015-postgresql-job-queue.md) | PostgreSQL as the job queue and the maintenance timetable, without Celery and Redis | accepted (2026-12-15) |
 | 0010 | Search/RAG authorization and citation | not written: RAG is not implemented; full-text search authorization is covered by 0003 and 0008 |

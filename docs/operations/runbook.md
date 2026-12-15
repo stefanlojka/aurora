@@ -19,7 +19,7 @@ All configuration is in environment variables, prefixed `AURORA_`. It is read by
 | `demo` | `docker compose` default in `.env.example` | strict: no placeholders, JWT secret ≥ 32 characters | seeded if `AURORA_SEED_DEMO_USERS=true` |
 | `production` | | strict | refused |
 
-- `make env` (`scripts/init-env.sh`) writes `.env` with random secrets and never overwrites an existing file. That includes `REDIS_PASSWORD`, which Redis requires; the strict profiles refuse a Redis URL without a password of at least 16 characters.
+- `make env` (`scripts/init-env.sh`) writes `.env` with random secrets and never overwrites an existing file.
 - The effective, secret-free configuration is visible to admins at `GET /api/v1/admin/config`.
 - Notable settings:
   - Thresholds: `AURORA_CLASSIFICATION_THRESHOLD_OVERRIDE` and `AURORA_FIELD_THRESHOLD_OVERRIDE`. By default, the model's validated thresholds apply.
@@ -61,14 +61,7 @@ Application services start only after `init` exits successfully. An upgrade is t
 
 **Upgrading from before 2026-12-13 (migration 0004, changes of published results).** Upgrade while nobody is approving documents: the old API runs for a few seconds after the migration, and a result approved then is published but missing from `/changes` until the document is processed and approved again.
 
-**Upgrading a `.env` made before 2026-12-11.** Redis now requires a password, and `docker compose` refuses to start without `REDIS_PASSWORD`. Add it, and the matching URL for host-side tools, without printing it:
-
-```bash
-p=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)
-printf 'REDIS_PASSWORD=%s\nAURORA_REDIS_URL=redis://:%s@localhost:6379/0\n' "$p" "$p" >> .env
-```
-
-The OCR worker now connects as its own database role, and each service has its own object-storage user, so add those secrets too:
+**Upgrading a `.env` made before 2026-12-11.** The OCR worker now connects as its own database role, and each service has its own object-storage user, so add those secrets too:
 
 ```bash
 for k in AURORA_OCR_DB_PASSWORD AURORA_API_S3_SECRET_KEY AURORA_OCR_S3_SECRET_KEY AURORA_INFERENCE_S3_SECRET_KEY AURORA_MAINTENANCE_S3_SECRET_KEY; do
@@ -78,12 +71,10 @@ done
 
 On the next `make up`, `init` creates the `aurora_ocr` role and `storage-users` creates the MinIO users. Both reset the passwords from `.env` on every start, so rotating one is an edit to `.env` and a `make up`. The same upgrade signs everyone out once: tokens issued before it carry no version (ADR 0008).
 
-**Upgrading a `.env` made before 2026-12-13.** The API and the inference and maintenance workers now have database roles too, and every service has its own Redis user. Add the passwords that are missing:
+**Upgrading a `.env` made before 2026-12-13.** The API and the inference and maintenance workers now have database roles too. Add the passwords that are missing:
 
 ```bash
-for k in AURORA_API_DB_PASSWORD AURORA_INFERENCE_DB_PASSWORD AURORA_MAINTENANCE_DB_PASSWORD \
-    AURORA_API_REDIS_PASSWORD AURORA_OCR_REDIS_PASSWORD AURORA_INFERENCE_REDIS_PASSWORD \
-    AURORA_MAINTENANCE_REDIS_PASSWORD AURORA_SCHEDULER_REDIS_PASSWORD; do
+for k in AURORA_API_DB_PASSWORD AURORA_INFERENCE_DB_PASSWORD AURORA_MAINTENANCE_DB_PASSWORD; do
     grep -q "^$k=" .env || printf '%s=%s\n' "$k" "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)" >> .env
 done
 ```
@@ -92,17 +83,12 @@ done
 
 Turning `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on or off needs a `make up`, not only a restart: `init` adds or removes the inference worker's right to publish approved results.
 
-**Infrastructure image upgrades (2026-12-11): Redis 7.4 → 8.6, Grafana 11.4 → 13.3.2, Prometheus 3.1 → 3.16.** Redis and Grafana convert their volumes on first start, so going back means removing `redis-data` or `grafana-data`. Little lives there: Redis holds queued tasks and sign-in throttling, and Grafana's dashboard and data source are provisioned from the repository. Let queued work finish first (the *Overview* shows nothing in progress), then `make up`.
+**Infrastructure image upgrades (2026-12-11): Grafana 11.4 → 13.3.2, Prometheus 3.1 → 3.16.** Grafana converts its volume on first start, so going back means removing `grafana-data`. Little lives there: its dashboard and data source are provisioned from the repository.
 
-**The `scheduler` container is gone (2026-12-15).** The maintenance worker runs the timetable itself (`scheduled_jobs`, migration 0011). `make up` removes the old container (`--remove-orphans`); with plain `docker compose up`, add that option once, or the old scheduler keeps putting jobs in Redis that nothing reads.
+**Upgrading from before 2026-12-15: no more Redis or `scheduler`** ([ADR 0015](../adr/0015-postgresql-job-queue.md)). The queue is in the database (migrations 0010 and 0011), and the maintenance worker runs its timetable itself. Upgrade while no document is in progress (the *Overview* shows none): the migration makes waiting stages ready, but a stage that an old worker was running is recovered only when its lease expires.
 
-**A leftover queue from before 2026-12-13.** Celery's scheduler used to send a daily cleanup job that no worker reads. It no longer does, but the old messages stay in the queue `celery` until you remove it:
-
-```bash
-docker compose exec redis redis-cli del celery
-```
-
-**Redis users.** Only the API still signs in to Redis, for its health check; the workers' and the scheduler's users stay unused until Redis is removed (step 4 of the [job-queue plan](../architecture/postgres-job-queue.md)). Each has its own user, limited to its queues (`redis` in `docker-compose.yml`). Only Redis itself, `init` and tools on the host use `REDIS_PASSWORD`, which may do everything. `make up` recreates Redis when a right or a password changes; the queues are kept. A missing right gives no visible error: documents stop, and the logs say `dispatch failed` at most. After changing a queue or updating Celery, run `scripts/check-redis-users.sh`. It tries what each user may and may not do, and lists the commands Redis has refused since it started.
+- `make up` removes the old `redis` and `scheduler` containers (`--remove-orphans`). With plain `docker compose up`, add that option once.
+- The `redis-data` volume and the Redis lines in `.env` (`REDIS_PASSWORD`, `AURORA_REDIS_URL` and the five `AURORA_*_REDIS_PASSWORD`) are no longer used, and are ignored. Remove them when you choose: `docker volume ls | grep redis-data`, then `docker volume rm` with that name.
 
 **Object-storage users.** Only MinIO, `init` and the one-shot `storage-users` job hold the root key. The API, the OCR worker, the inference worker and the maintenance worker each have a MinIO user limited by `infrastructure/minio/policies/`. The maintenance worker's may list and delete, but not read or write: it deletes a document's files by prefix. A new feature that touches a bucket in a new way fails with `AccessDenied` until its policy allows it. `scripts/check-storage-users.sh` tries what each user may and may not do against the running stack; CI runs it. The policies name the default buckets, so renaming a bucket means editing them too.
 
@@ -116,14 +102,14 @@ The web container serves HTTPS on port 8443 when `infrastructure/tls/` holds `ce
 - **Shared deployment:** put a certificate from a CA your users trust, with its chain, in `cert.pem`, and its key in `key.pem`. nginx runs as uid 101 in the container, so the key must be readable by that user: `chown 101 key.pem && chmod 600 key.pem`. Set `AURORA_HTTPS_PORT` if the published port isn't 8443; the redirect uses it.
 - TLS 1.2 and 1.3 only. No HSTS: on `localhost` it would apply to every local port. Add it in `infrastructure/docker/nginx/https.conf` for a real host name.
 - `scripts/check-web-tls.sh` checks all three modes against the image (CI runs it).
-- Only the edge is encrypted. API, PostgreSQL, Redis and MinIO talk plaintext inside the compose network.
+- Only the edge is encrypted. API, PostgreSQL and MinIO talk plaintext inside the compose network.
 
 ## Health
 
 | Check | Meaning |
 |---|---|
 | `GET :8000/health/live` | process is up |
-| `GET :8000/health/ready` | database, broker and object storage reachable (used by the compose health check) |
+| `GET :8000/health/ready` | database (which is also the queue) and object storage reachable (used by the compose health check) |
 | Worker heartbeat metric | each worker updates `aurora_worker_last_heartbeat_timestamp` every 15 s, independent of traffic |
 | Container health of the workers and the backup service | a worker is healthy once it has started its processes (`workers/runner.py`) and while its heartbeat is under 120 s old; the backup service while the newest backup is under 36 h old, one is being written, or there is no key (`workers/healthcheck.py`, `workers/backup/healthcheck.py`). `make up` waits for all and fails if one can't start. Docker doesn't restart an unhealthy container. See why one is unhealthy with `docker inspect --format '{{json .State.Health}}' aurora-worker-ocr-1` |
 
@@ -179,7 +165,7 @@ A larger pool isn't clearly faster, because the processor is the limit; the diff
 | Alert (`infrastructure/monitoring/prometheus/alerts.yml`) | Fires when | First response |
 |---|---|---|
 | `AuroraTargetDown` | a scrape target is down for 2 min | `docker compose ps`; logs of that service |
-| `AuroraDependencyDown` | the API hasn't reached the database, the queue or the storage for 2 min | `docker compose ps`; logs of `postgres`, `redis` or `minio` |
+| `AuroraDependencyDown` | the API hasn't reached the database or the storage for 2 min | `docker compose ps`; logs of `postgres` or `minio` |
 | `AuroraWorkerHeartbeatStale` | no heartbeat for over 120 s | the worker is hung or dead: `docker compose restart worker-…`. Leases make this safe (see below). |
 | `AuroraQueueBacklog` | a queue holds more than 50 messages for 10 min | check the worker is consuming; scale with `docker compose up -d --scale worker-ocr=2` |
 | `AuroraStuckProcessing` | the oldest pending job is over 15 min old | the reconciler should recover it; check the `worker-maintenance` logs and *Admin → Failed runs*. `select * from scheduled_jobs` shows when each maintenance job last ran and how it went |
@@ -221,8 +207,7 @@ The alerts live in Prometheus only; a new one is emailed without further setup. 
 | OCR task hangs | The soft limit (600 s) interrupts it and the normal retry path applies. If it doesn't react, the worker runner kills the child process after 60 s more and starts another; the lease lapses (≤ 300 s), and the reconciler puts the stage back in the queue. |
 | Inference thread hangs (a thread can't be killed) | Lease renewal stops after `stage_max_runtime_seconds` (900 s), the lease expires, and the stage is put back in the queue. The hung thread keeps running, and its late result is discarded by the attempt fence. |
 | Object storage can't be reached | Documents wait: the stage is tried again after 5 s, 10 s and so on, at most every 5 min, for up to `AURORA_STORAGE_OUTAGE_WAIT_MINUTES` (60; 0 turns waiting off). The document's history shows `waiting for storage`. After that it goes to `FAILED`. Uploads get a 503 (`storage_unavailable`). |
-| Database can't be reached | Running attempts are lost and recovered like a worker crash. API requests get a 503 (`database_unavailable`). |
-| Redis can't be reached | Documents are processed as usual: their queue is in the database. Only the maintenance jobs wait (until step 3 of the [job-queue plan](../architecture/postgres-job-queue.md)). When Redis comes back, the maintenance worker may stop with `Unrecoverable error: AttributeError`; Docker restarts it. |
+| Database can't be reached | Nothing moves: the queue is in the database. Running attempts are lost and recovered like a worker crash; workers look again every few seconds and carry on when it is back. API requests get a 503 (`database_unavailable`). |
 | Retryable error (timeout, model temporarily unavailable) | Backoff of 5 s · 2^(n−1), capped at 300 s, for at most 3 attempts. |
 | Permanent error (no text found, corrupt artifact, model integrity failure) or attempts exhausted | Run and document go to `FAILED` (dead letter) with the error recorded. |
 | Several workers look for work at once | Each takes a different stage (`SELECT … FOR UPDATE SKIP LOCKED`); a stage that has succeeded or is leased is never taken. |
@@ -231,7 +216,7 @@ The alerts live in Prometheus only; a new one is emailed without further setup. 
 
 **Manual reconciliation.** `docker compose exec worker-maintenance python -m app.cli reconcile`.
 
-This recovery path was exercised for real during development. A thread-safety defect in PDF handling hung OCR threads (before the OCR worker moved to the prefork pool). The leases expired, the reconciler retried, the final attempt dead-lettered the documents, and after the fix an admin reprocessed them successfully. After the move to prefork, a simulated unresponsive OCR child was killed by the hard time limit and its stage was retried to completion ([ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md#consequences)).
+This recovery path was exercised for real during development. A thread-safety defect in PDF handling hung OCR threads (before the OCR worker moved to the prefork pool). The leases expired, the reconciler retried, the final attempt dead-lettered the documents, and after the fix an admin reprocessed them successfully. After the move to prefork, a simulated unresponsive OCR child was killed by the hard time limit and its stage was retried to completion ([ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md#consequences)). Since 2026-12-15 `workers/runner.py` enforces the limits; `make failure-test` freezes and kills workers to check the same recovery.
 
 ## Model operations
 
@@ -320,10 +305,9 @@ Backups contain personal data, also when encrypted: include them in the retentio
 
 ## Known limitations
 
-- **Single host.** PostgreSQL, Redis and MinIO each run as one container without replication, so the RPO is the backup interval. No Kubernetes manifests: there is no concrete scaling need yet.
+- **Single host.** PostgreSQL and MinIO each run as one container without replication, so the RPO is the backup interval. No Kubernetes manifests: there is no concrete scaling need yet.
 - **Infrastructure security.**
   - TLS at the edge is optional ([HTTPS](#https)); inside the compose network everything is plaintext.
-  - Redis requires a password but has no TLS: traffic inside the compose network is plaintext.
   - Users can't see where they are signed in. *Sign out on all devices* ends every session, but not a chosen one.
   - Per-service credentials (ADR 0013): only the one-shot `init` job gets the whole `.env`.
 - **Operations gaps.**

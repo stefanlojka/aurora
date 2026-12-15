@@ -32,14 +32,12 @@ flowchart TB
     subgraph compose[Docker Compose network]
         web[web<br/>nginx: static SPA + /api proxy]
         api[api<br/>FastAPI modular monolith]
-        ocr[worker-ocr<br/>Celery, queue: ocr<br/>PDFium + Tesseract]
-        inf[worker-inference<br/>Celery, queue: inference<br/>scikit-learn + rules]
-        mnt[worker-maintenance<br/>Celery, queue: maintenance<br/>reconcile, retention purge,<br/>files of replaced runs<br/>and failed uploads]
-        beat[scheduler<br/>Celery beat: reconcile every 60 s,<br/>purge daily 03:00 UTC,<br/>old run files 03:30 UTC,<br/>failed uploads 03:45 UTC]
+        ocr[worker-ocr<br/>takes ocr stages<br/>PDFium + Tesseract]
+        inf[worker-inference<br/>takes inference stages<br/>scikit-learn + rules]
+        mnt[worker-maintenance<br/>timetable in scheduled_jobs:<br/>reconcile every 60 s,<br/>purge daily 03:00 UTC,<br/>old run files 03:30 UTC,<br/>failed uploads 03:45 UTC]
         bak[backup<br/>one encrypted file a day,<br/>read-only accounts]
         init[init, one-shot<br/>migrations, buckets, demo users,<br/>train + register bootstrap model]
-        pg[(PostgreSQL 17<br/>state, audit, full-text index)]
-        redis[(Redis 8<br/>broker, AOF on)]
+        pg[(PostgreSQL 17<br/>state, job queue, audit,<br/>full-text index)]
         minio[(MinIO, S3 API<br/>originals, derived, models)]
         prom[Prometheus + alert rules]
         graf[Grafana dashboard]
@@ -53,19 +51,13 @@ flowchart TB
     bak -- "age, public key only" --> files
     web -- "/api/*" --> api
     erp -- "X-API-Key" --> api
-    api -- SQL --> pg
+    api -- "SQL; queues OCR in the upload's transaction" --> pg
     api -- "S3: put original, get page images" --> minio
-    api -- "publish task (after commit)" --> redis
-    redis --> ocr
-    redis --> inf
-    redis --> mnt
-    beat -- "publish reconcile, purge" --> redis
-    ocr -- "short transactions: begin, complete, fail" --> pg
+    ocr -- "LISTEN, take a stage (SKIP LOCKED);<br/>short transactions: begin, complete, fail;<br/>queues inference on completion" --> pg
     ocr -- "get original, put pages + ocr.json" --> minio
-    ocr -- "publish inference task" --> redis
-    inf -- "short transactions" --> pg
+    inf -- "LISTEN, take a stage; short transactions" --> pg
     inf -- "get ocr.json, get model (sha256-verified)" --> minio
-    mnt -- "short transactions" --> pg
+    mnt -- "take a due job; short transactions" --> pg
     mnt -- "list + delete expired documents' files" --> minio
     init --> pg
     init --> minio
@@ -140,7 +132,6 @@ sequenceDiagram
     participant API as api
     participant DB as PostgreSQL
     participant S3 as MinIO
-    participant Q as Redis
     participant O as worker-ocr
     participant I as worker-inference
 
@@ -148,20 +139,19 @@ sequenceDiagram
     API->>API: validate (magic bytes, size, page/pixel limits, PDF opens, not encrypted)
     API->>DB: announce the file in pending_uploads (its own transaction)
     API->>S3: put documents/{doc}/original/{sha256} (originals bucket, immutable)
-    API->>DB: remove the announcement, document RECEIVED→QUEUED, run, stage rows, audit (one transaction)
-    API->>Q: aurora.ocr.run(run_id) (after commit; on failure the reconciler re-sends)
+    API->>DB: remove the announcement, document RECEIVED→QUEUED, run, stage rows (OCR ready now), audit, NOTIFY (one transaction)
     API-->>U: 202 {document, run_id}
 
-    Q->>O: deliver (acks_late)
+    DB-->>O: notification on commit (or the worker's 5 s poll)
+    O->>DB: claim_next: oldest ready ocr stage, FOR UPDATE SKIP LOCKED
     O->>DB: begin_stage: lock row, attempt+=1, lease until now+300 s, OCR_RUNNING
     O->>S3: get original
     O->>O: PDFium text layer, else Tesseract (outside DB transaction; lease renewed every 100 s)
     O->>S3: put documents/{doc}/runs/{run}/pages/*.png + ocr.json (derived bucket)
-    O->>DB: complete_ocr (fenced by attempt): pages, OCR_COMPLETED, audit
-    O->>Q: aurora.inference.run(run_id)
+    O->>DB: complete_ocr (fenced by attempt): pages, OCR_COMPLETED, audit, inference ready, NOTIFY
 
-    Q->>I: deliver
-    I->>DB: begin_stage (lease), INFERENCE_RUNNING
+    DB-->>I: notification on commit
+    I->>DB: claim_next, begin_stage (lease), INFERENCE_RUNNING
     I->>S3: get ocr.json, get model.joblib (sha256 verified, cached)
     I->>I: classify, extract fields with spans and bboxes
     I->>DB: complete_inference: prediction (model version), fields, validation results, routing decision → IN_REVIEW
@@ -175,10 +165,10 @@ sequenceDiagram
 
 **Failure paths.** A stage error is classified as retryable or permanent.
 
-- Retryable errors go back to `pending` and are re-dispatched with a backoff of 5 s · 2^(n−1), capped at 300 s, for at most 3 attempts.
+- Retryable errors go back to `pending` and are ready again after a backoff of 5 s · 2^(n−1), capped at 300 s, for at most 3 attempts.
 - Permanent errors, and retryable errors once attempts are exhausted, move the run and document to `FAILED`, the dead-letter state. An admin can see these under *Failed runs* and reprocess them.
 
-If a worker dies, its lease expires and the reconciler re-dispatches the stage. Stale `pending` stages (lost messages) are also re-dispatched. A late result from an expired attempt is discarded by the attempt-number fence.
+If a worker dies, its lease expires and the reconciler puts the stage back in the queue. A waiting stage left out of the queue, which nothing should leave behind, is put back too. A late result from an expired attempt is discarded by the attempt-number fence.
 
 ## 5. Document state machine
 
@@ -260,26 +250,22 @@ flowchart TB
         subgraph net[compose network aurora_default]
             web[web :8080] --> api[api :8000<br/>1 process]
             api
-            wocr[worker-ocr<br/>prefork x2, metrics :9101]
-            winf[worker-inference<br/>prefork x2, metrics :9102]
-            wmnt[worker-maintenance<br/>prefork x2, metrics :9103]
-            sched[scheduler]
+            wocr[worker-ocr<br/>runner, 2 children, metrics :9101]
+            winf[worker-inference<br/>runner, 2 children, metrics :9102]
+            wmnt[worker-maintenance<br/>runner, 2 children, metrics :9103]
             bak[backup<br/>metrics :9104]
             init[init, exits 0]
             pg[(postgres :5432)]
-            rd[(redis :6379)]
             mn[(minio :9000 / console :9001)]
             prom[prometheus :9090]
             graf[grafana :3000]
         end
         v1[(volume postgres-data)]
-        v2[(volume redis-data)]
         v3[(volume minio-data)]
         v4[(volumes prometheus-data, grafana-data)]
         dir[(folder backups/<br/>or AURORA_BACKUP_DIR)]
     end
     pg --- v1
-    rd --- v2
     mn --- v3
     prom --- v4
     bak --- dir
@@ -289,7 +275,7 @@ flowchart TB
 |---|---|---|---|
 | `aurora/api` | python:3.14-slim | uid 10001 | `.[api]` only; no ML libraries |
 | `aurora/worker-ocr` | python:3.14-slim + Tesseract 5.5.0 with tesseract-ocr-eng and tesseract-ocr-swe 4.1.0, pinned | uid 10001 | `.[ocr]` |
-| `aurora/worker-inference` (target `worker`) | python:3.14-slim | uid 10001 | `.[inference]`; also used by the maintenance worker and the scheduler |
+| `aurora/worker-inference` (target `worker`) | python:3.14-slim | uid 10001 | `.[inference]`; also used by the maintenance worker |
 | `aurora/ops` (target `ops`) | worker + `.[ops]` | uid 10001 | one-shot `init`; contains training code and the bootstrap script |
 | `aurora/backup` | python:3.14-slim + age, postgresql-client-17 | the folder's owner (`AURORA_BACKUP_USER`) | `.[backup]` |
 | `aurora/web` | nginx:1.30-alpine, own `nginx.conf` for a non-root user | nginx, uid 101 | static build; CSP and security headers; proxies only `/api/` |
@@ -300,9 +286,9 @@ The API's `/metrics` and `/health/*` are not exposed through `web`. Prometheus s
 
 Health checks:
 
-- api: `/health/ready` checks the database, broker and object storage.
-- postgres, redis and minio have native health checks.
-- The three workers: Celery is ready and the heartbeat is recent. The scheduler: it has ticked recently. The backup service: the newest backup is under 36 h old, or there is no key (`workers/healthcheck.py`, `workers/backup/healthcheck.py`).
+- api: `/health/ready` checks the database (which is also the queue) and object storage.
+- postgres and minio have native health checks.
+- The three workers: the runner has started its children and the heartbeat is recent. The backup service: the newest backup is under 36 h old, or there is no key (`workers/healthcheck.py`, `workers/backup/healthcheck.py`).
 
 `docker compose up --wait` blocks until all of them pass.
 

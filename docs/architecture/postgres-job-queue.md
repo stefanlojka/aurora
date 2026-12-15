@@ -1,6 +1,6 @@
 # Plan: PostgreSQL instead of Celery and Redis
 
-**Status: steps 0 to 3 done (2026-12-15): the [baseline](#baseline-celery-on-redis-step-0-2026-12-15), the queue in the database, the workers taking from it, and the maintenance timetable in the database. Nothing uses Celery any more; Redis is left for step 4.** Asked for by the project owner on 2026-12-15, after the [todo](../todo.md) had called Celery on Redis "the most debatable choice". Earlier the decision was to leave it as it is. It changes [ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md) and [ADR 0014](../adr/0014-scheduled-retention-and-maintenance-worker.md), so a new ADR (0015) records it.
+**Status: steps 0 to 5 done (2026-12-15): the [baseline](#baseline-celery-on-redis-step-0-2026-12-15), the queue in the database, the workers taking from it, the maintenance timetable in the database, Celery and Redis removed, and the docs ([ADR 0015](../adr/0015-postgresql-job-queue.md)). Left: the check (step 6).** Asked for by the project owner on 2026-12-15, after the [todo](../todo.md) had called Celery on Redis "the most debatable choice". Earlier the decision was to leave it as it is. It changes [ADR 0002](../adr/0002-asynchronous-processing-and-job-lifecycle.md) and [ADR 0014](../adr/0014-scheduled-retention-and-maintenance-worker.md), so a new ADR (0015) records it.
 
 ## Why
 
@@ -71,10 +71,14 @@ PostgreSQL already decides everything about a job: `stage_executions` holds its 
    - the Redis outage tests become database-outage tests where they aren't already.
 
    On the project's deployment the `redis-data` volume and the old `.env` lines stay until the owner says to remove them.
+
+   As built: also gone are the API's `broker` readiness check and the `queue` value of `aurora_dependency_up` (the queue is the database, which both already report), the `AURORA_REDIS_URL` setting, and 11 packages from the locks (Celery, Redis and the 9 only they needed; `wcwidth` moved from `constraints.txt` to `constraints-experiments.txt`, which still needs it). `make up` removes the old `redis` container (`--remove-orphans`); old Redis lines in `.env` are ignored. The Redis outage test went; the database outage test already covers the queue. The settings check for the Redis password had hidden that production accepted the development storage key; it is now refused too.
 5. **Docs:**
    - ADR 0015, with 0002 and 0014 marked as partly replaced;
    - `02-architecture.md`: the spec's "Redis-backed task queue such as Celery or RQ" becomes a recorded deviation;
    - `06-infrastructure-operations.md`, the runbook, the threat model, the diagrams, `failure-tests.md`, `redis-accounts.md` (superseded) and the todo.
+
+   As built: also the README, `04-security-governance.md`, `05-testing-quality.md`, the case study, ADRs 0001, 0004, 0008, 0009 and 0013 where they described the current system, `api-database-role.md`, `connected-model.md` and the Kubernetes note. History (what was measured or decided with Celery) is kept and marked as such.
 6. **Check:**
    - the full suite, failure tests and end-to-end tests;
    - the step 0 measurements again, with the results recorded here.
@@ -111,10 +115,10 @@ The scans wait for each other: two OCR processes read six documents. The recover
 
 ## Affected files (expected)
 
-- **Removed:** `workers/start-prefork.sh`, `workers/{ocr,inference,maintenance}/app.py`, `workers/maintenance/beat.py`, `scripts/check-redis-users.sh`, `tests/failures/test_redis_access.py`.
+- **Removed:** `backend/app/core/queue.py`, `workers/start-prefork.sh`, `workers/{ocr,inference,maintenance}/app.py`, `workers/maintenance/beat.py`, `scripts/check-redis-users.sh`, `tests/failures/test_redis_access.py`.
 - **New:** `workers/runner.py`, `app/core/schedule.py`, migrations `0010` (the queue) and `0011` (the schedule), `scripts/measure_queue.py`, ADR 0015, and tests.
 - **Changed:**
-  - backend: `backend/app/core/queue.py`, `config.py`, `db_roles.py` (if a grant is missing), `app/workflows/processing/*`, `app/api/deps.py`, `app/api/routers/{documents,system}.py`, `app/cli.py`;
+  - backend: `config.py`, `db_roles.py` (if a grant is missing), `app/workflows/processing/*`, `app/api/deps.py`, `app/api/routers/{documents,system}.py`, `app/cli.py`;
   - workers: `workers/common.py`, `workers/*/tasks.py`, `workers/healthcheck.py`;
   - setup: `docker-compose.yml`, `scripts/init-env.sh`, `.env.example`, `pyproject.toml`, `constraints.txt`, `.github/workflows/ci.yml`, the Prometheus alerts and Grafana dashboard where they name Redis;
   - tests and docs as listed above.

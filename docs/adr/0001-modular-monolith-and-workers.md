@@ -15,7 +15,7 @@ Neither should run in the request path, and neither should force its dependencie
 ## Decision
 
 1. **One FastAPI application** (`backend/app`) holds every business capability as a module: `api`, `workflows`, `mlops`, `documents`, `identity`, `audit`, `core`. The modules call each other only downward through service functions. import-linter enforces this layering in CI.
-2. **Two Celery workers** deploy separately:
+2. **Two workers** deploy separately (Celery workers until 2026-12-15; since then they take work from PostgreSQL under `workers/runner.py`, [ADR 0015](0015-postgresql-job-queue.md)):
    - `workers/ocr`: PDFium and Tesseract.
    - `workers/inference`: scikit-learn, the extractor, and the reconciler task.
 

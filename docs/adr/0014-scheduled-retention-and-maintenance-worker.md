@@ -1,6 +1,6 @@
 # ADR 0014: Scheduled retention on a separate maintenance worker
 
-- **Status:** accepted (2026-12-11)
+- **Status:** accepted (2026-12-11). **Partly replaced on 2026-12-15 by [ADR 0015](0015-postgresql-job-queue.md):** the maintenance worker runs the timetable itself (`scheduled_jobs`) under `workers/runner.py`; the `scheduler` container, Celery beat and the `maintenance` queue are gone. The jobs, their times, the 30-minute limit, the skip after 23 h and the storage and database rights below still hold.
 
 ## Context
 
@@ -9,6 +9,8 @@ The security requirements ask for configurable retention and deletion policies (
 The obvious home for a daily job was the existing beat `scheduler` and the `maintenance` queue, which the inference worker consumed. But a purge deletes originals and derived files, and since [ADR 0013](0013-deployment-hardening-and-supply-chain.md) the inference worker's object-storage user can only read derived files and models. Giving it delete rights would let a compromised inference worker delete every stored document.
 
 ## Decision
+
+As decided on 2026-12-11. Since [ADR 0015](0015-postgresql-job-queue.md), where this says beat entry, queue or prefork: the maintenance worker takes due jobs from `scheduled_jobs`, two processes under `workers/runner.py`. A job cut short is no longer delivered again after the broker's visibility timeout; the next scheduled run catches up.
 
 1. **Retention runs daily at 03:00 UTC, on by default.** A beat entry sends `aurora.maintenance.purge_expired`. It deletes documents created more than `AURORA_RETENTION_DAYS` (default 365) days ago, the same way as an admin deletion: originals, derived files and personal data go; a tombstone and the audit trail stay, with the reason `retention policy (N days)`. `AURORA_RETENTION_DAYS=0` turns it off; a negative value is refused at startup.
 2. **One shared implementation** (`app/workflows/retention.py`) for the task and the CLI. Each document is locked and deleted in its own transaction, skipped if it was deleted meanwhile, and a failure is logged without stopping the rest. A later run finishes what an interrupted one left.

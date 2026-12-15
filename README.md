@@ -26,7 +26,7 @@ The first start runs a one-shot `init` job. It applies migrations, creates the b
 | Prometheus | http://localhost:9090 |
 | MinIO console | http://localhost:9001 |
 
-All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-13 lacks `AURORA_API_DB_PASSWORD`, `AURORA_INFERENCE_DB_PASSWORD`, `AURORA_MAINTENANCE_DB_PASSWORD` and the `AURORA_*_REDIS_PASSWORD` values, and one made before 2026-12-11 also `REDIS_PASSWORD`, `AURORA_OCR_DB_PASSWORD` and the `AURORA_*_S3_SECRET_KEY` values, and `make up` then stops with an error naming the missing one: see the [runbook](docs/operations/runbook.md#start-stop-upgrade).
+All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-13 lacks `AURORA_API_DB_PASSWORD`, `AURORA_INFERENCE_DB_PASSWORD`, `AURORA_MAINTENANCE_DB_PASSWORD`, and one made before 2026-12-11 also `AURORA_OCR_DB_PASSWORD` and the `AURORA_*_S3_SECRET_KEY` values, and `make up` then stops with an error naming the missing one: see the [runbook](docs/operations/runbook.md#start-stop-upgrade).
 
 **Demo users.** The password is `AURORA_DEMO_PASSWORD` in `.env` (`grep DEMO_PASSWORD .env`).
 
@@ -57,13 +57,16 @@ All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-13 lacks `AUROR
 
 ## Architecture
 
-The core is a **modular monolith** (FastAPI). Two separately deployable **Celery workers** do the heavy lifting: OCR and ML inference. They communicate only through PostgreSQL state and Redis messages. Originals and derived artifacts live in S3-compatible object storage (MinIO).
+The core is a **modular monolith** (FastAPI). Two separately deployable **workers** do the heavy lifting: OCR and ML inference. They communicate only through PostgreSQL, which also holds the job queue ([ADR 0015](docs/adr/0015-postgresql-job-queue.md)); a third worker runs maintenance on a timetable. Originals and derived artifacts live in S3-compatible object storage (MinIO).
 
 ```
-React SPA (nginx) --/api--> FastAPI monolith --(dispatch after commit)--> Redis --> OCR worker --> Redis --> inference worker
-                                  |                                                    |                  |
-                                  +-------------- PostgreSQL (state, audit) <----------+------------------+
-                                  +-------------- MinIO (originals | derived | models) <-------------------+
+React SPA (nginx) --/api--> FastAPI monolith ---> PostgreSQL (state, job queue, audit)
+                                  |                      ^          ^
+                                  |          takes OCR stages    takes inference stages
+                                  |                      |          |
+                                  |                 OCR worker   inference worker
+                                  |                      |          |
+                                  +--------> MinIO (originals | derived | models)
 ```
 
 - [Architecture diagrams](docs/architecture/diagrams.md): C4 context and containers, components, processing sequence, deployment, data flow and trust boundaries, data model, state machine.
@@ -79,7 +82,7 @@ The specification lives in [`docs/01`–`08`](CLAUDE.md#read-the-project-documen
 | Area | Implementation |
 |---|---|
 | Backend | Python 3.14, FastAPI, Pydantic 2, SQLAlchemy 2, Alembic |
-| Workers | Celery 5 on Redis (queues `ocr`, `inference`, `maintenance`); beat triggers the reconciler and the daily cleanups |
+| Workers | Own runner (`workers/runner.py`): child processes with soft and hard time limits, taking stages from PostgreSQL; the maintenance worker runs the reconciler and the daily cleanups from the `scheduled_jobs` timetable |
 | OCR | Text layer via PDFium when present, otherwise Tesseract 5 with word boxes |
 | ML | scikit-learn: TF-IDF + logistic regression, sigmoid-calibrated; rule-based extraction with provenance |
 | Storage | PostgreSQL 17 (state, audit, full-text search), MinIO (S3 API) |
@@ -91,7 +94,7 @@ The specification lives in [`docs/01`–`08`](CLAUDE.md#read-the-project-documen
 
 ```bash
 make install   # .venv with all extras + frontend packages (needs Python 3.14, Node 24, Tesseract)
-make infra     # only PostgreSQL, Redis, MinIO
+make infra     # only PostgreSQL and MinIO
 make lint      # ruff, import-linter (architecture boundaries), indentation: 4 spaces, no tabs
 make test      # unit, ML and integration tests; integration tests use a separate aurora_test database
 make web-test  # browser tests of single screens against a simulated API; needs no running stack
@@ -106,7 +109,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs:
 
 - lint and architecture rules
 - migrations (apply, drift check, downgrade)
-- all tests against real PostgreSQL, Redis, MinIO and Tesseract
+- all tests against real PostgreSQL, MinIO and Tesseract
 - model quality gates, plus a check that the documented evaluation is reproduced
 - frontend build, and its screens in a browser against a simulated API
 - image builds with per-image import checks
@@ -119,7 +122,7 @@ A second workflow ([`.github/workflows/audit.yml`](.github/workflows/audit.yml))
 
 ```
 backend/app/        modular monolith: api, identity, documents, workflows, mlops, audit, core
-workers/            Celery entrypoints: ocr, inference, maintenance (reconciler, retention)
+workers/            runner and jobs: ocr, inference, maintenance (reconciler, retention)
 ml/                 independent ML library: preprocessing (OCR), classification, extraction,
                     datasets (synthetic generator), training, evaluation
 frontend/web-app/   React SPA + Playwright tests

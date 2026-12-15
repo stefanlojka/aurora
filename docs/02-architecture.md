@@ -161,8 +161,8 @@ design that was never built.
 
 The diagrams are maintained in [architecture/diagrams.md](architecture/diagrams.md), and the decisions in the [ADRs](adr/README.md). How the implementation relates to this specification:
 
-- **Style.** A FastAPI modular monolith (`backend/app`: `api`, `workflows`, `mlops`, `documents`, `identity`, `audit`, `core`) and three Celery workers (`workers/ocr`, `workers/inference`, `workers/maintenance`) that deploy separately. `ml/` is a standalone library. Module boundaries are enforced by eight import-linter contracts in CI ([ADR 0001](adr/0001-modular-monolith-and-workers.md)).
-- **Components beyond §3.** `mlops` (model registry) is its own module; a Celery beat `scheduler` container triggers recovery (every 60 s) and the cleanups (daily: retention, files of replaced runs, failed uploads), which the `worker-maintenance` container runs ([ADR 0014](adr/0014-scheduled-retention-and-maintenance-worker.md)).
+- **Style.** A FastAPI modular monolith (`backend/app`: `api`, `workflows`, `mlops`, `documents`, `identity`, `audit`, `core`) and three workers (`workers/ocr`, `workers/inference`, `workers/maintenance`, each a parent and child processes under `workers/runner.py`) that deploy separately. `ml/` is a standalone library. Module boundaries are enforced by eight import-linter contracts in CI ([ADR 0001](adr/0001-modular-monolith-and-workers.md)).
+- **Components beyond §3.** `mlops` (model registry) is its own module; the `worker-maintenance` container runs recovery (every 60 s) and the cleanups (daily: retention, files of replaced runs, failed uploads) on its own timetable in the `scheduled_jobs` table ([ADR 0014](adr/0014-scheduled-retention-and-maintenance-worker.md), [ADR 0015](adr/0015-postgresql-job-queue.md)).
 - **Stack: chosen against the proposal in §5.**
 
   | Area | Built with | Note |
@@ -173,7 +173,7 @@ The diagrams are maintained in [architecture/diagrams.md](architecture/diagrams.
   | OCR | PDFium text layer, then Tesseract 5 | **the PaddleOCR comparison has not been run** ([ADR 0004](adr/0004-ocr-engine.md)) |
   | Database | PostgreSQL 17, including full-text search | |
   | Object storage | MinIO (Chainguard build, digest-pinned) via the S3 API | [ADR 0003](adr/0003-postgresql-and-object-storage.md) |
-  | Queue | Celery on Redis 8 | [ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md) |
+  | Queue | **PostgreSQL, not a Redis-backed queue** (a deviation from §5): the stage table, taken with `SKIP LOCKED`, woken by `LISTEN`/`NOTIFY`. Celery on Redis 8 until 2026-12-15 | [ADR 0015](adr/0015-postgresql-job-queue.md): the database already held every job's state, so Redis only carried wake-up messages, at the cost of two services, six secrets and a gap between commit and message |
   | ML lifecycle | own registry in PostgreSQL and S3; MLflow optional (`--profile mlops`); no DVC | [ADR 0006](adr/0006-model-registry-and-reproducible-evaluation.md) |
   | Observability | JSON logs, Prometheus, Grafana | |
   | Testing | pytest, Playwright, GitHub Actions | |

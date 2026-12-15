@@ -74,11 +74,11 @@ are updated. - Any architectural change is recorded in an ADR.
 
 CI (`.github/workflows/ci.yml`) runs six jobs, on every push and pull request and every Monday at 05:00 UTC (so images are rebuilt from current base images and rescanned without a code change):
 
-1. **backend**: installs from the lock and checks every installed package is in it (`scripts/check_lock.py`), then ruff, import-linter, the indentation check (below), Alembic upgrade, drift check and downgrade, and pytest against real PostgreSQL, Redis, MinIO and Tesseract.
+1. **backend**: installs from the lock and checks every installed package is in it (`scripts/check_lock.py`), then ruff, import-linter, the indentation check (below), Alembic upgrade, drift check and downgrade, and pytest against real PostgreSQL, MinIO and Tesseract.
 2. **model**: retrains the synthetic-only release configuration (1.1.8), checks the gates, and verifies the published evaluation numbers. A model trained on third-party data (1.2.1) can't be retrained in CI; `make evaluation-check-external` verifies it by hand where the data has been fetched ([ADR 0011](adr/0011-external-data-sources.md)).
 3. **frontend**: build, type check, and the screen tests (`make web-test`) in Chromium.
 4. **images**: builds all six images and smoke-tests their imports. It checks the web image's HTTP and HTTPS modes and that its logs hold no search text (`scripts/check-web-tls.sh`), and scans every image with Trivy for HIGH and CRITICAL vulnerabilities that have a fix (`scripts/scan-images.sh`, accepted findings in `.trivyignore`).
-5. **e2e**: Playwright against the full compose stack, then `scripts/check-storage-users.sh`, which tries what each service's object-storage user may and may not do (46 checks). `scripts/check-redis-users.sh` does the same for the Redis users, and checks that Redis refused none of the services' commands during the tests.
+5. **e2e**: Playwright against the full compose stack, then `scripts/check-storage-users.sh`, which tries what each service's object-storage user may and may not do (46 checks).
 6. **failures**: `make failure-test`, beside e2e. It prints the service logs when a test fails. Failed tests aren't repeated automatically.
 
 A second workflow (`.github/workflows/audit.yml`) checks the locked dependencies for known vulnerabilities, on every push and pull request and every Monday, since a new advisory needs no code change:
@@ -120,8 +120,10 @@ Exceptions: the `Makefile` uses tabs, because `make` requires them. YAML, JSON a
 | Duplicate delivery | `test_duplicate_delivery_is_skipped` |
 | Worker crash or concurrent claim | `test_concurrent_claim_is_prevented_by_lease`, `test_stale_worker_result_is_discarded`, `test_stale_inference_result_is_discarded`, `test_stale_failure_report_is_discarded`, `test_lease_renewal_is_fenced`, `test_a_crash_on_the_last_attempt_fails_the_document` |
 | A real worker killed, frozen or too slow, or its second reading failing | `tests/failures/test_worker_failures.py` (`make failure-test`) |
-| PostgreSQL, Redis or MinIO killed while a document is read | `tests/failures/test_service_outages.py` (`make failure-test`) |
-| Broker outage or queue delay | `test_broker_outage_does_not_lose_the_upload`, `test_a_lost_inference_message_is_sent_again`, `test_inference_waits_for_ocr` |
+| PostgreSQL or MinIO killed while a document is read (PostgreSQL is also the queue) | `tests/failures/test_service_outages.py` (`make failure-test`) |
+| The job queue: taking, waking, retries | `tests/integration/test_job_queue.py` (two workers never take the same stage, a retry waits for its delay, inference waits for OCR, workers are woken only on commit and still poll without notifications), `test_inference_waits_for_ocr` |
+| The maintenance timetable | `tests/integration/test_schedule.py` (each due job taken once, no repeat after a restart, a nightly run more than 23 h late skipped) |
+| The worker runner: limits, crashes, stopping | `tests/unit/test_runner.py` |
 | Storage or database unreachable | `tests/integration/test_outages.py`: a refused connection, a database session that is cut off, waiting and its end, uploads |
 | OCR or model failure, timeouts | `test_inference_without_production_model_is_retryable`, `test_worker_records_failure_and_schedules_retry`, `test_lease_renewer_stops_at_max_runtime` |
 | Retry exhaustion and terminal state | `test_retryable_failures_back_off_then_dead_letter`, `test_failed_runs_are_visible_to_admins_and_reprocessable` |

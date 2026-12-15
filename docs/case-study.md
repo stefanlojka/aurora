@@ -27,10 +27,9 @@ flowchart LR
     W --> A[API: modular monolith]
     A --> P[(PostgreSQL: state, audit, search)]
     A --> S[(Object storage: originals, pages, models)]
-    A -. wake-up .-> R[Redis]
-    R -.-> O[OCR worker]
-    R -.-> I[Inference worker]
-    R -.-> M[Maintenance worker]
+    P -. "queue: LISTEN / SKIP LOCKED" .-> O[OCR worker]
+    P -.-> I[Inference worker]
+    P -.-> M[Maintenance worker]
     O --> P
     I --> P
     M --> P
@@ -47,7 +46,7 @@ A document is stored, read (embedded text if there is any, otherwise OCR), class
 | Decision | Why | Cost |
 |---|---|---|
 | **One application, separate workers** ([ADR 0001](adr/0001-modular-monolith-and-workers.md)) | The business modules share one database and its transactions. OCR and inference are different: heavy, slow, and OCR parses untrusted files. | The API and the workers share a schema, so they are deployed together. |
-| **The database owns the job state; the queue only wakes workers up** ([ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md)) | Messages get lost and delivered twice. A lease with an attempt number makes both harmless, and a reconciler picks up what was dropped. | More code than a plain queue. It also makes Celery and Redis the most debatable part: PostgreSQL could do their job. |
+| **The database owns the job state, and is the queue** ([ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md), [ADR 0015](adr/0015-postgresql-job-queue.md)) | Work is queued in the same transaction that makes it ready, so nothing is lost between a commit and a message. A lease with an attempt number makes a dead or late worker harmless, and a reconciler recovers expired leases. Until 2026-12-15 Celery on Redis carried wake-up messages; PostgreSQL already did the rest, so they went. | We own a worker runner and a scheduler (378 lines) instead of Celery's pool and beat, and their tests are what proves them. |
 | **Simple models first** ([ADR 0005](adr/0005-classification-and-extraction-baselines.md)) | TF-IDF with logistic regression takes 1.2 ms, trains in CI and can be explained. Extraction rules know where each value came from. | Rules don't transfer to wording they don't know. They mostly leave those fields empty, and a person fills them in. |
 | **Thresholds are measured, not chosen** ([ADR 0007](adr/0007-human-review-and-confidence-routing.md)) | The threshold is the lowest at which accepted validation documents reach 99% accuracy. It ships inside the model package. | It is only as good as the validation documents, which is where the next section starts. |
 | **Access is enforced in the queries** ([ADR 0008](adr/0008-authentication-and-document-authorization.md)) | Every list, search and fetch starts from the documents the user may see. A hidden document looks exactly like a missing one. | Local accounts only; single sign-on is left to an identity provider. |

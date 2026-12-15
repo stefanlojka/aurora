@@ -111,5 +111,5 @@ On a fresh stack, all 7 browser tests and all 8 failure tests passed with the AP
 
 - **A separate account for user administration.** It would close the last row of the first table, but the API would need two connections and a split of its code.
 - **Row-level security,** rejected in [ADR 0008](../adr/0008-authentication-and-document-authorization.md).
-- **The shared Redis password.** It is the other half of the to-do item and needs its own plan.
+- **The shared Redis password.** It was the other half of the to-do item and got its own plan ([redis-accounts.md](redis-accounts.md), 2026-12-13). Redis itself went on 2026-12-15 ([ADR 0015](../adr/0015-postgresql-job-queue.md)).
 - **An owner account that isn't a superuser.** After this change only `init` and the database container use it.

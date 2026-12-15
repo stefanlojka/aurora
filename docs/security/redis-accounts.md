@@ -1,6 +1,6 @@
 # Plan: a Redis account per service
 
-**Status: both steps are built (2026-12-13).** The workers ignore remote commands, and each service has its own Redis user ([result](#result-of-step-2)). The sections up to the prototype describe the system before step 1.
+**Status: superseded on 2026-12-15. Redis is gone: the job queue is in PostgreSQL, limited by each service's database role ([ADR 0015](../adr/0015-postgresql-job-queue.md)). This plan, its scripts and tests are kept here as history; `scripts/check-redis-users.sh` and `tests/failures/test_redis_access.py` were removed.** Before that: both steps were built (2026-12-13). The workers ignore remote commands, and each service has its own Redis user ([result](#result-of-step-2)). The sections up to the prototype describe the system before step 1.
 
 ## Goal
 

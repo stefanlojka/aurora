@@ -1,6 +1,6 @@
 # ADR 0002: Asynchronous processing with database-owned job state
 
-- **Status:** accepted (2026-12-09); revised the same day: the OCR worker moved from the threads pool to prefork (see Alternatives and Consequences)
+- **Status:** accepted (2026-12-09); revised the same day: the OCR worker moved from the threads pool to prefork (see Alternatives and Consequences). **Partly replaced on 2026-12-15 by [ADR 0015](0015-postgresql-job-queue.md):** the queue is now the stage table, so Redis, Celery, its prefork pool and dispatching after commit are gone. The job state, leases, fencing, retries, waiting for storage, dead-lettering and the reconciler's lease recovery below still hold. Read the Celery parts as history.
 - **Related:** [ADR 0001](0001-modular-monolith-and-workers.md), [runbook: failure handling](../operations/runbook.md#failure-handling-how-the-pipeline-recovers-by-itself)
 
 ## Context
@@ -8,6 +8,8 @@
 Processing has two stages (OCR, then inference). Each takes from milliseconds to minutes. Workers can crash, messages can be lost or delivered twice, and a document must never be processed into an inconsistent state or stay stuck invisibly. Every transition must be auditable.
 
 ## Decision
+
+As decided on 2026-12-09. Since [ADR 0015](0015-postgresql-job-queue.md): stages are enqueued in the same transaction instead of dispatched after the commit; `workers/runner.py` enforces the soft and hard time limits (`StageTimeLimit` instead of `SoftTimeLimitExceeded`); there is no Redis to sign in to.
 
 - **PostgreSQL is the source of truth.** Each `processing_run` has one `stage_executions` row per stage, holding status, attempt count, lease (`locked_until`) and last error. **Redis/Celery is only a wake-up signal.** Messages carry nothing but a run id.
 - **Dispatch after commit.** The API and workers commit state first, then publish. A failed publish is logged, not raised.

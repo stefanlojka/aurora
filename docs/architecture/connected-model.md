@@ -41,7 +41,7 @@ Its accounts are as narrow as the others':
 
 - **Database:** read the pages and the fields, write suggestions and audit events. It can't change a field or a document.
 - **Storage:** read the stored OCR results, for the position of words.
-- **Redis:** its own queue.
+- **Queue:** its own stage in the database queue, taken with the same rights as the others ([ADR 0015](../adr/0015-postgresql-job-queue.md)).
 
 **A limit:** Docker doesn't stop the other containers from opening connections to the internet, today or after this change. They have no reason to and don't hold the key. Blocking it is a separate task.
 
