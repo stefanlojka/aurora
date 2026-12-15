@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import current_principal, get_db, requires, settings_dep
 from app.api.schemas import (
+    MAX_OFFSET,
     ApiKeyCreate,
+    ApiKeyInfo,
     ApiKeyOut,
     AuditEventOut,
     CompanyAccount,
@@ -79,13 +81,14 @@ def update_user(
     principal: Principal = Depends(requires(Permission.USERS_MANAGE)),
     session: Session = Depends(get_db),
 ) -> UserOut:
-    if user_id == principal.id and (body.role or body.is_active is False):
+    role = _role(body.role) if body.role is not None else None
+    if user_id == principal.id and (role not in {None, principal.role} or body.is_active is False):
         raise ValidationFailed("Administrators cannot demote or deactivate themselves")
     user = identity.update_user(
         session,
         principal.actor,
         user_id,
-        role=_role(body.role) if body.role else None,
+        role=role,
         access_groups=body.access_groups,
         is_active=body.is_active,
     )
@@ -144,6 +147,28 @@ def create_api_key(
     return ApiKeyOut(api_key=key)
 
 
+@router.get("/users/{user_id}/api-keys", response_model=list[ApiKeyInfo])
+def list_api_keys(
+    user_id: uuid.UUID,
+    _: Principal = Depends(requires(Permission.USERS_MANAGE)),
+    session: Session = Depends(get_db),
+) -> list[ApiKeyInfo]:
+    """The client's keys, newest first, the revoked ones too."""
+    return [ApiKeyInfo.model_validate(k) for k in identity.list_api_keys(session, user_id)]
+
+
+@router.post("/api-keys/{key_id}/revoke", response_model=ApiKeyInfo)
+def revoke_api_key(
+    key_id: uuid.UUID,
+    principal: Principal = Depends(requires(Permission.USERS_MANAGE)),
+    session: Session = Depends(get_db),
+) -> ApiKeyInfo:
+    """Stop accepting one key, at once and for good. The client's other keys go on working."""
+    key = identity.revoke_api_key(session, principal.actor, key_id)
+    session.commit()
+    return ApiKeyInfo.model_validate(key)
+
+
 @router.get("/audit-events", response_model=list[AuditEventOut])
 def audit_events(
     resource_type: str | None = None,
@@ -151,7 +176,7 @@ def audit_events(
     action: str | None = None,
     since: datetime | None = None,
     limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=MAX_OFFSET),
     _: Principal = Depends(requires(Permission.AUDIT_READ)),
     session: Session = Depends(get_db),
 ) -> list[AuditEventOut]:

@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -55,6 +56,7 @@ def seed_demo_users(args: argparse.Namespace) -> int:
         print("AURORA_DEMO_PASSWORD must be set (>= 12 chars) to seed demo users", file=sys.stderr)
         return 1
     key_file = Path(args.api_key_file) if args.api_key_file else None
+    key = None
     with session_scope() as session:
         for email, name, role, groups in DEMO_USERS:
             r = Role(role)
@@ -69,10 +71,11 @@ def seed_demo_users(args: argparse.Namespace) -> int:
             session.flush()
             if r == Role.INTEGRATION and key_file and not key_file.exists():
                 key = identity.create_api_key(session, SYSTEM, user.id, "demo")
-                key_file.parent.mkdir(parents=True, exist_ok=True)
-                key_file.write_text(key + "\n")
-                key_file.chmod(0o600)
-                print(f"integration API key written to {key_file}")
+    if key:  # only now is it in the database
+        key_file.parent.mkdir(parents=True, exist_ok=True)
+        with open(os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
+            out.write(key + "\n")
+        print(f"integration API key written to {key_file}")
     print(f"seeded {len(DEMO_USERS)} demo users")
     return 0
 

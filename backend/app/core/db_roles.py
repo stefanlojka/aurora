@@ -32,23 +32,30 @@ Grants = dict[str, tuple[str, ...]]
 # Returns how many of a supplier's invoices people approved, and nothing else (migration 0009).
 SUPPLIER_APPROVALS = "aurora_supplier_approvals(uuid, text, text)"
 
-# Claim, renew, finish and fail a stage. Audit events are insert only; the new row's id is
-# read back (RETURNING), nothing else.
-_STAGE: Grants = {
-    "documents": ("SELECT", "UPDATE"),
-    "processing_runs": ("SELECT", "UPDATE"),
-    "stage_executions": ("SELECT", "UPDATE"),
-    "audit_events": ("INSERT", "SELECT (id)"),
-}
+
+def _stage(documents: str = "", runs: str = "") -> Grants:
+    """Claim, renew, finish and fail a stage, plus the named columns of `documents` and
+    `processing_runs`. No worker can move a document to another group or file, or a run or stage to
+    another document. Audit events are insert only; the new row's id is read back (RETURNING),
+    nothing else."""
+    return {
+        "documents": ("SELECT", f"UPDATE (status, failure_reason, updated_at{documents})"),
+        "processing_runs": ("SELECT", f"UPDATE (status, error, finished_at{runs})"),
+        "stage_executions": ("SELECT", "UPDATE (status, attempts, max_attempts, last_error, locked_until, "
+                             "waiting_since, available_at, engine, started_at, finished_at, duration_ms, "
+                             "updated_at)"),
+        "audit_events": ("INSERT", "SELECT (id)"),
+    }
+
 
 OCR_GRANTS: Grants = {
-    **_STAGE,
+    **_stage(documents=", page_count"),
     # DELETE replaces the pages of a retried attempt.
     "document_pages": ("SELECT", "INSERT", "DELETE"),
 }
 
 INFERENCE_GRANTS: Grants = {
-    **_STAGE,
+    **_stage(runs=", routing"),
     "document_pages": ("SELECT",),
     "model_versions": ("SELECT",),
     SUPPLIER_APPROVALS: ("EXECUTE",),
@@ -61,6 +68,7 @@ INFERENCE_GRANTS: Grants = {
 # Added only while AURORA_AUTO_APPROVE_STRAIGHT_THROUGH is on: otherwise a person approves
 # every result, and the inference worker can't publish one.
 AUTO_APPROVE_GRANTS: Grants = {
+    "documents": _stage(documents=", document_type")["documents"],
     "extracted_fields": ("SELECT", "INSERT", "DELETE", "UPDATE (status, final_value)"),
     "approved_results": ("SELECT", "INSERT", "UPDATE (superseded_at)"),
     "result_changes": ("SELECT", "INSERT", "UPDATE (change, kind, reason, changed_at)"),
@@ -68,12 +76,13 @@ AUTO_APPROVE_GRANTS: Grants = {
 }
 
 MAINTENANCE_GRANTS: Grants = {
-    # Recovering stuck runs needs what the stages need.
-    **_STAGE,
-    # Deleting an expired document removes its content and redacts its review decisions.
+    # Recovering stuck runs needs what the stages need. Deleting an expired document removes its
+    # content, blanks its name and redacts its routing and review decisions.
+    **_stage(documents=", filename, deleted_at", runs=", routing"),
     "document_pages": ("SELECT", "DELETE"),
     "classification_predictions": ("SELECT", "DELETE"),
     "extracted_fields": ("SELECT", "DELETE"),
+    "validation_results": ("SELECT", "DELETE"),
     "approved_results": ("SELECT", "DELETE"),
     # Announces that a deleted document's result is withdrawn.
     "result_changes": ("SELECT", "UPDATE (change, kind, reason, changed_at)"),
@@ -90,7 +99,7 @@ MAINTENANCE_GRANTS: Grants = {
 API_GRANTS: Grants = {
     "users": ("SELECT", "INSERT", "UPDATE (role, access_groups, is_active, token_version, "
               "oidc_issuer, oidc_subject)"),
-    "api_keys": ("SELECT", "INSERT", "UPDATE (last_used_at)"),
+    "api_keys": ("SELECT", "INSERT", "UPDATE (last_used_at, revoked_at)"),
     "ended_sessions": ("SELECT", "INSERT", "DELETE"),
     "login_throttle": ("SELECT", "INSERT", "DELETE", "UPDATE (window_started_at, failures, locked_until)"),
     "documents": ("SELECT", "INSERT",
@@ -98,14 +107,15 @@ API_GRANTS: Grants = {
                   "updated_at)"),
     # SELECT is for the WHERE of the DELETE.
     "pending_uploads": ("SELECT", "INSERT", "DELETE"),
-    "processing_runs": ("SELECT", "INSERT", "UPDATE (status)"),
+    # `routing` to remove a deleted document's texts from it.
+    "processing_runs": ("SELECT", "INSERT", "UPDATE (status, routing)"),
     "stage_executions": ("SELECT", "INSERT"),
     # DELETE removes a deleted document's content.
     "document_pages": ("SELECT", "DELETE"),
     "classification_predictions": ("SELECT", "DELETE"),
     "extracted_fields": ("SELECT", "INSERT", "DELETE",
                          "UPDATE (status, final_value, reviewed_by, reviewed_at)"),
-    "validation_results": ("SELECT", "INSERT"),
+    "validation_results": ("SELECT", "INSERT", "DELETE"),
     # UPDATE redacts a deleted document's decisions.
     "review_decisions": ("SELECT", "INSERT", "UPDATE (before, after, comment)"),
     "approved_results": ("SELECT", "INSERT", "DELETE", "UPDATE (superseded_at)"),
@@ -142,8 +152,8 @@ def ensure_role(conn: Connection, role: str, password: str, grants: Grants) -> N
         cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,))
         verb = "ALTER" if cur.fetchone() else "CREATE"
         # Passwords can't be bound parameters in DDL; Literal quotes it safely.
-        cur.execute(sql.SQL(verb + " ROLE {} WITH LOGIN NOINHERIT NOCREATEDB NOCREATEROLE "
-                            "PASSWORD {}").format(name, sql.Literal(password)))
+        cur.execute(sql.SQL(verb + " ROLE {} WITH LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                            "NOREPLICATION NOBYPASSRLS PASSWORD {}").format(name, sql.Literal(password)))
         cur.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {}").format(name))
         cur.execute(sql.SQL("REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {}").format(name))
         cur.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(name))

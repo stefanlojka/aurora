@@ -26,7 +26,7 @@ Signing out ended all of a user's sessions ([ADR 0008](../adr/0008-authenticatio
 
 | Risk | Handling |
 |---|---|
-| A sign-out doesn't reach the server | The tab forgets its token even when the request fails, as before. *Sign out on all devices* shows the error and stays signed in, because the other devices would otherwise go on unnoticed |
+| A sign-out doesn't reach the server | The tab forgets its token even when the request fails, as before. Since 2026-12-15 it clears the screen first and tells the server afterwards. *Sign out on all devices* shows the error and stays signed in, because the other devices would otherwise go on unnoticed. If this tab's own session had already ended, the sign-in page says that the other devices weren't signed out |
 | A tab that stays asleep keeps its session | At most until its token expires (60 minutes). It checks the note as soon as it wakes up, and when it is loaded again before it shows anything |
 | A stolen token | Signing out ends it too if it was copied from this session. For any other, *Sign out on all devices* |
 | One more query per request | It looks up one row by its key, next to the query for the user that every request already makes |

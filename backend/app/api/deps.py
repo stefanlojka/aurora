@@ -15,11 +15,41 @@ from app.identity import service as identity
 from app.identity.policy import Permission, Principal
 
 MAX_WAIT_SECONDS = 10.0  # for a turn; nginx gives up on a request after 60
+# Password checks at the same time. Each takes 64 MiB on purpose (Argon2), and the sign-in is open
+# to everyone: without a limit it could use up the container's memory and all database turns.
+PASSWORD_CHECKS = 3
 
 
 @lru_cache
 def _turns() -> asyncio.Semaphore:
     return asyncio.Semaphore(get_settings().db_pool_size)
+
+
+@lru_cache
+def _password_turns() -> asyncio.Semaphore:
+    return asyncio.Semaphore(PASSWORD_CHECKS)
+
+
+async def _wait_for(turns: asyncio.Semaphore) -> None:
+    try:
+        await asyncio.wait_for(turns.acquire(), MAX_WAIT_SECONDS)
+    except TimeoutError:
+        raise Overloaded("AURORA is busy. Try again in a moment.", retry_after_seconds=5) from None
+
+
+@lru_cache
+def _download_turns() -> asyncio.Semaphore:
+    return asyncio.Semaphore(max(1, get_settings().db_pool_size // 2))
+
+
+async def password_turn() -> AsyncIterator[None]:
+    """Comes before the database's turn, so that waiting sign-ins take none from other requests."""
+    turns = _password_turns()
+    await _wait_for(turns)
+    try:
+        yield
+    finally:
+        turns.release()
 
 
 async def database_turn() -> AsyncIterator[None]:
@@ -30,10 +60,18 @@ async def database_turn() -> AsyncIterator[None]:
     a connection wait for a thread, and every thread waits for a connection.
     """
     turns = _turns()
+    await _wait_for(turns)
     try:
-        await asyncio.wait_for(turns.acquire(), MAX_WAIT_SECONDS)
-    except TimeoutError:
-        raise Overloaded("AURORA is busy. Try again in a moment.", retry_after_seconds=5) from None
+        yield
+    finally:
+        turns.release()
+
+
+async def download_turn() -> AsyncIterator[None]:
+    """For reading files from the object storage, which can be slow or hang. It comes before the
+    database's turn, so that downloads never take all of those."""
+    turns = _download_turns()
+    await _wait_for(turns)
     try:
         yield
     finally:

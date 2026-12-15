@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from functools import lru_cache
 
-from sqlalchemy import DateTime, MetaData, create_engine, event
+from sqlalchemy import DateTime, MetaData, create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
@@ -49,7 +49,7 @@ class TimestampMixin:
 @lru_cache
 def get_engine() -> Engine:
     settings = get_settings()
-    engine = create_engine(
+    return create_engine(
         settings.database_url,
         pool_size=settings.db_pool_size,
         max_overflow=SPARE_CONNECTIONS,
@@ -57,15 +57,9 @@ def get_engine() -> Engine:
         future=True,
         # Errors are logged, and the values can be search texts, page texts or field values.
         hide_parameters=True,
+        # Given at the connection's start: a SET would be undone by the first rollback.
+        connect_args={"options": f"-c statement_timeout={int(settings.db_statement_timeout_ms)}"},
     )
-    timeout = settings.db_statement_timeout_ms
-
-    @event.listens_for(engine, "connect")
-    def _set_timeouts(dbapi_conn, _record):  # pragma: no cover - driver hook
-        with dbapi_conn.cursor() as cur:
-            cur.execute(f"SET statement_timeout = {int(timeout)}")
-
-    return engine
 
 
 @lru_cache

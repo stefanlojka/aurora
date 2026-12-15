@@ -13,7 +13,7 @@ This page explains the parts the schema does not capture well: authentication, a
 |---|---|---|
 | Users (web UI) | `POST /api/v1/auth/token` with `{"email", "password"}`, then `Authorization: Bearer <JWT>` | HS256; issuer `aurora`, audience `aurora-api`; 60 min TTL; failed logins return a generic 401 and are audited. After 5 failures on an account within 15 minutes, or 20 from one client address, sign-in returns **429** with `Retry-After` for 15 minutes, even with the right password; an unknown email locks the same way. `POST /api/v1/auth/logout` (204) ends this session, the token it is called with; `POST /api/v1/auth/logout-everywhere` (204) ends **every** session of the user. A token also stops working when an admin ends the user's sessions or deactivates the account. |
 | Users with a company account | `POST /api/v1/auth/oidc/start` answers with the provider's address (`url`) and sets a cookie. `POST /api/v1/auth/oidc/finish` with `{"code", "state"}` from the way back answers like `/auth/token` | 404 unless a provider is configured; `GET /api/v1/auth/options` says whether one is, and who may use a password (`all`, `admins`, `none`). [Details](../security/company-sign-in.md) |
-| Integration clients | `X-API-Key: <key>` | Keys are created by an admin (`POST /admin/users/{id}/api-keys`) and shown once. Only a SHA-256 hash is stored. Integration identities can't log in with a password. |
+| Integration clients | `X-API-Key: <key>` | Keys are created by an admin (`POST /admin/users/{id}/api-keys`) and shown once. A key works only for an integration client, and an admin can revoke it. Only a SHA-256 hash is stored. Integration identities can't log in with a password. |
 
 ## Authorization
 
@@ -37,7 +37,7 @@ A document outside your groups returns **404**, the same as a document that does
 
 ## Errors
 
-Every error uses one envelope. Internal details never appear in it. Quote the `request_id`: it also appears in the logs and in the `X-Request-ID` response header.
+Every error uses one envelope. Internal details never appear in it. Quote the `request_id`: it also appears in the logs and in the `X-Request-ID` response header. You can send your own in that header: up to 64 letters, digits, `.`, `_` and `-`. Anything else is replaced.
 
 ```json
 {"error": "not_found", "message": "Document not found", "details": {}, "request_id": "d823482bf1f34a158d534e79b264cf91"}
@@ -52,6 +52,7 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 | 409 | `unknown_position` | `after` is higher than the newest change ([start over](#polling-for-changes)) |
 | 409 | `conflict` / `invalid_state` | duplicate upload (`details.existing_document_id`); approval with unresolved flagged fields or another action not allowed in the document's current state |
 | 413 / 415 / 422 | `file_too_large` / `unsupported_file` / `validation_failed` | upload rejected; `details.reason` gives the cause (for example `encrypted_pdf`, `malformed_pdf`, `too_many_pages`) |
+| 429 | `too_many_requests` | sign-in is locked for a while; `Retry-After` says how long. The web server also answers 429, without this envelope, when one address sends more than 10 sign-in requests a second |
 | 503 | `overloaded` / `database_unavailable` | too many requests at once (wait as long as `Retry-After` says), or the database can't be reached |
 | 503 | `provider_unavailable` | the company's sign-in provider can't be reached or is set up wrong (the API's log says why) |
 
@@ -75,6 +76,7 @@ Every error uses one envelope. Internal details never appear in it. Quote the `r
 | `GET /models`, `POST /models/{id}/promote`, `POST /models/rollback/{name}` | Registry: metrics, gates, evaluation report |
 | `GET /admin/audit-events`, `/admin/failed-runs`, `/admin/users`, `/admin/config` | Administration (`/admin/users` shows `locked_until` for a locked account) |
 | `POST /admin/users/{id}/unlock`, `…/revoke-sessions` | Lift a sign-in lock early; end all of a user's sessions. Both audited. |
+| `GET /admin/users/{id}/api-keys`, `POST /admin/api-keys/{key_id}/revoke` | A client's keys without the secret: name, prefix, created, last used, revoked. Revoking one leaves the others working; audited. |
 | `POST /admin/users/{id}/company-account` | `{"subject"}`: connect the user with a company account by its permanent id, or disconnect them with `null`. Ends their sessions; audited. |
 | `GET /overview` | Counts by status, review backlog, recent activity |
 
@@ -118,7 +120,7 @@ What a reason means for your copy, for example whether you must delete it too, i
 - Each document appears once, with its latest change. After a long break you get the current state, not every step in between. Numbers can have gaps.
 - Processing a document again withdraws nothing: its approved result stays valid until the new decision.
 - **Starting over is always safe:** read everything from `after=0`, then stop using copies that weren't listed as `approved`. Do this when you switch from `/results` to `/changes`, when your access groups change, and when AURORA's operator says it was restored from a backup.
-- **409 `unknown_position`** means that `after` is higher than any number AURORA has given out, probably because of such a restore: start over. A restore can't always be noticed this way, so don't rely on the error alone.
+- **409 `unknown_position`** means that `after` is higher than the newest number in your access groups, probably because of such a restore: start over. A restore can't always be noticed this way, so don't rely on the error alone.
 
 ### A result
 

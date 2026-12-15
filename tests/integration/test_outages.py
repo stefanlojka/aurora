@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.audit.models import AuditEvent
 from app.core.config import get_settings
-from app.core.db import is_unreachable, utcnow
+from app.core.db import get_engine, is_unreachable, utcnow
 from app.core.storage import ObjectStorage, StorageError, StorageUnreachable
 from app.documents.models import Document
 from app.workflows import processing
@@ -192,3 +192,12 @@ def test_a_lost_connection_is_an_outage_and_a_slow_statement_is_not(database):
     engine.dispose()
     assert is_unreachable(lost.value)
     assert not is_unreachable(slow.value)
+
+
+def test_every_connection_keeps_the_statement_timeout(database):
+    """A rollback, which ends every request that only reads, used to turn it off for good."""
+    get_engine().dispose()
+    expected = f"{get_settings().db_statement_timeout_ms // 1000}s"
+    for _ in range(3):
+        with get_engine().connect() as conn:
+            assert conn.scalar(text("SHOW statement_timeout")) == expected

@@ -106,11 +106,21 @@ def gate_status(mv: ModelVersion) -> dict:
     path = Path(get_settings().quality_gates_file)
     try:
         spec, digest = gates.load_spec(path)
-    except (OSError, ValueError) as exc:
-        log.error("quality gates file %s unreadable: %s", path, exc)
+        return gates.recheck(mv.quality_gates or {}, mv.dataset_version, spec, digest)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        log.error("quality gates of %s can't be checked against %s: %r", mv.version, path, exc)
         return {"passed": False, "failed": ["gates_file_unreadable"], "results": [],
-                "recorded_passed": bool((mv.quality_gates or {}).get("passed"))}
-    return gates.recheck(mv.quality_gates or {}, mv.dataset_version, spec, digest)
+                "recorded_passed": _recorded_verdict(mv)}
+
+
+def _recorded_verdict(mv: ModelVersion) -> bool:
+    return isinstance(mv.quality_gates, dict) and bool(mv.quality_gates.get("passed"))
+
+
+def _lock_versions(session: Session, name: str) -> None:
+    """One promotion or rollback of a model at a time. Reads the versions afresh."""
+    session.execute(select(ModelVersion).where(ModelVersion.name == name).order_by(ModelVersion.id)
+                    .with_for_update().execution_options(populate_existing=True))
 
 
 def _require_gates(session: Session, actor: Actor, mv: ModelVersion, action: str) -> dict:
@@ -136,6 +146,7 @@ def _require_gates(session: Session, actor: Actor, mv: ModelVersion, action: str
 
 def promote(session: Session, actor: Actor, version_id: uuid.UUID) -> ModelVersion:
     mv = get_version(session, version_id)
+    _lock_versions(session, mv.name)
     if mv.stage == "production":
         return mv
     status = _require_gates(session, actor, mv, "promotion")
@@ -164,6 +175,7 @@ def promote(session: Session, actor: Actor, version_id: uuid.UUID) -> ModelVersi
 
 def rollback(session: Session, actor: Actor, name: str) -> ModelVersion:
     """Re-activate the most recently promoted archived version."""
+    _lock_versions(session, name)
     current = get_production(session, name)
     previous = session.scalar(
         select(ModelVersion)

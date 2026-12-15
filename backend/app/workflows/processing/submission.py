@@ -88,6 +88,9 @@ def start_run(
         if stage == STAGES[0]:
             enqueue(session, row)
     document.current_run_id = run.id
+    # The type a person or an approval gave it belongs to the earlier run. A published result
+    # keeps its own.
+    document.document_type = None
     states.transition(
         session, document, S.QUEUED, actor, details={"run_id": str(run.id), "trigger": trigger}
     )

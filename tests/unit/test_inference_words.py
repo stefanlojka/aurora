@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from app.core.storage import StorageError, ocr_artifact_key
 from workers.inference.engine import LoadedModel, infer
 
@@ -117,3 +119,12 @@ def test_a_name_the_second_reading_reads_differently_is_flagged_with_what_it_rea
     for page in ({"page_number": 1, "tokens": tokens, "second": {"language": "swe", "error": "timed out"}},
                  {"page_number": 1, "tokens": tokens}):
         assert patient(page).review_hints == [] and patient(page).second_reading is None
+
+
+@pytest.mark.parametrize(("artifact", "skipped"), [
+    ({"pages": [{"page_number": 1, "tokens": _tokens(low=None)}]}, False),
+    (None, True), ([1], True), ({"pages": [{"page_number": 1}]}, True), ({"pages": None}, True),
+])
+def test_a_missing_or_damaged_ocr_artifact_is_reported(artifact, skipped):
+    model = LoadedModel("id", "m", "1", "d", 0.9, 0.5, FakeClassifier())
+    assert infer(model, [(1, TEXT, 0.9)], FakeStorage(artifact), "doc", "run").ocr_checks_skipped is skipped

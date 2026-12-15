@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Cookie, Depends, Request, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_principal, get_db, settings_dep
+from app.api.deps import current_principal, get_db, password_turn, settings_dep
 from app.api.schemas import (
     CompanySignInFinish,
     CompanySignInStart,
@@ -26,6 +26,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 def login(
     body: TokenRequest,
     request: Request,
+    _turn: None = Depends(password_turn),  # before the session's
     session: Session = Depends(get_db),
     settings: Settings = Depends(settings_dep),
 ) -> TokenResponse:
@@ -50,7 +51,7 @@ def company_sign_in(settings: Settings = Depends(settings_dep)) -> Settings:
 def _cookie(settings: Settings) -> dict:
     """Only this browser's own requests to these two addresses carry it, and no script can read it."""
     return {"key": oidc.COOKIE, "path": "/api/v1/auth/oidc", "httponly": True, "samesite": "strict",
-            "secure": settings.oidc_redirect_url.startswith("https://")}
+            "secure": settings.oidc_redirect_url.lower().startswith("https://")}
 
 
 @router.post("/oidc/start", response_model=CompanySignInStart)

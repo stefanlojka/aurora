@@ -1,7 +1,8 @@
 import io
+import struct
 
 import pytest
-from PIL import Image
+from PIL import Image, TiffImagePlugin
 from reportlab.pdfgen import canvas
 
 from app.core.errors import FileTooLarge, UnsupportedFile, ValidationFailed
@@ -87,3 +88,42 @@ def test_pdf_validation_is_safe_under_concurrency():
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(lambda _: validate_upload(data, "a.pdf", **LIMITS).page_count, range(64)))
     assert set(results) == {3}
+
+
+def tiff(*sizes: tuple[int, int]) -> bytes:
+    buf = io.BytesIO()
+    first, *rest = [Image.new("1", size, 1) for size in sizes]
+    first.save(buf, format="TIFF", save_all=True, append_images=rest, compression="group4")
+    return buf.getvalue()
+
+
+def test_every_page_of_an_image_is_checked():
+    assert validate_upload(tiff((400, 300), (300, 400)), "a.tiff", **LIMITS).page_count == 2
+    bomb = tiff((400, 300), (9000, 9000))
+    assert len(bomb) < 20_000
+    for data, reason in ((bomb, "too_large"), (tiff((400, 300), (10, 10)), "too_small"),
+                         (tiff(*[(400, 300)] * 4), "too_many_pages")):
+        with pytest.raises(ValidationFailed) as info:
+            validate_upload(data, "a.tiff", **LIMITS)
+        assert info.value.details["reason"] == reason
+
+
+def test_a_damaged_later_page_is_malformed(monkeypatch):
+    load = TiffImagePlugin.TiffImageFile.load
+
+    def damaged(self):
+        if self.tell() == 1:
+            raise struct.error("unpack requires a buffer of 4 bytes")
+        return load(self)
+
+    monkeypatch.setattr(TiffImagePlugin.TiffImageFile, "load", damaged)
+    with pytest.raises(ValidationFailed) as info:
+        validate_upload(tiff((400, 300), (400, 300)), "a.tiff", **LIMITS)
+    assert info.value.details["reason"] == "malformed_image"
+
+
+def test_a_picture_that_mentions_a_pdf_is_a_picture():
+    from app.documents.file_validation import sniff_content_type
+
+    assert sniff_content_type(b"\x89PNG\r\n\x1a\n" + b"tEXt%PDF-1.7") == "image/png"
+    assert sniff_content_type(b"junk\n%PDF-1.7") == "application/pdf"

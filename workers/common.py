@@ -8,6 +8,7 @@ for workers/runner.py.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import threading
@@ -19,11 +20,13 @@ from typing import TypeVar
 import psycopg
 from prometheus_client import start_http_server
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
 from app.core import metrics
 from app.core.config import TASK_KILL_GRACE_SECONDS, get_settings
 from app.core.db import get_session_factory
+from app.core.errors import InvalidState
 from app.core.logging import configure_logging
 from app.core.storage import StorageError, StorageUnreachable
 from app.workflows import processing
@@ -72,6 +75,10 @@ def classify_error(exc: BaseException) -> tuple[bool, str]:
     if isinstance(exc, RetryableError | StorageError | StageTimeLimit | TimeoutError |
                   ConnectionError):
         return True, f"{type(exc).__name__}: {str(exc)[:300]}"
+    if isinstance(exc, InvalidState | DataError):
+        # Storing the same result again would fail the same way. A DataError's text holds the
+        # value, so only its kind is kept.
+        return False, str(exc)[:500] if isinstance(exc, InvalidState) else "the result can't be stored"
     # Unknown errors are retried; retries are bounded so this cannot loop forever.
     return True, f"unexpected {type(exc).__name__}"
 
@@ -136,12 +143,17 @@ class Notifications:
             if self.connection is None or self.connection.closed:
                 self.connection = psycopg.connect(self.url, autocommit=True, connect_timeout=5)
                 self.connection.execute(f"LISTEN {self.channel}")  # a fixed name, never user input
-            return any(True for _ in self.connection.notifies(timeout=seconds, stop_after=1))
+            heard = any(True for _ in self.connection.notifies(timeout=seconds, stop_after=1))
+            if heard:  # one look in the queue answers all that came so far
+                for _ in self.connection.notifies(timeout=0):
+                    pass
+            return heard
         except psycopg.Error as exc:
             log.warning("can't listen for new work; looking in the queue instead",
                         extra={"channel": self.channel, "error": type(exc).__name__})
             if self.connection is not None:
-                self.connection.close()
+                with contextlib.suppress(psycopg.Error):
+                    self.connection.close()
             self.connection = None
             time.sleep(seconds)
             return False
@@ -197,7 +209,15 @@ def run_stage(
     renewer = LeaseRenewer(ticket, settings.stage_lease_seconds / 3, settings.stage_max_runtime_seconds)
     renewer.start()
     try:
-        output = work(ticket)
+        try:
+            output = work(ticket)
+        finally:
+            renewer.stop()
+        session = new_session()
+        try:
+            ok = complete(session, ticket, output)
+        finally:
+            session.close()
     except Exception as exc:
         retryable, message = classify_error(exc)
         log.warning(
@@ -206,7 +226,6 @@ def run_stage(
                    "retryable": retryable, "error": message},
             exc_info=not isinstance(exc, PermanentError | RetryableError),
         )
-        renewer.stop()
         wait = settings.storage_outage_wait_minutes
         session = new_session()
         try:
@@ -219,12 +238,6 @@ def run_stage(
             session.close()
         return "failed" if delay is None else "retry_scheduled"
 
-    renewer.stop()
-    session = new_session()
-    try:
-        ok = complete(session, ticket, output)
-    finally:
-        session.close()
     log.info(
         "stage completed",
         extra={"stage": stage, "run_id": run_id, "attempt": ticket.attempt,

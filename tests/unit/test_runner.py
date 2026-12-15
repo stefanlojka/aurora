@@ -133,3 +133,12 @@ def test_an_unknown_worker_is_refused():
         [sys.executable, "-m", "workers.runner", "bogus"], cwd=ROOT, capture_output=True, text=True,
         timeout=60, check=False, env={**os.environ, "PYTHONPATH": f"{ROOT / 'backend'}:{ROOT}"})
     assert result.returncode == 64 and "usage" in result.stderr
+
+
+def test_a_stop_still_ends_work_that_hangs(runner):
+    process = runner("hang", "sleep 0.2")
+    wait_for(runner.work / "taken-0", runner.work / "taken-1")
+    started = time.monotonic()
+    out = stop(process)
+    assert time.monotonic() - started < 15  # the hard limit (2 s), not the hang (60 s)
+    assert out.count("killed at its hard time limit") == 1 and "worker stopped" in out

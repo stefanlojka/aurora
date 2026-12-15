@@ -58,6 +58,10 @@ REVIEW_HINT_MESSAGES = {
         "The amount has a currency symbol before it and a code after it; the symbol may be a misread "
         "digit"
     ),
+    "amount_unclear": (
+        "The amount has a minus sign, brackets or unusual decimals or grouping; check it. A credit "
+        "note's amount can't be entered: reject the document instead"
+    ),
     "name_role_unclear": (
         "The form names this person only as the employee; check that the employee is also the patient"
     ),
@@ -106,6 +110,7 @@ def route(
     field_threshold: float,
     dates_are_day_first: bool = False,
     supplier_approvals: int = 0,
+    ocr_checks_skipped: bool = False,
 ) -> Routing:
     """`dates_are_day_first`: unclear dates need no review, because the operator says so and the
     document shows nothing else. The extractor reads them day first already.
@@ -123,6 +128,17 @@ def route(
                 "message": (
                     f"Document type '{classification.label}' predicted with confidence "
                     f"{classification.confidence:.2f} (< {classification_threshold:.2f})"
+                ),
+            }
+        )
+
+    if ocr_checks_skipped:
+        routing.document_reasons.append(
+            {
+                "code": "ocr_checks_skipped",
+                "message": (
+                    "The details of the text recognition are missing, so misread values aren't marked: "
+                    "compare every value with the page, or process the document again"
                 ),
             }
         )

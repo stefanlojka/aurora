@@ -250,7 +250,7 @@ def search(
         place.c.page.nulls_first(),
     ).limit(min(limit, 100)).offset(offset)
     rows = session.execute(page).all()
-    # Only fields of documents that passed the filter above.
+    # Only fields of documents that passed the filter above. One deleted since then is left out.
     fields = {f.id: f for f in session.scalars(
         select(ExtractedField).where(ExtractedField.id.in_([i for r in rows for i in r.field_ids]))
     )}
@@ -263,7 +263,7 @@ def search(
             "in_filename": r.in_filename,
             "fields": [
                 {"name": f.name, "value": f.value if f.status == "pending" else f.final_value}
-                for f in sorted((fields[i] for i in r.field_ids), key=lambda f: f.name)
+                for f in sorted((fields[i] for i in r.field_ids if i in fields), key=lambda f: f.name)
             ],
         }
         for r in rows
@@ -477,7 +477,10 @@ def result_changes(
     """What happened to published results after change number `after`, in order, and whether
     there is more. The approved result comes with it, unless it was withdrawn."""
     access.require(principal, Permission.RESULTS_READ)
-    newest = session.scalar(select(func.max(ResultChange.change))) or 0
+    # Only of the documents the client may see: the number shows how much goes on.
+    newest = session.scalar(access.scope_with_deleted(
+        select(func.max(ResultChange.change)).join(Document, Document.id == ResultChange.document_id),
+        principal)) or 0
     if after > newest:
         raise UnknownPosition(
             "This position is newer than anything AURORA has recorded, probably because it was "

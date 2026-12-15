@@ -192,3 +192,10 @@ def test_reactivating_an_account_does_not_revive_its_old_tokens(client, users, a
 @pytest.mark.parametrize("path", ["logout", "logout-everywhere"])
 def test_an_api_key_cannot_sign_out(client, auth, path):
     assert client.post(f"/api/v1/auth/{path}", headers=auth("integration")).status_code == 422
+
+
+@pytest.mark.parametrize("body", [
+    {"email": "a" * 255, "password": "x"}, {"email": "a@aurora.example", "password": "x" * 201}])
+def test_an_oversized_sign_in_is_refused_before_any_check(client, body, monkeypatch):
+    monkeypatch.setattr("app.identity.security.verify_password", lambda *_: pytest.fail("checked"))
+    assert client.post("/api/v1/auth/token", json=body).status_code == 422

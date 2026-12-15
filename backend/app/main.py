@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
 
@@ -22,6 +23,10 @@ from app.core.logging import configure_logging, request_id_var
 log = logging.getLogger("aurora.api")
 
 API_PREFIX = "/api/v1"
+# A request id goes into the logs and the audit trail, so a client can't write just anything there.
+REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+# Anybody can send any method, and each new label value is a new time series for good.
+METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
 
 def _error_headers(exc: AuroraError) -> dict[str, str] | None:
@@ -49,23 +54,20 @@ def create_app() -> FastAPI:
         docs_url=f"{API_PREFIX}/docs",
         redoc_url=None,
     )
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origin_list,
-        allow_methods=["GET", "POST", "PATCH"],
-        allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Request-ID"],
-        expose_headers=["X-Request-ID"],
-    )
-
     @app.middleware("http")
     async def observe(request: Request, call_next):
-        rid = request.headers.get("X-Request-ID") or uuid.uuid4().hex
-        rid = rid[:64]
+        rid = request.headers.get("X-Request-ID", "")
+        if not REQUEST_ID.fullmatch(rid):
+            rid = uuid.uuid4().hex
         token = request_id_var.set(rid)
         start = time.perf_counter()
         status = 500
         try:
-            response = await call_next(request)
+            try:
+                response = await call_next(request)
+            except Exception as exc:
+                # Answered here: outside of this function, the request id is gone.
+                response = await unhandled(request, exc)
             status = response.status_code
             response.headers["X-Request-ID"] = rid
             response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -76,13 +78,14 @@ def create_app() -> FastAPI:
             elapsed = time.perf_counter() - start
             route = request.scope.get("route")
             route_path = getattr(route, "path", "unmatched")
-            metrics.HTTP_REQUESTS.labels(request.method, route_path, str(status)).inc()
-            metrics.HTTP_LATENCY.labels(request.method, route_path).observe(elapsed)
+            method = request.method if request.method in METHODS else "OTHER"
+            metrics.HTTP_REQUESTS.labels(method, route_path, str(status)).inc()
+            metrics.HTTP_LATENCY.labels(method, route_path).observe(elapsed)
             if route_path not in {"/metrics", "/health/live", "/health/ready"}:
                 log.info(
                     "request",
                     extra={
-                        "method": request.method,
+                        "method": method,
                         "route": route_path,
                         "status": status,
                         "duration_ms": round(elapsed * 1000, 1),
@@ -90,6 +93,15 @@ def create_app() -> FastAPI:
                     },
                 )
             request_id_var.reset(token)
+
+    # Added last, so that it is outside of `observe` and its headers are on every answer.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
+    )
 
     @app.exception_handler(AuroraError)
     async def aurora_error(_request: Request, exc: AuroraError) -> JSONResponse:
@@ -127,7 +139,6 @@ def create_app() -> FastAPI:
         return await aurora_error(
             request, DatabaseUnavailable("The database is temporarily unavailable"))
 
-    @app.exception_handler(Exception)
     async def unhandled(_request: Request, exc: Exception) -> JSONResponse:
         log.error("unhandled error", exc_info=exc)
         return JSONResponse(

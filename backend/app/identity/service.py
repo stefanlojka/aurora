@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import logging
-import re
 import uuid
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
@@ -26,11 +26,9 @@ from app.core.errors import (
 from app.identity import security, throttle
 from app.identity.models import ApiKey, EndedSession, Role, User
 from app.identity.oidc import CompanyIdentity
-from app.identity.policy import AccessToken, Principal
+from app.identity.policy import AccessToken, Principal, is_group_name, normalize_group
 
 log = logging.getLogger(__name__)
-
-GROUP_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 
 
 def to_principal(
@@ -48,8 +46,8 @@ def to_principal(
 
 
 def _validate_groups(groups: list[str]) -> list[str]:
-    cleaned = sorted({g.strip().lower() for g in groups})
-    bad = [g for g in cleaned if not GROUP_RE.match(g)]
+    cleaned = sorted({normalize_group(g) for g in groups})
+    bad = [g for g in cleaned if not is_group_name(g)]
     if bad:
         raise ValidationFailed("Invalid access group name", groups=bad)
     return cleaned
@@ -136,7 +134,11 @@ def _connect(session: Session, actor: Actor, user: User, issuer: str | None, sub
     # Sessions begun with the other way of signing in end.
     end_sessions(session, actor, user,
                  "user.company_account_connected" if subject else "user.company_account_disconnected")
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError as exc:  # connected with somebody else at the same moment
+        session.rollback()
+        raise Conflict("Another user is connected with this company account") from exc
 
 
 def set_company_account(
@@ -167,6 +169,8 @@ def principal_from_token(session: Session, settings: Settings, encoded: str) -> 
     user = session.get(User, token.user_id)
     if not user or not user.is_active:
         raise Unauthenticated("Account disabled or unknown")
+    if user.role == Role.INTEGRATION:
+        raise Unauthenticated("Integration clients use API keys")
     if token.version != user.token_version or session.get(EndedSession, token.id):
         raise Unauthenticated("Session ended")
     return to_principal(user, token=token)
@@ -227,6 +231,9 @@ def principal_from_api_key(session: Session, full_key: str) -> Principal:
     user = session.get(User, key.user_id)
     if not user or not user.is_active:
         raise Unauthenticated("Account disabled")
+    if user.role != Role.INTEGRATION:
+        # A key never expires and skips the sign-in, so it must not carry a person's rights.
+        raise Unauthenticated("Only integration clients use API keys")
     key.last_used_at = utcnow()
     session.commit()
     return to_principal(user, auth_method="api_key")
@@ -264,7 +271,11 @@ def create_user(
         password_hash=security.hash_password(password) if password else None,
     )
     session.add(user)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError as exc:  # created at the same moment by another request
+        session.rollback()
+        raise Conflict("A user with this email already exists") from exc
     audit.record(
         session,
         actor,
@@ -290,6 +301,10 @@ def update_user(
         raise NotFound("User not found")
     before = {"role": user.role, "access_groups": list(user.access_groups), "active": user.is_active}
     if role is not None:
+        if (role == Role.INTEGRATION) != (user.role == Role.INTEGRATION):
+            # Its API keys or its password and sessions would go over to the other kind of account.
+            raise ValidationFailed("A person's account can't become an integration client, or the other "
+                                   "way round. Create a new user instead")
         user.role = role.value
     if access_groups is not None:
         user.access_groups = _validate_groups(access_groups)
@@ -317,6 +332,24 @@ def create_api_key(session: Session, actor: Actor, user_id: uuid.UUID, name: str
         session, actor, "api_key.created", "user", user.id, details={"prefix": prefix, "name": name}
     )
     return full
+
+
+def list_api_keys(session: Session, user_id: uuid.UUID) -> list[ApiKey]:
+    if not session.get(User, user_id):
+        raise NotFound("User not found")
+    return list(session.scalars(
+        select(ApiKey).where(ApiKey.user_id == user_id).order_by(ApiKey.created_at.desc(), ApiKey.id)))
+
+
+def revoke_api_key(session: Session, actor: Actor, key_id: uuid.UUID) -> ApiKey:
+    key = session.get(ApiKey, key_id, with_for_update=True)
+    if not key:
+        raise NotFound("API key not found")
+    if key.revoked_at is None:
+        key.revoked_at = utcnow()
+        audit.record(session, actor, "api_key.revoked", "user", key.user_id,
+                     details={"prefix": key.prefix, "name": key.name})
+    return key
 
 
 def ensure_user(

@@ -45,8 +45,12 @@ class BackupError(RuntimeError):
 def dump_parts(command: Sequence[str]) -> Iterator[bytes]:
     with subprocess.Popen(command, stdout=subprocess.PIPE) as dump:  # noqa: S603 - fixed command
         assert dump.stdout is not None
-        while part := dump.stdout.read(PART_BYTES):
-            yield part
+        try:
+            while part := dump.stdout.read(PART_BYTES):
+                yield part
+        except BaseException:  # also SIGTERM, and a reader that gives up
+            dump.kill()  # otherwise leaving this block waits until the dump is done
+            raise
     if dump.returncode:
         raise BackupError(f"{command[0]} failed (exit code {dump.returncode})")
 
@@ -77,8 +81,9 @@ def write_archive(out, storage: ObjectStorage, dump: Sequence[str]) -> int:
             tar.addfile(entry, io.BytesIO(data))
             sums.append(f"{hashlib.sha256(data).hexdigest()}  {name}\n")
 
-        for number, part in enumerate(dump_parts(dump)):
-            add(f"postgres.dump.{number:06d}", part)
+        with contextlib.closing(dump_parts(dump)) as parts:
+            for number, part in enumerate(parts):
+                add(f"postgres.dump.{number:06d}", part)
         if not sums:
             raise BackupError(f"{dump[0]} wrote nothing")
         # Also for an empty bucket, so that a restore empties it.

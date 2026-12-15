@@ -1,5 +1,9 @@
 from datetime import date
 
+import pytest
+
+from app.core.errors import ValidationFailed
+from app.workflows.review import normalize_input
 from app.workflows.schemas import field_spec
 from app.workflows.validation import blocking_errors, iban_is_valid, validate
 
@@ -81,3 +85,24 @@ def test_incapacity_period_must_be_ordered():
 def test_malformed_date_is_rejected():
     errors = blocking_errors(validate("invoice", valid_invoice(invoice_date="31/31/2026"), TODAY))
     assert any(e.field_name == "invoice_date" for e in errors)
+
+
+@pytest.mark.parametrize(("typed", "stored"), [
+    ("1234.5", "1234.50"), ("1,234.50", "1234.50"), ("1.234,50", "1234.50"), ("1 234,50", "1234.50"),
+    ("1\u00a0234\u202f567,00", "1234567.00"), ("999999999999.99", "999999999999.99"),
+])
+def test_amounts_as_people_type_them(typed, stored):
+    assert normalize_input("money", typed) == stored
+
+
+@pytest.mark.parametrize("typed", ["NaN", "Infinity", "-5", "1e15", "1E3", "1000000000000", "1234.567", "12,34.5",
+                                   "\u0661\u0662", "5 EUR", "abc"])
+def test_what_is_no_amount_is_refused(typed):
+    with pytest.raises(ValidationFailed):
+        normalize_input("money", typed)
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity", "0", "-1", "1000000000000.00", "1e400"])
+def test_an_amount_the_database_cannot_hold_blocks_the_approval(value):
+    outcomes = validate("invoice", {"total_amount": value}, date(2026, 1, 1))
+    assert [o.passed for o in outcomes if o.rule_id == "amount_positive"] == [False]

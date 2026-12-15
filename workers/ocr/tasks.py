@@ -39,6 +39,7 @@ def extract_text(ticket: StageTicket) -> OcrOutput:
         language=settings.ocr_language,
         timeout=settings.ocr_timeout_seconds,
         second_language=settings.ocr_second_language or None,
+        max_pixels=settings.max_image_pixels,
     )
     if not any(p.text.strip() for p in pages):
         raise PermanentError("no text could be extracted from any page")

@@ -7,12 +7,24 @@ This is the single place that maps roles to permissions. Document-level checks
 from __future__ import annotations
 
 import enum
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from app.audit.service import Actor
 from app.identity.models import Role
+
+_GROUP_NAME = re.compile(r"[a-z0-9][a-z0-9-]{1,62}")
+
+
+def normalize_group(name: str) -> str:
+    """Groups are compared as text, so "Finance" must become the "finance" that users have."""
+    return name.strip().lower()
+
+
+def is_group_name(name: str) -> bool:
+    return _GROUP_NAME.fullmatch(name) is not None
 
 
 class Permission(enum.StrEnum):

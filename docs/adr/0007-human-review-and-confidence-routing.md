@@ -17,7 +17,8 @@ Automated results go into decisions about invoices, contracts and social-insuran
 | `field_likely_missed` | `due_date`, `end_date` or `contract_value` was not found, but its label is printed with a fitting value after it (since 1.1.6; [evidence](../evaluation/README.md#warn-about-likely-misses-planned)) |
 | `field_low_confidence` | field confidence < field threshold |
 | `validation_error` / `validation_warning` | deterministic rules: date format and order, IBAN checksum, positive amounts |
-| `extraction_uncertain` | the extractor flagged its own match, whatever the threshold: `possibly_truncated`, `ocr_low_confidence` (a word of the value read with OCR confidence below 0.6), `currency_marks_doubled` and `total_far_from_subtotal` (a digit of the total is probably misread; [ADR 0011](0011-external-data-sources.md)), `vendor_unlabelled` (a vendor without a label may be the customer; [ADR 0005](0005-classification-and-extraction-baselines.md)), `ocr_readings_differ` (a second reading of the scanned page, with Swedish data only, has other letters where a person's name was read; the reason shows what it read; [ADR 0004](0004-ocr-engine.md)) |
+| `ocr_checks_skipped` | the OCR's details of the document can't be read, so its confidence and the second reading weren't checked (since 2026-12-15) |
+| `extraction_uncertain` | the extractor flagged its own match, whatever the threshold: `possibly_truncated`, `ocr_low_confidence` (a word of the value read with OCR confidence below 0.6), `currency_marks_doubled` and `total_far_from_subtotal` (a digit of the total is probably misread; [ADR 0011](0011-external-data-sources.md)), `amount_unclear` (an amount with a minus sign, in brackets or with unusual decimals; since `rules-1.11.0`), `vendor_unlabelled` (a vendor without a label may be the customer; [ADR 0005](0005-classification-and-extraction-baselines.md)), `ocr_readings_differ` (a second reading of the scanned page, with Swedish data only, has other letters where a person's name was read; the reason shows what it read; [ADR 0004](0004-ocr-engine.md)) |
 
 **Thresholds are selected on the validation split, not by hand.** The rule is: the lowest threshold whose accepted predictions reach ≥ 99% accuracy (classification) or ≥ 97% precision (fields). The thresholds ship inside the model package and are reported on test. Environment overrides exist for operations.
 
@@ -30,7 +31,7 @@ Automated results go into decisions about invoices, contracts and social-insuran
 **Review mechanics:**
 
 - Field actions are confirm, correct and reject. Rejecting a required field isn't allowed.
-- Reclassification realigns the field schema.
+- Reclassification realigns the field schema. It holds for the current run: processing the document again starts from the new prediction (since 2026-12-15; before, the old type stayed and the new fields were checked against its rules).
 - Approval is **blocked** until every flagged field is resolved.
 - A likely missed field shows the reviewer where its label is. The approved result names no source for it, because no value was read.
 - Every decision stores its before and after values, the actor, a comment and the model version.
@@ -47,10 +48,10 @@ Automated results go into decisions about invoices, contracts and social-insuran
 
 ## Consequences
 
-- **Measured cost, all reasons** (1.1.8, synthetic validation, layouts the model knows): 202 of 600 documents are flagged, and on 127 of them nothing is wrong. 31 have an error and no flag, all with simulated OCR noise ([report](../evaluation/review-load-1.1.8.md)). The warning for names a second reading reads differently can't show here: synthetic documents have no page images.
-- **Measured cost of the thresholds** (1.1.1 to 1.1.8, synthetic test; the same classifier):
+- **Measured cost, all reasons** (1.1.9, synthetic validation, layouts the model knows): 204 of 600 documents are flagged, and on 127 of them nothing is wrong. 29 have an error and no flag, all with simulated OCR noise ([report](../evaluation/review-load-1.1.9.md)). The warning for names a second reading reads differently can't show here: synthetic documents have no page images.
+- **Measured cost of the thresholds** (1.1.1 to 1.1.9, synthetic test; the same classifier):
   - The classification threshold of 0.971 sends **28.1%** of documents to review, although all of them were correct. Calibration is underconfident. These are the 225 documents with a layout the model never saw; of the 575 with a known layout, none is flagged.
-  - At the field threshold of 0.475 (extractors `rules-1.3.0` to `rules-1.10.0`; `rules-1.2.0` gave the same threshold), 99.97% of fields are auto-accepted, at 98.2% precision. In 1.0.0 (`rules-1.1.0`) the threshold was 0.539 and test precision 96.8%, slightly below the 97% validation target. The threshold is re-selected whenever the extractor changes, which means a new model version.
+  - At the field threshold of 0.475 (extractors `rules-1.3.0` to `rules-1.11.0`; `rules-1.2.0` gave the same threshold), 99.97% of fields are auto-accepted, at 98.2% precision. In 1.0.0 (`rules-1.1.0`) the threshold was 0.539 and test precision 96.8%, slightly below the 97% validation target. The threshold is re-selected whenever the extractor changes, which means a new model version.
 - **On third-party documents** the synthetic-only 1.1.1, 1.1.2 and 1.1.3 auto-accept none of CUAD's 102 test contracts and none of FATURA's 2,000 test invoices: all of them go to review. 1.1.4 has the same classifier and was measured on CUAD, with the same result. 1.2.1, trained on those sources' training splits as well, auto-accepts 99 and 2,000, with no wrong type accepted ([ADR 0011](0011-external-data-sources.md)).
 - **Recalibration isn't the next improvement** (changed on 2026-12-14). On known layouts the type's confidence flags 1 of 600 documents, and on unseen layouts the type is often wrong, so a person should check it. The needless reviews come from `date_order_unknown` and `vendor_unlabelled` ([plan](../evaluation/unnecessary-reviews.md)).
 - **Integration clients are told about withdrawals when they poll** `GET /integration/v1/changes` (since 2026-12-13, [plan](../api/withdrawn-results.md)), which lists approved and withdrawn results in the order they were saved. Nothing is pushed to them. A client that only polls `/results` keeps its copy until it asks for that document again and gets 404.

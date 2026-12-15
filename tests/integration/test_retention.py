@@ -3,6 +3,7 @@ admin deletion, others are kept, and 0 days turns it off. The files of replaced 
 
 from __future__ import annotations
 
+import threading
 import uuid
 from datetime import timedelta
 
@@ -10,12 +11,19 @@ import pytest
 from sqlalchemy import select, update
 
 from app.audit.models import AuditEvent
+from app.audit.service import SYSTEM
 from app.core.config import get_settings
 from app.core.db import get_session_factory, utcnow
 from app.core.storage import StorageError, ocr_artifact_key, page_image_key, run_prefix
 from app.documents.models import Document
 from app.workflows import processing, retention
-from app.workflows.models import DocumentPage, ExtractedField, ProcessingRun
+from app.workflows.models import (
+    DocumentPage,
+    ExtractedField,
+    ProcessingRun,
+    StageExecution,
+    ValidationResult,
+)
 from tests.integration.helpers import process, upload
 from workers.ocr import tasks as ocr_tasks
 
@@ -197,3 +205,61 @@ def test_a_failed_cleanup_is_finished_by_the_next_one(
     assert storage.exists(storage.buckets.derived, ocr_artifact_key(*replaced[0]))
     assert retention.remove_old_run_files(maintenance_sessions, storage, 30).cleaned == 1
     assert not any(_files(storage, *run) for run in replaced)
+
+
+def test_nothing_read_from_a_deleted_document_stays(client, auth, production_model, session, storage):
+    doc_id, run_id = _processed(client, auth)
+    run = session.get(ProcessingRun, uuid.UUID(run_id))
+    run.routing = run.routing | {"field_reasons": {"vendor_name": [
+        {"code": "ocr_readings_differ", "message": "A second reading has \"Someone Else\" here"}]}}
+    session.commit()
+    assert session.scalar(select(ValidationResult.id).where(ValidationResult.run_id == run.id)) is not None
+    decision = run.routing["decision"]
+
+    r = client.post(f"/api/v1/documents/{doc_id}/delete", json={"reason": "test"}, headers=auth("admin"))
+    assert r.status_code == 200, r.text
+    session.expire_all()
+    assert session.scalar(select(ValidationResult.id).where(ValidationResult.run_id == run.id)) is None
+    assert set(run.routing) == {"decision", "review_required"} and run.routing["decision"] == decision
+
+
+def test_a_file_the_storage_could_not_delete_stops_the_deletion(client, auth, session, storage, monkeypatch):
+    """S3 answers such a request with 200 and lists the failed objects in it."""
+    doc_id = upload(client, auth("admin"), "invoice-digital.pdf").json()["document"]["id"]
+    _age(session, doc_id, 40)
+    monkeypatch.setattr(storage._client, "delete_objects", lambda **kw: {
+        "Errors": [{"Key": o["Key"], "Code": "AccessDenied"} for o in kw["Delete"]["Objects"]]})
+    with pytest.raises(StorageError, match=r"1 object.*AccessDenied"):
+        storage.delete_prefix(storage.buckets.originals, f"documents/{doc_id}/")
+    result = retention.purge_expired(get_session_factory(), storage, 30)
+    assert (result.deleted, result.failed) == (0, 1)
+    session.expire_all()
+    assert session.get(Document, uuid.UUID(doc_id)).deleted_at is None
+
+
+def test_a_deletion_and_the_reconciler_do_not_lock_each_other_up(client, auth, session, storage, monkeypatch):
+    r = upload(client, auth("admin"), "invoice-digital.pdf").json()
+    doc_id, run_id = r["document"]["id"], uuid.UUID(r["run_id"])
+    assert processing.begin_stage(session, run_id, "ocr", get_settings())
+    session.execute(update(StageExecution).values(locked_until=utcnow() - timedelta(minutes=1)))
+    session.commit()
+    recovered: list[dict] = []
+
+    def reconcile() -> None:
+        with get_session_factory()() as s:
+            recovered.append(processing.reconcile(s, get_settings()))
+
+    thread = threading.Thread(target=reconcile)
+    delete_prefix = storage.delete_prefix
+
+    def slowly(*args):  # the document is locked, its runs aren't changed yet
+        if not thread.ident:
+            thread.start()
+            thread.join(1.0)
+        return delete_prefix(*args)
+
+    monkeypatch.setattr(storage, "delete_prefix", slowly)
+    result = retention.delete_document(get_session_factory()(), storage, SYSTEM, uuid.UUID(doc_id), "test")
+    thread.join(20)
+    assert result["originals"] == 1
+    assert recovered == [{"expired_leases": 0, "stale_pending": 0, "failed": 0, "errors": 0}]

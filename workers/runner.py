@@ -122,7 +122,8 @@ def _child(ref: str, busy_until, parent: int) -> None:  # busy_until: a shared d
         if work is None:
             idle()
             continue
-        busy_until.value = time.time() + job.hard_limit
+        # Monotonic: the same clock in every process, and no clock change moves it.
+        busy_until.value = time.monotonic() + job.hard_limit
         try:
             signal.setitimer(signal.ITIMER_REAL, job.soft_limit)
             try:
@@ -181,13 +182,18 @@ def _check(slot: _Slot) -> None:
                     extra={"pid": slot.process.pid, "exit_code": slot.process.exitcode})
         slot.ended()
         return
-    busy_until = slot.busy_until.value
-    if busy_until and time.time() > busy_until:
-        log.error("worker process killed at its hard time limit; starting another",
-                  extra={"pid": slot.process.pid})
-        slot.process.kill()
-        slot.process.join()
+    if _kill_if_overdue(slot):
         slot.ended()
+
+
+def _kill_if_overdue(slot: _Slot) -> bool:
+    busy_until = slot.busy_until.value
+    if not busy_until or time.monotonic() <= busy_until:
+        return False
+    log.error("worker process killed at its hard time limit", extra={"pid": slot.process.pid})
+    slot.process.kill()
+    slot.process.join()
+    return True
 
 
 def main(argv: list[str]) -> int:
@@ -231,11 +237,11 @@ def main(argv: list[str]) -> int:
             _check(slot)
         time.sleep(TICK_SECONDS)
 
-    running = [slot.process for slot in slots if slot.process is not None and slot.process.is_alive()]
-    for process in running:
-        process.terminate()  # SIGTERM: finish the work in hand
-    for process in running:
-        process.join()
+    running = [slot for slot in slots if slot.process is not None and slot.process.is_alive()]
+    for slot in running:
+        slot.process.terminate()  # SIGTERM: finish the work in hand
+    while running := [slot for slot in running if slot.process.is_alive() and not _kill_if_overdue(slot)]:
+        time.sleep(0.1)
     log.info("worker stopped")
     return 0
 

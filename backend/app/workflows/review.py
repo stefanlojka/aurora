@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -61,15 +61,17 @@ def normalize_input(data_type: str, value: str) -> str:
                 continue
         raise ValidationFailed("Dates must be entered as YYYY-MM-DD")
     if data_type == "money":
-        cleaned = value.replace(" ", "").replace(" ", "")
-        if re.fullmatch(r"\d{1,3}(,\d{3})*(\.\d{1,2})?|\d+(\.\d{1,2})?", cleaned):
+        cleaned = re.sub(r"\s", "", value)
+        if re.fullmatch(r"\d{1,3}(,\d{3})*(\.\d{1,2})?|\d+(\.\d{1,2})?", cleaned, re.ASCII):
             cleaned = cleaned.replace(",", "")
-        elif re.fullmatch(r"\d{1,3}(\.\d{3})*(,\d{1,2})?|\d+(,\d{1,2})?", cleaned):
+        elif re.fullmatch(r"\d{1,3}(\.\d{3})*(,\d{1,2})?|\d+(,\d{1,2})?", cleaned, re.ASCII):
             cleaned = cleaned.replace(".", "").replace(",", ".")
-        try:
-            return str(Decimal(cleaned).quantize(Decimal("0.01")))
-        except InvalidOperation as exc:
-            raise ValidationFailed("Amounts must be numeric, e.g. 1234.50") from exc
+        else:  # Decimal would also take "NaN" and "1e15"
+            raise ValidationFailed("Amounts must be numeric, e.g. 1234.50")
+        amount = Decimal(cleaned)
+        if amount >= validation.AMOUNT_LIMIT:
+            raise ValidationFailed(f"Amounts must be below {validation.AMOUNT_LIMIT:,}")
+        return str(amount.quantize(Decimal("0.01")))
     if data_type == "currency":
         return value.upper()
     if data_type in {"iban", "reference"}:

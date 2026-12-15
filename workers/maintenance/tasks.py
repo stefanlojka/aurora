@@ -91,6 +91,10 @@ def run(name: str) -> str:
                  extra={"job": name, "result": result,
                         "duration_ms": round((time.perf_counter() - started) * 1000, 1)})
         outcome, error = "succeeded", None
+        # What one item's failure left undone. The reconciler's own `failed` counts documents that
+        # used up their attempts, which is its work, so it counts its failures as `errors`.
+        if undone := result.get("errors", result.get("failed", 0)):
+            outcome, error = "failed", f"{undone} item(s) failed; the log says why"
     session = new_session()
     try:
         schedule.record_end(session, name, outcome, error)

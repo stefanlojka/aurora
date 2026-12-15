@@ -31,7 +31,9 @@ As decided on 2026-12-11. Since [ADR 0015](0015-postgresql-job-queue.md), where 
 - Retention is enforced without operator action. A deployment that must keep documents longer sets `AURORA_RETENTION_DAYS`; one that must not delete automatically sets it to 0.
 - One more container (0.5 CPU, 512 MB limit) and one more secret in `.env` (`AURORA_MAINTENANCE_S3_SECRET_KEY`).
 - The maintenance worker has its own database role, `aurora_maintenance`, and only its own credentials (since 2026-12-13, [ADR 0013](0013-deployment-hardening-and-supply-chain.md)). It can delete page text, predictions, fields and approved results, and redact review decisions, and read and delete the announcements of uploads. Before that it connected as the database owner.
-- Objects deleted before a failed commit are gone while the document row remains; the next run deletes the row and records the deletion then.
+- Objects deleted before a failed commit are gone while the document row remains; the next run deletes the row and records the deletion then. The other order was considered again on 2026-12-15 and rejected: with the database first, a storage failure would leave personal data behind a document that counts as deleted. A document without its file is visible and is deleted at the next try.
+- **A deletion counts only when everything is gone** (2026-12-15). The storage can answer "done" and name files it couldn't delete; that is now an error, and the next run tries again. The texts in a run's routing and validation results, which can hold names and amounts, are deleted too.
+- **A run that couldn't delete something is recorded as `failed`** in `scheduled_jobs` (2026-12-15), not as `succeeded`.
 - Restoring a backup brings back documents purged after it was taken; the next run deletes them again if they are still past retention.
 
 - A result that arrives after its document was deleted is refused (since 2026-12-13). Before, a worker that was busy during the deletion stored the document's text or values again; a test now covers both stages.

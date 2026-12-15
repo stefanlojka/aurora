@@ -25,7 +25,7 @@ from app.workflows.models import (
     ProcessingRun,
     StageExecution,
 )
-from tests.integration.helpers import process, run_ocr, sample, scanned_certificate, upload
+from tests.integration.helpers import process, run_inference, run_ocr, sample, scanned_certificate, upload
 from workers.inference import tasks as inference_tasks
 from workers.ocr import tasks as ocr_tasks
 
@@ -540,3 +540,55 @@ def test_the_operators_date_order_settles_unclear_dates(
     event = session.scalar(select(AuditEvent).where(AuditEvent.action == "routing.decided"))
     assert event.details["dates_settled_by_setting"] == settled
     assert client.get("/api/v1/admin/config", headers=auth("admin")).json()["date_order"] == setting
+
+
+def test_reprocessing_forgets_the_type_of_the_earlier_run(client, auth, production_model, session):
+    r = upload(client, auth("admin"), "invoice-digital.pdf").json()
+    doc_id, predicted = r["document"]["id"], "invoice"
+    process(r["run_id"])
+    r = client.post(f"/api/v1/documents/{doc_id}/review/classification", headers=auth("admin"),
+                    json={"document_type": "correspondence"})
+    assert r.status_code == 200, r.text
+    r = client.post(f"/api/v1/documents/{doc_id}/reprocess", headers=auth("admin"))
+    process(r.json()["id"])
+    session.expire_all()
+    assert session.get(Document, uuid.UUID(doc_id)).document_type is None
+    # The reviewer can choose it again: the new run's type is the predicted one.
+    r = client.post(f"/api/v1/documents/{doc_id}/review/classification", headers=auth("admin"),
+                    json={"document_type": predicted})
+    assert r.status_code == 422
+    r = client.post(f"/api/v1/documents/{doc_id}/review/classification", headers=auth("admin"),
+                    json={"document_type": "correspondence"})
+    assert r.status_code == 200, r.text
+
+
+def test_a_file_over_the_limit_is_counted_and_audited(client, auth, session):
+    from app.core import metrics
+
+    rejected = metrics.UPLOADS_REJECTED.labels(reason="too_large")._value
+    before = rejected.get()
+    r = upload(client, auth("finance"), "invoice-digital.pdf",
+               data=b"%PDF-" + b"x" * get_settings().max_upload_bytes)
+    assert (r.status_code, r.json()["error"]) == (413, "file_too_large")
+    event = session.scalar(select(AuditEvent).where(AuditEvent.action == "document.upload"))
+    assert (event.outcome, event.details["reason"]) == ("rejected", "too_large")
+    assert rejected.get() == before + 1
+    # As large as the limit is fine: this one is refused for its content.
+    r = upload(client, auth("finance"), "invoice-digital.pdf",
+               data=b"%PDF-" + b"x" * (get_settings().max_upload_bytes - 5))
+    assert (r.status_code, r.json()["details"]["reason"]) == (422, "malformed_pdf")
+
+
+def test_a_document_whose_ocr_details_are_lost_goes_to_a_person(
+    client, auth, session, production_model, storage, monkeypatch
+):
+    """Its misread words aren't marked, so it must not be approved by itself."""
+    monkeypatch.setattr(get_settings(), "auto_approve_straight_through", True)
+    body = upload(client, auth("finance"), "invoice-digital.pdf").json()
+    doc_id, run_id = body["document"]["id"], body["run_id"]
+    run_ocr(run_id)
+    storage.put(storage.buckets.derived, ocr_artifact_key(doc_id, run_id), b"[1]")
+    run_inference(run_id)
+    detail = client.get(f"/api/v1/documents/{doc_id}", headers=auth("finance")).json()
+    assert detail["document"]["status"] == "IN_REVIEW"
+    assert "ocr_checks_skipped" in [r["code"] for r in detail["run"]["routing"]["document_reasons"]]

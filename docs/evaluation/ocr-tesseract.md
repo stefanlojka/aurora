@@ -153,7 +153,7 @@ Field extraction (rules `rules-1.7.0`) run on the OCR text, with the true docume
 - **Synthetic, machine-rendered text.** One typeface, plain lines or two columns, no tables, logos, stamps, handwriting, photographs or background texture. Real scans are harder, so these error rates are a lower bound on real error rates.
 - **Simulated degradation.** The parameters are plausible, not measured from real scanners, so a condition named `poor` here says nothing about real poor scans.
 - **Relative use.** The numbers are meaningful for comparing configurations and engines on identical input and for catching regressions, not as accuracy claims for production documents.
-- **One engine, one language.** Only English data is installed. Swedish letters are rendered correctly here, and their recall is reported in the word-class table.
+- **One engine, English text.** The documents are in English, with Swedish names and addresses; the recall of Swedish letters is in the word-class table.
 - **Born-digital PDFs are not covered.** Their text layer is read directly and is exact; only scanned pages and images go through this path.
 - **Environment.** Results depend on the Tesseract version and, a little, on the Pillow version; both are recorded above. Another version can shift the last digit.
 - **Size.** 66 pages from 60 documents; see the intervals.

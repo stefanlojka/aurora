@@ -102,6 +102,7 @@ def complete_inference(
         field_threshold=fld_threshold,
         dates_are_day_first=settings.date_order == "day-first" and not output.shows_month_first,
         supplier_approvals=_supplier_approvals(session, document, output),
+        ocr_checks_skipped=output.ocr_checks_skipped,
     )
 
     _store_prediction(session, run, cls, cls_threshold)

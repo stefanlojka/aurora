@@ -4,11 +4,13 @@ import uuid
 from collections import defaultdict
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Path, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_principal, get_db, settings_dep, storage_dep
+from app.api.deps import current_principal, download_turn, get_db, settings_dep, storage_dep
 from app.api.schemas import (
+    MAX_INTEGER,
+    MAX_OFFSET,
     DeleteRequest,
     DocumentDetail,
     DocumentList,
@@ -27,21 +29,13 @@ from app.api.schemas import (
     UploadResponse,
 )
 from app.core.config import Settings
-from app.core.errors import FileTooLarge, NotFound
+from app.core.errors import NotFound
 from app.core.storage import ObjectStorage, StorageError
 from app.documents import service as documents
 from app.identity.policy import Principal
 from app.workflows import processing, queries, retention
 
 router = APIRouter(prefix="/documents", tags=["documents"])
-
-
-def _read_limited(upload: UploadFile, limit: int) -> bytes:
-    """Read the upload without buffering more than the configured limit."""
-    data = upload.file.read(limit + 1)
-    if len(data) > limit:
-        raise FileTooLarge(f"The file exceeds the {limit // (1024 * 1024)} MiB limit")
-    return data
 
 
 @router.post("", response_model=UploadResponse, status_code=202)
@@ -54,7 +48,8 @@ def upload_document(
     settings: Settings = Depends(settings_dep),
 ) -> UploadResponse:
     """Upload a PDF or image. Processing is asynchronous: poll the status URL."""
-    data = _read_limited(file, settings.max_upload_bytes)
+    # One byte too many is enough: `submit_document` then refuses, counts and records it.
+    data = file.file.read(settings.max_upload_bytes + 1)
     document, run = processing.submit_document(
         session,
         storage,
@@ -77,7 +72,7 @@ def list_documents(
     status: str | None = None,
     document_type: str | None = None,
     limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=MAX_OFFSET),
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
 ) -> DocumentList:
@@ -193,7 +188,8 @@ def get_pages(
 )
 def get_page_image(
     document_id: uuid.UUID,
-    page_number: int,
+    page_number: int = Path(ge=1, le=MAX_INTEGER),
+    _turn: None = Depends(download_turn),  # before the session's
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
     storage: ObjectStorage = Depends(storage_dep),
@@ -201,6 +197,7 @@ def get_page_image(
     page = queries.page(session, principal, document_id, page_number)
     if not page.image_key:
         raise NotFound("No rendering available for this page")
+    session.commit()  # gives the connection back: the storage can take long
     try:
         data = storage.get(storage.buckets.derived, page.image_key)
     except StorageError as exc:
@@ -208,13 +205,14 @@ def get_page_image(
     return Response(
         content=data,
         media_type="image/png",
-        headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"},
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
     )
 
 
 @router.get("/{document_id}/content", response_class=Response)
 def download_original(
     document_id: uuid.UUID,
+    _turn: None = Depends(download_turn),  # before the session's
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
     storage: ObjectStorage = Depends(storage_dep),

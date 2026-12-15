@@ -8,6 +8,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+# The largest numbers PostgreSQL's types hold. Beyond them a query fails.
+MAX_INTEGER = 2**31 - 1
+MAX_OFFSET = 2**63 - 1
+
 
 class ORM(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -24,8 +28,8 @@ class ErrorResponse(BaseModel):
 
 
 class TokenRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=200)
 
 
 class TokenResponse(BaseModel):
@@ -86,6 +90,17 @@ class CompanyAccount(BaseModel):
 
 class ApiKeyCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
+
+
+class ApiKeyInfo(ORM):
+    """A key without its secret part. `prefix` is how it begins after `aur_`."""
+
+    id: uuid.UUID
+    name: str
+    prefix: str
+    created_at: datetime
+    last_used_at: datetime | None
+    revoked_at: datetime | None
 
 
 class ApiKeyOut(BaseModel):
@@ -274,7 +289,7 @@ class DeleteRequest(BaseModel):
 class SearchRequest(BaseModel):
     q: str = Field(min_length=2, max_length=200)
     limit: int = Field(default=20, ge=1, le=100)
-    offset: int = Field(default=0, ge=0)
+    offset: int = Field(default=0, ge=0, le=MAX_OFFSET)
 
 
 class FoundField(BaseModel):

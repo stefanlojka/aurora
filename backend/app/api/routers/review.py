@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import current_principal, get_db
 from app.api.schemas import (
+    MAX_OFFSET,
     Approve,
     ApprovedOut,
     DocumentOut,
@@ -26,7 +27,7 @@ router = APIRouter(tags=["review"])
 @router.get("/review/queue", response_model=ReviewQueue)
 def review_queue(
     limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=MAX_OFFSET),
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
 ) -> ReviewQueue:

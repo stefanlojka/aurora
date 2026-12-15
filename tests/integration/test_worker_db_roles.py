@@ -279,3 +279,41 @@ def test_the_password_is_changed_on_every_run(database):
 def test_unsafe_role_names_and_short_passwords_are_refused(database, role, password):
     with get_engine().begin() as conn, pytest.raises(ValueError):
         ensure_role(conn, role, password, OCR_GRANTS)
+
+
+@pytest.mark.parametrize("statement", [
+    "UPDATE documents SET access_group = 'x'",
+    "UPDATE documents SET storage_key = 'x'",
+    "UPDATE documents SET sha256 = 'x'",
+    "UPDATE documents SET current_run_id = NULL",
+    "UPDATE documents SET document_type = 'invoice'",
+    "UPDATE documents SET uploaded_by = NULL",
+    "UPDATE processing_runs SET document_id = gen_random_uuid()",
+    "UPDATE stage_executions SET run_id = gen_random_uuid()",
+    "UPDATE stage_executions SET stage = 'x'",
+])
+@pytest.mark.parametrize("worker", ["ocr_sessions", "inference_sessions", "maintenance_sessions"])
+def test_no_worker_moves_a_document_run_or_stage(request, worker, statement):
+    factory = request.getfixturevalue(worker)
+    with factory() as s, pytest.raises(ProgrammingError, match="permission denied"):
+        s.execute(text(statement))
+
+
+@pytest.mark.parametrize("statement", [
+    "UPDATE documents SET deleted_at = now()",
+    "UPDATE documents SET filename = 'x'",
+    "UPDATE processing_runs SET routing = NULL",
+])
+def test_the_ocr_worker_neither_deletes_nor_routes(ocr_sessions, statement):
+    with ocr_sessions() as s, pytest.raises(ProgrammingError, match="permission denied"):
+        s.execute(text(statement))
+
+
+def test_a_role_that_was_given_more_loses_it(database):
+    password = secrets.token_urlsafe(24)
+    with get_engine().begin() as conn:
+        ensure_role(conn, ROLE, password, OCR_GRANTS)
+        conn.execute(text(f"ALTER ROLE {ROLE} SUPERUSER BYPASSRLS REPLICATION"))
+        ensure_role(conn, ROLE, password, OCR_GRANTS)
+        assert conn.execute(text("SELECT rolsuper, rolbypassrls, rolreplication FROM pg_roles "
+                                 "WHERE rolname = :r"), {"r": ROLE}).one() == (False, False, False)

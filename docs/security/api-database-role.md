@@ -32,16 +32,16 @@ Every statement the API ran during the integration tests was recorded, by table 
 | Table | Read | Add | Delete | Change only these columns |
 |---|---|---|---|---|
 | `users` | yes | yes | | `role`, `access_groups`, `is_active`, `token_version`, `oidc_issuer`, `oidc_subject` (the last two since migration 0008) |
-| `api_keys` | yes | yes | | `last_used_at` |
+| `api_keys` | yes | yes | | `last_used_at`, `revoked_at` (since 2026-12-15, to revoke a key) |
 | `ended_sessions` (added with migration 0007) | yes | yes | yes | |
 | `login_throttle` | yes | yes | yes | `window_started_at`, `failures`, `locked_until` |
 | `documents` | yes | yes | | `status`, `document_type`, `failure_reason`, `current_run_id`, `filename`, `deleted_at`, `updated_at` |
-| `processing_runs` | yes | yes | | `status` |
+| `processing_runs` | yes | yes | | `status`, `routing` (since 2026-12-15, to remove a deleted document's texts) |
 | `stage_executions` | yes | yes | | |
 | `document_pages` | yes | | yes | |
 | `classification_predictions` | yes | | yes | |
 | `extracted_fields` | yes | yes | yes | `status`, `final_value`, `reviewed_by`, `reviewed_at` |
-| `validation_results` | yes | yes | | |
+| `validation_results` | yes | yes | yes (since 2026-12-15, when a document is deleted) | |
 | `review_decisions` | yes | yes | | `before`, `after`, `comment` (cleared when a document is deleted) |
 | `approved_results` | yes | yes | yes | `superseded_at` |
 | `result_changes` (added with migration 0004) | yes | yes | | `change`, `kind`, `reason`, `changed_at` |

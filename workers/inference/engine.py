@@ -14,6 +14,7 @@ import json
 import logging
 import threading
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import joblib
@@ -70,7 +71,7 @@ class ModelCache:
                 return self._models[key]
             try:
                 blob = storage.get(storage.buckets.models, mv.artifact_key)
-                metadata = json.loads(storage.get(storage.buckets.models, mv.metadata_key))
+                raw_metadata = storage.get(storage.buckets.models, mv.metadata_key)
             except StorageUnreachable:
                 raise  # the stage waits for storage
             except StorageError as exc:
@@ -80,9 +81,14 @@ class ModelCache:
                 raise ModelIntegrityError(
                     f"artifact hash mismatch for {mv.name}:{mv.version}; refusing to load"
                 )
+            try:
+                metadata = json.loads(raw_metadata)
+            except ValueError as exc:
+                raise ModelIntegrityError(
+                    f"metadata.json of {mv.name}:{mv.version} is damaged; refusing to load") from exc
             # Checked before unpickling: a pickle loaded under other library versions can
             # predict differently without any error.
-            recorded = metadata.get("environment")
+            recorded = metadata.get("environment") if isinstance(metadata, dict) else None
             problems = (ml_environment.mismatches(recorded) if isinstance(recorded, dict)
                         else ["the package records no training environment"])
             if problems:
@@ -108,12 +114,10 @@ class ModelCache:
             return loaded
 
 
-def _bboxes_for_span(tokens: list[dict], start: int | None, end: int | None) -> list[BBox]:
-    if start is None or end is None:
-        return []
+def _bboxes_for_spans(tokens: list[dict], spans: Iterable[tuple[int, int]]) -> list[BBox]:
     out = []
     for t in tokens:
-        if t["s"] < end and t["e"] > start:
+        if any(t["s"] < end and t["e"] > start for start, end in spans):
             x0, y0, x1, y1 = t["b"]
             out.append(BBox(x0=x0, y0=y0, x1=x1, y1=y1))
     return out
@@ -130,6 +134,7 @@ def infer(
     label, confidence, probabilities, latency_ms = model.classifier.predict("\n\n".join(texts))
     metrics.INFERENCE_LATENCY.labels(component="classifier").observe(latency_ms / 1000)
 
+    checks_skipped = False
     try:
         artifact = json.loads(
             storage.get(storage.buckets.derived, ocr_artifact_key(document_id, run_id))
@@ -140,9 +145,10 @@ def infer(
                           for p in artifact["pages"] if "tokens" in p.get("second", {})}
     except StorageUnreachable:
         raise  # wait for it: without the artifact, checks on the fields would be skipped
-    except (StorageError, ValueError, KeyError):
-        log.warning("OCR artifact unavailable; fields will have no boxes and no word-confidence "
-                    "or position check", extra={"run_id": run_id})
+    except (StorageError, ValueError, KeyError, TypeError, AttributeError):
+        log.warning("OCR artifact missing or damaged; fields will have no boxes and no "
+                    "word-confidence or position check", extra={"run_id": run_id})
+        checks_skipped = True  # a person looks at the document instead
         tokens_by_page, second_by_page = {}, {}
 
     page_numbers = [n for n, _, _ in pages]
@@ -172,7 +178,7 @@ def infer(
                 page_number=page_number,
                 span_start=e.span_start,
                 span_end=e.span_end,
-                bboxes=_bboxes_for_span(tokens_by_page.get(page_number, []), e.span_start, e.span_end),
+                bboxes=_bboxes_for_spans(tokens_by_page.get(page_number, []), e.spans),
                 review_hints=list(e.review_hints),
                 second_reading=e.second_reading,
             )
@@ -193,4 +199,5 @@ def infer(
         extractor_version=extractor.version,
         field_threshold=model.field_threshold,
         shows_month_first=shows_month_first(texts),
+        ocr_checks_skipped=checks_skipped,
     )

@@ -5,6 +5,7 @@ Unlocking accounts and ending sessions are in test_login_throttle_and_sessions.p
 
 from __future__ import annotations
 
+import threading
 import uuid
 
 import pytest
@@ -135,3 +136,75 @@ def test_only_administrators_manage_users(client, auth, users, session):
             r = client.request(method, path, json=body, headers=auth(who))
             assert r.status_code == 403, (who, method, path)
     assert session.get(User, target).role == "reader"
+
+
+def test_a_person_and_an_integration_client_never_change_into_each_other(client, admin, users, session):
+    """An API key would get a person's rights, or a person's sessions an integration client's."""
+    for who, role in (("integration", "admin"), ("integration", "reader"), ("reviewer", "integration")):
+        r = client.patch(f"{USERS}/{users[who].id}", json={"role": role}, headers=admin)
+        assert r.status_code == 422, (who, role)
+    session.expire_all()
+    assert session.get(User, users["integration"].id).role == "integration"
+
+
+def test_a_credential_of_the_other_kind_is_refused(client, auth, users, session):
+    """Also when the role was changed some other way, for example by an older version."""
+    results, key, reviewer = "/api/v1/integration/v1/results", auth("integration"), auth("reviewer")
+    session.get(User, users["integration"].id).role = "admin"
+    session.get(User, users["reviewer"].id).role = "integration"
+    session.commit()
+    assert client.get(results, headers=key).status_code == 401
+    assert client.get(USERS, headers=key).status_code == 401
+    assert client.get(results, headers=reviewer).status_code == 401
+
+
+def test_one_api_key_is_revoked_and_the_others_go_on(client, admin, users, session):
+    """So that a key can be replaced without a gap: make the new one, move the client, revoke the old."""
+    keys, results = f"{USERS}/{users['integration'].id}/api-keys", "/api/v1/integration/v1/results"
+    new = client.post(keys, json={"name": "new"}, headers=admin).json()["api_key"]
+    listed = client.get(keys, headers=admin).json()
+    assert [k["name"] for k in listed] == ["new", "test"]
+    assert not {"key_hash", "api_key"} & listed[0].keys() and new not in str(listed)
+    old = listed[1]
+
+    for _ in range(2):  # the second one changes nothing
+        r = client.post(f"/api/v1/admin/api-keys/{old['id']}/revoke", headers=admin)
+        assert r.status_code == 200 and r.json()["revoked_at"]
+    assert client.get(results, headers={"X-API-Key": users["api_key"]}).status_code == 401
+    assert client.get(results, headers={"X-API-Key": new}).status_code == 200
+    assert [bool(k["revoked_at"]) for k in client.get(keys, headers=admin).json()] == [False, True]
+    [event] = events(session, "api_key.revoked", users["integration"].id)
+    assert event.details == {"prefix": old["prefix"], "name": "test"}
+
+
+def test_only_administrators_see_and_revoke_api_keys(client, auth, users, session):
+    key = session.scalar(select(ApiKey))
+    for who in ("reviewer", "reader", "integration"):
+        assert client.get(f"{USERS}/{key.user_id}/api-keys", headers=auth(who)).status_code == 403
+        assert client.post(f"/api/v1/admin/api-keys/{key.id}/revoke", headers=auth(who)).status_code == 403
+    unknown = uuid.uuid4()
+    assert client.get(f"{USERS}/{unknown}/api-keys", headers=auth("admin")).status_code == 404
+    assert client.post(f"/api/v1/admin/api-keys/{unknown}/revoke", headers=auth("admin")).status_code == 404
+
+
+def test_an_empty_role_is_refused_and_ones_own_role_may_be_repeated(client, admin, users):
+    r = client.patch(f"{USERS}/{users['reader'].id}", json={"role": ""}, headers=admin)
+    assert r.status_code == 422
+    own = {"role": "admin", "access_groups": ["finance"]}
+    r = client.patch(f"{USERS}/{users['admin'].id}", json=own, headers=admin)
+    assert r.status_code == 200 and r.json()["access_groups"] == ["finance"]
+
+
+def test_the_same_user_created_twice_at_the_same_moment(client, admin, session):
+    start, answers = threading.Barrier(4), []
+
+    def create():
+        start.wait()
+        answers.append(client.post(USERS, json=NEW_USER, headers=admin).status_code)
+
+    threads = [threading.Thread(target=create) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert sorted(answers) == [201, 409, 409, 409]

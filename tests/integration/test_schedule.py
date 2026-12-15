@@ -139,3 +139,18 @@ def test_a_failed_job_is_recorded_and_the_worker_goes_on(worker, session, monkey
     assert worker.run("reconcile") == "failed"
     job = row(session, "reconcile")
     assert job.last_outcome == "failed" and "object storage timeout" in job.last_error
+
+
+@pytest.mark.parametrize(("name", "result", "outcome"), [
+    ("purge_expired", {"deleted": 3, "failed": 1}, "failed"),
+    ("purge_expired", {"deleted": 3, "failed": 0}, "succeeded"),
+    ("reconcile", {"failed": 2, "errors": 0}, "succeeded"),  # gave up on two documents, as it should
+    ("reconcile", {"failed": 0, "errors": 1}, "failed"),
+])
+def test_a_job_that_left_something_undone_failed(worker, session, monkeypatch, name, result, outcome):
+    worker.take()  # adds the timetable
+    when, _ = worker.TIMETABLE[name]
+    monkeypatch.setitem(worker.TIMETABLE, name, (when, lambda: result))
+    assert worker.run(name) == outcome
+    job = row(session, name)
+    assert job.last_outcome == outcome and bool(job.last_error) == (outcome == "failed")

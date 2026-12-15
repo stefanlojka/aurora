@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import threading
 import uuid
 from pathlib import Path
 
@@ -194,3 +195,33 @@ def test_inference_without_production_model_is_retryable(client, auth, session, 
     assert worker_runs(tasks.JOB, r["run_id"]) == "retry_scheduled"
     assert queued_again(session, r["run_id"], "inference")
     assert session.get(Document, uuid.UUID(r["document"]["id"])).status == "OCR_COMPLETED"
+
+
+def test_two_promotions_at_once_leave_one_version_in_production(api_sessions, versions, session):
+    start, problems = threading.Barrier(2), []
+
+    def promote(version):
+        with api_sessions() as s:
+            start.wait()
+            try:
+                registry.promote(s, SYSTEM, versions[version].id)
+                s.commit()
+            except Exception as exc:
+                problems.append(exc)
+
+    threads = [threading.Thread(target=promote, args=(v,)) for v in ("1.0.0", "1.1.0")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert problems == []
+    session.expire_all()
+    stages = sorted(session.get(ModelVersion, versions[v].id).stage for v in ("1.0.0", "1.1.0"))
+    assert stages == ["archived", "production"]
+
+
+@pytest.mark.parametrize("recorded", [{"passed": True, "results": [1]}, {"passed": True, "results": 5}, [1]])
+def test_a_version_whose_recorded_gates_are_damaged_is_refused(session, versions, recorded):
+    mv = versions["1.0.0"]
+    mv.quality_gates = recorded
+    assert registry.gate_status(mv)["passed"] is False

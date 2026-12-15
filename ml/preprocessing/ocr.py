@@ -34,6 +34,11 @@ MIN_TEXT_LAYER_CHARS = 40
 # and tolerates skew. Modes 4 and 6 assume one column: on two-column pages they read straight
 # across (CER about 0.65), and mode 4 also fails on pages skewed by 2 degrees or more.
 DEFAULT_PSM = 3
+# The most pixels of a page in memory, as for uploaded images (AURORA_MAX_IMAGE_PIXELS). A page at
+# 200 dpi reaches it at about 80 x 80 cm. A PDF page can be 5 m wide and the file still be small.
+MAX_PAGE_PIXELS = 40_000_000
+# Tesseract refuses an image with a longer side.
+MAX_PAGE_SIDE = 32_000
 
 
 class OcrError(RuntimeError):
@@ -350,15 +355,17 @@ def _tesseract(exe: str, prepared: Image.Image, *, language: str, timeout: int, 
         word = (row.get("text") or "").strip()
         if not word:
             continue
+        try:
+            left, top, w, h = (int(row[k]) for k in ("left", "top", "width", "height"))
+            conf = float(row["conf"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise OcrError("tesseract's output can't be read", retryable=False) from exc
         line_key = (row["block_num"], row["par_num"], row["line_num"])
         if current_line is not None:
             sep = " " if line_key == current_line else "\n"
             text_parts.append(sep)
             offset += 1
         current_line = line_key
-        left, top = int(row["left"]), int(row["top"])
-        w, h = int(row["width"]), int(row["height"])
-        conf = float(row["conf"])
         conf = max(0.0, min(conf, 100.0)) / 100.0 if conf >= 0 else None
         if conf is not None:
             confs.append(conf)
@@ -452,8 +459,9 @@ def _pdf_text_layer(page) -> tuple[str, list[Token]]:
             if not word:
                 wstart = offset
                 box = cb
-            elif cb is not None and box is not None:
-                box = (min(box[0], cb[0]), min(box[1], cb[1]), max(box[2], cb[2]), max(box[3], cb[3]))
+            elif cb is not None:
+                box = cb if box is None else (min(box[0], cb[0]), min(box[1], cb[1]),
+                                              max(box[2], cb[2]), max(box[3], cb[3]))
             word.append(ch)
             text_parts.append(ch)
             offset += 1
@@ -532,9 +540,15 @@ def _page(number: int, image: Image.Image, reading: Reading, method: str, previe
                 reading.second)
 
 
+def _render_dpi(page, dpi: int, max_pixels: int) -> float:
+    """`dpi`, or less for a page so large that its image wouldn't fit into memory."""
+    width, height = (side / 72 for side in page.get_size())
+    return min(dpi, math.sqrt(max_pixels / (width * height)), MAX_PAGE_SIDE / max(width, height))
+
+
 def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE,
                 timeout: int = 120, render_previews: bool = True,
-                second_language: str | None = None) -> list[Page]:
+                second_language: str | None = None, max_pixels: int = MAX_PAGE_PIXELS) -> list[Page]:
     import pypdfium2 as pdfium
 
     with PDFIUM_LOCK:
@@ -552,7 +566,8 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
                     text, tokens = _pdf_text_layer(page)
                     has_layer = len(text.strip()) >= MIN_TEXT_LAYER_CHARS
                     scan = has_layer and _is_scan(page)
-                    bitmap = page.render(scale=dpi / 72)
+                    page_dpi = _render_dpi(page, dpi, max_pixels)
+                    bitmap = page.render(scale=page_dpi / 72)
                     # Copy into a PIL-owned buffer so nothing references pdfium memory
                     # once the lock is released.
                     image = bitmap.to_pil().copy()
@@ -563,7 +578,7 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
             if not has_layer:
                 reading = read_image(image, language=language, timeout=timeout,
                                      second_language=second_language)
-            elif scan and _looks_turned(image, dpi, timeout):
+            elif scan and _looks_turned(image, round(page_dpi), timeout):
                 reading = read_image(image, language=language, timeout=timeout)
                 if not _contradicts(reading, text):
                     reading = None
@@ -582,17 +597,28 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
     return pages
 
 
+def _frame(img: Image.Image, number: int, max_pixels: int) -> Image.Image:
+    """One page of an image file. Each has its own size, and any can be damaged."""
+    try:
+        img.seek(number)
+        if img.width * img.height > max_pixels:
+            raise OcrError(f"page {number + 1} of the image is too large", retryable=False)
+        # Apply a photo's rotation tag here, so the preview shows the page the boxes belong to.
+        return ImageOps.exif_transpose(img).convert("RGB")
+    except (OSError, EOFError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
+        raise OcrError(f"cannot read page {number + 1} of the image: {exc}", retryable=False) from exc
+
+
 def extract_image(data: bytes, *, language: str = DEFAULT_LANGUAGE, timeout: int = 120,
-                  render_previews: bool = True, second_language: str | None = None) -> list[Page]:
+                  render_previews: bool = True, second_language: str | None = None,
+                  max_pixels: int = MAX_PAGE_PIXELS) -> list[Page]:
     try:
         img = Image.open(io.BytesIO(data))
     except Exception as exc:
         raise OcrError(f"cannot open image: {exc}", retryable=False) from exc
     pages: list[Page] = []
     for frame in range(getattr(img, "n_frames", 1)):
-        img.seek(frame)
-        # Apply a photo's rotation tag here, so the preview shows the page the boxes belong to.
-        image = ImageOps.exif_transpose(img).convert("RGB")
+        image = _frame(img, frame, max_pixels)
         reading = read_image(image, language=language, timeout=timeout,
                              second_language=second_language)
         pages.append(_page(frame + 1, image, reading, "ocr", render_previews))

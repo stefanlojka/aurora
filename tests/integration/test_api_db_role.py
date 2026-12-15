@@ -60,7 +60,7 @@ def test_every_table_has_an_entry():
     "UPDATE users SET email = 'x'",
     "DELETE FROM users",
     "UPDATE api_keys SET key_hash = 'x'",
-    "UPDATE api_keys SET revoked_at = NULL",
+    "UPDATE api_keys SET user_id = gen_random_uuid()",
     "DELETE FROM api_keys",
     # a model's evidence
     "INSERT INTO model_versions DEFAULT VALUES",

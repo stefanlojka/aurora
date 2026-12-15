@@ -13,12 +13,12 @@ from sqlalchemy.orm import Session
 from app.audit import service as audit
 from app.audit.service import Actor
 from app.core.db import new_id, utcnow
-from app.core.errors import Conflict, Forbidden
+from app.core.errors import Conflict, Forbidden, ValidationFailed
 from app.core.storage import ObjectStorage, StorageError, derived_prefix, original_key
 from app.documents import access
 from app.documents.file_validation import ValidatedFile
 from app.documents.models import Document, DocumentStatus, PendingUpload
-from app.identity.policy import Permission, Principal
+from app.identity.policy import Permission, Principal, is_group_name, normalize_group
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +35,9 @@ class UploadExpired(Conflict):
 
 def resolve_access_group(principal: Principal, requested: str | None) -> str:
     if requested:
+        requested = normalize_group(requested)
+        if not is_group_name(requested):
+            raise ValidationFailed("Invalid access group name", group=requested[:64])
         if not principal.can_access_group(requested):
             raise Forbidden("You cannot upload into this access group", group=requested)
         return requested
@@ -188,6 +191,7 @@ def read_original(
     document = access.get_document_for(
         session, principal, document_id, Permission.DOCUMENT_DOWNLOAD
     )
+    session.commit()  # gives the connection back: the storage can take long
     try:
         data = storage.get(storage.buckets.originals, document.storage_key)
     except StorageError as exc:

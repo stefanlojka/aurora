@@ -38,9 +38,14 @@ from app.workflows.models import (
     ExtractedField,
     ProcessingRun,
     ReviewDecision,
+    ValidationResult,
 )
 
 log = logging.getLogger(__name__)
+
+
+# What remains of a deleted document's routing.
+ROUTING_KEPT = ("decision", "review_required")
 
 
 @dataclass(frozen=True)
@@ -85,9 +90,16 @@ def delete_document(
         decision.before = {"redacted": True} if decision.before else None
         decision.after = {"redacted": True} if decision.after else None
         decision.comment = None
-    for run in session.scalars(select(ProcessingRun).where(ProcessingRun.document_id == document.id)):
+    runs = list(session.scalars(select(ProcessingRun).where(ProcessingRun.document_id == document.id)))
+    # Its messages can hold values from the document.
+    session.execute(delete(ValidationResult).where(ValidationResult.run_id.in_([run.id for run in runs])))
+    for run in runs:
         if run.status in {"queued", "running"}:
             run.status = "superseded"
+        if run.routing:
+            # The reasons' messages can too: what a second reading found, for example. The
+            # decision stays for the statistics.
+            run.routing = {k: run.routing[k] for k in ROUTING_KEPT if k in run.routing}
     removed = documents.purge_document(session, storage, actor, document, reason)
     # After the slow work in the object storage: this makes other approvals wait.
     publishing.record_withdrawal(session, actor, document.id, withdrawal)

@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -112,7 +113,9 @@ class ObjectStorage:
 
     def get(self, bucket: str, key: str) -> bytes:
         try:
-            return self._client.get_object(Bucket=bucket, Key=key)["Body"].read()
+            # Closed also when reading fails: the connection goes back to the pool.
+            with closing(self._client.get_object(Bucket=bucket, Key=key)["Body"]) as body:
+                return body.read()
         except (ClientError, BotoCoreError) as exc:
             raise _failure(f"get failed for {bucket}/{key}", exc) from exc
 
@@ -142,7 +145,12 @@ class ObjectStorage:
             for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
                 keys = [{"Key": o["Key"]} for o in page.get("Contents", [])]
                 if keys:
-                    self._client.delete_objects(Bucket=bucket, Delete={"Objects": keys})
+                    answer = self._client.delete_objects(Bucket=bucket, Delete={"Objects": keys})
+                    # The request succeeds even when some objects couldn't be deleted.
+                    if errors := answer.get("Errors"):
+                        codes = ", ".join(sorted({e.get("Code", "unknown") for e in errors}))
+                        raise StorageError(f"delete failed for {len(errors)} object(s) under "
+                                           f"{bucket}/{prefix}: {codes}")
                     deleted += len(keys)
         except (ClientError, BotoCoreError) as exc:
             raise _failure(f"delete failed for {bucket}/{prefix}", exc) from exc
@@ -152,6 +160,9 @@ class ObjectStorage:
 @lru_cache
 def get_storage() -> ObjectStorage:
     return ObjectStorage(get_settings())
+
+
+_UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 
 # Key conventions live in one place so that deletion covers everything.
@@ -164,7 +175,7 @@ def derived_prefix(document_id: str) -> str:
 
 
 def document_of_key(key: str) -> str | None:
-    match = re.match(r"documents/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/", key)
+    match = re.match(rf"documents/({_UUID})/", key)
     return match[1] if match else None
 
 
@@ -174,7 +185,7 @@ def run_prefix(document_id: str, run_id: str) -> str:
 
 def run_of_key(key: str) -> tuple[str, str] | None:
     """(document id, run id) of a key under `run_prefix`."""
-    match = re.match(r"documents/([0-9a-f-]{36})/runs/([0-9a-f-]{36})/", key)
+    match = re.match(rf"documents/({_UUID})/runs/({_UUID})/", key)
     return (match[1], match[2]) if match else None
 
 

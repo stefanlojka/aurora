@@ -201,3 +201,11 @@ def test_a_client_polling_during_parallel_decisions_misses_nothing(client, auth,
     assert errors == []
     assert len(system.copies) == 8
     assert system.copies == published(client, auth)
+
+
+def test_the_newest_position_of_other_groups_is_not_shown(client, auth, in_review):
+    for tag in ("a", "b"):
+        doc_id = in_review(tag, "social-services")
+        assert client.post(f"/api/v1/documents/{doc_id}/review/approve", json={}, headers=auth("reviewer")).status_code == 200
+    answers = {client.get(CHANGES, headers=auth("integration"), params={"after": n}).status_code for n in (1, 2, 3)}
+    assert answers == {409}  # whether or not another group has a change with this number

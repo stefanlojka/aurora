@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import sys
 import tarfile
+import time
 
 import pytest
 
@@ -144,3 +145,18 @@ def test_a_folder_without_its_marker_is_not_used(tmp_path):
         make(tmp_path, FakeStorage({}))
     assert list(tmp_path.iterdir()) == []
 
+
+@pytest.mark.parametrize("stop", [GeneratorExit, SystemExit])
+def test_a_dump_is_ended_when_nobody_reads_it_any_more(monkeypatch, stop):
+    """Without this, leaving waits for pg_dump, and Docker kills the service before it cleans up."""
+    monkeypatch.setattr(backup, "PART_BYTES", 1)
+    slow = (sys.executable, "-c", "import sys, time; sys.stdout.write('ab'); sys.stdout.flush(); time.sleep(30)")
+    started = time.monotonic()
+    parts = backup.dump_parts(slow)
+    assert next(parts) == b"a"
+    if stop is GeneratorExit:
+        parts.close()
+    else:
+        with pytest.raises(SystemExit):
+            parts.throw(SystemExit(143))
+    assert time.monotonic() - started < 10

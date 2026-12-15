@@ -1,6 +1,7 @@
 """Authentication and authorization at the HTTP boundary."""
 
 import logging
+import re
 import uuid
 
 import pytest
@@ -9,6 +10,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.audit.models import AuditEvent
+from app.core.config import get_settings
 from app.core.logging import JsonFormatter
 from app.documents import service as documents
 from tests.integration.helpers import upload
@@ -139,3 +141,52 @@ def test_errors_do_not_leak_internals(client, auth, monkeypatch):
     r = TestClient(client.app, raise_server_exceptions=False).get("/api/v1/documents", headers=headers)
     assert (r.status_code, r.json()["error"]) == (500, "internal_error")
     assert "invented-detail" not in r.text and "Traceback" not in r.text
+
+
+@pytest.mark.parametrize("path", [
+    "/api/v1/documents?offset=99999999999999999999",
+    "/api/v1/review/queue?offset=99999999999999999999",
+    "/api/v1/admin/audit-events?offset=99999999999999999999",
+    f"/api/v1/documents/{uuid.uuid4()}/pages/99999999999/image",
+    f"/api/v1/documents/{uuid.uuid4()}/pages/0/image",
+])
+def test_a_number_the_database_cannot_hold_is_refused(client, auth, path):
+    assert client.get(path, headers=auth("admin")).status_code == 422
+
+
+def test_a_request_id_that_could_hold_anything_is_replaced(client):
+    for sent, kept in (("ab.C-1_2", True), ("x" * 64, True), ("x" * 65, False),
+                       ("somebody@example.org", False), ("a b", False)):
+        shown = client.get("/health/live", headers={"X-Request-ID": sent}).headers["X-Request-ID"]
+        assert (shown == sent) is kept
+        assert kept or re.fullmatch("[0-9a-f]{32}", shown)
+
+
+def test_an_unknown_method_makes_no_new_metric(client):
+    for method in ("PLANTED1", "PLANTED2"):
+        assert client.request(method, "/api/v1/documents").status_code == 405
+    text = client.get("/metrics").text
+    assert "PLANTED" not in text and 'method="OTHER"' in text
+
+
+def test_an_internal_error_keeps_the_request_id_and_the_headers(client, auth, monkeypatch, caplog):
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    headers = auth("finance")
+    monkeypatch.setattr("app.api.routers.documents.documents.list_documents", fail)
+    r = client.get("/api/v1/documents", headers={
+        **headers, "X-Request-ID": "trace-me", "Origin": get_settings().cors_origin_list[0]})
+    assert (r.status_code, r.json()["error"], r.json()["request_id"]) == (500, "internal_error", "trace-me")
+    assert r.headers["X-Request-ID"] == "trace-me"
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert r.headers["Access-Control-Allow-Origin"] == get_settings().cors_origin_list[0]
+    assert "boom" in caplog.text and "boom" not in r.text
+
+
+def test_an_administrators_upload_goes_into_the_group_its_readers_have(client, auth):
+    r = upload(client, auth("admin"), "invoice-digital.pdf", " Finance ")
+    assert r.status_code == 202 and r.json()["document"]["access_group"] == "finance"
+    assert client.get(r.json()["status_url"], headers=auth("finance")).status_code == 200
+    for group in ("x" * 70, "no spaces allowed", "ö"):
+        assert upload(client, auth("admin"), "invoice-digital.pdf", group).status_code == 422

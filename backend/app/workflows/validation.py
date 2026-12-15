@@ -44,13 +44,18 @@ def parse_date(value: str | None) -> date | None:
         return None
 
 
+# What `approved_results.amount_total` holds: 12 digits before the point.
+AMOUNT_LIMIT = Decimal(10) ** 12
+
+
 def parse_money(value: str | None) -> Decimal | None:
     if value is None:
         return None
     try:
-        return Decimal(value)
+        amount = Decimal(value)
     except (InvalidOperation, ValueError):
         return None
+    return amount if amount.is_finite() else None
 
 
 def iban_is_valid(iban: str) -> bool:
@@ -112,13 +117,14 @@ def typed_values(doc_type: str, values: Values, today: date) -> list[RuleOutcome
                 out.append(RuleOutcome("date_format", True, "error", f"{spec.label} is valid", spec.name))
         elif spec.data_type == "money":
             amount = parse_money(value)
-            ok = amount is not None and amount > 0
+            ok = amount is not None and 0 < amount < AMOUNT_LIMIT
             out.append(
                 RuleOutcome(
                     "amount_positive",
                     ok,
                     "error",
-                    f"{spec.label} is a positive amount" if ok else f"{spec.label} must be > 0",
+                    f"{spec.label} is a positive amount" if ok
+                    else f"{spec.label} must be more than 0 and less than {AMOUNT_LIMIT:,}",
                     spec.name,
                 )
             )

@@ -12,10 +12,13 @@ import io
 import re
 import threading
 import unicodedata
-import warnings
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from app.core.errors import FileTooLarge, UnsupportedFile, ValidationFailed
+
+if TYPE_CHECKING:
+    from PIL.Image import Image
 
 PDF = "application/pdf"
 PNG = "image/png"
@@ -25,7 +28,6 @@ TIFF = "image/tiff"
 SUPPORTED_TYPES = (PDF, PNG, JPEG, TIFF)
 
 _SIGNATURES: list[tuple[bytes, str]] = [
-    (b"%PDF-", PDF),
     (b"\x89PNG\r\n\x1a\n", PNG),
     (b"\xff\xd8\xff", JPEG),
     (b"II*\x00", TIFF),
@@ -45,13 +47,10 @@ class ValidatedFile:
 def sniff_content_type(data: bytes) -> str | None:
     head = data[:1024]
     for signature, content_type in _SIGNATURES:
-        if content_type == PDF:
-            # PDF headers may be preceded by a few junk bytes; the spec allows 1024.
-            if signature in head:
-                return PDF
-        elif head.startswith(signature):
+        if head.startswith(signature):
             return content_type
-    return None
+    # After the images, whose own data may contain it: a PDF's header may follow some junk bytes.
+    return PDF if b"%PDF-" in head else None
 
 
 def sanitize_filename(name: str | None) -> str:
@@ -92,31 +91,42 @@ def _validate_pdf(data: bytes, max_pages: int) -> int:
             pdf.close()
 
 
-def _validate_image(data: bytes, max_pixels: int) -> int:
+def _validate_image(data: bytes, max_pixels: int, max_pages: int) -> int:
     # Imported lazily (like pypdfium2): upload validation runs only in the API, and
     # workers import the pipeline module without needing imaging libraries.
-    from PIL import Image, UnidentifiedImageError
+    from PIL import Image
 
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data)) as img:
-                width, height = img.size
-                if width * height > max_pixels:
-                    raise ValidationFailed("The image resolution is too large", reason="too_large")
-                if width < 50 or height < 50:
-                    raise ValidationFailed("The image is too small to process", reason="too_small")
-                frames = getattr(img, "n_frames", 1)
-                img.verify()
-            # verify() leaves the image unusable; reopen and decode fully to catch
-            # truncated files that pass the header checks.
-            with Image.open(io.BytesIO(data)) as img:
+        with Image.open(io.BytesIO(data)) as img:
+            frames = int(getattr(img, "n_frames", 1))
+            if frames > max_pages:
+                raise ValidationFailed(f"The image has {frames} pages; the limit is {max_pages}",
+                                       reason="too_many_pages")
+            _check_size(img, max_pixels)
+            img.verify()
+        # verify() leaves the image unusable; reopen and decode every page fully to catch
+        # truncated files that pass the header checks. Each page of a TIFF has its own size.
+        with Image.open(io.BytesIO(data)) as img:
+            for frame in range(frames):
+                img.seek(frame)
+                _check_size(img, max_pixels)
                 img.load()
-            return int(frames)
-    except (UnidentifiedImageError, OSError, SyntaxError) as exc:
-        raise ValidationFailed("The image is malformed or corrupted", reason="malformed_image") from exc
-    except (Image.DecompressionBombWarning, Image.DecompressionBombError) as exc:
+        return frames
+    except ValidationFailed:
+        raise
+    except Image.DecompressionBombError as exc:
         raise ValidationFailed("The image resolution is too large", reason="too_large") from exc
+    except Exception as exc:  # Pillow's readers raise many kinds for a damaged file
+        raise ValidationFailed("The image is malformed or corrupted", reason="malformed_image") from exc
+
+
+def _check_size(img: Image, max_pixels: int) -> None:
+    """Before decoding: the size is in the header."""
+    width, height = img.size
+    if width * height > max_pixels:
+        raise ValidationFailed("The image resolution is too large", reason="too_large")
+    if width < 50 or height < 50:
+        raise ValidationFailed("The image is too small to process", reason="too_small")
 
 
 def validate_upload(
@@ -139,9 +149,7 @@ def validate_upload(
     if content_type == PDF:
         pages = _validate_pdf(data, max_pdf_pages)
     else:
-        pages = _validate_image(data, max_image_pixels)
-        if pages > max_pdf_pages:
-            raise ValidationFailed("Too many image frames", reason="too_many_pages")
+        pages = _validate_image(data, max_image_pixels, max_pdf_pages)
     return ValidatedFile(
         content_type=content_type,
         size_bytes=len(data),
