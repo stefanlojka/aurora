@@ -29,6 +29,17 @@ export function PageNotLoaded() {
     );
 }
 
+/** Shown when a page fails because of a mistake in AURORA itself. */
+export function PageFailed() {
+    return (
+        <>
+            <PageTitle title="Something went wrong on this page" />
+            <Typography sx={{ mb: 2 }}>Nothing you saved is lost. If it happens again, tell an administrator what you were doing.</Typography>
+            <Button variant="outlined" onClick={() => location.reload()}>Load again</Button>
+        </>
+    );
+}
+
 /** The API answers the same for a missing document and one outside the user's groups; so does this page. */
 export function DocumentNotFoundPage() {
     return (

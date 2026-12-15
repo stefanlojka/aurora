@@ -1,5 +1,5 @@
 import { test as base, expect, type Request, type Route } from "@playwright/test";
-import type { Me, Role } from "../src/api/types";
+import type { Me, Role, UserOut } from "../src/api/types";
 import permissions from "./permissions.json" with { type: "json" };
 
 export { expect };
@@ -49,10 +49,10 @@ export class MockApi {
     }
 }
 
-export function user(role: Role): Me {
+export function user(role: Role): Me & UserOut {
     return {
         id: `user-${role}`, email: `${role}@aurora.example`, display_name: `Test ${role}`, role, access_groups: ["finance"],
-        is_active: true, permissions: permissions[role], created_at: "2026-12-01T08:00:00Z",
+        is_active: true, permissions: permissions[role], created_at: "2026-12-01T08:00:00Z", company_account: false,
     };
 }
 

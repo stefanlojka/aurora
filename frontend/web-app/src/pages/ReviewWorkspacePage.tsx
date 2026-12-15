@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, isNotFound } from "../api/client";
 import type { Field, FieldSpec, Page, Results } from "../api/types";
-import { Confidence, ErrorAlert, KnownSupplier, PageTitle, ReasonChips, useWide } from "../components/common";
+import { Confidence, ErrorAlert, KnownSupplier, Loading, PageTitle, ReasonChips, lastError, useWide } from "../components/common";
 import { CUTOUT_WIDTH, PageCutout, PageViewer, type Highlight } from "../components/PageViewer";
 import { DocumentNotFoundPage } from "./MessagePages";
 
@@ -26,7 +26,8 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
 }) {
     const beside = useWide("lg");
     const [editing, setEditing] = useState(false);
-    const [value, setValue] = useState(field.final_value ?? field.value ?? "");
+    const [value, setValue] = useState("");
+    const edit = () => { setValue(field.final_value ?? field.value ?? ""); setEditing(true); };
     const flagged = field.review_reasons.length > 0 && field.status === "pending";
     const done = field.status !== "pending";
     const confirm = () => { onAction("confirm").catch(() => {}); };
@@ -67,7 +68,7 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
                 {!editing && (
                     <Box sx={{ display: "flex", gap: 1, mt: 1, maxWidth: CUTOUT_WIDTH, "& button": { ...TOUCH, flex: 1 } }}>
                         <Button variant="outlined" aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={confirm}>Confirm</Button>
-                        <Button variant="outlined" aria-label={`correct ${field.name}`} disabled={busy} onClick={() => setEditing(true)}>Correct</Button>
+                        <Button variant="outlined" aria-label={`correct ${field.name}`} disabled={busy} onClick={edit}>Correct</Button>
                         <Button variant="outlined" color="error" aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}>Reject</Button>
                     </Box>
                 )}
@@ -88,7 +89,7 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
                 {!editing && (
                     <ButtonGroup size="small" variant="text">
                         <Tooltip title="Confirm predicted value"><span><IconButton aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={confirm}><CheckCircleIcon fontSize="small" /></IconButton></span></Tooltip>
-                        <Tooltip title="Correct value"><IconButton aria-label={`correct ${field.name}`} disabled={busy} onClick={() => setEditing(true)}><EditIcon fontSize="small" /></IconButton></Tooltip>
+                        <Tooltip title="Correct value"><IconButton aria-label={`correct ${field.name}`} disabled={busy} onClick={edit}><EditIcon fontSize="small" /></IconButton></Tooltip>
                         <Tooltip title={field.required ? "Required fields cannot be rejected" : "Reject (field not present)"}><span><IconButton aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}><CloseIcon fontSize="small" /></IconButton></span></Tooltip>
                     </ButtonGroup>
                 )}
@@ -99,6 +100,10 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
 
 export function ReviewWorkspacePage() {
     const { id = "" } = useParams();
+    return <ReviewWorkspace key={id} id={id} />; // another document starts afresh
+}
+
+function ReviewWorkspace({ id }: { id: string }) {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [page, setPage] = useState(1);
@@ -116,9 +121,9 @@ export function ReviewWorkspacePage() {
     const pages = useQuery({ queryKey: ["pages", id], queryFn: () => api.get<Page[]>(`/documents/${id}/pages`) });
     const types = useQuery({ queryKey: ["document-types"], queryFn: () => api.get<Record<string, FieldSpec[]>>("/document-types"), staleTime: Infinity });
     const refresh = () => {
-        queryClient.invalidateQueries({ queryKey: ["results", id] });
-        queryClient.invalidateQueries({ queryKey: ["review-queue"] });
-        queryClient.invalidateQueries({ queryKey: ["document", id] });
+        for (const queryKey of [["results", id], ["document", id], ["history", id], ["review-queue"], ["documents"], ["overview"]]) {
+            queryClient.invalidateQueries({ queryKey });
+        }
     };
 
     const fieldAction = useMutation({
@@ -175,7 +180,7 @@ export function ReviewWorkspacePage() {
 
     if (isNotFound(results.error)) return <DocumentNotFoundPage />;
     if (results.error) return <ErrorAlert error={results.error} />;
-    if (!r) return null;
+    if (!r) return <Loading />;
     const docType = r.document.document_type ?? r.prediction?.label ?? "";
     const unresolved = r.fields.filter((f) => f.status === "pending" && f.review_reasons.length > 0);
     const docReasons = r.run?.routing?.document_reasons ?? [];
@@ -189,7 +194,8 @@ export function ReviewWorkspacePage() {
                 subtitle={<>Model {r.prediction?.model_version} · run #{r.run?.run_number} · <RouterLink to={`/documents/${id}`}>document details</RouterLink></>}
             />
             {!inReview && <Alert severity="info" sx={{ mb: 2 }}>This document is {r.document.status.toLowerCase()}; it is not awaiting review.</Alert>}
-            <ErrorAlert error={fieldAction.error ?? reclassify.error ?? approve.error ?? pages.error ?? types.error} />
+            <ErrorAlert error={lastError(fieldAction, reclassify, approve)} />
+            <ErrorAlert error={pages.error ?? types.error} />
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1.1fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
                 <Box ref={viewer} sx={{ position: { lg: "sticky" }, top: { lg: 80 }, scrollMarginTop: 72 }}>
                     {pageList.length > 1 && (
@@ -252,7 +258,7 @@ export function ReviewWorkspacePage() {
                             <TextField fullWidth size="small" label="Comment (optional, stored with the decision)" value={comment} onChange={(e) => setComment(e.target.value)} sx={{ mb: 1 }} />
                             <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: { xs: "wrap", md: "nowrap" } }}>
                                 <Button variant="contained" color="success" sx={TOUCH} disabled={unresolved.length > 0 || approve.isPending} onClick={() => approve.mutate()}>Approve</Button>
-                                <Button color="error" sx={TOUCH} onClick={() => setRejectOpen(true)}>Reject document</Button>
+                                <Button color="error" sx={TOUCH} onClick={() => { reject.reset(); setRejectOpen(true); }}>Reject document</Button>
                                 {unresolved.length > 0 && <Typography variant="caption" color="text.secondary">{unresolved.length} flagged field(s) still need a decision</Typography>}
                             </Box>
                         </Paper>

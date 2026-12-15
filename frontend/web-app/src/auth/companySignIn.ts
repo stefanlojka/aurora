@@ -9,8 +9,14 @@ import type { SignInOptions } from "../api/types";
 export const SIGN_IN_OPTIONS = "sign-in-options";
 const RETURN_TO = "aurora.return-to";
 
+/** Only AURORA's own pages: a browser reads "//example.org" as another site's address. */
+export const isOwnPage = (address: string) => /^\/(?![/\\])/.test(address) && !/^\/signed-in\b/.test(address);
+
 export const returnTo = {
-    get: () => sessionStorage.getItem(RETURN_TO) ?? "/",
+    get: () => {
+        const address = sessionStorage.getItem(RETURN_TO) ?? "/";
+        return isOwnPage(address) ? address : "/";
+    },
     clear: () => sessionStorage.removeItem(RETURN_TO),
 };
 

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { ApiError, errorMessage, isNotFound } from "../src/api/client";
+import { ApiError, api, errorMessage, isNotFound } from "../src/api/client";
+import { isOwnPage } from "../src/auth/companySignIn";
 
 test("an error message names what it is about", () => {
     const message = (details: Record<string, unknown>) => errorMessage(new ApiError(409, "invalid_state", "Not possible", details));
@@ -26,4 +27,19 @@ test("a wrong address counts as not found, a broken server doesn't", () => {
     expect(isNotFound(new ApiError(422, "request_validation_failed", ""))).toBe(true);
     expect(isNotFound(new ApiError(503, "database_unavailable", ""))).toBe(false);
     expect(isNotFound(new Error("404"))).toBe(false);
+});
+
+test("a proxy's own error page, and an answer without content, still say what happened", async () => {
+    const answer = (status: number, body: string) => { globalThis.fetch = async () => new Response(body, { status }); };
+    (globalThis as { sessionStorage?: unknown }).sessionStorage ??= { getItem: () => null };
+    const message = () => api.get("/documents").then(() => "no error", errorMessage);
+    answer(413, "<html>too large</html>");
+    expect(await message()).toBe("Request failed (HTTP 413)");
+    answer(502, "null");
+    expect(await message()).toBe("Request failed (HTTP 502)");
+});
+
+test("only AURORA's own pages are gone back to after signing in", () => {
+    for (const address of ["/", "/documents?from=a-link", "/review/doc-1"]) expect(isOwnPage(address), address).toBe(true);
+    for (const address of ["//example.org/login", "/\\example.org", "https://example.org", "javascript:alert(1)", "", "/signed-in?code=x"]) expect(isOwnPage(address), address).toBe(false);
 });

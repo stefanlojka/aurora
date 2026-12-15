@@ -6,11 +6,18 @@
 // out since. Comparing notes needs no clock, and works in a tab that was asleep at the time.
 
 const SEEN = "aurora.signed-out-before";
+// No session lives that long, so no tab needs an older note. Each holds a user's id.
+const KEEP_MS = 7 * 24 * 3600 * 1000;
 const noteOf = (userId: string) => localStorage.getItem(`aurora.signed-out.${userId}`);
 
 export const otherTabs = {
     /** This user signs out here, so their other tabs should too. */
-    tell: (userId: string) => localStorage.setItem(`aurora.signed-out.${userId}`, `${Date.now()}-${Math.random()}`),
+    tell: (userId: string) => {
+        for (const key of Object.keys(localStorage)) {
+            if (key.startsWith("aurora.signed-out.") && parseInt(localStorage.getItem(key) ?? "") < Date.now() - KEEP_MS) localStorage.removeItem(key);
+        }
+        localStorage.setItem(`aurora.signed-out.${userId}`, `${Date.now()}-${Math.random()}`);
+    },
     /** This user has just signed in here: earlier sign-outs don't count. */
     signedIn: (userId: string) => {
         const note = noteOf(userId);

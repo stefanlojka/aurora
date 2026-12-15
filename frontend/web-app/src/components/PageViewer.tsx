@@ -35,15 +35,15 @@ function usePageImage(documentId: string, page: number): { url: string | null; f
         staleTime: Infinity, gcTime: 0, retry: false,
     });
     const blob = image.data;
-    const [url, setUrl] = useState<string | null>(null);
+    const [shown, setShown] = useState<{ blob: Blob; url: string } | null>(null);
     useEffect(() => {
         if (!blob) return;
         const entry = urls.get(blob) ?? { url: URL.createObjectURL(blob), users: 0 };
         entry.users += 1;
         urls.set(blob, entry);
-        setUrl(entry.url);
+        setShown({ blob, url: entry.url });
         return () => {
-            setUrl(null);
+            setShown(null);
             entry.users -= 1;
             if (entry.users === 0) {
                 urls.delete(blob);
@@ -51,7 +51,8 @@ function usePageImage(documentId: string, page: number): { url: string | null; f
             }
         };
     }, [blob]);
-    return { url: blob ? url : null, failed: image.isError };
+    // Not the previous image, whose URL is about to end.
+    return { url: blob && shown?.blob === blob ? shown.url : null, failed: image.isError };
 }
 
 /** Boxes are page-relative (0..1), so they scale with the image. */

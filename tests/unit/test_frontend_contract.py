@@ -28,7 +28,7 @@ MODELS = {
     "Prediction": schemas.PredictionOut, "Field": schemas.FieldOut, "ValidationRow": schemas.ValidationOut,
     "Approved": schemas.ApprovedOut, "Page": schemas.PageOut, "AuditEvent": schemas.AuditEventOut,
     "ReviewDecision": schemas.ReviewDecisionOut, "QueueItem": schemas.ReviewQueueItem,
-    "ModelVersion": schemas.ModelVersionDetail, "UserOut": schemas.UserOut,
+    "ModelVersion": schemas.ModelVersionDetail, "UserOut": schemas.UserOut, "ApiKeyInfo": schemas.ApiKeyInfo,
     "SignInOptions": schemas.SignInOptions,
     "DocumentDetail": schemas.DocumentDetail, "Results": schemas.ResultsOut, "History": schemas.HistoryOut,
     "FoundField": schemas.FoundField, "SearchHit": schemas.SearchHit, "SearchResults": schemas.SearchResults, "ReviewQueue": schemas.ReviewQueue,

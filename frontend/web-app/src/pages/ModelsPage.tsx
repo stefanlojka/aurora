@@ -6,7 +6,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { ModelVersion } from "../api/types";
-import { ErrorAlert, PageTitle, formatDate, useWide } from "../components/common";
+import { ErrorAlert, Loading, PageTitle, formatDate, lastError, useWide } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
 
 // The Markdown parser is large and only needed here. Without it, the report is shown as plain text.
@@ -35,6 +35,7 @@ function ReportDialog({ id, onClose }: { id: string; onClose: () => void }) {
             <DialogTitle>{m ? `${m.name} ${m.version}` : "Model"}</DialogTitle>
             <DialogContent dividers sx={{ "& table": { borderCollapse: "collapse", my: 1, fontSize: 13 }, "& td, & th": { border: 1, borderColor: "divider", px: 1, py: 0.25 } }}>
                 <ErrorAlert error={detail.error} />
+                {detail.isPending && <Loading />}
                 {m && (
                     <>
                         <Typography variant="body2" sx={{ mb: 1 }}>artifact sha256 <code>{m.artifact_sha256}</code> · dataset {m.dataset_version}</Typography>
@@ -92,21 +93,36 @@ export function ModelsPage() {
     const [openId, setOpenId] = useState<string | null>(null);
     const models = useQuery({ queryKey: ["models"], queryFn: () => api.get<ModelVersion[]>("/models") });
     const refresh = () => queryClient.invalidateQueries({ queryKey: ["models"] });
-    const promote = useMutation({ mutationFn: (id: string) => api.post(`/models/${id}/promote`), onSuccess: refresh });
+    const promote = useMutation({ mutationFn: (m: ModelVersion) => api.post(`/models/${m.id}/promote`), onSuccess: refresh });
     const rollback = useMutation({ mutationFn: (name: string) => api.post(`/models/rollback/${name}`), onSuccess: refresh });
     const manage = can("models:manage");
+    // What the user is about to do, until they confirm it.
+    const [asked, setAsked] = useState<{ title: string; text: string; button: string; go: () => void } | null>(null);
+    const names = [...new Set((models.data ?? []).map((m) => m.name))];
+    const inUse = (name: string) => models.data?.find((m) => m.name === name && m.stage === "production")?.version;
+    const askPromote = (m: ModelVersion) => setAsked({
+        title: `Promote ${m.name} ${m.version}?`, button: "Promote", go: () => promote.mutate(m),
+        text: `Documents processed from now on use it${inUse(m.name) ? ` instead of ${inUse(m.name)}` : ""}. Earlier results stay as they are.`,
+    });
+    const askRollback = (name: string) => setAsked({
+        title: `Roll back ${name}?`, button: "Roll back", go: () => rollback.mutate(name),
+        text: `Documents processed from now on use the version that was in production before${inUse(name) ? ` ${inUse(name)}` : ""}. Earlier results stay as they are.`,
+    });
 
     return (
         <>
             <PageTitle
                 title="Model registry"
                 subtitle="Every version with its training data, measured test metrics and quality-gate result. Only versions that pass their gates can be promoted."
-                actions={manage && <Button onClick={() => rollback.mutate("document-classifier")} disabled={rollback.isPending}>Roll back production</Button>}
+                actions={manage && names.map((name) => (
+                    <Button key={name} onClick={() => askRollback(name)} disabled={rollback.isPending}>{names.length > 1 ? `Roll back ${name}` : "Roll back production"}</Button>
+                ))}
             />
             <Alert severity="info" sx={{ mb: 2 }}>
                 Metrics are measured on a synthetic, held-out test split (including document layouts not seen in training). They are evidence for this demo, not a claim about real-world documents.
             </Alert>
-            <ErrorAlert error={models.error ?? promote.error ?? rollback.error} />
+            <ErrorAlert error={models.error} />
+            <ErrorAlert error={lastError(promote, rollback)} />
             <TableContainer component={Paper}>
                 <Table size="small" data-testid="models-table" sx={{ "& td, & th": { px: 1 } }}>
                     <TableHead>
@@ -148,7 +164,7 @@ export function ModelsPage() {
                                     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                                         <Button size="small" onClick={() => setOpenId(m.id)}>Report</Button>
                                         {manage && m.stage !== "production" && (
-                                            <Button size="small" variant="outlined" disabled={!m.quality_gates.passed || promote.isPending} onClick={() => promote.mutate(m.id)}>Promote</Button>
+                                            <Button size="small" variant="outlined" disabled={!m.quality_gates.passed || promote.isPending} onClick={() => askPromote(m)}>Promote</Button>
                                         )}
                                     </Box>
                                 </TableCell>
@@ -157,6 +173,16 @@ export function ModelsPage() {
                     </TableBody>
                 </Table>
             </TableContainer>
+            {asked && (
+                <Dialog open onClose={() => setAsked(null)}>
+                    <DialogTitle>{asked.title}</DialogTitle>
+                    <DialogContent><Typography variant="body2">{asked.text}</Typography></DialogContent>
+                    <DialogActions>
+                        <Button onClick={() => setAsked(null)}>Cancel</Button>
+                        <Button variant="contained" onClick={() => { asked.go(); setAsked(null); }}>{asked.button}</Button>
+                    </DialogActions>
+                </Dialog>
+            )}
             {openId && <ReportDialog id={openId} onClose={() => setOpenId(null)} />}
         </>
     );

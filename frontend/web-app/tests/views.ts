@@ -15,9 +15,9 @@ const current = run({
 
 function stage(name: string, change: Partial<Stage> = {}): Stage {
     return {
-        stage: name, status: "succeeded", attempts: 1, max_attempts: 3, engine: "tesseract", error: null, duration_ms: 1234,
+        stage: name, status: "succeeded", attempts: 1, max_attempts: 3, engine: "tesseract", last_error: null, duration_ms: 1234,
         started_at: at, finished_at: at, ...change,
-    } as Stage;
+    };
 }
 
 const event: AuditEvent = {
@@ -29,7 +29,7 @@ const event: AuditEvent = {
 const overview: Overview = {
     documents_by_status: { IN_REVIEW: 12, APPROVED: 80, FAILED: 1 }, uploaded_last_24h: 4,
     predictions_by_model: [{ model_name: "document-classifier", model_version: "1.1.6", count: 93, avg_confidence: 0.93, avg_latency_ms: 4.2 }],
-    routing: { review_required: 20, auto_approved: 73 },
+    routing: { review_required: 20, straight_through: 73 },
     stages: [{ stage: "inference", status: "succeeded", count: 93, avg_duration_ms: 1500, attempts: 94 }],
     field_review_status: { pending: 40, confirmed: 200 }, oldest_pending_age_s: null,
 };

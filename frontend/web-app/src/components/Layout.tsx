@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
-    AppBar, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Tooltip, Typography,
+    AppBar, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Tooltip, Typography,
 } from "@mui/material";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import DescriptionIcon from "@mui/icons-material/Description";
@@ -10,9 +10,10 @@ import ScienceIcon from "@mui/icons-material/Science";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthContext";
-import { ErrorAlert, useWide } from "./common";
+import { ErrorAlert, ErrorBoundary, Loading, useWide } from "./common";
+import { PageFailed } from "../pages/MessagePages";
 
 const WIDTH = 220;
 
@@ -22,6 +23,7 @@ export function Layout() {
     const wide = useWide();
     const [menuOpen, setMenuOpen] = useState(false);
     useEffect(() => { if (wide) setMenuOpen(false); }, [wide]);
+    const { pathname } = useLocation();
     const [everywhereOpen, setEverywhereOpen] = useState(false);
     const everywhere = useMutation({ mutationFn: logoutEverywhere });
     const items = [
@@ -84,9 +86,11 @@ export function Layout() {
             </Dialog>
             <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, md: 3 }, minWidth: 0 }}>
                 <Toolbar />
-                <Suspense fallback={<Box sx={{ p: 4, textAlign: "center" }}><CircularProgress aria-label="loading the page" /></Box>}>
-                    <Outlet />
-                </Suspense>
+                <ErrorBoundary at={pathname} fallback={<PageFailed />}>
+                    <Suspense fallback={<Loading />}>
+                        <Outlet />
+                    </Suspense>
+                </ErrorBoundary>
             </Box>
         </Box>
     );

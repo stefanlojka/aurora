@@ -76,6 +76,7 @@ function CompanyButton() {
 
 export function LoginPage() {
     useTabTitle("Sign in");
+    const { notice } = useAuth();
     const options = useSignInOptions();
     const [asAdmin, setAsAdmin] = useState(false);
     if (options.isPending) return <SignInFrame><CircularProgress aria-label="loading the page" sx={{ mx: "auto" }} /></SignInFrame>;
@@ -83,6 +84,7 @@ export function LoginPage() {
     const { password, company } = options.data ?? { password: "all", company: false };
     return (
         <SignInFrame>
+            {notice && <Alert severity="warning">{notice}</Alert>}
             {company && <CompanyButton />}
             {company && password === "all" && (
                 <>

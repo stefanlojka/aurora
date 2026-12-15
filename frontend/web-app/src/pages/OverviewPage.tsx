@@ -2,7 +2,7 @@ import { Box, Paper, Table, TableBody, TableCell, TableContainer, TableHead, Tab
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { DocumentStatus, ModelVersion, Overview } from "../api/types";
-import { ErrorAlert, PageTitle, StatusChip } from "../components/common";
+import { ErrorAlert, Loading, PageTitle, StatusChip } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
 
 /** Less space between the columns on a phone. */
@@ -32,6 +32,7 @@ export function OverviewPage() {
         <>
             <PageTitle title="Overview" subtitle="Documents you have access to. Refreshes every 10 seconds." />
             <ErrorAlert error={overview.error} />
+            {overview.isPending && <Loading />}
             {o && (
                 <>
                     <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 2, mb: 3 }}>
@@ -81,7 +82,7 @@ export function OverviewPage() {
                                     <TableHead><TableRow><TableCell>Version</TableCell><TableCell align="right">Predictions</TableCell><TableCell align="right">Mean confidence</TableCell><TableCell align="right">Mean latency</TableCell></TableRow></TableHead>
                                     <TableBody>
                                         {o.predictions_by_model.map((p) => (
-                                            <TableRow key={p.model_version}>
+                                            <TableRow key={`${p.model_name}-${p.model_version}`}>
                                                 <TableCell>{p.model_name} {p.model_version}</TableCell><TableCell align="right">{p.count}</TableCell>
                                                 <TableCell align="right">{(p.avg_confidence * 100).toFixed(1)}%</TableCell>
                                                 <TableCell align="right">{p.avg_latency_ms === null ? "–" : `${p.avg_latency_ms.toFixed(1)} ms`}</TableCell>

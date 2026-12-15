@@ -183,3 +183,55 @@ for (const [tab, path] of [["Extracted data", "results"], ["Pages", "pages"], ["
         await expect(page.getByRole("alert")).toHaveText("Not available now");
     });
 }
+
+test("a cut-off snippet loses none of its text", async ({ page, api, signIn }) => {
+    await signIn("reader");
+    api.on("GET /documents", listed()).on("POST /documents/search", ok({ items: [
+        { document: document(), page_number: 1, snippet: "<<Total\ndue>> then <<unfinished", rank: 1, in_filename: false, fields: [] }], total: 1 }));
+    await page.goto("/documents");
+    await page.getByLabel(/^Search in text/).fill("total");
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.getByRole("cell").last()).toHaveText("Total due then <<unfinished");
+    await expect(page.locator("mark")).toHaveText(["Total due"]);
+});
+
+test("uploading stops when the session has ended", async ({ page, api, signIn }) => {
+    await signIn("reviewer");
+    api.on("GET /documents", listed()).on("POST /documents", problem(401, "Token expired", "unauthenticated"));
+    await page.goto("/documents");
+    await page.getByTestId("upload-input").setInputFiles(SAMPLES.map((name) => `../../samples/${name}`));
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect(api.sent("POST /documents")).toHaveLength(1);
+});
+
+test("files dropped during an upload are not sent on top of it", async ({ page, api, signIn }) => {
+    await signIn("reviewer");
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    api.on("GET /documents", listed()).on("POST /documents", async () => { await held; return ok({ document: document({ id: "new" }) }); });
+    await page.goto("/documents");
+    const drop = () => page.getByText(/^Drop PDF/).evaluate((zone) => {
+        const data = new DataTransfer();
+        data.items.add(new File(["x"], "dropped.pdf"));
+        zone.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+    });
+    await drop();
+    await expect.poll(() => api.sent("POST /documents").length).toBe(1);
+    await drop();
+    answer();
+    await expect(page.getByRole("alert")).toHaveText(/^dropped.pdf: accepted/);
+    expect(api.sent("POST /documents")).toHaveLength(1);
+});
+
+test("a deleted document is gone from the list at once", async ({ page, api, signIn }) => {
+    await signIn("admin");
+    show(api, document());
+    api.on("GET /documents", listed(document()));
+    await page.goto("/documents");
+    await page.getByRole("link", { name: "invoice.pdf" }).click();
+    api.on("POST /documents/doc-1/delete", ok({})).on("GET /documents", listed());
+    await page.getByRole("button", { name: "Delete" }).click();
+    await page.getByLabel(/^Reason/).fill("wrong file");
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByText("No documents yet.")).toBeVisible({ timeout: 3_000 }); // the list asks again after 15 s
+});

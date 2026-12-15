@@ -6,6 +6,8 @@ import { CssBaseline, ThemeProvider, createTheme } from "@mui/material";
 import { App } from "./App";
 import { AuthProvider } from "./auth/AuthContext";
 import { ApiError } from "./api/client";
+import { ErrorBoundary } from "./components/common";
+import { PageFailed } from "./pages/MessagePages";
 
 const queryClient = new QueryClient({
     defaultOptions: {
@@ -39,11 +41,13 @@ createRoot(document.getElementById("root")!).render(
         <QueryClientProvider client={queryClient}>
             <ThemeProvider theme={theme}>
                 <CssBaseline />
-                <BrowserRouter>
-                    <AuthProvider>
-                        <App />
-                    </AuthProvider>
-                </BrowserRouter>
+                <ErrorBoundary fallback={<PageFailed />}>
+                    <BrowserRouter>
+                        <AuthProvider>
+                            <App />
+                        </AuthProvider>
+                    </BrowserRouter>
+                </ErrorBoundary>
             </ThemeProvider>
         </QueryClientProvider>
     </StrictMode>,

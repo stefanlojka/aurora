@@ -194,3 +194,36 @@ test("after the provider was turned off, a connected user can still be disconnec
     await expect(page.getByRole("dialog").getByLabel(/^Permanent id/)).toHaveCount(0);
     await expect(page.getByRole("dialog").getByRole("button", { name: "Disconnect" })).toBeVisible();
 });
+
+test("an address that looks like another site's is not gone back to", async ({ page, api }) => {
+    offer(api);
+    await companyAnswers(page, "code=old&state=abc");
+    api.on("POST /auth/oidc/finish", problem(401, "Try again.", "unauthenticated"));
+    await page.goto("http://localhost:4173//example.org/login");
+    await companyButton(page).click();
+    await expect(page.getByRole("link", { name: "Back to sign-in" })).toHaveAttribute("href", "/");
+
+    api.on("POST /auth/oidc/finish", ok({ access_token: "new-token" })).on("GET /auth/me", ok(user("reader"))).on("GET /overview", problem(422, "Not now"));
+    await page.evaluate(() => sessionStorage.setItem("aurora.return-to", "//example.org/login"));
+    await page.goto("/signed-in?code=new&state=abc");
+    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+});
+
+test("an error from the company's page leaves the address too", async ({ page, api }) => {
+    offer(api);
+    await page.goto("/signed-in?error=access_denied&error_description=INVENTED&state=abc");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page).toHaveURL("/signed-in");
+});
+
+test("the page asked for is forgotten with another way of signing in", async ({ page, api }) => {
+    offer(api);
+    await page.addInitScript(() => { if (!sessionStorage.getItem("aurora.token")) sessionStorage.setItem("aurora.return-to", "/models"); });
+    api.on("POST /auth/token", ok({ access_token: "new-token" })).on("GET /auth/me", ok(user("reader"))).on("GET /documents", empty);
+    await page.goto("/documents");
+    await page.getByLabel("Email").fill("reader@aurora.example");
+    await page.getByLabel("Password").fill("right");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Documents" })).toBeVisible();
+    expect(await page.evaluate(() => ({ ...sessionStorage }))).toEqual({ "aurora.token": "new-token" });
+});

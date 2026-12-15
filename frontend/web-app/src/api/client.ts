@@ -31,34 +31,36 @@ export function isNotFound(err: unknown): boolean {
 }
 
 /** Where a 401 says nothing about the session of this tab. */
-const NO_SESSION = ["/auth/token", "/auth/logout", "/auth/oidc/finish"];
+const NO_SESSION = ["/auth/token", "/auth/oidc/finish"];
 
 let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(fn: () => void) {
     onUnauthorized = fn;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<Response> {
+async function request<T>(path: string, init: RequestInit = {}, token = tokenStore.get()): Promise<Response> {
     const headers = new Headers(init.headers);
-    const token = tokenStore.get();
     if (token) headers.set("Authorization", `Bearer ${token}`);
     if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
     const res = await fetch(`/api/v1${path}`, { ...init, headers });
     if (!res.ok) {
         let body: { error?: string; message?: string; details?: Record<string, unknown>; request_id?: string } = {};
         try {
-            body = await res.json();
+            body = (await res.json()) ?? {};
         } catch {
             /* non-JSON error */
         }
-        if (res.status === 401 && !NO_SESSION.includes(path)) onUnauthorized();
-        throw new ApiError(res.status, body.error ?? "error", body.message ?? res.statusText, body.details, body.request_id);
+        // A late answer to an earlier session's request ends nothing.
+        if (res.status === 401 && !NO_SESSION.includes(path) && token === tokenStore.get()) onUnauthorized();
+        // HTTP/2 has no status text, and a proxy's own error page no message.
+        throw new ApiError(res.status, body.error ?? "error", body.message || `Request failed (HTTP ${res.status})`, body.details, body.request_id);
     }
     return res as Response & { json(): Promise<T> };
 }
 
 export const api = {
-    get: async <T>(path: string) => (await request<T>(path)).json() as Promise<T>,
+    /** `token`: instead of the one of this tab's session. */
+    get: async <T>(path: string, token?: string) => (await request<T>(path, {}, token)).json() as Promise<T>,
     post: async <T>(path: string, body?: unknown) => {
         const res = await request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
         return (res.status === 204 ? undefined : await res.json()) as T; // 204: done, without an answer
@@ -66,6 +68,8 @@ export const api = {
     patch: async <T>(path: string, body: unknown) =>
         (await request<T>(path, { method: "PATCH", body: JSON.stringify(body) })).json() as Promise<T>,
     upload: async <T>(path: string, form: FormData) => (await request<T>(path, { method: "POST", body: form })).json() as Promise<T>,
+    /** Ends a session on the server, also while the page is being closed. Nobody waits for the answer. */
+    revoke: (token: string) => { request("/auth/logout", { method: "POST", keepalive: true }, token).catch(() => {}); },
     blob: async (path: string) => (await request<Blob>(path)).blob(),
 };
 

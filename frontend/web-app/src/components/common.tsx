@@ -1,5 +1,5 @@
-import { Alert, Box, Chip, LinearProgress, Link, Tooltip, Typography, useMediaQuery, type ChipProps, type Theme } from "@mui/material";
-import { useEffect, type ReactNode } from "react";
+import { Alert, Box, Chip, CircularProgress, LinearProgress, Link, Tooltip, Typography, useMediaQuery, type ChipProps, type Theme } from "@mui/material";
+import { Component, useEffect, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router";
 import { errorMessage } from "../api/client";
 import type { DocumentStatus, Field, Reason, Routing } from "../api/types";
@@ -45,13 +45,13 @@ export function Confidence({ value, threshold }: { value: number | null; thresho
     );
 }
 
-/** `explain` writes the explanations out: touch has no mouse for the tooltips. */
+/** `explain` writes the explanations out: touch has no mouse for the tooltips. The keyboard reaches them with Tab. */
 export function ReasonChips({ reasons, explain = false }: { reasons: Reason[]; explain?: boolean }) {
     return (
         <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
             {reasons.map((r, i) => (
-                <Tooltip key={i} title={r.message}>
-                    <Chip size="small" variant="outlined" color={r.code.includes("error") || r.code.includes("missing") ? "error" : "warning"} label={r.code.replaceAll("_", " ")} />
+                <Tooltip key={i} title={r.message} describeChild>
+                    <Chip size="small" tabIndex={explain ? undefined : 0} variant="outlined" color={r.code.includes("error") || r.code.includes("missing") ? "error" : "warning"} label={r.code.replaceAll("_", " ")} />
                 </Tooltip>
             ))}
             {explain && reasons.map((r, i) => <Typography key={i} variant="caption" sx={{ width: "100%" }}>{r.message}</Typography>)}
@@ -68,6 +68,32 @@ export function KnownSupplier({ field, routing }: { field: Field; routing?: Rout
 export function ErrorAlert({ error }: { error: unknown }) {
     if (!error) return null;
     return <Alert severity="error" sx={{ my: 1 }}>{errorMessage(error)}</Alert>;
+}
+
+/** The error of the action the user tried last. An earlier one's is over as soon as the next begins. */
+export function lastError(...actions: { submittedAt: number; error: unknown }[]): unknown {
+    return actions.reduce((last, action) => (action.submittedAt > last.submittedAt ? action : last)).error;
+}
+
+export function Loading() {
+    return <Box sx={{ p: 4, textAlign: "center" }}><CircularProgress aria-label="loading" /></Box>;
+}
+
+/** Shows `fallback` instead of a blank window when a page fails. Another page (`at`) is tried again. */
+export class ErrorBoundary extends Component<{ at?: string; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+    state = { failed: false };
+
+    static getDerivedStateFromError() {
+        return { failed: true };
+    }
+
+    componentDidUpdate(before: { at?: string }) {
+        if (this.state.failed && before.at !== this.props.at) this.setState({ failed: false });
+    }
+
+    render() {
+        return this.state.failed ? this.props.fallback : this.props.children;
+    }
 }
 
 /** The browser tab's title. It ends up in the browser history, so it names the page, never a document. */

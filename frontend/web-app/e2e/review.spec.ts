@@ -157,8 +157,11 @@ test("signing out ends this device's session on the server; signing out everywhe
     const [onComputer, onPhone] = [await tokenOf(page), await tokenOf(phone)];
     expect([await status(onComputer), await status(onPhone)]).toEqual([200, 200]);
 
+    // The screen doesn't wait for the server, so this test has to.
+    const ended = phone.waitForResponse((answer) => answer.url().endsWith("/api/v1/auth/logout"));
     await phone.getByRole("button", { name: "sign out", exact: true }).click();
     await expect(phone.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect((await ended).ok()).toBe(true);
     // The copied token no longer works either, and the other device stays signed in.
     expect([await status(onPhone), await status(onComputer)]).toEqual([401, 200]);
     await page.reload();

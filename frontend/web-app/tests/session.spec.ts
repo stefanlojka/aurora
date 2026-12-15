@@ -157,3 +157,58 @@ test("a session that ends while the sign-in page is loading doesn't leave it wai
     answer();
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 });
+
+test("signing out clears the screen before the server answers", async ({ page, api, signIn }) => {
+    await signIn("reader");
+    api.on("GET /documents", empty).on("POST /auth/logout", () => new Promise(() => {}));
+    await page.goto("/documents");
+    await page.getByRole("button", { name: "sign out", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+    expect(api.sent("POST /auth/logout")).toHaveLength(1);
+});
+
+test("signing out on all devices with an ended session says that the others go on", async ({ page, api, signIn }) => {
+    await signIn("reader");
+    api.on("GET /documents", empty).on("POST /auth/logout-everywhere", problem(401, "Token expired", "unauthenticated"));
+    await page.goto("/documents");
+    await page.getByRole("button", { name: "Sign out on all devices" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Sign out everywhere" }).click();
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("your other devices weren't signed out");
+});
+
+test("a sign-in that fails half way leaves no session", async ({ page, api }) => {
+    const tokens: (string | undefined)[] = [];
+    api.on("POST /auth/token", ok({ access_token: "new-token" })).on("GET /auth/me", problem(503, "The database is unavailable"))
+        .on("POST /auth/logout", (request) => { tokens.push(request.headers()["authorization"]); return { status: 204 }; });
+    await page.goto("/documents");
+    await page.getByLabel("Email").fill("reader@aurora.example");
+    await page.getByLabel("Password").fill("right");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("alert")).toHaveText("The database is unavailable");
+    await expect.poll(() => tokens).toEqual(["Bearer new-token"]);
+    expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+});
+
+test("notes about old sign-outs are removed", async ({ page, api, signIn }) => {
+    await signIn("reader");
+    await page.addInitScript(() => {
+        localStorage.setItem("aurora.signed-out.old", `${Date.now() - 8 * 24 * 3600 * 1000}-0.5`);
+        localStorage.setItem("aurora.signed-out.recent", `${Date.now() - 3600 * 1000}-0.5`);
+    });
+    api.on("GET /documents", empty).on("POST /auth/logout", { status: 204 });
+    await page.goto("/documents");
+    await page.getByRole("button", { name: "sign out", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect(await page.evaluate(() => Object.keys(localStorage).sort())).toEqual(["aurora.signed-out.recent", "aurora.signed-out.user-reader"]);
+});
+
+test("a page that fails says so, and the others still work", async ({ page, api, signIn }) => {
+    await signIn("reviewer");
+    api.on("GET /models", ok([{ id: "broken" }])).on("GET /documents", empty);
+    await page.goto("/models");
+    await expect(page.getByRole("heading", { name: "Something went wrong on this page" })).toBeVisible();
+    await page.getByRole("link", { name: "Documents" }).click();
+    await expect(page.getByRole("heading", { name: "Documents" })).toBeVisible();
+});

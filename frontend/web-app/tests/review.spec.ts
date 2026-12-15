@@ -212,3 +212,58 @@ for (const [name, path] of [["review page", "/review/doc-1"], ["document page", 
         }
     });
 }
+
+test("cancelling a correction forgets what was typed", async ({ page, api }) => {
+    await open(page, api, () => results({ fields: [field("iban", { value: "SE00", review_reasons: low })] }));
+    await page.getByRole("button", { name: "correct iban" }).click();
+    await page.getByLabel("iban value").fill("typed by mistake");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "correct iban" }).click();
+    await expect(page.getByLabel("iban value")).toHaveValue("SE00");
+});
+
+test("the error shown is the one of the last action", async ({ page, api }) => {
+    await open(page, api, () => results({ fields: [field("iban")] }));
+    api.on("POST /documents/doc-1/review/fields/field-iban", problem(409, "The field was changed meanwhile"))
+        .on("POST /documents/doc-1/review/approve", problem(503, "The database is unavailable"))
+        .on("POST /documents/doc-1/review/reject", problem(503, "Not rejected"));
+    const alert = page.getByRole("alert");
+    await page.getByRole("button", { name: "confirm iban" }).click();
+    await expect(alert).toHaveText("The field was changed meanwhile");
+    await page.getByRole("button", { name: "Approve" }).click();
+    await expect(alert).toHaveText("The database is unavailable");
+    await page.getByRole("button", { name: "confirm iban" }).click();
+    await expect(alert).toHaveText("The field was changed meanwhile");
+
+    const dialog = page.getByRole("dialog");
+    await page.getByRole("button", { name: "Reject document" }).click();
+    await dialog.getByLabel("Reason").fill("wrong company");
+    await dialog.getByRole("button", { name: "Reject" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("Not rejected");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Reject document" }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+});
+
+test("another document starts on its first page, without the last one's comment", async ({ page, api }) => {
+    const other = document({ id: "doc-2", filename: "letter.pdf" });
+    api.on("GET /documents/doc-2/results", ok(results({ document: other }))).on("GET /documents/doc-2/pages", ok([documentPage(1)]))
+        .on("GET /documents/doc-2/pages/1/image", image);
+    await open(page, api, () => results());
+    await page.getByRole("tab", { name: "Page 2" }).click();
+    await page.getByLabel(/^Comment/).fill("about the first one");
+    // As the browser's own "back" and "forward" do it: without loading the app again.
+    await page.evaluate(() => { history.pushState({}, "", "/review/doc-2"); window.dispatchEvent(new PopStateEvent("popstate")); });
+    await expect(page.getByRole("heading", { name: "Review: letter.pdf" })).toBeVisible();
+    await expect(page.getByAltText("Page 1")).toBeVisible();
+    await expect(page.getByLabel(/^Comment/)).toHaveValue("");
+});
+
+test("the keyboard reaches the explanation of a review reason", async ({ page, api }) => {
+    await open(page, api, () => results({ fields: [field("iban", { review_reasons: low })] }));
+    await page.getByLabel("Document type").focus();
+    const chip = page.getByTestId("field-iban").locator(".MuiChip-root");
+    for (let i = 0; i < 5 && !(await chip.evaluate((e) => e === window.document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(page.getByRole("tooltip")).toHaveText("Below the threshold");
+});

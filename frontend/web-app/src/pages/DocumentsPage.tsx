@@ -14,8 +14,8 @@ const SNIPPET = { fontFamily: "monospace", fontSize: 12 };
 
 /** Search snippets use <<…>> markers; split them into React elements (never innerHTML). */
 function Snippet({ text }: { text: string }) {
-    return <>{text.split(/(<<.*?>>)/g).map((part, i) =>
-        part.startsWith("<<") ? <mark key={i}>{part.slice(2, -2)}</mark> : <span key={i}>{part}</span>)}</>;
+    return <>{text.split(/<<(.*?)>>/gs).map((part, i) =>
+        i % 2 ? <mark key={i}>{part}</mark> : <span key={i}>{part}</span>)}</>;
 }
 
 /** Where the document matches: in its file name, in values, in the text of the page. */
@@ -46,6 +46,7 @@ function UploadPanel() {
                     const res = await api.upload<{ document: { id: string } }>("/documents", form);
                     out.push({ severity: "success", text: `${file.name}: accepted for processing`, link: `/documents/${res.document.id}` });
                 } catch (err) {
+                    if (err instanceof ApiError && err.status === 401) break; // the session has ended
                     const existing = err instanceof ApiError ? (err.details["existing_document_id"] as string | undefined) : undefined;
                     out.push(existing
                         ? { severity: "info", text: `${file.name}: already uploaded`, link: `/documents/${existing}` }
@@ -64,7 +65,7 @@ function UploadPanel() {
         <Paper
             sx={{ p: 2, mb: 2, borderStyle: "dashed" }}
             onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => { e.preventDefault(); upload.mutate(Array.from(e.dataTransfer.files)); }}
+            onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files.length && !upload.isPending) upload.mutate(Array.from(e.dataTransfer.files)); }}
         >
             <Box sx={{ display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}>
                 <CloudUploadIcon color="action" />

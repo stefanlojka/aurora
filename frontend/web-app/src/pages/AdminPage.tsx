@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from "react";
 import {
-    Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, Paper, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
+    Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, Paper, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow,
     Tabs, TextField, Typography,
 } from "@mui/material";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink } from "react-router";
 import { api } from "../api/client";
-import type { AuditEvent, FailedRun, UserOut } from "../api/types";
-import { ErrorAlert, PageTitle, formatDate } from "../components/common";
+import type { ApiKeyInfo, AuditEvent, FailedRun, UserOut } from "../api/types";
+import { ErrorAlert, Loading, PageTitle, formatDate, lastError } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
 import { useSignInOptions } from "../auth/companySignIn";
 
@@ -49,12 +49,62 @@ function CompanyAccountDialog({ user, canConnect, onClose }: { user: UserOut; ca
     );
 }
 
+/** An integration client's keys. Several can work at once, so that one can be replaced without a gap. */
+function ApiKeysDialog({ user, onClose }: { user: UserOut; onClose: () => void }) {
+    const queryClient = useQueryClient();
+    const keys = useQuery({ queryKey: ["api-keys", user.id], queryFn: () => api.get<ApiKeyInfo[]>(`/admin/users/${user.id}/api-keys`) });
+    const [asked, setAsked] = useState<ApiKeyInfo | null>(null);
+    const revoke = useMutation({
+        mutationFn: (key: ApiKeyInfo) => api.post(`/admin/api-keys/${key.id}/revoke`),
+        onSuccess: () => { setAsked(null); queryClient.invalidateQueries({ queryKey: ["api-keys", user.id] }); },
+    });
+    return (
+        <Dialog open onClose={onClose} fullWidth maxWidth="md">
+            <DialogTitle>API keys of {user.email}</DialogTitle>
+            <DialogContent>
+                <ErrorAlert error={keys.error} />
+                <ErrorAlert error={revoke.error} />
+                {asked && (
+                    <Alert severity="warning" sx={{ mb: 2 }} action={<>
+                        <Button color="inherit" onClick={() => setAsked(null)}>Keep</Button>
+                        <Button color="inherit" disabled={revoke.isPending} onClick={() => revoke.mutate(asked)}>Revoke for good</Button>
+                    </>}>
+                        A system that still uses the key {asked.prefix}… is refused at once.
+                    </Alert>
+                )}
+                {keys.isPending && <Loading />}
+                {keys.data && (
+                    <TableContainer>
+                        <Table size="small">
+                            <TableHead><TableRow><TableCell>Name</TableCell><TableCell>Begins with</TableCell><TableCell>Created</TableCell><TableCell>Last used</TableCell><TableCell /></TableRow></TableHead>
+                            <TableBody>
+                                {keys.data.map((k) => (
+                                    <TableRow key={k.id}>
+                                        <TableCell>{k.name}</TableCell><TableCell><code>{k.prefix}</code></TableCell>
+                                        <TableCell>{formatDate(k.created_at)}</TableCell><TableCell>{formatDate(k.last_used_at)}</TableCell>
+                                        <TableCell>{k.revoked_at
+                                            ? `revoked ${formatDate(k.revoked_at)}`
+                                            : <Button size="small" color="error" aria-label={`revoke ${k.prefix}`} onClick={() => { revoke.reset(); setAsked(k); }}>Revoke</Button>}</TableCell>
+                                    </TableRow>
+                                ))}
+                                {keys.data.length === 0 && <TableRow><TableCell colSpan={5}>No keys yet.</TableCell></TableRow>}
+                            </TableBody>
+                        </Table>
+                    </TableContainer>
+                )}
+            </DialogContent>
+            <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
+        </Dialog>
+    );
+}
+
 function Users() {
     const queryClient = useQueryClient();
     const users = useQuery({ queryKey: ["users"], queryFn: () => api.get<UserOut[]>("/admin/users") });
     const [form, setForm] = useState({ email: "", display_name: "", role: "reviewer", access_groups: "", password: "" });
     const [apiKey, setApiKey] = useState<string | null>(null);
     const [connecting, setConnecting] = useState<UserOut | null>(null);
+    const [keysOf, setKeysOf] = useState<UserOut | null>(null);
     const company = useSignInOptions().data?.company ?? false;
     const refresh = () => queryClient.invalidateQueries({ queryKey: ["users"] });
     const create = useMutation({
@@ -70,22 +120,23 @@ function Users() {
     const endSessions = useMutation({ mutationFn: (u: UserOut) => api.post(`/admin/users/${u.id}/revoke-sessions`), onSuccess: refresh });
     const newKey = useMutation({
         mutationFn: (u: UserOut) => api.post<{ api_key: string }>(`/admin/users/${u.id}/api-keys`, { name: `key-${new Date().toISOString().slice(0, 10)}` }),
-        onSuccess: (r) => setApiKey(r.api_key),
+        onSuccess: (r, u) => { setApiKey(r.api_key); queryClient.invalidateQueries({ queryKey: ["api-keys", u.id] }); },
     });
     const submit = (e: FormEvent) => { e.preventDefault(); create.mutate(); };
 
     return (
         <>
-            <ErrorAlert error={users.error ?? create.error ?? toggle.error ?? unlock.error ?? endSessions.error ?? newKey.error} />
+            <ErrorAlert error={users.error} />
+            <ErrorAlert error={lastError(create, toggle, unlock, endSessions, newKey)} />
             {apiKey && <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setApiKey(null)}>New API key (shown once, store it securely): <code>{apiKey}</code></Alert>}
             <Paper component="form" onSubmit={submit} sx={{ p: 2, mb: 2, display: "flex", gap: 1, flexWrap: "wrap" }}>
-                <TextField size="small" label="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+                <TextField size="small" type="email" autoComplete="off" label="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
                 <TextField size="small" label="Name" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} required />
                 <TextField size="small" select label="Role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} sx={{ minWidth: 140 }}>
                     {["admin", "reviewer", "reader", "integration"].map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}
                 </TextField>
                 <TextField size="small" label="Groups (comma separated)" value={form.access_groups} onChange={(e) => setForm({ ...form, access_groups: e.target.value })} />
-                {form.role !== "integration" && <TextField size="small" type="password" label={company ? "Initial password (≥ 12, optional)" : "Initial password (≥ 12)"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!company} sx={{ minWidth: company ? 260 : undefined }} />}
+                {form.role !== "integration" && <TextField size="small" type="password" autoComplete="new-password" slotProps={{ htmlInput: { minLength: 12 } }} label={company ? "Initial password (≥ 12, optional)" : "Initial password (≥ 12)"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!company} sx={{ minWidth: company ? 260 : undefined }} />}
                 <Button type="submit" variant="contained" disabled={create.isPending}>Create user</Button>
             </Paper>
             <TableContainer component={Paper}>
@@ -98,16 +149,19 @@ function Users() {
                                 <TableCell><Chip size="small" label={u.role} /></TableCell>
                                 <TableCell>{u.access_groups.join(", ") || "–"}</TableCell>
                                 <TableCell>
-                                    <Switch size="small" checked={u.is_active} onChange={() => toggle.mutate(u)} slotProps={{ input: { "aria-label": `${u.email} is active` } }} />
+                                    <Switch size="small" checked={u.is_active} disabled={toggle.isPending} onChange={() => toggle.mutate(u)} slotProps={{ input: { "aria-label": `${u.email} is active` } }} />
                                     {u.locked_until && <Chip size="small" color="warning" label={`Locked until ${formatDate(u.locked_until)}`} />}
                                     {u.company_account && <Chip size="small" variant="outlined" label="Company account" />}
                                 </TableCell>
                                 <TableCell>{formatDate(u.created_at)}</TableCell>
                                 <TableCell>
-                                    {u.locked_until && <Button size="small" onClick={() => unlock.mutate(u)}>Unlock</Button>}
+                                    {u.locked_until && <Button size="small" disabled={unlock.isPending} onClick={() => unlock.mutate(u)}>Unlock</Button>}
                                     {u.role === "integration"
-                                        ? <Button size="small" disabled={newKey.isPending} onClick={() => newKey.mutate(u)}>New API key</Button>
-                                        : <Button size="small" onClick={() => endSessions.mutate(u)}>End sessions</Button>}
+                                        ? <>
+                                            <Button size="small" disabled={newKey.isPending} onClick={() => newKey.mutate(u)}>New API key</Button>
+                                            <Button size="small" onClick={() => setKeysOf(u)}>All keys</Button>
+                                        </>
+                                        : <Button size="small" disabled={endSessions.isPending} onClick={() => endSessions.mutate(u)}>End sessions</Button>}
                                     {u.role !== "integration" && (company || u.company_account) && <Button size="small" onClick={() => setConnecting(u)}>Company account</Button>}
                                 </TableCell>
                             </TableRow>
@@ -115,21 +169,27 @@ function Users() {
                     </TableBody>
                 </Table>
             </TableContainer>
+            {keysOf && <ApiKeysDialog user={keysOf} onClose={() => setKeysOf(null)} />}
             {connecting && <CompanyAccountDialog user={connecting} canConnect={company} onClose={() => setConnecting(null)} />}
         </>
     );
 }
 
+const AUDIT_PAGE = 100;
+
 function Audit() {
+    const [page, setPage] = useState(0);
     const [action, setAction] = useState("");
     const [filter, setFilter] = useState("");
     const events = useQuery({
-        queryKey: ["audit", filter],
-        queryFn: () => api.get<AuditEvent[]>(`/admin/audit-events?limit=200${filter ? `&action=${encodeURIComponent(filter)}` : ""}`),
+        queryKey: ["audit", filter, page],
+        placeholderData: keepPreviousData,
+        queryFn: () => api.get<AuditEvent[]>(`/admin/audit-events?limit=${AUDIT_PAGE}&offset=${page * AUDIT_PAGE}${filter ? `&action=${encodeURIComponent(filter)}` : ""}`),
     });
+    const shown = events.data?.length ?? 0;
     return (
         <>
-            <Box component="form" onSubmit={(e) => { e.preventDefault(); setFilter(action.trim()); }} sx={{ display: "flex", gap: 1, mb: 2 }}>
+            <Box component="form" onSubmit={(e) => { e.preventDefault(); setPage(0); setFilter(action.trim()); }} sx={{ display: "flex", gap: 1, mb: 2 }}>
                 <TextField size="small" label="Action (e.g. review.approve, auth.login)" value={action} onChange={(e) => setAction(e.target.value)} sx={{ minWidth: { md: 360 }, flexGrow: { xs: 1, md: 0 } }} />
                 <Button type="submit" variant="outlined">Filter</Button>
             </Box>
@@ -150,8 +210,14 @@ function Audit() {
                                 <TableCell sx={{ fontFamily: "monospace", fontSize: 11 }}>{e.request_id?.slice(0, 8)}</TableCell>
                             </TableRow>
                         ))}
+                        {events.data?.length === 0 && <TableRow><TableCell colSpan={7}>No events{page ? " on this page" : filter ? ` with the action ${filter}` : ""}.</TableCell></TableRow>}
                     </TableBody>
                 </Table>
+                {/* The API doesn't count the log, which only grows: the last page is the one that isn't full. */}
+                <TablePagination
+                    component="div" count={shown < AUDIT_PAGE ? page * AUDIT_PAGE + shown : -1} page={page} rowsPerPage={AUDIT_PAGE} rowsPerPageOptions={[]}
+                    onPageChange={(_, next) => setPage(next)}
+                />
             </TableContainer>
         </>
     );

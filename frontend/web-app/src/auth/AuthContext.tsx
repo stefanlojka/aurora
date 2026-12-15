@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, setUnauthorizedHandler, tokenStore } from "../api/client";
+import { ApiError, api, setUnauthorizedHandler, tokenStore } from "../api/client";
 import type { Me } from "../api/types";
-import { SIGN_IN_OPTIONS } from "./companySignIn";
+import { SIGN_IN_OPTIONS, returnTo } from "./companySignIn";
 import { otherTabs } from "./otherTabs";
 
 interface AuthState {
@@ -11,6 +11,8 @@ interface AuthState {
     /** Why the stored session couldn't be checked (the API is down, for example). */
     error: unknown;
     retry: () => void;
+    /** What the user should know on the sign-in page. */
+    notice: string | null;
     login: (email: string, password: string) => Promise<void>;
     /** The second half of signing in with a company account: with what the company's page sent back. */
     finishCompanySignIn: (proof: { code: string; state: string }) => Promise<void>;
@@ -21,18 +23,22 @@ interface AuthState {
     can: (permission: string) => boolean;
 }
 
+const OTHERS_GO_ON = "Your session had already ended, so your other devices weren't signed out. Sign in, and choose 'Sign out on all devices' again.";
+
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
     const [me, setMe] = useState<Me | null>(null);
     const [loading, setLoading] = useState(Boolean(tokenStore.get()));
     const [error, setError] = useState<unknown>(null);
+    const [notice, setNotice] = useState<string | null>(null);
     const queryClient = useQueryClient();
 
     // Forget the session in this tab (the server already refused the token).
     const clearSession = useCallback(() => {
         tokenStore.clear();
         otherTabs.forget();
+        returnTo.clear();
         setMe(null);
         setError(null);
         // Everything the user has seen goes. The sign-in page may be waiting for its own question.
@@ -40,14 +46,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         queryClient.getMutationCache().clear();
     }, [queryClient]);
 
-    // Ends this tab's session on the server too: its token stops working.
+    // Ends this tab's session on the server too: its token stops working. The screen doesn't wait for
+    // that, so nothing stays visible when the server is slow.
     const endSession = useCallback(() => {
         const token = tokenStore.get();
-        if (!token) return clearSession();
-        api.post("/auth/logout").catch(() => {}).finally(() => {
-            // Somebody may have signed in again while the server was slow.
-            if (tokenStore.get() === token) clearSession();
-        });
+        if (token) api.revoke(token);
+        clearSession();
     }, [clearSession]);
 
     const logout = useCallback(() => {
@@ -56,7 +60,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, [me, endSession]);
 
     const logoutEverywhere = useCallback(async () => {
-        await api.post("/auth/logout-everywhere");
+        try {
+            await api.post("/auth/logout-everywhere");
+        } catch (err) {
+            // The sign-in page is shown by now, so the reason has to be there.
+            if (err instanceof ApiError && err.status === 401) setNotice(OTHERS_GO_ON);
+            throw err;
+        }
         if (me) otherTabs.tell(me.id);
         clearSession();
     }, [me, clearSession]);
@@ -94,18 +104,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, [clearSession, restore]);
 
     const begin = useCallback(async (path: string, proof: object) => {
-        const res = await api.post<{ access_token: string }>(path, proof);
-        tokenStore.set(res.access_token);
-        const user = await api.get<Me>("/auth/me");
+        const { access_token: token } = await api.post<{ access_token: string }>(path, proof);
+        let user: Me;
+        try {
+            user = await api.get<Me>("/auth/me", token);
+        } catch (err) {
+            api.revoke(token); // the user sees that signing in failed, so no session may be left
+            throw err;
+        }
+        tokenStore.set(token);
         otherTabs.signedIn(user.id);
+        setNotice(null);
         setMe(user);
     }, []);
-    const login = useCallback((email: string, password: string) => begin("/auth/token", { email, password }), [begin]);
+    const login = useCallback(async (email: string, password: string) => {
+        await begin("/auth/token", { email, password });
+        returnTo.clear(); // left by an attempt with the company account
+    }, [begin]);
     const finishCompanySignIn = useCallback((proof: { code: string; state: string }) => begin("/auth/oidc/finish", proof), [begin]);
 
     const value = useMemo<AuthState>(
-        () => ({ me, loading, error, retry: restore, login, finishCompanySignIn, logout, logoutEverywhere, can: (p: string) => Boolean(me?.permissions.includes(p)) }),
-        [me, loading, error, restore, login, finishCompanySignIn, logout, logoutEverywhere],
+        () => ({ me, loading, error, notice, retry: restore, login, finishCompanySignIn, logout, logoutEverywhere, can: (p: string) => Boolean(me?.permissions.includes(p)) }),
+        [me, loading, error, notice, restore, login, finishCompanySignIn, logout, logoutEverywhere],
     );
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

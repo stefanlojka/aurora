@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, isNotFound } from "../api/client";
 import type { DocumentDetail, History, Page, Results } from "../api/types";
-import { Confidence, ErrorAlert, KnownSupplier, PROCESSING, PageTitle, ReasonChips, StatusChip, formatDate } from "../components/common";
+import { Confidence, ErrorAlert, KnownSupplier, Loading, PROCESSING, PageTitle, ReasonChips, StatusChip, formatDate, lastError } from "../components/common";
 import { PageViewer } from "../components/PageViewer";
 import { useAuth } from "../auth/AuthContext";
 import { DocumentNotFoundPage } from "./MessagePages";
@@ -19,11 +19,15 @@ async function download(id: string, filename: string) {
     a.href = url;
     a.download = filename;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000); // a browser may start reading it later
 }
 
 export function DocumentDetailPage() {
     const { id = "" } = useParams();
+    return <DocumentDetailView key={id} id={id} />; // another document starts afresh
+}
+
+function DocumentDetailView({ id }: { id: string }) {
     const { can } = useAuth();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
@@ -42,20 +46,23 @@ export function DocumentDetailPage() {
     const pages = useQuery({ queryKey: ["pages", id, runId, status], queryFn: () => api.get<Page[]>(`/documents/${id}/pages`), enabled: Boolean(status) });
     const history = useQuery({ queryKey: ["history", id, runId, status], queryFn: () => api.get<History>(`/documents/${id}/history`), enabled: tab === 2 });
 
+    const refreshLists = () => {
+        for (const list of ["documents", "search", "review-queue", "overview"]) queryClient.invalidateQueries({ queryKey: [list] });
+    };
     const reprocess = useMutation({
         mutationFn: () => api.post(`/documents/${id}/reprocess`),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ["document", id] }),
+        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["document", id] }); refreshLists(); },
     });
     const save = useMutation({ mutationFn: (filename: string) => download(id, filename) });
     const remove = useMutation({
         mutationFn: () => api.post(`/documents/${id}/delete`, { reason: deleteReason }),
-        onSuccess: () => navigate("/documents"),
+        onSuccess: () => { refreshLists(); navigate("/documents"); },
     });
 
     if (isNotFound(detail.error)) return <DocumentNotFoundPage />;
     if (detail.error) return <ErrorAlert error={detail.error} />;
     const d = detail.data;
-    if (!d) return null;
+    if (!d) return <Loading />;
     const doc = d.document;
     const routing = d.run?.routing;
     const approved = results.data?.approved;
@@ -74,10 +81,10 @@ export function DocumentDetailPage() {
                     {can("documents:reprocess") && ["IN_REVIEW", "REJECTED", "FAILED", "APPROVED"].includes(doc.status) && (
                         <Button onClick={() => reprocess.mutate()} disabled={reprocess.isPending}>Reprocess</Button>
                     )}
-                    {can("documents:delete") && <Button color="error" onClick={() => setDeleteOpen(true)}>Delete</Button>}
+                    {can("documents:delete") && <Button color="error" onClick={() => { remove.reset(); setDeleteOpen(true); }}>Delete</Button>}
                 </>}
             />
-            <ErrorAlert error={reprocess.error ?? save.error} />
+            <ErrorAlert error={lastError(reprocess, save)} />
             <Box sx={{ display: "flex", gap: 2, alignItems: "center", mb: 2, flexWrap: "wrap" }}>
                 <StatusChip status={doc.status} />
                 {d.stages.map((s) => (

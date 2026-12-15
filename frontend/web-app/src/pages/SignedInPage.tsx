@@ -23,10 +23,10 @@ export function SignedInPage() {
     const sent = useRef(false);
 
     useEffect(() => {
-        if (sent.current || !answer.proof) return; // the code works once
+        if (sent.current || !(answer.proof || answer.refused)) return; // the code works once
         sent.current = true;
-        navigate("/signed-in", { replace: true }); // the code doesn't belong in the browser's history
-        if (!answer.refused) finishCompanySignIn(answer.proof).catch((err) => setError(errorMessage(err)));
+        navigate("/signed-in", { replace: true }); // neither the code nor the error belongs in the browser's history
+        if (answer.proof && !answer.refused) finishCompanySignIn(answer.proof).catch((err) => setError(errorMessage(err)));
     }, [answer, finishCompanySignIn, navigate]);
 
     if (error) {
