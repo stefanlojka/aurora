@@ -91,7 +91,8 @@ def test_a_nightly_run_late_by_hours_still_runs(maintenance_sessions, session):
         schedule.ensure(s, TIMETABLE)
         overdue(session, "nightly", timedelta(hours=5))
         assert {schedule.claim_due(s, TIMETABLE), schedule.claim_due(s, TIMETABLE)} == {"often", "nightly"}
-    assert row(session, "nightly").next_run_at > utcnow() + timedelta(hours=1)
+    job = row(session, "nightly")
+    assert job.next_run_at == DailyAt(3, 0).next_after(job.last_started_at)
 
 
 def test_a_nightly_run_missed_by_more_than_23_hours_is_skipped(maintenance_sessions, session):
