@@ -88,6 +88,14 @@ def test_strict_profiles_reject_insecure_secrets(monkeypatch):
     Settings(_env_file=None, profile="production", s3_secret_key="s3-" + "y" * 30)
 
 
+def test_strict_profiles_send_no_documents_unencrypted():
+    ok = {"jwt_secret": "x" * 40, "s3_secret_key": "s3-" + "y" * 30}
+    with pytest.raises(ValueError, match="AURORA_S3_ENDPOINT_URL must start with https"):
+        Settings(_env_file=None, profile="production", s3_endpoint_url="http://minio:9000", **ok)
+    for url in ("https://minio:9000", "http://localhost:9000", None):  # None: Amazon's own address
+        Settings(_env_file=None, profile="production", s3_endpoint_url=url, **ok)
+
+
 def test_strict_profiles_reject_unreplaced_example_placeholders():
     ok = {"jwt_secret": "x" * 40, "s3_secret_key": "s3-" + "y" * 30, "seed_demo_users": True,
           "demo_password": "Demo-password-1"}

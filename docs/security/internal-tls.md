@@ -1,6 +1,6 @@
 # Encrypted connections between the services
 
-**Status: step 1 of 4 built (2026-12-16).** The main steps were tried in throwaway containers ([results](#what-the-trial-showed)).
+**Status: steps 1 and 2 of 4 built (2026-12-16).** The main steps were tried in throwaway containers ([results](#what-the-trial-showed)).
 
 ## The gap
 

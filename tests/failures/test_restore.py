@@ -119,7 +119,7 @@ def snapshot(document: str) -> dict:
     rows = " union all ".join(f"select '{t}', count(*), md5(string_agg(x::text, '' order by x::text)) from {t} x"  # noqa: S608
                               for t in tables)
     files = compose("exec", "-T", "minio", "sh", "-c", """
-        export MC_CONFIG_DIR=/tmp/mc MC_HOST_s="http://$MINIO_ROOT_USER:$MINIO_ROOT_PASSWORD@localhost:9000"
+        export MC_CONFIG_DIR=/tmp/mc MC_HOST_s="https://$MINIO_ROOT_USER:$MINIO_ROOT_PASSWORD@localhost:9000"
         for bucket in aurora-originals aurora-derived aurora-models; do mc ls --recursive --json "s/$bucket"; done""")
     return {"rows": query(rows, document),
             "files": sorted((f["key"], f["size"], f["etag"]) for f in map(json.loads, files.splitlines()))}

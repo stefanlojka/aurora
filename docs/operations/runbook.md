@@ -94,7 +94,7 @@ Turning `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on or off needs a `make up`, not 
 
 **Object-storage users.** Only MinIO, `init` and the one-shot `storage-users` job hold the root key. The API, the OCR worker, the inference worker and the maintenance worker each have a MinIO user limited by `infrastructure/minio/policies/`. The maintenance worker's may list and delete, but not read or write: it deletes a document's files by prefix. A new feature that touches a bucket in a new way fails with `AccessDenied` until its policy allows it. `scripts/check-storage-users.sh` tries what each user may and may not do against the running stack; CI runs it. The policies name the default buckets; the job puts in the names from the settings.
 
-**Upgrading to encrypted database connections (2026-12-16).** One `make up` after a backup changes everything over: it makes the certificates, then restarts the database and every service that uses it. The data stays.
+**Upgrading to encrypted connections (2026-12-16).** One `make up` after a backup changes everything over: it makes the certificates, then restarts the database, the storage and every service that uses them. The data stays. Make the backup before `git pull`: afterwards `make backup` speaks to the storage over HTTPS, which the old one doesn't offer. In the `demo` and `production` profiles, storage somewhere else must have an `https://` address too.
 
 **Networks** ([ADR 0013](../adr/0013-deployment-hardening-and-supply-chain.md)). The workers and the backup can't reach the internet, the API or Grafana. A new service needs the networks of what it calls. The first `make up` after 2026-12-15 recreates all containers for this; the data stays.
 
@@ -108,18 +108,18 @@ The web container serves HTTPS on port 8443 when `infrastructure/tls/` holds `ce
 - **Shared deployment:** put a certificate from a CA your users trust, with its chain, in `cert.pem`, and its key in `key.pem`. nginx runs as uid 101 in the container, so the key must be readable by that user: `chown 101 key.pem && chmod 600 key.pem`. Set `AURORA_HTTPS_PORT` if the published port isn't 8443; the redirect uses it.
 - TLS 1.2 and 1.3 only, with forward secrecy. No HSTS by default: on `localhost` it would apply to every local port. For a host name of its own, set `AURORA_HSTS_SECONDS` in `.env`, first to a small number such as 300: browsers refuse plain HTTP for that name until the time is over, and you can't take it back.
 - `scripts/check-web-tls.sh` checks these modes, the headers and the limit on sign-ins against the image (CI runs it).
-- Behind the web server, the connections to the database are encrypted too ([below](#encryption-between-the-services)). The API and MinIO still talk plaintext inside the compose network.
+- Behind the web server, the connections to the database and the object storage are encrypted too ([below](#encryption-between-the-services)). The API still talks plaintext inside the compose network.
 
 ## Encryption between the services
 
-The database accepts only encrypted connections from the network, and every service checks that it talks to the real one ([design](../security/internal-tls.md)). Nothing has to be set up: the one-shot service `certs` runs at each `make up`, makes AURORA's own certificate authority (CA) and the servers' certificates, and renews a certificate with less than a year left.
+The database and the object storage accept only encrypted connections from the network, and every service checks that it talks to the real one ([design](../security/internal-tls.md)). Nothing has to be set up: the one-shot service `certs` runs at each `make up`, makes AURORA's own certificate authority (CA) and the servers' certificates, and renews a certificate with less than a year left.
 
 - **Where things are:** Docker volumes. `certs-ca` holds the CA's key and is mounted only by `certs`; `certs-<server>` holds one server's key; `certs-public` holds the CA's certificate, which is no secret. None is in a backup: a new installation makes its own.
-- **A server uses a renewed certificate from its next start.** The old one is valid for up to a year more, so any restart in that time does it: `docker compose restart postgres`.
+- **A server uses a renewed certificate from its next start.** The old one is valid for up to a year more, so any restart in that time does it: `docker compose restart postgres minio`.
 - **See a certificate:** `docker compose run --rm --entrypoint openssl certs x509 -in /servers/postgres/public.crt -noout -subject -dates`.
-- **Start over with a new CA**, for example when its key may have leaked: `docker compose down`, then `docker volume rm aurora_certs-ca aurora_certs-public aurora_certs-postgres`, then `make up`. These volumes hold no data of AURORA's.
-- **A program on this computer** that uses `localhost:5432` encrypts by itself (the default of PostgreSQL's library), but checks the certificate only when told to.
-- **"no pg_hba.conf entry … no encryption"** in a log means that a program tried to connect without encryption. "certificate verify failed" means that it doesn't know AURORA's CA: it needs the volume `certs-public` and the settings `PGSSLMODE` and `PGSSLROOTCERT` (`x-database-tls` in `docker-compose.yml`).
+- **Start over with a new CA**, for example when its key may have leaked: `docker compose down`, then `docker volume rm aurora_certs-ca aurora_certs-public aurora_certs-postgres aurora_certs-minio`, then `make up`. These volumes hold no data of AURORA's.
+- **Programs on this computer.** One that uses `localhost:5432` encrypts by itself (the default of PostgreSQL's library), but checks the certificate only when told to. MinIO is at https://localhost:9000, its console at https://localhost:9001. `make up` and `make infra` leave the CA's certificate in `artifacts/internal-ca.pem`; the integration tests use it, and any other S3 client takes it from `AWS_CA_BUNDLE`.
+- **"no pg_hba.conf entry … no encryption"** in a log means that a program tried to connect without encryption. "certificate verify failed" means that it doesn't know AURORA's CA: it needs the volume `certs-public` and the settings in `x-database-tls` or `x-storage-tls` in `docker-compose.yml`.
 
 ## Health
 
@@ -345,7 +345,7 @@ Backups contain personal data, also when encrypted: include them in the retentio
 
 - **Single host.** PostgreSQL and MinIO each run as one container without replication, so the RPO is the backup interval. No Kubernetes manifests: there is no concrete scaling need yet.
 - **Infrastructure security.**
-  - TLS at the edge is optional ([HTTPS](#https)); inside the compose network only the connections to the database are encrypted.
+  - TLS at the edge is optional ([HTTPS](#https)); inside the compose network the connections to the API are not encrypted.
   - Users can't see where they are signed in. *Sign out on all devices* ends every session, but not a chosen one.
   - Per-service credentials (ADR 0013): only the one-shot `init` job gets the whole `.env`.
 - **Operations gaps.**

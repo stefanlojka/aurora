@@ -13,7 +13,7 @@
 set -eu
 : "${MINIO_ROOT_USER:?}" "${MINIO_ROOT_PASSWORD:?}"
 # mc reads the root credentials from the environment rather than writing them to a config file.
-export MC_HOST_aurora="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio:9000"
+export MC_HOST_aurora="https://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio:9000"
 export MC_CONFIG_DIR=/tmp/mc
 
 apply() {  # $1 = user, $2 = secret

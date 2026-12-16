@@ -14,7 +14,7 @@ failures=0
 mc_as() {  # $1 = user, $2 = secret, rest = mc arguments; stdin is passed through
     user=$1 secret=$2
     shift 2
-    MC_HOST_t="http://$user:$secret@localhost:9000" MC_CONFIG_DIR=/tmp/mc-check \
+    MC_HOST_t="https://$user:$secret@localhost:9000" MC_CONFIG_DIR=/tmp/mc-check \
         docker compose exec -T -e MC_HOST_t -e MC_CONFIG_DIR minio mc "$@" >/dev/null 2>&1
 }
 expect() {  # $1 = allow|deny, $2 = label, rest = mc_as arguments

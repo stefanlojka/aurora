@@ -108,7 +108,7 @@ docker compose run --rm --no-deps -T --user "$(id -u):$(id -g)" -e MC_CONFIG_DIR
     set -e
     # Through stdin: arguments can be read by every process in the virtual machine.
     printf "%s\n%s\n" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" |
-        mc alias set dst http://minio:9000 >/dev/null
+        mc alias set dst https://minio:9000 >/dev/null
     for d in /backup/*/; do
         [ -d "$d" ] || continue
         b=$(basename "$d"); mc mb --ignore-existing "dst/$b" >/dev/null

@@ -70,4 +70,5 @@ EXTENSIONS
 }
 
 server postgres 70
+server minio 65532
 echo "certs: ready"

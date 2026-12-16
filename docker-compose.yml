@@ -111,6 +111,11 @@ x-database-tls: &database-tls
   PGSSLMODE: verify-full
   PGSSLROOTCERT: /certs/ca.pem
 
+# For every client of the object storage, the same.
+x-storage-tls: &storage-tls
+  AURORA_S3_ENDPOINT_URL: https://minio:9000
+  AWS_CA_BUNDLE: /certs/ca.pem
+
 # Who can reach whom. The workers parse untrusted files: their network has no way out to the
 # internet, and they reach only the database, the object storage and each other, not the API or
 # Grafana. Prometheus is there to read their metrics. tests/unit/test_compose_networks.py checks it.
@@ -142,6 +147,7 @@ services:
       - certs-ca:/ca
       - certs-public:/public
       - certs-postgres:/servers/postgres
+      - certs-minio:/servers/minio
     restart: "no"
 
   postgres:
@@ -182,12 +188,16 @@ services:
     <<: *hardening
     logging: *logging
     image: cgr.dev/chainguard/minio@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
-    command: ["server", "/data", "--console-address", ":9001"]
+    command: ["server", "/data", "--console-address", ":9001", "--certs-dir", "/tls"]
     environment:
       MINIO_ROOT_USER: ${AURORA_S3_ACCESS_KEY:?set AURORA_S3_ACCESS_KEY in .env}
       MINIO_ROOT_PASSWORD: ${AURORA_S3_SECRET_KEY:?set AURORA_S3_SECRET_KEY in .env}
       MC_CONFIG_DIR: /tmp/mc  # for the health check, on a read-only root filesystem
-    volumes: [minio-data:/data]
+      MC_HOST_local: https://localhost:9000
+      SSL_CERT_FILE: /certs/ca.pem
+    volumes: ["minio-data:/data", "certs-minio:/tls:ro", "certs-public:/certs:ro"]
+    depends_on:
+      certs: { condition: service_completed_successfully }
     ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
@@ -216,7 +226,8 @@ services:
       AURORA_S3_BUCKET_ORIGINALS:
       AURORA_S3_BUCKET_DERIVED:
       AURORA_S3_BUCKET_MODELS:
-    volumes: ["./infrastructure/minio:/setup:ro"]
+      SSL_CERT_FILE: /certs/ca.pem
+    volumes: ["./infrastructure/minio:/setup:ro", "certs-public:/certs:ro"]
     restart: "no"
     depends_on:
       minio: { condition: service_healthy }
@@ -230,9 +241,8 @@ services:
     image: aurora/ops:local
     env_file: .env
     environment:
-      <<: *database-tls
+      <<: [*database-tls, *storage-tls]
       AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_S3_ENDPOINT_URL: http://minio:9000
     volumes: [certs-public:/certs:ro]
     command: ["/app/scripts/bootstrap.sh"]
     restart: "no"
@@ -246,7 +256,7 @@ services:
     build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile }
     image: aurora/api:local
     environment:
-      <<: [*settings, *database-tls]
+      <<: [*settings, *database-tls, *storage-tls]
       # The only long-running service with the JWT secret.
       AURORA_JWT_SECRET: ${AURORA_JWT_SECRET:?set AURORA_JWT_SECRET in .env}
       # Optional, for signing in with a company account.
@@ -254,7 +264,6 @@ services:
       # Least-privilege role (backend/app/core/db_roles.py), created by `init`. Only `init` and
       # the database container itself use the owner role, which is a superuser.
       AURORA_DATABASE_URL: postgresql+psycopg://${AURORA_API_DB_ROLE:-aurora_api}:${AURORA_API_DB_PASSWORD:?set AURORA_API_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-api
       AURORA_S3_SECRET_KEY: ${AURORA_API_S3_SECRET_KEY:?set AURORA_API_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-api
@@ -284,10 +293,9 @@ services:
     build: { context: ., dockerfile: infrastructure/docker/worker-ocr.Dockerfile }
     image: aurora/worker-ocr:local
     environment:
-      <<: [*settings, *database-tls]
+      <<: [*settings, *database-tls, *storage-tls]
       # Least-privilege role (backend/app/core/db_roles.py), created by `init`.
       AURORA_DATABASE_URL: postgresql+psycopg://${AURORA_OCR_DB_ROLE:-aurora_ocr}:${AURORA_OCR_DB_PASSWORD:?set AURORA_OCR_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-ocr
       AURORA_S3_SECRET_KEY: ${AURORA_OCR_S3_SECRET_KEY:?set AURORA_OCR_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-worker-ocr
@@ -311,9 +319,8 @@ services:
     build: { context: ., dockerfile: infrastructure/docker/worker-inference.Dockerfile, target: worker }
     image: aurora/worker-inference:local
     environment:
-      <<: [*settings, *database-tls]
+      <<: [*settings, *database-tls, *storage-tls]
       AURORA_DATABASE_URL: postgresql+psycopg://${AURORA_INFERENCE_DB_ROLE:-aurora_inference}:${AURORA_INFERENCE_DB_PASSWORD:?set AURORA_INFERENCE_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-inference
       AURORA_S3_SECRET_KEY: ${AURORA_INFERENCE_S3_SECRET_KEY:?set AURORA_INFERENCE_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-worker-inference
@@ -338,9 +345,8 @@ services:
     build: { context: ., dockerfile: infrastructure/docker/worker-inference.Dockerfile, target: worker }
     image: aurora/worker-inference:local
     environment:
-      <<: [*settings, *database-tls]
+      <<: [*settings, *database-tls, *storage-tls]
       AURORA_DATABASE_URL: postgresql+psycopg://${AURORA_MAINTENANCE_DB_ROLE:-aurora_maintenance}:${AURORA_MAINTENANCE_DB_PASSWORD:?set AURORA_MAINTENANCE_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
-      AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-maintenance
       AURORA_S3_SECRET_KEY: ${AURORA_MAINTENANCE_S3_SECRET_KEY:?set AURORA_MAINTENANCE_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-worker-maintenance
@@ -395,7 +401,7 @@ services:
       AURORA_LOG_LEVEL:
       WORKER_METRICS_PORT: "9104"
       AURORA_BACKUP_PUBLIC_KEY: ${AURORA_BACKUP_PUBLIC_KEY:-}
-      <<: *database-tls
+      <<: [*database-tls, *storage-tls]
       PGHOST: postgres
       PGDATABASE: ${POSTGRES_DB:-aurora}
       PGUSER: ${AURORA_BACKUP_DB_ROLE:-aurora_backup}
@@ -405,7 +411,6 @@ services:
       AURORA_S3_BUCKET_ORIGINALS:
       AURORA_S3_BUCKET_DERIVED:
       AURORA_S3_BUCKET_MODELS:
-      AURORA_S3_ENDPOINT_URL: http://minio:9000
       AURORA_S3_ACCESS_KEY: aurora-backup
       AURORA_S3_SECRET_KEY: ${AURORA_BACKUP_S3_SECRET_KEY:-}
     volumes: ["${AURORA_BACKUP_DIR:-./backups}:/backups", "certs-public:/certs:ro"]
@@ -520,6 +525,7 @@ volumes:
   certs-ca:        # the certificate authority's key; only for `certs`
   certs-public:    # its certificate, for every client
   certs-postgres:  # a server's key and certificate, only for that server
+  certs-minio:
   postgres-data:
   minio-data:
   prometheus-data:

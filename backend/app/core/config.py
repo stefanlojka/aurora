@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     backup_db_password: str | None = None
 
     # --- Object storage (S3-compatible) -------------------------------------
-    s3_endpoint_url: str | None = "http://localhost:9000"
+    s3_endpoint_url: str | None = "https://localhost:9000"
     s3_region: str = "us-east-1"
     s3_access_key: str = "aurora"
     s3_secret_key: str = DEV_S3_SECRET  # rejected in demo/production
@@ -224,6 +224,10 @@ class Settings(BaseSettings):
             # The development default too.
             if self.s3_secret_key.lower() in INSECURE_PLACEHOLDERS | {DEV_S3_SECRET}:
                 problems.append("AURORA_S3_SECRET_KEY uses an insecure placeholder")
+            # Whole documents travel there.
+            if self.s3_endpoint_url and not is_safe_url(self.s3_endpoint_url):
+                problems.append(
+                    "AURORA_S3_ENDPOINT_URL must start with https:// (http:// only for localhost)")
             if self.seed_demo_users and not self.demo_password:
                 problems.append("AURORA_DEMO_PASSWORD is required when seeding demo users")
             placeholders = [name for name, value in (

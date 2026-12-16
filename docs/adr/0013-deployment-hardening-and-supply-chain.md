@@ -38,6 +38,7 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
    `tests/unit/test_compose_networks.py` checks that the workers have only their own network and that it stays internal.
 8. **Encryption between the services** (added 2026-12-16, [design and trial](../security/internal-tls.md)). AURORA has its own certificate authority, made by the one-shot service `certs` at the first start. A server's key is in a volume that only that server mounts, the authority's key in one that only `certs` mounts. The authority is valid only for the names of AURORA's servers and `localhost`, so its key couldn't be used to imitate another website to somebody who trusts it.
    - **PostgreSQL** refuses unencrypted connections from the network, and every client checks the server's certificate and name. Clients need settings only.
+   - **MinIO** speaks only HTTPS, its console included. The strict profiles refuse an unencrypted address for the storage, except on the same machine.
 9. **Supply chain.**
    - Actions are pinned by commit SHA.
    - Trivy runs from its release image, pinned by digest, and gets each image as a tarball rather than the Docker socket. It fails CI on HIGH and CRITICAL findings that have a fix.

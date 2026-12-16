@@ -9,6 +9,10 @@ AURORA_TEST_DATABASE_URL, or let the URL be derived from AURORA_DATABASE_URL.
 from __future__ import annotations
 
 import os
+from pathlib import Path
+
+# Where `make up` and `make infra` leave the certificate of AURORA's own authority.
+CA = Path(__file__).resolve().parents[1] / "artifacts" / "internal-ca.pem"
 
 
 def _configure_test_environment() -> None:
@@ -24,6 +28,11 @@ def _configure_test_environment() -> None:
     os.environ["AURORA_PROFILE"] = "test"
     os.environ["AURORA_SEED_DEMO_USERS"] = "false"
     os.environ["AURORA_DB_POOL_SIZE"] = "5"
+    if "AURORA_S3_ENDPOINT_URL" not in os.environ:
+        if CA.exists():  # the MinIO of docker-compose.yml speaks only HTTPS
+            os.environ.setdefault("AWS_CA_BUNDLE", str(CA))
+        else:
+            os.environ["AURORA_S3_ENDPOINT_URL"] = "http://localhost:9000"
     for kind in ("originals", "derived", "models"):
         os.environ[f"AURORA_S3_BUCKET_{kind.upper()}"] = f"aurora-test-{kind}"
 

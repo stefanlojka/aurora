@@ -17,6 +17,7 @@ dev-cert: ## Self-signed certificate for local HTTPS on :8443 (restart web to us
 
 up: ## Build and start the full stack; waits until healthy (first run trains the bootstrap model)
 	$(COMPOSE) up -d --build --wait --wait-timeout 600 --remove-orphans
+	@./scripts/ca-certificate.sh
 	@echo "Web UI:      http://localhost:8080   (demo users: see README; password: grep DEMO_PASSWORD .env)"
 	@echo "API docs:    http://localhost:8000/api/v1/docs"
 	@echo "Grafana:     http://localhost:3000   Prometheus: http://localhost:9090"
@@ -56,6 +57,7 @@ lock: ## Re-resolve both constraints files (exact version and checksums of every
 
 infra: ## Start only PostgreSQL and MinIO (for local development and tests)
 	$(COMPOSE) up -d --wait postgres minio
+	@./scripts/ca-certificate.sh
 
 # Files whose indentation width is checked by editorconfig-checker (Python is checked by ruff,
 # which understands docstrings and continuation lines).

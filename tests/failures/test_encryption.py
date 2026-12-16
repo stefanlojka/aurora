@@ -13,12 +13,21 @@ url = os.environ["AURORA_DATABASE_URL"].replace("+psycopg", "")
 with psycopg.connect(url, connect_timeout=5) as c:
     print(*c.execute("select ssl, version from pg_stat_ssl where pid = pg_backend_pid()").fetchone())
 """
+STORE = """
+from app.core.storage import get_storage
+get_storage()._client.list_objects_v2(Bucket="aurora-originals", MaxKeys=1)
+print("answered")
+"""
 OTHER_CA = "/etc/ssl/certs/ca-certificates.crt"
 
 
-def connect(service: str, *changed: str) -> str:
+def run(program: str, service: str, *changed: str) -> str:
     settings = [part for setting in changed for part in ("-e", setting)]
-    return compose("exec", "-T", *settings, service, "python", "-c", CONNECT).strip()
+    return compose("exec", "-T", *settings, service, "python", "-c", program).strip().splitlines()[-1]
+
+
+def connect(service: str, *changed: str) -> str:
+    return run(CONNECT, service, *changed)
 
 
 def certificates(command: str) -> str:
@@ -42,6 +51,13 @@ def test_the_database_refuses_and_is_refused(stack, service):
         connect(service, "PGSSLMODE=disable")
     with pytest.raises(AssertionError, match="certificate verify failed"):
         connect(service, f"PGSSLROOTCERT={OTHER_CA}")
+
+
+def test_the_storage_refuses_and_is_refused(stack):
+    assert run(STORE, "api") == "answered"
+    for changed in ("AURORA_S3_ENDPOINT_URL=http://minio:9000", f"AWS_CA_BUNDLE={OTHER_CA}"):
+        with pytest.raises(AssertionError):
+            run(STORE, "api", changed)
 
 
 def test_starting_again_changes_no_certificate(stack):
