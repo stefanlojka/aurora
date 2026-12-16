@@ -18,6 +18,8 @@ from dataclasses import dataclass, replace
 
 from ml.extraction import missed, readings
 from ml.extraction import parsers as p
+from ml.extraction.opening import STRENGTH as OPENING_STRENGTH
+from ml.extraction.opening import find_agreement_date
 from ml.extraction.parties import find_labelled, find_parties
 from ml.extraction.positions import Boxes, contract_numbers
 
@@ -59,7 +61,10 @@ from ml.extraction.positions import Boxes, contract_numbers
 # 1.12.0: the hint on an optional field that wasn't found also comes when a scan damaged the label
 # or the value ("Payment. due", "June 14. 2026"), and for a letter's reference number. Values,
 # confidences and the other hints are 1.11.0's.
-EXTRACTOR_VERSION = "rules-1.12.0"
+# 1.13.0: where nothing states a contract's start date, the date in its opening sentence is
+# proposed ("entered into as of March 1, 2019"), always with a review hint. From CUAD's training
+# contracts (ml/extraction/opening.py).
+EXTRACTOR_VERSION = "rules-1.13.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -203,6 +208,8 @@ AMOUNT_UNCLEAR = "amount_unclear"
 # An empty field whose label is on the document with a fitting value after it. The place is the
 # label's, and there is no value.
 LIKELY_MISSED = "likely_missed"
+# A contract's start date that is only the date the agreement was made.
+START_IS_AGREEMENT_DATE = "start_date_is_agreement_date"
 # A name the form's box was too narrow for, wrapped onto the next line ("Amira Fal" / "k, MD",
 # "Dr. Anna" / "Hedlund"): the rest of the line is empty and the next line is only a fragment.
 _CONTINUES = re.compile(r"[ \t]*\n[ \t]*(?:[a-zåäöéü]+|[A-ZÅÄÖÉÜ][a-zåäöéü]+)(?:,[ \t]*[A-Z.]{2,5})?[ \t]*$",
@@ -687,6 +694,8 @@ class RuleBasedExtractor:
                 self._placed_contract_number(pages, confs, page_boxes, results)
             if not results["start_date"].value and not results["end_date"].value:
                 self._period(pages, confs, results)
+            if not results["start_date"].value:
+                self._agreement_date(pages, confs, results)
         if page_words:
             kinds = {f.name: f.kind for f in FIELDS.get(doc_type, ())}
             for e in results.values():
@@ -845,6 +854,16 @@ class RuleBasedExtractor:
                         results[name] = Extraction(name, m[g], value, confidence, page_index + 1,
                                                    m.start(g), m.end(g), hints)
                     return
+
+    def _agreement_date(
+        self, pages: list[str], confs: list[float | None], results: dict[str, Extraction]
+    ) -> None:
+        """start_date from the contract's opening sentence, for a person to check."""
+        if found := find_agreement_date(pages):
+            confidence = round(OPENING_STRENGTH * found.quality * _ocr_factor(confs[found.page_index]), 4)
+            results["start_date"] = Extraction("start_date", found.raw, found.value, confidence,
+                                               found.page_index + 1, found.start, found.end,
+                                               (START_IS_AGREEMENT_DATE,))
 
     def _likely_missed(self, pages: list[str], results: dict[str, Extraction]) -> None:
         read = {(e.page_number, e.span_start) for e in results.values() if e.value}

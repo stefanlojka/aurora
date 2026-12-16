@@ -81,6 +81,9 @@ REVIEW_HINT_MESSAGES = {
     DATE_ORDER_UNKNOWN: (
         "The date could be day-first or month-first and the document does not show which; check it"
     ),
+    "start_date_is_agreement_date": (
+        "This is the date the agreement was made; check that the contract also starts on that day"
+    ),
 }
 
 # The extractor's hint for an empty optional field whose label is printed with a value after it

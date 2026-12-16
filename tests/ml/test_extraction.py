@@ -5,7 +5,14 @@ import pytest
 
 from ml.datasets.synthetic import LABELS, Values, generate_corpus
 from ml.extraction import missed, parsers
-from ml.extraction.extractor import DATE_ORDER_UNKNOWN, FIELDS, LIKELY_MISSED, RuleBasedExtractor
+from ml.extraction.extractor import (
+    DATE_ORDER_UNKNOWN,
+    FIELDS,
+    LIKELY_MISSED,
+    START_IS_AGREEMENT_DATE,
+    RuleBasedExtractor,
+)
+from ml.extraction.opening import OPENING
 
 
 @pytest.mark.parametrize(("raw", "iso"), [
@@ -840,3 +847,58 @@ def test_a_page_of_nothing_much_is_read_quickly(text):
     for doc_type in FIELDS:
         RuleBasedExtractor().extract(doc_type, [text + "end"])
     assert time.perf_counter() - started < 5
+
+
+def start_date(*pages, **kwargs):
+    return {e.name: e for e in RuleBasedExtractor().extract("contract", list(pages), **kwargs)}["start_date"]
+
+
+@pytest.mark.parametrize(("text", "printed"), [
+    ("This Agreement is entered into as of March 1, 2019 by and between", "March 1, 2019"),
+    ("This Agreement is made and entered into as of this 1st day of March, 2019, by", "1st day of March, 2019"),
+    ("THIS AGREEMENT, dated as of the 1st of March 2019,", "1st of March 2019"),
+    ("This Agreement (the \"Agreement\") is made\neffective as of\nMarch 1st, 2019", "March 1st, 2019"),
+    ("SERVICES AGREEMENT\nDated: Mar. 1, 2019", "Mar. 1, 2019"),
+    ("This Agreement is executed on 1 March 2019 between", "1 March 2019"),
+])
+def test_the_date_of_the_agreement_is_proposed_as_its_start_and_always_questioned(text, printed):
+    got = start_date(text)
+    assert (got.value, got.raw_value) == ("2019-03-01", printed)
+    assert got.review_hints == (START_IS_AGREEMENT_DATE,)
+    assert text[got.span_start:got.span_end] == printed
+
+
+@pytest.mark.parametrize("text", [
+    "This Agreement is dated February 30, 2019 by and between",     # no such day
+    "This Agreement is entered into as of March __, 2019 between",  # left open
+    "This Agreement is entered into as of March 1, 20195",
+    "The Buyer, founded on March 1, 2019, and the Seller",
+    "x" * OPENING + " entered into as of March 1, 2019",            # another agreement's, further down
+])
+def test_other_dates_are_not_taken_for_the_date_of_the_agreement(text):
+    assert start_date(text).value is None
+
+
+def test_the_opening_of_a_contract_may_start_on_its_second_page():
+    got = start_date("SERVICES AGREEMENT", "This Agreement is made as of March 1, 2019")
+    assert (got.value, got.page_number) == ("2019-03-01", 2)
+    assert start_date("x" * OPENING, "This Agreement is made as of March 1, 2019").value is None
+
+
+@pytest.mark.parametrize("stated", ["Start date: 2019-04-01", "Contract Dates 04/01/19 - 04/30/19"])
+def test_a_stated_start_date_wins_over_the_date_of_the_agreement(stated):
+    got = start_date(f"This Agreement is made as of March 1, 2019.\n{stated}")
+    assert got.value == "2019-04-01" and START_IS_AGREEMENT_DATE not in got.review_hints
+
+
+def test_a_misread_agreement_date_gets_both_warnings():
+    text = "This Agreement is made as of March 1, 2019"
+    got = start_date(text, page_confidences=[0.9], page_words=[[(29, 34, 0.9), (35, 37, 0.3), (38, 42, 0.9)]])
+    assert got.review_hints == (START_IS_AGREEMENT_DATE, "ocr_low_confidence")
+
+
+def test_the_opening_sentence_is_read_quickly_whatever_the_page_holds():
+    began = time.perf_counter()
+    for text in ("made and " * 20_000, "entered into" + "\n" * 100_000, "dated as of this " * 10_000):
+        start_date(text)
+    assert time.perf_counter() - began < 5

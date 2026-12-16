@@ -20,7 +20,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.
   - On unseen layouts, `contract_value`, `due_date` and `reference_number` score F1 0.0.
-  - Version 1.1.10 (like 1.0.0 and 1.1.0 to 1.1.9) sends 28% of the synthetic test documents to review because of their type, although all types were right. All of them have a layout the model never saw. Recalibrating isn't the remedy ([why](evaluation/unnecessary-reviews.md#why-not-recalibrate)).
+  - Version 1.1.11 (like 1.0.0 and 1.1.0 to 1.1.10) sends 28% of the synthetic test documents to review because of their type, although all types were right. All of them have a layout the model never saw. Recalibrating isn't the remedy ([why](evaluation/unnecessary-reviews.md#why-not-recalibrate)).
   - [ ] **Fewer unnecessary reviews** ([plan](evaluation/unnecessary-reviews.md)): on 117 of 600 synthetic validation documents, nothing is wrong and a person is asked anyway (127 until 2026-12-16).
     - [x] Step 1: measure every reason for a review ([report](evaluation/review-load-1.1.6.md), checked in CI).
     - [x] Step 2: dates with full stops are day first. **Not built:** a training contract writes `04.18.2018`, so full stops prove nothing ([result](evaluation/unnecessary-reviews.md#step-2-dates-with-full-stops-are-day-first-stopped-2026-12-14-not-built)).
@@ -109,6 +109,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - [x] The project's deployment runs 1.1.8 (2026-12-15, from 1.1.6, after a backup). Documents processed earlier keep their values until they are reprocessed.
 - [x] **Extraction rules 1.11.0, released as model 1.1.9** (2026-12-15): amounts printed in an unusual way are read better and flagged ([result](evaluation/README.md#rules-1110-amounts-printed-in-an-unusual-way-model-119)). On synthetic validation, 29 documents have an error and no flag instead of 31.
   - [x] The project's deployment runs 1.1.9 (2026-12-15, from 1.1.8). Documents processed earlier keep their values until they are reprocessed.
+- [x] **Extraction rules 1.13.0, released as model 1.1.11** (2026-12-16): a contract that states no start date gets the date of its opening sentence as a proposal, always for a person to check ([result](evaluation/README.md#rules-1130-the-date-of-the-agreement-as-a-proposed-start-date-model-1111)). On CUAD's training contracts, 137 of 167 start dates are right instead of 38.
 - [ ] **Still not measured:** OCR accuracy on real scans, and the Tesseract vs PaddleOCR comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):
   - [x] Swedish letters were lost with English language data (0 of 52 words read correctly). Production reads `eng+swe` since 2026-12-11 ([ADR 0004](adr/0004-ocr-engine.md)). Most diacritic errors that remain are a capital `Ö` read as `O`.
