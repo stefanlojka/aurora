@@ -32,7 +32,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - [ ] **Errors nobody is warned about** ([analysis](evaluation/unnecessary-reviews.md#the-other-side-errors-nobody-is-warned-about-built-2026-12-16)): 15 of 600 synthetic validation documents (29 until 2026-12-16).
     - [x] Warn about numbers and company names that look misread (2026-12-16).
     - [x] Warn when a scan damaged the label or the value of an empty optional field: `rules-1.12.0`, model 1.1.10 (2026-12-16, [result](evaluation/README.md#rules-1120-warnings-where-a-scan-damaged-the-label-or-the-value-model-1110)).
-    - [ ] The project's deployment still runs 1.1.9.
+    - [x] The project's deployment runs 1.1.13, with rules 1.15.0 (2026-12-16).
   - [ ] **Learn from approved documents, and catch misread names** ([plan](evaluation/approved-documents-and-names.md)):
     - [x] Part A (2026-12-14): names are kept out of the words of a model trained on approved documents, and its report shows whether the training helped. With 20 documents of a new layout, 9.5% still go to review (8.5% without the name filter).
     - [x] Part B, step 1 (2026-12-14, **passes**): reading a page again with Swedish only shows 56 of 62 misread names and warns on 1 of 584 right ones ([result](evaluation/approved-documents-and-names.md#result-of-step-1-2026-12-14)).
