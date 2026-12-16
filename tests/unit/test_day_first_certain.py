@@ -1,10 +1,10 @@
-"""Unclear dates that can only be day first need no review (app.workflows.processing.routing)."""
+"""Unclear dates that can only be day first, or only fit that way, need no review (app.workflows.processing.routing)."""
 from datetime import date
 
 import pytest
 
 from app.workflows.contracts import ClassificationOutput, FieldOutput
-from app.workflows.processing.routing import day_first_is_certain, route
+from app.workflows.processing.routing import day_first_fits, day_first_is_certain, route
 
 LATER = date(2026, 12, 1)  # both readings of every date here are in the past
 
@@ -69,6 +69,47 @@ def test_without_a_usable_unclear_date_nothing_is_certain(value):
     assert not day_first_is_certain("invoice", clear, LATER)
 
 
+@pytest.mark.parametrize(("issued", "due", "due_unclear", "days", "fits", "why"), [
+    ("2025-08-02", "2025-09-16", False, 45, True, "02/08 and 16 September, 45 days net"),
+    ("2025-08-02", "2025-09-16", False, 30, False, "the terms say something else"),
+    ("2025-08-02", "2025-09-16", False, None, False, "the invoice gives no terms"),
+    ("2025-08-02", None, False, 45, False, "no due date"),
+    ("2026-04-04", "2026-05-04", False, 30, False, "the same day in both orders"),
+    ("2025-03-04", "2025-03-04", True, 0, False, "paid at once: both orders fit"),
+])
+def test_payment_terms_can_confirm_the_order(issued, due, due_unclear, days, fits, why):
+    assert day_first_fits("invoice", invoice(issued, due, due_unclear), LATER, days) is fits, why
+
+
+@pytest.mark.parametrize(("start", "end", "end_unclear", "fits"), [
+    ("2023-11-07", "2024-11-06", False, True),  # a year, to the day before
+    ("2023-11-07", "2024-11-07", False, True),  # or to the anniversary
+    ("2023-09-08", "2025-09-07", True, True),  # 07.09.2025 month first is 9 July
+    ("2023-11-07", "2024-10-31", False, False),
+    ("2023-11-07", "2023-11-07", False, False),  # no period at all
+    ("2023-11-07", "2043-11-06", False, False),  # too long to say anything
+    ("2024-05-05", "2025-05-04", False, False),  # the start is the same day in both orders
+    ("2023-05-06", "2024-05-06", True, False),  # both orders give a whole year
+])
+def test_a_contract_of_whole_years_confirms_it_too(start, end, end_unclear, fits):
+    fields = [field("start_date", start), field("end_date", end, end_unclear)]
+    assert day_first_fits("contract", fields, LATER, None) is fits
+    assert not day_first_fits("medical_certificate", [
+        field("incapacity_from", start), field("incapacity_to", end, end_unclear)], LATER, None)
+
+
+def test_american_dates_that_fit_month_first_keep_their_warning():
+    # 08/02/2025 for 2 August, 45 days net; read day first it would be 8 February.
+    assert not day_first_fits("invoice", invoice("2025-02-08", "2025-09-16", False), LATER, 45)
+    assert not day_first_fits("contract", [
+        field("start_date", "2023-07-11"), field("end_date", "2024-11-06", False)], LATER, None)
+
+
+def test_dates_that_fit_but_are_impossible_settle_nothing():
+    """The terms fit day first, but the invoice would be dated after it arrived."""
+    assert not day_first_fits("invoice", invoice("2025-08-02", "2025-09-16", False), date(2025, 3, 1), 45)
+
+
 def test_only_this_warning_goes_and_the_routing_says_so():
     cls = ClassificationOutput(label="correspondence", confidence=0.99, probabilities={}, model_name="m",
                                model_version="1", threshold=0.9)
@@ -84,5 +125,9 @@ def test_only_this_warning_goes_and_the_routing_says_so():
     settled = routed(only_day_first_is_possible=True)
     assert not settled.review_required
     assert settled.as_dict()["dates_settled_by_elimination"] == ["letter_date"]
+    fitting = routed(day_first_fits_terms=True)
+    assert not fitting.review_required
+    assert fitting.as_dict()["dates_settled_by_terms"] == ["letter_date"]
+    assert fitting.as_dict()["dates_settled_by_elimination"] == []
     date_field.review_hints.append("ocr_low_confidence")
     assert "low confidence" in routed(only_day_first_is_possible=True).field_reasons["letter_date"][0]["message"]

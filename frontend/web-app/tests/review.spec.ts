@@ -211,6 +211,20 @@ for (const [name, path] of [["review page", "/review/doc-1"], ["document page", 
             await expect(note).toHaveCount(0);
         }
     });
+
+    test(`the ${name} says when the vendor's name comes from the top of the page`, async ({ page, api }) => {
+        const note = page.getByText("No label names the vendor: this name stands at the top of the page");
+        const routing = { review_required: false, decision: "straight_through", document_reasons: [], field_reasons: {}, classification_threshold: 0.6, field_threshold: 0.5 };
+        for (const [extra, shown] of [[{ vendor_settled_by_letterhead: true }, 1], [{ vendor_settled_by_letterhead: false }, 0], [{}, 0]] as const) {
+            const current = run({ routing: { ...routing, ...extra } });
+            api.on(`GET ${DOC}`, ok({ document: document(), run: current, stages: [], prediction: null }))
+                .on(`GET ${DOC}/results`, ok(results({ run: current, fields: [field("vendor_name"), field("iban")] })))
+                .on(`GET ${DOC}/pages`, ok([documentPage(1)])).on("GET /document-types", ok({ invoice: [] })).on(`GET ${DOC}/pages/1/image`, image);
+            await page.goto(path);
+            await expect(page.getByText("vendor_name").first()).toBeVisible();
+            await expect(note).toHaveCount(shown);
+        }
+    });
 }
 
 test("cancelling a correction forgets what was typed", async ({ page, api }) => {

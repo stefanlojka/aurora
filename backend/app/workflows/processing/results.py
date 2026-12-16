@@ -24,7 +24,13 @@ from app.workflows.models import (
     StageExecution,
     ValidationResult,
 )
-from app.workflows.processing.routing import VENDOR_UNLABELLED, Routing, day_first_is_certain, route
+from app.workflows.processing.routing import (
+    VENDOR_UNLABELLED,
+    Routing,
+    day_first_fits,
+    day_first_is_certain,
+    route,
+)
 from app.workflows.processing.stages import StageTicket, enqueue, fenced_stage, finish_stage
 from app.workflows.schemas import fields_for
 
@@ -104,6 +110,10 @@ def complete_inference(
         # The day of the upload, so that processing it again later gives the same answer.
         only_day_first_is_possible=not output.shows_month_first
         and day_first_is_certain(cls.label, output.fields, document.created_at.date()),
+        day_first_fits_terms=day_first_fits(
+            cls.label, output.fields, document.created_at.date(), output.payment_days),
+        vendor_in_letterhead=output.vendor_in_letterhead
+        and not _known_with_another_iban(session, document, output),
         supplier_approvals=_supplier_approvals(session, document, output),
         ocr_checks_skipped=output.ocr_checks_skipped,
     )
@@ -137,6 +147,18 @@ def _supplier_approvals(session: Session, document: Document, output: InferenceO
         return 0
     return session.scalar(
         select(func.aurora_supplier_approvals(document.id, vendor.value, iban.value))) or 0
+
+
+def _known_with_another_iban(session: Session, document: Document, output: InferenceOutput) -> bool:
+    """Whether people approved invoices of this vendor in the document's group, but none with this
+    IBAN, or with none if this one has none. The vendor is then questioned wherever the name stands:
+    that is how invoice fraud looks."""
+    fields = {f.name: f for f in output.fields}
+    vendor, iban = fields.get("vendor_name"), fields.get("iban")
+    if vendor is None or not vendor.value or VENDOR_UNLABELLED not in vendor.review_hints:
+        return False
+    return bool(session.scalar(select(func.aurora_supplier_iban_is_new(
+        document.id, vendor.value, iban.value if iban and iban.value else ""))))
 
 
 def _store_prediction(
@@ -239,6 +261,8 @@ def _record_decision(
             "fields_flagged": sorted(routing.field_reasons),
             "dates_settled_by_setting": sorted(routing.dates_settled_by_setting),
             "dates_settled_by_elimination": sorted(routing.dates_settled_by_elimination),
+            "dates_settled_by_terms": sorted(routing.dates_settled_by_terms),
+            "vendor_settled_by_letterhead": routing.vendor_settled_by_letterhead,
             "known_supplier_invoices": routing.known_supplier_invoices,
         },
     }

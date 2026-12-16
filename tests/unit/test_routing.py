@@ -186,3 +186,17 @@ def test_a_known_supplier_settles_nothing_else():
     assert "low confidence" in r.field_reasons["letter_date"][0]["message"]
     assert route_dates(["date_order_unknown"], supplier_approvals=2).review_required
     assert route_dates([], supplier_approvals=2).known_supplier_invoices == 0  # it had a label
+
+
+def test_a_vendor_at_the_top_is_not_questioned():
+    r = route_dates(["vendor_unlabelled"], vendor_in_letterhead=True)
+    assert not r.review_required and r.as_dict()["vendor_settled_by_letterhead"] is True
+    known = route_dates(["vendor_unlabelled"], vendor_in_letterhead=True, supplier_approvals=2)
+    assert not known.vendor_settled_by_letterhead and known.known_supplier_invoices == 2
+    assert route_dates([], vendor_in_letterhead=True).vendor_settled_by_letterhead is False  # it had a label
+
+
+def test_a_vendor_at_the_top_settles_nothing_else():
+    r = route_dates(["vendor_unlabelled", "ocr_low_confidence"], confidence=0.4, vendor_in_letterhead=True)
+    assert [x["code"] for x in r.field_reasons["letter_date"]] == ["extraction_uncertain", "field_low_confidence"]
+    assert route_dates(["date_order_unknown"], vendor_in_letterhead=True).review_required

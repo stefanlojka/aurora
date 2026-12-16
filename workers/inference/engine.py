@@ -24,7 +24,12 @@ from app.core.storage import ObjectStorage, StorageError, StorageUnreachable, oc
 from app.mlops.models import ModelVersion
 from app.workflows.contracts import BBox, ClassificationOutput, FieldOutput, InferenceOutput
 from ml import environment as ml_environment
-from ml.extraction.extractor import RuleBasedExtractor, shows_month_first
+from ml.extraction.extractor import (
+    RuleBasedExtractor,
+    is_letterhead,
+    payment_days,
+    shows_month_first,
+)
 
 log = logging.getLogger("aurora.worker.inference")
 
@@ -199,5 +204,8 @@ def infer(
         extractor_version=extractor.version,
         field_threshold=model.field_threshold,
         shows_month_first=shows_month_first(texts),
+        payment_days=payment_days(texts),
+        vendor_in_letterhead=is_letterhead(
+            texts, next((f.value for f in fields if f.name == "vendor_name"), None)),
         ocr_checks_skipped=checks_skipped,
     )

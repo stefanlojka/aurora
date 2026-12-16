@@ -61,8 +61,11 @@ export function ReasonChips({ reasons, explain = false }: { reasons: Reason[]; e
 
 /** Why a vendor without a label on the invoice isn't flagged. */
 export function KnownSupplier({ field, routing }: { field: Field; routing?: Routing | null }) {
-    if (field.name !== "vendor_name" || field.status === "corrected" || !routing?.known_supplier_invoices) return null;
-    return <Typography variant="caption" color="text.secondary" component="div">Known supplier: confirmed on {routing.known_supplier_invoices} earlier invoices with this IBAN</Typography>;
+    if (field.name !== "vendor_name" || field.status === "corrected") return null;
+    const why = routing?.known_supplier_invoices
+        ? `Known supplier: confirmed on ${routing.known_supplier_invoices} earlier invoices with this IBAN`
+        : routing?.vendor_settled_by_letterhead && "No label names the vendor: this name stands at the top of the page";
+    return why ? <Typography variant="caption" color="text.secondary" component="div">{why}</Typography> : null;
 }
 
 export function ErrorAlert({ error }: { error: unknown }) {

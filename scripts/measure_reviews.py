@@ -30,6 +30,7 @@ from app.workflows import validation  # noqa: E402
 from app.workflows.processing.routing import (  # noqa: E402
     REVIEW_HINT_MESSAGES,
     Routing,
+    day_first_fits,
     day_first_is_certain,
     route,
 )
@@ -123,7 +124,11 @@ def judge(model: LoadedModel, document: SyntheticDocument, date_order: str = "un
                     field_threshold=model.field_threshold,
                     dates_are_day_first=date_order == "day-first" and not output.shows_month_first,
                     only_day_first_is_possible=not output.shows_month_first
-                    and day_first_is_certain(label, output.fields, arrival(document, delay)))
+                    and day_first_is_certain(label, output.fields, arrival(document, delay)),
+                    day_first_fits_terms=day_first_fits(
+                        label, output.fields, arrival(document, delay), output.payment_days),
+                    # Without approved invoices, no supplier is known by another IBAN.
+                    vendor_in_letterhead=output.vendor_in_letterhead)
     wrong = wrong_fields(document.fields, values)
     return {"flagged": routing.review_required, "reasons": reasons(routing), "wrong": wrong,
             "faulty": bool(wrong) or label != document.label}
@@ -245,7 +250,8 @@ def render(result: dict) -> str:
         "found although the document has none.",
         "",
         "An unclear date has no warning when only one order is possible, for example because the document "
-        f"would otherwise be dated after it arrived. All other rows take {result['today']} as the day of "
+        "would otherwise be dated after it arrived, or when only day first fits the payment terms or a "
+        f"contract of whole years. All other rows take {result['today']} as the day of "
         "arrival, so they show this too rarely. Contracts have no date of their own and arrive on that day "
         "in every row.",
         "",

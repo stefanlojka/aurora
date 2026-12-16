@@ -2,23 +2,23 @@
 
 Written by `scripts/measure_reviews.py`. It runs the 600 synthetic **validation** documents (`synthetic-1.1.0-s42-ac3c4a39eb`) through the inference worker's code (extractor `rules-1.16.0`), the validation rules (`2026.3`) and the routing. No test split is read. What the numbers mean for the next steps is in the [plan](unnecessary-reviews.md).
 
-**208 of 600 documents (34.7%) are flagged for review. On 117 of them nothing was wrong. 15 documents have an error and no flag.**
+**137 of 600 documents (22.8%) are flagged for review. On 46 of them nothing was wrong. 15 documents have an error and no flag.**
 
 ## Flagged, and right or wrong
 
 | Documents | Total | Flagged, nothing wrong | Flagged, something wrong | Not flagged, nothing wrong | Not flagged, something wrong |
 |---|---|---|---|---|---|
-| All documents | 600 | 117 | 91 | 377 | 15 |
-| Clean | 448 | 104 | 0 | 344 | 0 |
-| With simulated OCR noise | 152 | 13 | 91 | 33 | 15 |
-| All, received 3 days after their date | 600 | 102 | 90 | 392 | 16 |
-| All, received 30 days after their date | 600 | 102 | 90 | 392 | 16 |
-| All, received 90 days after their date | 600 | 108 | 91 | 386 | 15 |
-| All, with `AURORA_DATE_ORDER=day-first` | 600 | 67 | 90 | 427 | 16 |
+| All documents | 600 | 46 | 91 | 448 | 15 |
+| Clean | 448 | 42 | 0 | 406 | 0 |
+| With simulated OCR noise | 152 | 4 | 91 | 42 | 15 |
+| All, received 3 days after their date | 600 | 31 | 90 | 463 | 16 |
+| All, received 30 days after their date | 600 | 31 | 90 | 463 | 16 |
+| All, received 90 days after their date | 600 | 37 | 91 | 457 | 15 |
+| All, with `AURORA_DATE_ORDER=day-first` | 600 | 7 | 90 | 487 | 16 |
 
 "Something wrong" means a wrong document type, or a field whose value is wrong, missing or found although the document has none.
 
-An unclear date has no warning when only one order is possible, for example because the document would otherwise be dated after it arrived. All other rows take 2026-11-30 as the day of arrival, so they show this too rarely. Contracts have no date of their own and arrive on that day in every row.
+An unclear date has no warning when only one order is possible, for example because the document would otherwise be dated after it arrived, or when only day first fits the payment terms or a contract of whole years. All other rows take 2026-11-30 as the day of arrival, so they show this too rarely. Contracts have no date of their own and arrive on that day in every row.
 
 The last row is what the setting would change on these documents, which are all day first. It is off by default, and all other numbers here are without it.
 
@@ -26,10 +26,8 @@ The last row is what the setting would change on these documents, which are all 
 
 | Reasons on the document | Documents |
 |---|---|
-| `date_order_unknown` | 58 |
-| `vendor_unlabelled` | 54 |
-| `date_order_unknown` + `vendor_unlabelled` | 4 |
-| `validation_error` + `vendor_unlabelled` | 1 |
+| `date_order_unknown` | 45 |
+| `validation_error` | 1 |
 
 ## Every reason
 
@@ -37,10 +35,9 @@ A document can have several. The last two columns count the flagged fields thems
 
 | Reason | Documents, nothing wrong | Documents, something wrong | Flagged field right | Flagged field wrong or missing |
 |---|---|---|---|---|
-| `vendor_unlabelled` | 59 | 18 | 74 | 3 |
-| `date_order_unknown` | 62 | 7 | 75 | 0 |
 | `validation_error` | 1 | 64 | 1 | 78 |
 | `field_missing` | 0 | 58 | 0 | 70 |
+| `date_order_unknown` | 45 | 7 | 55 | 0 |
 | `field_likely_missed` | 0 | 21 | 0 | 22 |
 | `validation_warning` | 0 | 15 | 0 | 16 |
 | `amount_unclear` | 0 | 6 | 5 | 1 |

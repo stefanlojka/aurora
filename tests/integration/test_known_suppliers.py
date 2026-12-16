@@ -1,5 +1,6 @@
 """A vendor without a label on the invoice isn't flagged once people have approved two earlier
-invoices with the same name and the same valid IBAN (docs/evaluation/unnecessary-reviews.md).
+invoices with the same name and the same valid IBAN, or when the name stands at the top of the page
+and isn't known with another IBAN (docs/evaluation/unnecessary-reviews.md).
 
 The inference stage runs here as the worker's restricted role, which can't read those approvals.
 """
@@ -34,6 +35,7 @@ IBAN = "SE4550000000058398257466"
 OTHER_IBAN = "GB82WEST12345698765432"
 INVALID_IBAN = "SE4650000000058398257466"
 CALL = "SELECT aurora_supplier_approvals(gen_random_uuid(), 'a', 'b')"
+CALL_IBAN = "SELECT aurora_supplier_iban_is_new(gen_random_uuid(), 'a', 'b')"
 
 
 @pytest.fixture
@@ -47,15 +49,18 @@ def worker(database, monkeypatch):
 
 @pytest.fixture
 def receive(client, auth, production_model, worker):
-    """Upload and process an invoice with the vendor in its letterhead; returns the document's id."""
+    """Upload and process an invoice; returns the document's id. Its vendor stands below the dates, or
+    at the top."""
     numbers = itertools.count(1001)
 
-    def make(vendor="Nordvik Bygg AB", iban=IBAN, group="finance", labelled=False) -> str:
+    def make(vendor="Nordvik Bygg AB", iban=IBAN, group="finance", labelled=False, top=False) -> str:
         pdf = io.BytesIO()
         page = canvas.Canvas(pdf)
+        name = f"Vendor: {vendor}" if labelled else vendor
         for i, line in enumerate((
-                "INVOICE", f"Vendor: {vendor}" if labelled else vendor, f"Invoice number: INV-{next(numbers)}",
-                "Invoice date: 2026-12-01", "Due date: 2026-12-31", "Bill to: Lakeside County",
+                "INVOICE", *([name] if top else []), f"Invoice number: INV-{next(numbers)}",
+                "Invoice date: 2026-12-01", "Due date: 2026-12-31", *([] if top else [name]),
+                "Bill to: Lakeside County",
                 "Description Quantity Price", "Subtotal: 800.00 EUR", "Total amount due: 870.74 EUR",
                 f"IBAN: {iban}" if iban else "Payment by card")):
             page.drawString(60, 780 - 22 * i, line)
@@ -183,6 +188,51 @@ def test_an_approval_that_no_longer_counts(client, auth, receive, reprocess, app
     assert vendor(receive()) == (True, 0)
 
 
+def letterhead(session, doc_id: str) -> bool:
+    event = session.scalar(select(AuditEvent).where(
+        AuditEvent.action == "routing.decided", AuditEvent.resource_id == doc_id))
+    return event.details["vendor_settled_by_letterhead"]
+
+
+def test_a_name_at_the_top_is_not_questioned(receive, approve, vendor, session):
+    first = receive(top=True)
+    assert vendor(first) == (False, 0) and letterhead(session, first)
+    approve(first)
+    again = receive(top=True)
+    assert vendor(again) == (False, 0) and letterhead(session, again)
+    approve(again)
+    known = receive(top=True)
+    assert vendor(known) == (False, 2) and not letterhead(session, known)  # the stronger reason is given
+
+
+@pytest.mark.parametrize("iban", [OTHER_IBAN, INVALID_IBAN, None])
+def test_a_known_supplier_with_a_new_iban_is_questioned_at_the_top_too(receive, approve, vendor, session, iban):
+    approve(receive())  # one approved invoice is enough to know the name
+    changed = receive(top=True, iban=iban, vendor="NORDVIK  Bygg AB")
+    assert vendor(changed) == (True, 0) and not letterhead(session, changed)
+
+
+def test_a_new_iban_is_known_once_approved(receive, approve, vendor):
+    approve(receive())
+    changed = receive(top=True, iban=OTHER_IBAN)
+    assert vendor(changed) == (True, 0)
+    approve(changed)
+    assert vendor(receive(top=True, iban=OTHER_IBAN)) == (False, 0)
+    assert vendor(receive(top=True)) == (False, 0)
+
+
+def test_a_supplier_without_an_iban_stays_the_same_supplier(receive, approve, vendor):
+    approve(receive(iban=None))
+    assert vendor(receive(top=True, iban=None)) == (False, 0)
+    assert vendor(receive(top=True)) == (True, 0)  # now it has one
+
+
+@pytest.mark.parametrize("other", [{"group": "social-services"}, {"vendor": "Nordvik Media AB"}])
+def test_other_suppliers_and_departments_do_not_make_an_iban_new(receive, approve, vendor, other):
+    approve(receive())
+    assert vendor(receive(top=True, iban=OTHER_IBAN, **other)) == (False, 0)
+
+
 def test_a_document_does_not_vouch_for_itself(receive, reprocess, approve, vendor):
     approve(receive())
     doc_id = approve(receive())
@@ -194,23 +244,28 @@ def test_the_worker_learns_a_number_and_nothing_else(receive, approve, worker):
     approve(receive())
     with worker() as s:
         assert s.scalar(text(CALL)) == 0
+        assert s.scalar(text(CALL_IBAN)) is False
     with worker() as s, pytest.raises(ProgrammingError, match="permission denied"):
         s.execute(text("SELECT fields FROM approved_results"))
 
 
 def test_nobody_else_may_ask_also_after_a_restore(database):
     """A restored function is open to everyone until `init` has set the rights."""
+    functions = {db_roles.SUPPLIER_APPROVALS: CALL, db_roles.SUPPLIER_IBAN_IS_NEW: CALL_IBAN}
     with get_engine().begin() as conn:
-        conn.execute(text(f"GRANT EXECUTE ON FUNCTION {db_roles.SUPPLIER_APPROVALS} TO PUBLIC"))
+        for function in functions:
+            conn.execute(text(f"GRANT EXECUTE ON FUNCTION {function} TO PUBLIC"))
     for grants in (db_roles.OCR_GRANTS, db_roles.MAINTENANCE_GRANTS, db_roles.API_GRANTS, {}):
-        with connected_as(database, "aurora_ocr_test", grants) as factory, factory() as s, \
-                pytest.raises(ProgrammingError, match="permission denied"):
-            s.execute(text(CALL))
+        with connected_as(database, "aurora_ocr_test", grants) as factory:
+            for call in functions.values():
+                with factory() as s, pytest.raises(ProgrammingError, match="permission denied"):
+                    s.execute(text(call))
 
 
 def test_the_function_cannot_be_led_to_other_tables(database):
     """It runs with its owner's rights, so a caller's own tables and operators must not count."""
     with get_engine().connect() as conn:
-        row = conn.execute(text("SELECT prosecdef, proconfig FROM pg_proc "
-                                "WHERE proname = 'aurora_supplier_approvals'")).one()
-    assert row.prosecdef and row.proconfig == ["search_path=pg_catalog, pg_temp"]
+        rows = conn.execute(text("SELECT prosecdef, proconfig FROM pg_proc "
+                                 "WHERE proname LIKE 'aurora_supplier_%'")).all()
+    assert len(rows) == 2
+    assert all(r.prosecdef and r.proconfig == ["search_path=pg_catalog, pg_temp"] for r in rows)

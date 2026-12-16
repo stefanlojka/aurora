@@ -65,6 +65,8 @@ export interface Routing {
     field_threshold: number;
     /** Missing in runs from before 2026-12-14. */
     known_supplier_invoices?: number;
+    /** Missing in runs from before 2026-12-16. */
+    vendor_settled_by_letterhead?: boolean;
 }
 
 export interface Run {

@@ -93,6 +93,22 @@ def test_the_worker_reports_a_month_first_date_on_any_page():
     assert shown(TEXT, "Invoice date 03/04/2026", "Printed 04/18/2026") is True
 
 
+def test_the_worker_reports_payment_days_and_a_vendor_at_the_top():
+    class Invoice(FakeClassifier):
+        def predict(self, text):
+            _, *rest = super().predict(text)
+            return ("invoice", *rest)
+
+    model = LoadedModel("id", "m", "1", "d", 0.9, 0.5, Invoice())
+
+    def told(text):
+        out = infer(model, [(1, text, 0.9)], FakeStorage(None), "doc", "run")
+        return out.payment_days, out.vendor_in_letterhead
+
+    assert told("Nordvik Bygg AB\nINVOICE\nInvoice number: INV-4711\nPayment terms: 45 days net") == (45, True)
+    assert told("INVOICE\nInvoice number: INV-4711\nTotal: 5.00 EUR\nNordvik Bygg AB") == (None, False)
+
+
 def test_a_name_the_second_reading_reads_differently_is_flagged_with_what_it_read():
     class Certificate:
         def predict(self, text):

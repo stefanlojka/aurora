@@ -647,6 +647,33 @@ def shows_month_first(pages: list[str]) -> bool:
                    for m in regex.finditer(t)))
 
 
+_PAYMENT_DAYS = re.compile(r"\b(\d{1,3})\s+days\s+net\b|\bnet\s+(\d{1,3})\s+days\b|"
+                           r"\bwithin\s+(\d{1,3})\s+days\b", re.IGNORECASE)
+
+
+def payment_days(pages: list[str]) -> int | None:
+    """The days an invoice gives for paying it ("45 days net"), or None when it names none or
+    different ones. Not used to read a value: the routing compares it with the dates."""
+    found = {int(next(filter(None, m.groups()))) for t in pages for m in _PAYMENT_DAYS.finditer(t)}
+    return found.pop() if len(found) == 1 else None
+
+
+_COMPANY_LINE = re.compile(rf"^(?![^\n]*:)(?P<v>[^\n]{{3,80}}?\b(?:{COMPANY_FORMS}))\.?[^\S\n]*$", re.MULTILINE)
+
+
+def is_letterhead(pages: list[str], name: str | None) -> bool:
+    """Whether a company stands alone on one of the first three lines of the document, where an
+    invoice names its sender. Not when another company has a line of its own, which could be the
+    sender, with the customer's address at the top, or when the name starts with a stray mark.
+    Not used to read a name: the routing asks less about such a vendor."""
+    if not name or not name[0].isalnum():
+        return False
+    lines = [line for line in pages[0].splitlines() if line.strip()][:3] if pages else []
+    key = _name_key(name)
+    return (any(_name_key(line) == key for line in lines)
+            and all(_name_key(m["v"]) == key for t in pages for m in _COMPANY_LINE.finditer(t)))
+
+
 def _month_first_range(a: str, b: str) -> bool:
     """"05/06/20 - 06/01/20" ends before it starts, unless the month comes first."""
     raw = [p.expand_short_year(d) for d in (a, b)]

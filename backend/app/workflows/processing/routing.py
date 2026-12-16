@@ -8,7 +8,7 @@ attention.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from app.workflows import validation
 from app.workflows.contracts import ClassificationOutput, FieldOutput
@@ -27,6 +27,10 @@ class Routing:
     dates_settled_by_setting: list[str] = field(default_factory=list)
     # Dates left unflagged because only day first is possible (day_first_is_certain).
     dates_settled_by_elimination: list[str] = field(default_factory=list)
+    # Dates left unflagged because only day first fits the document's terms (day_first_fits).
+    dates_settled_by_terms: list[str] = field(default_factory=list)
+    # The vendor was left unflagged because the name stands at the top of the document.
+    vendor_settled_by_letterhead: bool = False
     # The approved invoices because of which the vendor was left unflagged; 0 if that isn't why.
     known_supplier_invoices: int = 0
 
@@ -40,6 +44,8 @@ class Routing:
             "field_threshold": self.field_threshold,
             "dates_settled_by_setting": self.dates_settled_by_setting,
             "dates_settled_by_elimination": self.dates_settled_by_elimination,
+            "dates_settled_by_terms": self.dates_settled_by_terms,
+            "vendor_settled_by_letterhead": self.vendor_settled_by_letterhead,
             "known_supplier_invoices": self.known_supplier_invoices,
         }
 
@@ -122,20 +128,53 @@ def _month_first(value: str | None) -> str | None:
     return parsed.replace(month=parsed.day, day=parsed.month).isoformat()
 
 
+def _is_impossible(label: str, values: dict[str, str | None], received: date) -> bool:
+    return any(not o.passed and o.rule_id in IMPOSSIBLE_DATES
+               for o in validation.validate(label, values, received))
+
+
+def _read_both_ways(fields: list[FieldOutput]) -> tuple[dict[str, str | None], dict[str, str | None]]:
+    """The values as the extractor read them, day first, and with the unclear dates month first."""
+    return ({f.name: f.value for f in fields},
+            {f.name: _month_first(f.value) if DATE_ORDER_UNKNOWN in f.review_hints else f.value
+             for f in fields})
+
+
 def day_first_is_certain(label: str, fields: list[FieldOutput], received: date) -> bool:
     """Whether the document's unclear dates can only be day first, as the extractor read them: month
     first, it would be due before it was issued, for example, or dated after the day it was received.
 
     One document is taken to write all its dates alike. If day first is impossible too, nothing is
     certain. If only month first is possible, the values are wrong, so the warning must stay."""
-    def impossible(values: dict[str, str | None]) -> bool:
-        return any(not o.passed and o.rule_id in IMPOSSIBLE_DATES
-                   for o in validation.validate(label, values, received))
-
     if not any(DATE_ORDER_UNKNOWN in f.review_hints for f in fields):
         return False
-    return not impossible({f.name: f.value for f in fields}) and impossible(
-        {f.name: _month_first(f.value) if DATE_ORDER_UNKNOWN in f.review_hints else f.value for f in fields})
+    day_first, month_first = _read_both_ways(fields)
+    return not _is_impossible(label, day_first, received) and _is_impossible(label, month_first, received)
+
+
+def _whole_years(start: date, end: date) -> bool:
+    """Whether a period ends on its start's anniversary or the day before, up to ten years later."""
+    return any((end + timedelta(days=extra)).timetuple()[1:3] == start.timetuple()[1:3]
+               and 1 <= (end + timedelta(days=extra)).year - start.year <= 10 for extra in (0, 1))
+
+
+def day_first_fits(label: str, fields: list[FieldOutput], received: date, payment_days: int | None) -> bool:
+    """Whether the document's unclear dates fit its own terms day first, but not month first: an
+    invoice is due exactly `payment_days` after its date, or a contract runs for whole years.
+
+    Both dates take part, so nothing else on the document is settled by them. It's strong evidence
+    and no proof: an American document could fit by chance."""
+    def fits(values: dict[str, str | None]) -> bool:
+        first, last = ("invoice_date", "due_date") if label == "invoice" else ("start_date", "end_date")
+        start, end = (validation.parse_date(values.get(name)) for name in (first, last))
+        if start is None or end is None:
+            return False
+        if label == "invoice":
+            return payment_days is not None and (end - start).days == payment_days
+        return label == "contract" and _whole_years(start, end)
+
+    day_first, month_first = _read_both_ways(fields)
+    return fits(day_first) and not fits(month_first) and not _is_impossible(label, day_first, received)
 
 
 def route(
@@ -147,12 +186,17 @@ def route(
     field_threshold: float,
     dates_are_day_first: bool = False,
     only_day_first_is_possible: bool = False,
+    day_first_fits_terms: bool = False,
+    vendor_in_letterhead: bool = False,
     supplier_approvals: int = 0,
     ocr_checks_skipped: bool = False,
 ) -> Routing:
     """`dates_are_day_first`: unclear dates need no review, because the operator says so and the
     document shows nothing else. The extractor reads them day first already.
     `only_day_first_is_possible`: they need none either, because of `day_first_is_certain`.
+    `day_first_fits_terms`: nor then, because of `day_first_fits`.
+    `vendor_in_letterhead`: a vendor without a label needs none, because the name stands at the top
+    and no approved invoice of this name has another IBAN.
     `supplier_approvals`: the earlier invoices with this vendor and IBAN that people approved."""
     routing = Routing(
         review_required=False,
@@ -201,8 +245,14 @@ def route(
             if hint == DATE_ORDER_UNKNOWN and only_day_first_is_possible:
                 routing.dates_settled_by_elimination.append(spec.name)
                 continue
+            if hint == DATE_ORDER_UNKNOWN and day_first_fits_terms:
+                routing.dates_settled_by_terms.append(spec.name)
+                continue
             if hint == VENDOR_UNLABELLED and supplier_approvals >= KNOWN_SUPPLIER_INVOICES:
                 routing.known_supplier_invoices = supplier_approvals
+                continue
+            if hint == VENDOR_UNLABELLED and vendor_in_letterhead:
+                routing.vendor_settled_by_letterhead = True
                 continue
             add(spec.name, "extraction_uncertain", _hint_message(hint, out))
         if out.confidence is not None and out.confidence < field_threshold:

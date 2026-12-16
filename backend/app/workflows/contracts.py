@@ -71,5 +71,9 @@ class InferenceOutput(BaseModel):
     field_threshold: float
     # Something on the document puts the month first. AURORA_DATE_ORDER doesn't apply to it.
     shows_month_first: bool = False
+    # The days the document gives for paying it, to compare with its dates.
+    payment_days: int | None = None
+    # The vendor's name stands at the top of the document, where an invoice names its sender.
+    vendor_in_letterhead: bool = False
     # The OCR's word confidences, positions and second reading were missing or damaged.
     ocr_checks_skipped: bool = False

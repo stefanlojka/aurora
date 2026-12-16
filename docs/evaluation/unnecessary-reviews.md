@@ -1,6 +1,6 @@
 # Fewer unnecessary reviews (planned)
 
-**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Step 3 is built. Step 4 is measured. Step 5 was added and built on 2026-12-16, and so was a warning for [errors nobody was warned about](#the-other-side-errors-nobody-is-warned-about-built-2026-12-16). Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
+**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Step 3 is built. Step 4 is measured. Steps 5 and 6 were added and built on 2026-12-16, and so was a warning for [errors nobody was warned about](#the-other-side-errors-nobody-is-warned-about-built-2026-12-16). Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
 
 A review is *unnecessary* here when a document is flagged although its type and every field are right. By default a person approves every document anyway (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH=false`). What can be saved is confirming flagged fields that are right, not opening the document.
 
@@ -134,6 +134,52 @@ Measured on validation with model 1.1.9 ([report](review-load-1.1.9.md)). How mu
 In the extra document the sender is misread, not the date.
 
 **The risk, measured on the third-party training and validation splits.** 32 US forms have 34 unclear dates, all read wrongly. Received on their date or up to 90 days later, **all 34 keep the warning**. An American document dated in the future can lose it: if all these forms arrived 30 days *before* their date, 9 of the 34 would have no warning. CUAD and FATURA have no unclear dates.
+
+### Step 6: dates that fit the terms, and vendors at the top of the page (built 2026-12-16)
+
+After step 5, the same two warnings were still behind 116 of the 117 unnecessary reviews. Two rules answer most of them. No value changes, so neither needs a new model version.
+
+**Dates.** No `date_order_unknown` warning when the document's own terms fit day first, but not month first:
+
+- an invoice is due exactly as many days after its date as it says ("45 days net"), or
+- a contract ends on an anniversary of its start, or the day before, up to ten years later.
+
+The day-first reading must also break no date rule. The routing record lists these dates as `dates_settled_by_terms`.
+
+**Vendors.** No `vendor_unlabelled` warning when the name stands alone on one of the first three lines of the document, where an invoice names its sender. The warning stays:
+
+- when people have approved invoices with this name in the same access group, but none with this IBAN. That is how invoice fraud looks. One approved invoice is enough for that, and an invoice without an IBAN counts as different too;
+- when another unlabelled company has a line of its own, because that one could be the sender;
+- when the name starts with a stray mark.
+
+The review page says why there is no question, and the routing record stores `vendor_settled_by_letterhead`. For the IBAN, the inference worker may call a second database function, which answers only yes or no ([ADR 0013](../adr/0013-deployment-hardening-and-supply-chain.md)).
+
+Measured with model 1.1.14 ([report](review-load-1.1.14.md)):
+
+| | Before | Dates | Vendors | Both |
+|---|---|---|---|---|
+| Validation (600): flagged, nothing wrong | 117 | 104 | 63 | **46** |
+| Validation: not flagged, something wrong | 15 | 15 | 15 | 15 |
+| Training (1,800): flagged, nothing wrong | 398 | 375 | 209 | **165** |
+| Training: not flagged, something wrong | 39 | 40 | 42 | **43** |
+
+The two middle columns come from a simulation, the others from the finished code. On validation, 45 documents with an unclear date are left, 27 of them with no other date to compare it with, and one with an invalid IBAN (a correct flag).
+
+**The risk, measured on the third-party training and validation splits:**
+
+| | Warnings | Gone | Of these |
+|---|---|---|---|
+| Unclear dates: 32 US forms, all read wrongly | 32 documents | 0 | |
+| Unclear dates: 277 synthetic documents rewritten with American dates, all read wrongly | 277 documents | 0 | |
+| Vendors: FATURA (invoice images) | 470 | 264 | 261 right, 3 without a label to check them |
+| Vendors: VRDU (real invoices) | 21 | 0 | 12 of the 21 are the customer or its agency |
+
+**Limits:**
+
+- The synthetic vendor savings come from one invoice layout.
+- An invoice with the *customer's* address at the top and no label beside it would lose its warning, if the sender isn't found on a line of its own. None of the documents here look like that.
+- A third rule was measured and not built: an unclear date that equals a clear one elsewhere on the page. It would have saved 6 more reviews, but on three of the American copies it removed a right warning.
+- Allowing step 5's rule on documents that write `March 4, 2026` was also left out: it would have saved 2 reviews and removed the warning on 4 VRDU documents.
 
 ## The other side: errors nobody is warned about (built 2026-12-16)
 

@@ -12,6 +12,8 @@ from ml.extraction.extractor import (
     NUMBER_CUT_OFF,
     START_IS_AGREEMENT_DATE,
     RuleBasedExtractor,
+    is_letterhead,
+    payment_days,
 )
 from ml.extraction.opening import OPENING
 
@@ -1030,3 +1032,38 @@ def test_the_place_is_only_used_where_the_text_gives_no_invoice_number():
 def test_a_contract_takes_nothing_from_an_invoice_label():
     page = _placed(*INVOICE_LABELS, ("1234567-2", 0.65, 0.05))
     assert _contract_number(page).value is None
+
+
+@pytest.mark.parametrize(("text", "days"), [
+    ("Payment terms: 45 days net. Late payment interest applies.", 45),
+    ("Terms: Net 30 days", 30),
+    ("Please pay within 14 days.", 14),
+    ("30 days net\nPay within 30 days", 30),
+    ("30 days net, 2% discount within 10 days", None),  # which one counts isn't clear
+    ("Net 250.00 EUR", None),
+    ("Delivery took 12 days", None),
+    ("", None),
+])
+def test_the_days_an_invoice_gives_for_paying(text, days):
+    assert payment_days([text]) == days
+
+
+@pytest.mark.parametrize(("text", "name", "expected"), [
+    ("Solberg Print & Media GmbH\nSkolgatan 85\nINVOICE", "Solberg Print & Media GmbH", True),
+    ("\n\nINVOICE\n 4711\nAcme  Inc.\nMain Street 1", "Acme Inc", True),
+    ("INVOICE\nNumber 1\nDate 2\nAcme Inc", "Acme Inc", False),  # the fourth line
+    ("Acme Inc INVOICE", "Acme Inc", False),  # not alone on its line
+    ("Acme Inc\nINVOICE\nRemit to:\nNordvik Bygg AB", "Acme Inc", False),  # either could be the sender
+    ("Acme Inc\nINVOICE\nBill to: Nordvik Bygg AB\nACME INC", "Acme Inc", True),
+    ("> Yoder LLC\nINVOICE", "> Yoder LLC", False),
+    ("INVOICE", None, False),
+    ("", "Acme Inc", False),
+])
+def test_a_company_at_the_top_of_an_invoice(text, name, expected):
+    assert is_letterhead([text], name) is expected
+    assert not is_letterhead([], name)
+
+
+def test_only_the_first_page_has_a_letterhead():
+    assert not is_letterhead(["INVOICE", "Acme Inc"], "Acme Inc")
+    assert not is_letterhead(["Acme Inc\nINVOICE", "Nordvik Bygg AB"], "Acme Inc")
