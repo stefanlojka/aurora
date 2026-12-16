@@ -38,9 +38,13 @@ SHORTER = {
 
 OVERRIDE = """
 services:
+  certs:
+    entrypoint: ["true"]
   prometheus:
     ports: !reset []
-    volumes: ["{work}/monitoring/prometheus:/etc/prometheus:ro"]
+    volumes:
+      - "{work}/monitoring/prometheus:/etc/prometheus:ro"
+      - "{work}/trusted:/certs:ro"  # in place of the volume from `certs`
     depends_on: [mail]
   grafana:
     ports: !reset []
@@ -111,7 +115,10 @@ class Mail(socketserver.StreamRequestHandler):
                 self.say("250 ok")
 
 for port in (8000, 9101, 9102, 9103, 9104):
-    threading.Thread(target=http.server.ThreadingHTTPServer(("", port), Metrics).serve_forever).start()
+    server = http.server.ThreadingHTTPServer(("", port), Metrics)
+    if port == 8000:  # the API
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever).start()
 socketserver.ThreadingTCPServer(("", 2525), Mail).serve_forever()
 '''
 
@@ -146,8 +153,10 @@ def prepare() -> None:
     subprocess.run(  # noqa: S603
         ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",  # noqa: S607
          "-nodes", "-days", "1", "-subj", "/CN=mail.aurora.test", "-addext",
-         "subjectAltName=DNS:mail.aurora.test", "-keyout", str(WORK / "key.pem"),
+         "subjectAltName=DNS:mail.aurora.test,DNS:api", "-keyout", str(WORK / "key.pem"),
          "-out", str(WORK / "cert.pem")], check=True, capture_output=True)
+    (WORK / "trusted").mkdir()
+    shutil.copy(WORK / "cert.pem", WORK / "trusted" / "ca.pem")
     (WORK / "key.pem").chmod(0o644)  # read by another user in the container; made for this check
 
 

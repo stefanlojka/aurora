@@ -12,14 +12,11 @@ help: ## List commands
 env: ## Create .env with freshly generated secrets (never overwrites)
 	./scripts/init-env.sh
 
-dev-cert: ## Self-signed certificate for local HTTPS on :8443 (restart web to use it)
-	./scripts/make-dev-cert.sh
-
 up: ## Build and start the full stack; waits until healthy (first run trains the bootstrap model)
 	$(COMPOSE) up -d --build --wait --wait-timeout 600 --remove-orphans
 	@./scripts/ca-certificate.sh
-	@echo "Web UI:      http://localhost:8080   (demo users: see README; password: grep DEMO_PASSWORD .env)"
-	@echo "API docs:    http://localhost:8000/api/v1/docs"
+	@echo "Web UI:      https://localhost:8443  (a warning at first: see the runbook, HTTPS; demo users: see README; password: grep DEMO_PASSWORD .env)"
+	@echo "API docs:    https://localhost:8443/api/v1/docs"
 	@echo "Grafana:     http://localhost:3000   Prometheus: http://localhost:9090"
 	@grep -q "^AURORA_BACKUP_PUBLIC_KEY=." .env || echo "Backups:     off; switch them on with: make backup-key"
 
@@ -158,4 +155,4 @@ fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/mode
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env dev-cert up down reset ps logs demo backup backup-key install lock infra lint test failure-test e2e web-test web-build samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval
+.PHONY: help env up down reset ps logs demo backup backup-key install lock infra lint test failure-test e2e web-test web-build samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval

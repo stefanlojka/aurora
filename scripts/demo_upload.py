@@ -1,6 +1,6 @@
 """Upload every valid sample document through the public API and print the outcome.
 
-    make demo        (or: python scripts/demo_upload.py [--base-url http://localhost:8080])
+    make demo        (or: python scripts/demo_upload.py [--base-url https://localhost:8443])
 
 Signs in as the demo reviewer with AURORA_DEMO_PASSWORD from the environment or .env.
 Already-uploaded samples are reported as duplicates (uploads are de-duplicated by hash).
@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -19,6 +20,7 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+CA = ROOT / "artifacts" / "internal-ca.pem"  # `make up` leaves it there
 GROUPS = {"application": "social-services", "medical_certificate": "social-services"}
 DONE = {"IN_REVIEW", "APPROVED", "REJECTED", "FAILED"}
 
@@ -49,22 +51,30 @@ def call(base: str, method: str, path: str, token: str | None = None, *, json_bo
             f"--{boundary}--\r\n".encode(),
         ])
         headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
-    # Scheme is validated in main(): only http(s) base URLs are accepted.
+    # Scheme is validated in main(): only https base URLs are accepted.
     req = urllib.request.Request(base + "/api/v1" + path, data=data, method=method, headers=headers)  # noqa: S310
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310
+        with urllib.request.urlopen(req, timeout=30, context=tls()) as resp:  # noqa: S310
             return resp.status, json.loads(resp.read() or b"null")
     except urllib.error.HTTPError as exc:
         return exc.code, json.loads(exc.read() or b"null")
 
 
+def tls() -> ssl.SSLContext:
+    """Accepts the authorities this computer knows, and AURORA's own."""
+    context = ssl.create_default_context()
+    if CA.exists():
+        context.load_verify_locations(CA)
+    return context
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--base-url", default="http://localhost:8080")
+    parser.add_argument("--base-url", default="https://localhost:8443")
     args = parser.parse_args()
-    if urllib.parse.urlsplit(args.base_url).scheme not in {"http", "https"}:
-        raise SystemExit("--base-url must be an http(s) URL")
+    if urllib.parse.urlsplit(args.base_url).scheme != "https":
+        raise SystemExit("--base-url must be an https URL: the API answers only over HTTPS")
     status, body = call(args.base_url, "POST", "/auth/token",
                         json_body={"email": "reviewer@aurora.example", "password": demo_password()})
     if status != 200:

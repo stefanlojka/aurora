@@ -10,7 +10,8 @@ import uuid
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.exc import OperationalError
 
 from app.api.routers import admin, auth, documents, integration, models, review, system
@@ -25,6 +26,12 @@ log = logging.getLogger("aurora.api")
 API_PREFIX = "/api/v1"
 # A request id goes into the logs and the audit trail, so a client can't write just anything there.
 REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+# The documentation page runs scripts from another website, at the same address as the app. `sandbox`
+# gives it an origin of its own, so it can't read the app's sign-in token, and it may contact nobody.
+DOCS_POLICY = (
+    "sandbox allow-scripts; default-src 'none'; script-src https://cdn.jsdelivr.net 'unsafe-inline'; "
+    "style-src https://cdn.jsdelivr.net 'unsafe-inline'; img-src data:; frame-ancestors 'none'; "
+    "base-uri 'none'; form-action 'none'")
 # Anybody can send any method, and each new label value is a new time series for good.
 METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
@@ -51,9 +58,18 @@ def create_app() -> FastAPI:
             "validation, human review and an integration API for approved results."
         ),
         openapi_url=f"{API_PREFIX}/openapi.json",
-        docs_url=f"{API_PREFIX}/docs",
+        docs_url=None,  # below
         redoc_url=None,
     )
+
+    @app.get(f"{API_PREFIX}/docs", include_in_schema=False)
+    def docs() -> HTMLResponse:
+        page = get_swagger_ui_html(
+            openapi_url="", title=app.title, swagger_favicon_url="data:,",
+            swagger_ui_parameters={"spec": app.openapi(), "supportedSubmitMethods": []})
+        page.headers["Content-Security-Policy"] = DOCS_POLICY
+        return page
+
     @app.middleware("http")
     async def observe(request: Request, call_next):
         rid = request.headers.get("X-Request-ID", "")

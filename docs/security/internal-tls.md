@@ -1,10 +1,10 @@
 # Encrypted connections between the services
 
-**Status: steps 1 and 2 of 4 built (2026-12-16).** The main steps were tried in throwaway containers ([results](#what-the-trial-showed)).
+**Status: steps 1 to 3 of 4 built (2026-12-16).** The main steps were tried in throwaway containers ([results](#what-the-trial-showed)).
 
 ## The gap
 
-HTTPS ends at the web server. Behind it, everything crosses Docker's networks unencrypted: database passwords, extracted values, sign-in tokens and whole documents. No service checks either that it talks to the real database or storage.
+Before this, HTTPS was optional and ended at the web server. Behind it, everything crossed Docker's networks unencrypted: database passwords, extracted values, sign-in tokens and whole documents. No service checked either that it talked to the real database or storage.
 
 **What encryption adds here.** On one machine the gain is small. Reading that traffic needs administrator rights in Docker's virtual machine, and whoever has those can read the data itself. It matters once services run on several machines, or where a rule demands encryption in transit. It doesn't protect stored data: on this Mac FileVault does, and encryption of the volumes stays a separate open item.
 
@@ -33,7 +33,7 @@ Each is useful alone, with its own tests and commit.
    - The tests on the Mac need `https://localhost:9000` and a copy of the CA's certificate, which `make infra` puts in `artifacts/`.
 3. **The API,** for the web server and Prometheus.
    - Files: `docker-compose.yml`, `scripts/start-api.sh`, `infrastructure/docker/nginx/app.conf`, the Prometheus configuration, `scripts/check-web-tls.sh`, `tests/failures/stack.py`, the README.
-   - **To decide then:** `http://localhost:8000` would become HTTPS with a certificate that browsers don't know. Proposal: no longer publish that port and use `http://localhost:8080/api/…`, which already reaches the same API.
+   - **Decided 2026-12-16 by the user:** the API answers only over HTTPS. So the web server always serves HTTPS too, port 8000 is no longer published, and port 8080 only sends browsers on ([runbook](../operations/runbook.md#https)).
 4. **Expiry.** An alert 30 days before a certificate ends, for a system that nobody restarts for a year.
 
 **Left out:** the workers' metrics and Grafana's connection to Prometheus. They carry counts and times, no document data and no passwords.

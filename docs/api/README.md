@@ -2,8 +2,10 @@
 
 The contract of record is the generated OpenAPI document:
 
-- Interactive: `http://localhost:8000/api/v1/docs`
+- To read: `https://localhost:8443/api/v1/docs`
 - Machine-readable: `GET /api/v1/openapi.json`
+
+The API answers only over HTTPS ([certificate](../operations/runbook.md#https)). Over HTTP it gives **403** and no data, whatever the request.
 
 This page explains the parts the schema does not capture well: authentication, authorization semantics, errors and the integration contract.
 

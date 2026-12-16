@@ -105,7 +105,7 @@ class Settings(BaseSettings):
     # company account may, while company sign-in is on.
     password_sign_in: Literal["all", "admins", "none"] = "all"  # noqa: S105 - not a password
     # Comma-separated list of allowed browser origins.
-    cors_origins: str = "http://localhost:5173,http://localhost:8080"
+    cors_origins: str = "http://localhost:5173,https://localhost:8443"
 
     # --- Upload validation ---------------------------------------------------
     max_upload_bytes: int = 15 * 1024 * 1024

@@ -96,28 +96,38 @@ Turning `AURORA_AUTO_APPROVE_STRAIGHT_THROUGH` on or off needs a `make up`, not 
 
 **Upgrading to encrypted connections (2026-12-16).** One `make up` after a backup changes everything over: it makes the certificates, then restarts the database, the storage and every service that uses them. The data stays. Make the backup before `git pull`: afterwards `make backup` speaks to the storage over HTTPS, which the old one doesn't offer. In the `demo` and `production` profiles, storage somewhere else must have an `https://` address too.
 
+Afterwards AURORA is at **https://localhost:8443**, with a [warning at first](#https). Programs that called `http://localhost:8000` or `http://localhost:8080/api` must use `https://localhost:8443/api` and know the CA. For a company sign-in, change `AURORA_OIDC_REDIRECT_URL` and the address registered with the provider if they begin with `http://`. An `AURORA_CORS_ORIGINS` line in an old `.env` does no harm.
+
 **Networks** ([ADR 0013](../adr/0013-deployment-hardening-and-supply-chain.md)). The workers and the backup can't reach the internet, the API or Grafana. A new service needs the networks of what it calls. The first `make up` after 2026-12-15 recreates all containers for this; the data stays.
 
 **Hardened containers.** All containers except PostgreSQL run read-only with no Linux capabilities (`certs`, which runs for a second, may change a file's group) and `no-new-privileges`; only `/tmp` (256 MB, in memory) is writable. Something that must write elsewhere fails with "Read-only file system": give it a path under `/tmp`, or another `tmpfs` entry in `docker-compose.yml`.
 
 ## HTTPS
 
-The web container serves HTTPS on port 8443 when `infrastructure/tls/` holds `cert.pem` and `key.pem` (the directory is git-ignored), and then redirects HTTP on 8080 to it with a 308. Without them it serves plain HTTP on 8080. With only one of the two files it refuses to start, rather than fall back to plaintext.
+AURORA is served only over HTTPS, at https://localhost:8443. Port 8080 sends browsers there and refuses requests to the API, so that no program keeps sending its password or key unencrypted. The API has no port of its own on this computer.
 
-- **Local:** `make dev-cert` writes a self-signed certificate for `localhost` and `127.0.0.1`; then `docker compose restart web` and open https://localhost:8443. Browsers warn about it. `make dev-cert` refuses to overwrite; delete both files and restart `web` to go back to HTTP.
-- **Shared deployment:** put a certificate from a CA your users trust, with its chain, in `cert.pem`, and its key in `key.pem`. nginx runs as uid 101 in the container, so the key must be readable by that user: `chown 101 key.pem && chmod 600 key.pem`. Set `AURORA_HTTPS_PORT` if the published port isn't 8443; the redirect uses it.
+- **On this computer** the certificate comes from AURORA's own authority (CA), which a browser doesn't know, so it warns. Either accept the warning, or make your Mac trust the CA, once and only for your user:
+
+  ```bash
+  security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db artifacts/internal-ca.pem
+  ```
+
+  `make up` leaves the file there. The CA can vouch only for AURORA's servers and `localhost`, not for any website. To undo it, delete "AURORA internal CA" in the program Keychain Access. Firefox has a list of its own (Settings → Certificates).
+- **Programs** need the same file: `curl --cacert artifacts/internal-ca.pem https://localhost:8443/api/v1/…`.
+- **Shared deployment:** put a certificate from a CA your users trust, with its chain, in `infrastructure/tls/cert.pem`, and its key in `key.pem` (the directory is git-ignored), then `docker compose restart web`. It replaces the one above. nginx runs as uid 101 in the container, so the key must be readable by that user: `chown 101 key.pem && chmod 600 key.pem`. With only one of the two files the web server refuses to start. Set `AURORA_HTTPS_PORT` if the published port isn't 8443; the redirect uses it.
 - TLS 1.2 and 1.3 only, with forward secrecy. No HSTS by default: on `localhost` it would apply to every local port. For a host name of its own, set `AURORA_HSTS_SECONDS` in `.env`, first to a small number such as 300: browsers refuse plain HTTP for that name until the time is over, and you can't take it back.
-- `scripts/check-web-tls.sh` checks these modes, the headers and the limit on sign-ins against the image (CI runs it).
-- Behind the web server, the connections to the database and the object storage are encrypted too ([below](#encryption-between-the-services)). The API still talks plaintext inside the compose network.
+- `scripts/check-web-tls.sh` checks all this, the headers and the limit on sign-ins against the image (CI runs it).
+- **The API's documentation** (`/api/v1/docs`) loads its scripts from a public website, as before, so it needs the internet. It is now at the same address as the app, so the browser keeps it apart: it can't read the app's sign-in, and can't send requests ("Try it out" is gone).
+- **Not covered:** an API that a developer starts on their own machine with `uvicorn --reload` speaks HTTP, on `localhost` only.
 
 ## Encryption between the services
 
-The database and the object storage accept only encrypted connections from the network, and every service checks that it talks to the real one ([design](../security/internal-tls.md)). Nothing has to be set up: the one-shot service `certs` runs at each `make up`, makes AURORA's own certificate authority (CA) and the servers' certificates, and renews a certificate with less than a year left.
+The API, the database and the object storage accept only encrypted connections from the network, and every service checks that it talks to the real one: the web server and Prometheus for the API too ([design](../security/internal-tls.md)). Nothing has to be set up: the one-shot service `certs` runs at each `make up`, makes AURORA's own certificate authority (CA) and the servers' certificates, and renews a certificate with less than a year left.
 
 - **Where things are:** Docker volumes. `certs-ca` holds the CA's key and is mounted only by `certs`; `certs-<server>` holds one server's key; `certs-public` holds the CA's certificate, which is no secret. None is in a backup: a new installation makes its own.
-- **A server uses a renewed certificate from its next start.** The old one is valid for up to a year more, so any restart in that time does it: `docker compose restart postgres minio`.
+- **A server uses a renewed certificate from its next start.** The old one is valid for up to a year more, so any restart in that time does it: `docker compose restart postgres minio api web`.
 - **See a certificate:** `docker compose run --rm --entrypoint openssl certs x509 -in /servers/postgres/public.crt -noout -subject -dates`.
-- **Start over with a new CA**, for example when its key may have leaked: `docker compose down`, then `docker volume rm aurora_certs-ca aurora_certs-public aurora_certs-postgres aurora_certs-minio`, then `make up`. These volumes hold no data of AURORA's.
+- **Start over with a new CA**, for example when its key may have leaked: `docker compose down`, then `docker volume rm aurora_certs-ca aurora_certs-public aurora_certs-postgres aurora_certs-minio aurora_certs-api aurora_certs-web`, then `make up`. These volumes hold no data of AURORA's.
 - **Programs on this computer.** One that uses `localhost:5432` encrypts by itself (the default of PostgreSQL's library), but checks the certificate only when told to. MinIO is at https://localhost:9000, its console at https://localhost:9001. `make up` and `make infra` leave the CA's certificate in `artifacts/internal-ca.pem`; the integration tests use it, and any other S3 client takes it from `AWS_CA_BUNDLE`.
 - **"no pg_hba.conf entry … no encryption"** in a log means that a program tried to connect without encryption. "certificate verify failed" means that it doesn't know AURORA's CA: it needs the volume `certs-public` and the settings in `x-database-tls` or `x-storage-tls` in `docker-compose.yml`.
 
@@ -125,7 +135,7 @@ The database and the object storage accept only encrypted connections from the n
 
 | Check | Meaning |
 |---|---|
-| `GET :8000/health/live` | process is up |
+| `GET :8000/health/live` (HTTPS, inside the compose networks only) | process is up |
 | `GET :8000/health/ready` | database (which is also the queue) and object storage reachable (used by the compose health check) |
 | Worker heartbeat metric | each worker updates `aurora_worker_last_heartbeat_timestamp` every 15 s, independent of traffic |
 | Container health of the workers and the backup service | a worker is healthy once it has started its processes (`workers/runner.py`) and while its heartbeat is under 120 s old; the backup service while the newest backup is under 36 h old, one is being written, or there is no key (`workers/healthcheck.py`, `workers/backup/healthcheck.py`). `make up` waits for all and fails if one can't start. Docker doesn't restart an unhealthy container. See why one is unhealthy with `docker inspect --format '{{json .State.Health}}' aurora-worker-ocr-1` |
@@ -345,7 +355,7 @@ Backups contain personal data, also when encrypted: include them in the retentio
 
 - **Single host.** PostgreSQL and MinIO each run as one container without replication, so the RPO is the backup interval. No Kubernetes manifests: there is no concrete scaling need yet.
 - **Infrastructure security.**
-  - TLS at the edge is optional ([HTTPS](#https)); inside the compose network the connections to the API are not encrypted.
+  - The workers' and the backup's metrics, and Grafana's connection to Prometheus, are not encrypted. They carry counts and times, no document data and no passwords. Grafana (`:3000`) and Prometheus (`:9090`) themselves answer over HTTP, on this computer only.
   - Users can't see where they are signed in. *Sign out on all devices* ends every session, but not a chosen one.
   - Per-service credentials (ADR 0013): only the one-shot `init` job gets the whole `.env`.
 - **Operations gaps.**

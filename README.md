@@ -20,8 +20,8 @@ The first start runs a one-shot `init` job. It applies migrations, creates the b
 
 | What | Where |
 |---|---|
-| Web UI | http://localhost:8080, or https://localhost:8443 after `make dev-cert` ([HTTPS](docs/operations/runbook.md#https)) |
-| API (OpenAPI / Swagger UI) | http://localhost:8000/api/v1/docs |
+| Web UI | https://localhost:8443 (the browser warns until it knows AURORA's certificate authority: [HTTPS](docs/operations/runbook.md#https)) |
+| API (OpenAPI / Swagger UI) | https://localhost:8443/api/v1/docs |
 | Grafana (user `admin`, password `GRAFANA_ADMIN_PASSWORD` in `.env`) | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
 | MinIO console | https://localhost:9001 |
@@ -51,7 +51,7 @@ All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-13 lacks `AUROR
    - Each version links to its evaluation report.
 5. Create an API key for `erp-integration` under **Admin → Users**, then call:
    ```bash
-   curl -H "X-API-Key: <key>" http://localhost:8000/api/v1/integration/v1/results
+   curl --cacert artifacts/internal-ca.pem -H "X-API-Key: <key>" https://localhost:8443/api/v1/integration/v1/results
    ```
    Only approved results are returned. Systems that keep copies poll `…/integration/v1/changes` instead, which also says when a result is withdrawn ([API](docs/api/README.md#polling-for-changes)).
 

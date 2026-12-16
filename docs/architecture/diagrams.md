@@ -248,7 +248,7 @@ Traceability chain for any value shown to a user:
 flowchart TB
     subgraph host[Host: all ports bound to 127.0.0.1]
         subgraph net[compose network aurora_default]
-            web[web :8080] --> api[api :8000<br/>1 process]
+            web[web :8443] -- HTTPS --> api[api :8000<br/>1 process]
             api
             wocr[worker-ocr<br/>runner, 2 children, metrics :9101]
             winf[worker-inference<br/>runner, 2 children, metrics :9102]

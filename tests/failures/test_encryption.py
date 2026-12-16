@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
+import json
+
+import httpx
 import pytest
 
-from tests.failures.stack import compose, small_document
+from tests.failures.stack import API, WEB, api_metrics, compose, small_document
 
 CONNECT = """
 import os, psycopg
@@ -58,6 +61,26 @@ def test_the_storage_refuses_and_is_refused(stack):
     for changed in ("AURORA_S3_ENDPOINT_URL=http://minio:9000", f"AWS_CA_BUNDLE={OTHER_CA}"):
         with pytest.raises(AssertionError):
             run(STORE, "api", changed)
+
+
+def test_the_api_answers_only_over_https(stack):
+    assert "aurora_dependency_up" in api_metrics()  # checks the certificate and the name
+    with pytest.raises(AssertionError, match=r"RemoteDisconnected|ConnectionReset|BadStatusLine"):
+        run("import urllib.request; urllib.request.urlopen('http://api:8000/health/live')", "api")
+    with pytest.raises(httpx.ConnectError):
+        httpx.get("http://localhost:18000/health/live")  # no port on this computer
+    unencrypted = API.replace("https", "http").replace("18443", "18080")
+    r = httpx.post(f"{unencrypted}/auth/token", json={"email": "a@b.example", "password": "x"})
+    assert (r.status_code, r.text) == (403, "The API answers only over HTTPS.\n")
+    with pytest.raises(httpx.ConnectError, match="CERTIFICATE_VERIFY_FAILED"):
+        httpx.get(WEB)  # an authority that only those who were told about it know
+
+
+def test_prometheus_reads_the_api_over_https(stack):
+    targets = json.loads(compose("exec", "-T", "prometheus", "wget", "-qO-",
+                                 "http://localhost:9090/api/v1/targets?state=active"))["data"]["activeTargets"]
+    [api] = [t for t in targets if t["labels"]["job"] == "aurora-api"]
+    assert (api["scrapeUrl"], api["health"]) == ("https://api:8000/metrics", "up"), api["lastError"]
 
 
 def test_starting_again_changes_no_certificate(stack):

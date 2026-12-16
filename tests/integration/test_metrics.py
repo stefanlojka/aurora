@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import socket
+import ssl
 import subprocess
 import sys
 import time
@@ -100,27 +101,34 @@ def test_several_processes_count_together(database, storage, tmp_path):
     counts = tmp_path / "counts"
     counts.mkdir()
     (counts / "counter_1.db").write_text("left over from a previous run")
+    certificate, key = tmp_path / "public.crt", tmp_path / "private.key"
+    subprocess.run(  # noqa: S603
+        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=api",  # noqa: S607
+         "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", str(key), "-out", str(certificate)],
+        check=True, capture_output=True)
+    trusted = ssl.create_default_context(cafile=certificate)
     env = os.environ | {
         "AURORA_API_PROCESSES": "2", "PROMETHEUS_MULTIPROC_DIR": str(counts),
         "PATH": f"{Path(sys.executable).parent}:{os.environ['PATH']}",
         "PYTHONPATH": f"{ROOT / 'backend'}:{ROOT}"}
     log = (tmp_path / "log").open("w+")
     api = subprocess.Popen(  # noqa: S603 - the project's own script
-        [str(ROOT / "scripts/start-api.sh"), "--host", "127.0.0.1", "--port", str(port)],
+        [str(ROOT / "scripts/start-api.sh"), "--host", "127.0.0.1", "--port", str(port),
+         "--ssl-certfile", str(certificate), "--ssl-keyfile", str(key)],
         env=env, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
     try:
-        url = f"http://127.0.0.1:{port}"
+        url = f"https://127.0.0.1:{port}"
         deadline = time.monotonic() + 60
         sent = 0
         # Until both have answered: each request is a new connection, which either may accept.
         while len({f.name for f in counts.glob("counter_*.db")}) < 2 or sent < 20:
             assert time.monotonic() < deadline and api.poll() is None, Path(log.name).read_text()
             try:
-                sent += httpx.get(f"{url}/health/live").status_code == 200
+                sent += httpx.get(f"{url}/health/live", verify=trusted).status_code == 200
             except httpx.TransportError:
                 time.sleep(0.2)
         name = 'aurora_http_requests_total{method="GET",route="/health/live",status="200"}'
-        assert {read(httpx.get(f"{url}/metrics").text)[name] for _ in range(10)} == {sent}
+        assert {read(httpx.get(f"{url}/metrics", verify=trusted).text)[name] for _ in range(10)} == {sent}
     finally:
         api.terminate()
         api.wait(15)

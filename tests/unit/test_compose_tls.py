@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
 SERVICES = COMPOSE["services"]
 CERTS = (ROOT / "infrastructure" / "certs" / "make-certs.sh").read_text()
-SERVERS = {"postgres", "minio"}
+SERVERS = {"postgres", "minio", "api", "web"}
 
 
 def mounts(name: str) -> dict[str, str]:
@@ -79,3 +79,23 @@ def test_nothing_is_asked_for_the_storage_without_encryption():
                  "scripts/check-storage-users.sh"):
         text = (ROOT / path).read_text()
         assert not re.search(r"http://[^\s\"]*(minio|localhost):9000", text), path
+
+
+def test_the_api_speaks_only_https_and_has_no_port_on_this_computer():
+    assert "ports" not in SERVICES["api"]
+    start = (ROOT / "scripts" / "start-api.sh").read_text()
+    assert "--ssl-certfile /tls/public.crt --ssl-keyfile /tls/private.key" in start
+    for path in ("docker-compose.yml", "infrastructure/docker/nginx/app.conf"):
+        assert "http://api:" not in (ROOT / path).read_text()
+    assert "https://localhost:8000/health/ready" in str(SERVICES["api"]["healthcheck"]["test"])
+
+
+def test_the_web_server_and_prometheus_check_that_it_is_the_real_api():
+    nginx = (ROOT / "infrastructure/docker/nginx/app.conf").read_text()
+    for line in ("proxy_ssl_verify on;", "proxy_ssl_trusted_certificate /certs/ca.pem;", "proxy_ssl_name api;"):
+        assert line in nginx
+    jobs = {job["job_name"]: job for job in yaml.safe_load(
+        (ROOT / "infrastructure/monitoring/prometheus/prometheus.yml").read_text())["scrape_configs"]}
+    assert (jobs["aurora-api"]["scheme"], jobs["aurora-api"]["tls_config"]) == ("https", {"ca_file": "/certs/ca.pem"})
+    for name in ("web", "prometheus"):
+        assert mounts(name)["certs-public"].startswith("certs-public:/certs:ro")

@@ -128,6 +128,7 @@ networks:
   mlops:
 
 x-depends-infra: &depends-infra
+  certs: { condition: service_completed_successfully }
   postgres: { condition: service_healthy }
   minio: { condition: service_healthy }
 
@@ -148,6 +149,8 @@ services:
       - certs-public:/public
       - certs-postgres:/servers/postgres
       - certs-minio:/servers/minio
+      - certs-api:/servers/api
+      - certs-web:/servers/web
     restart: "no"
 
   postgres:
@@ -268,13 +271,13 @@ services:
       AURORA_S3_SECRET_KEY: ${AURORA_API_S3_SECRET_KEY:?set AURORA_API_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-api
       AURORA_API_PROCESSES:  # scripts/start-api.sh
-    volumes: [certs-public:/certs:ro]
-    ports: ["127.0.0.1:8000:8000"]
+    # No port on this computer: the way in is the web server.
+    volumes: ["certs-api:/tls:ro", "certs-public:/certs:ro"]
     depends_on:
       <<: *depends-infra
       init: { condition: service_completed_successfully }
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3).status == 200 else 1)"]
+      test: ["CMD", "python", "-c", "import ssl,sys,urllib.request; sys.exit(0 if urllib.request.urlopen('https://localhost:8000/health/ready', timeout=3, context=ssl.create_default_context(cafile='/certs/ca.pem')).status == 200 else 1)"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -367,21 +370,22 @@ services:
     <<: *hardening
     build: { context: ., dockerfile: infrastructure/docker/web.Dockerfile }
     image: aurora/web:local
-    # HTTPS when infrastructure/tls holds cert.pem and key.pem (scripts/make-dev-cert.sh
-    # makes a self-signed pair); plain HTTP otherwise. See the runbook.
+    # HTTPS only, with the certificate in infrastructure/tls (cert.pem and key.pem) if there is one,
+    # otherwise with one from `certs`, for localhost. 8080 only sends browsers on. See the runbook.
     environment:
       AURORA_HTTPS_PORT: ${AURORA_HTTPS_PORT:-8443}
       AURORA_HSTS_SECONDS: ${AURORA_HSTS_SECONDS:-0}  # only for a host name of its own (runbook)
-    volumes: ["./infrastructure/tls:/etc/nginx/tls:ro"]
+    volumes: ["./infrastructure/tls:/etc/nginx/tls:ro", "certs-web:/tls:ro", "certs-public:/certs:ro"]
     ports: ["127.0.0.1:8080:8080", "127.0.0.1:${AURORA_HTTPS_PORT:-8443}:8443"]
     healthcheck:
-      test: ["CMD", "nc", "-z", "127.0.0.1", "8080"]  # over HTTPS too: 8080 redirects then
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8443"]
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 30s
       start_interval: 2s
     depends_on:
+      certs: { condition: service_completed_successfully }
       api: { condition: service_healthy }
     restart: unless-stopped
     deploy:
@@ -440,6 +444,9 @@ services:
     volumes:
       - ./infrastructure/monitoring/prometheus:/etc/prometheus:ro
       - prometheus-data:/prometheus
+      - certs-public:/certs:ro  # to check the API's certificate
+    depends_on:
+      certs: { condition: service_completed_successfully }
     ports: ["127.0.0.1:9090:9090"]
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/healthy"]
@@ -526,6 +533,8 @@ volumes:
   certs-public:    # its certificate, for every client
   certs-postgres:  # a server's key and certificate, only for that server
   certs-minio:
+  certs-api:
+  certs-web:
   postgres-data:
   minio-data:
   prometheus-data:

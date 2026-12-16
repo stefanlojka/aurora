@@ -8,6 +8,8 @@ rule_files:
 scrape_configs:
   - job_name: aurora-api
     metrics_path: /metrics
+    scheme: https
+    tls_config: { ca_file: /certs/ca.pem }
     static_configs:
       - targets: ["api:8000"]
   - job_name: aurora-worker-ocr

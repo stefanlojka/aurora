@@ -1,12 +1,13 @@
 """The disposable stack the failure tests break (scripts/check-stack.sh), and what they check on it.
 
-Everything goes through that script or its fixed port, so no other stack can be reached.
+Everything goes through that script or its fixed ports, so no other stack can be reached.
 """
 
 from __future__ import annotations
 
 import io
 import json
+import ssl
 import subprocess
 import time
 import uuid
@@ -23,8 +24,9 @@ SCRIPT = ROOT / "scripts" / "check-stack.sh"
 DIR = ROOT / "artifacts" / "check-stack"
 ENV_FILE = DIR / ".env"
 LOGS = ROOT / "artifacts" / "failure-logs"
-API = "http://localhost:18080/api/v1"
-METRICS = "http://localhost:18000/metrics"
+WEB = "https://localhost:18443"
+API = f"{WEB}/api/v1"
+CA = DIR / "artifacts" / "internal-ca.pem"  # the stack's copy of scripts/ca-certificate.sh writes it
 DEPENDENCY = {"postgres": "database", "minio": "storage"}
 FINAL = ("IN_REVIEW", "FAILED", "APPROVED")
 
@@ -57,6 +59,14 @@ def compose(*args: str, stdin: str = "", timeout: float = 300) -> str:
 def run_script(name: str, *args: str, stdin: str = "") -> str:
     """Run the stack's own copy of a script; it finds relative paths inside that copy."""
     return check_stack("script", name, *args, stdin=stdin)
+
+
+def api_metrics() -> str:
+    """From inside, like Prometheus: the API has no port on this computer."""
+    return compose("exec", "-T", "api", "python", "-c", """
+import ssl, urllib.request
+context = ssl.create_default_context(cafile="/certs/ca.pem")
+print(urllib.request.urlopen("https://api:8000/metrics", timeout=10, context=context).read().decode())""")
 
 
 def save_logs(name: str) -> None:
@@ -123,13 +133,15 @@ class Stage:
 class Stack:
     def __init__(self) -> None:
         lines = ENV_FILE.read_text().splitlines()
+        run_script("ca-certificate.sh")
+        self.tls = ssl.create_default_context(cafile=CA)
         self._password = next(x.split("=", 1)[1] for x in lines if x.startswith("AURORA_DEMO_PASSWORD="))
 
     def client(self, user: str = "reviewer") -> httpx.Client:
-        r = httpx.post(f"{API}/auth/token", timeout=30,
+        r = httpx.post(f"{API}/auth/token", timeout=30, verify=self.tls,
                        json={"email": f"{user}@aurora.example", "password": self._password})
         assert r.status_code == 200, f"sign-in as {user}: {r.status_code}"
-        return httpx.Client(base_url=API, timeout=30,
+        return httpx.Client(base_url=API, timeout=30, verify=self.tls,
                             headers={"Authorization": f"Bearer {r.json()['access_token']}"})
 
     # -- documents -----------------------------------------------------------
@@ -205,8 +217,7 @@ class Stack:
         try:
             yield
             # Prometheus waits 10 s for an answer. It needs this one for the alert.
-            assert f'aurora_dependency_up{{dependency="{DEPENDENCY[service]}"}} 0.0' in httpx.get(
-                METRICS, timeout=10).raise_for_status().text
+            assert f'aurora_dependency_up{{dependency="{DEPENDENCY[service]}"}} 0.0' in api_metrics()
             time.sleep(max(0.0, seconds - (time.monotonic() - killed)))
         finally:
             compose("up", "--detach", "--no-deps", "--wait", service)

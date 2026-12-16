@@ -11,5 +11,7 @@ export PROMETHEUS_MULTIPROC_DIR
 rm -rf "$PROMETHEUS_MULTIPROC_DIR"
 mkdir -p "$PROMETHEUS_MULTIPROC_DIR"
 
+# HTTPS only. Without its certificate (the `certs` service) the API doesn't start.
 exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers "${AURORA_API_PROCESSES:-1}" \
+    --ssl-certfile /tls/public.crt --ssl-keyfile /tls/private.key \
     --proxy-headers --forwarded-allow-ips '*' "$@"
