@@ -44,7 +44,7 @@ All configuration is in environment variables, prefixed `AURORA_`. It is read by
 ```bash
 make up                         # docker compose up -d --build --wait
 make down                       # stop; volumes kept
-make reset                      # stop and delete volumes (all documents, users, models)
+make reset                      # stop and delete volumes (all documents, users, models, certificates)
 docker compose logs init        # bootstrap output: migrations, users, training, gate results
 ```
 
@@ -112,7 +112,7 @@ AURORA is served only over HTTPS, at https://localhost:8443. Port 8080 sends bro
   security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db artifacts/internal-ca.pem
   ```
 
-  `make up` leaves the file there. The CA can vouch only for AURORA's servers and `localhost`, not for any website. To undo it, delete "AURORA internal CA" in the program Keychain Access. Firefox has a list of its own (Settings → Certificates).
+  `make up` leaves the file there. The CA can vouch only for AURORA's servers and `localhost`, not for any website. `make reset` and a new installation make a new CA: trust that one then, and delete the old one. To undo it, delete "AURORA internal CA" in the program Keychain Access. Firefox has a list of its own (Settings → Certificates).
 - **Programs** need the same file: `curl --cacert artifacts/internal-ca.pem https://localhost:8443/api/v1/…`.
 - **Shared deployment:** put a certificate from a CA your users trust, with its chain, in `infrastructure/tls/cert.pem`, and its key in `key.pem` (the directory is git-ignored), then `docker compose restart web`. It replaces the one above. nginx runs as uid 101 in the container, so the key must be readable by that user: `chown 101 key.pem && chmod 600 key.pem`. With only one of the two files the web server refuses to start. Set `AURORA_HTTPS_PORT` if the published port isn't 8443; the redirect uses it.
 - TLS 1.2 and 1.3 only, with forward secrecy. No HSTS by default: on `localhost` it would apply to every local port. For a host name of its own, set `AURORA_HSTS_SECONDS` in `.env`, first to a small number such as 300: browsers refuse plain HTTP for that name until the time is over, and you can't take it back.

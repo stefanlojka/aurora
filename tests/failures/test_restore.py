@@ -165,6 +165,7 @@ def test_a_backup_restores_into_an_empty_system(stack, private_key):
 
     compose("down", "--volumes")
     compose("up", "--detach", "--wait", "--wait-timeout", "600", timeout=660)
+    stack.learn_authority()
     with stack.client("admin") as admin:
         assert admin.get(f"/documents/{document}").status_code == 404
     run_script("restore.sh", backup, "--yes", stdin=private_key)

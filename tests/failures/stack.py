@@ -133,9 +133,13 @@ class Stage:
 class Stack:
     def __init__(self) -> None:
         lines = ENV_FILE.read_text().splitlines()
+        self.learn_authority()
+        self._password = next(x.split("=", 1)[1] for x in lines if x.startswith("AURORA_DEMO_PASSWORD="))
+
+    def learn_authority(self) -> None:
+        """Again whenever the volumes were deleted: the stack then has a new one."""
         run_script("ca-certificate.sh")
         self.tls = ssl.create_default_context(cafile=CA)
-        self._password = next(x.split("=", 1)[1] for x in lines if x.startswith("AURORA_DEMO_PASSWORD="))
 
     def client(self, user: str = "reviewer") -> httpx.Client:
         r = httpx.post(f"{API}/auth/token", timeout=30, verify=self.tls,
