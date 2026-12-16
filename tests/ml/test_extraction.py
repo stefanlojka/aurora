@@ -9,6 +9,7 @@ from ml.extraction.extractor import (
     DATE_ORDER_UNKNOWN,
     FIELDS,
     LIKELY_MISSED,
+    NUMBER_CUT_OFF,
     START_IS_AGREEMENT_DATE,
     RuleBasedExtractor,
 )
@@ -902,3 +903,37 @@ def test_the_opening_sentence_is_read_quickly_whatever_the_page_holds():
     for text in ("made and " * 20_000, "entered into" + "\n" * 100_000, "dated as of this " * 10_000):
         start_date(text)
     assert time.perf_counter() - began < 5
+
+
+@pytest.mark.parametrize(("printed", "value"), [
+    ("REF2 7170", "REF2"), ("REFS 1819", "REFS"), ("REF-2024.63504", "REF-2024"), ("REF-2023:77355", "REF-2023"),
+    ("REF-202 3-66002", "REF-202"), ("REF/2025/11 109", "REF/2025/11"), ("REF- 2026-04338", "REF-"),
+])
+def test_a_number_the_scan_cut_off_is_questioned(printed, value):
+    """The rest isn't joined to it: what stands between them may have been a digit, too."""
+    e = _field("correspondence", "reference_number", f"Our reference: {printed}\nSubject: Decision")
+    assert (e.value, e.review_hints) == (value, (NUMBER_CUT_OFF,))
+
+
+@pytest.mark.parametrize("behind", [
+    "", ".", " 10/12/2024", " 12.50", "\n2026-04-01", "   17", ", dated 3 May", " 1,200.00", " 14:30",
+])
+def test_what_may_follow_a_whole_number_is_no_warning(behind):
+    e = _field("correspondence", "reference_number", f"Our reference: REF-2024-63504{behind}")
+    assert (e.value, e.review_hints) == ("REF-2024-63504", ())
+
+
+@pytest.mark.parametrize(("doc_type", "name", "text"), [
+    ("invoice", "invoice_number", "INVOICE\nInvoice number: INV-2024.097876"),
+    ("contract", "contract_number", "AGREEMENT\nAgreement no.: FA-2026-62 129"),
+    ("application", "application_number", "BENEFITS OFFICE\nApplication number: APP-2025 597864"),
+])
+def test_every_kind_of_number_is_checked_for_lost_digits(doc_type, name, text):
+    assert NUMBER_CUT_OFF in _field(doc_type, name, text).review_hints
+
+
+def test_a_cut_off_number_read_with_low_confidence_gets_both_warnings():
+    text = "Our reference: REF2 7170"
+    got = {e.name: e for e in RuleBasedExtractor().extract(
+        "correspondence", [text], [0.9], [[(0, 3, 0.9), (4, 14, 0.9), (15, 19, 0.3), (20, 24, 0.9)]])}
+    assert got["reference_number"].review_hints == (NUMBER_CUT_OFF, "ocr_low_confidence")

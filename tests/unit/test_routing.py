@@ -130,6 +130,7 @@ def test_names_a_second_reading_reads_differently_show_what_it_read(second, word
     ("date_order_unknown", "month-first"),
     ("vendor_unlabelled", "customer"),
     ("start_date_is_agreement_date", "also starts"),
+    ("number_cut_off", "complete"),
 ])
 def test_every_extractor_hint_has_a_reviewer_message(hint, words):
     fs = fields(confidence=0.99)

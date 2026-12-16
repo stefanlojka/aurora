@@ -84,6 +84,7 @@ REVIEW_HINT_MESSAGES = {
     "start_date_is_agreement_date": (
         "This is the date the agreement was made; check that the contract also starts on that day"
     ),
+    "number_cut_off": "More digits follow this number on the page; check that it is complete",
 }
 
 # The extractor's hint for an empty optional field whose label is printed with a value after it

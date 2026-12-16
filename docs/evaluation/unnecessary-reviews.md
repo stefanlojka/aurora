@@ -174,6 +174,8 @@ Of the 13 wrong invoice numbers in FATURA without a warning, it finds 3 (`INVO74
 
 **Built next: a warning for damaged labels and values** (model 1.1.10, 2026-12-16). Misread letters in labels turned out to be rare on simulated bad scans, where damaged punctuation and dates are common, so the warning covers both ([measurement](README.md#rules-1120-warnings-where-a-scan-damaged-the-label-or-the-value-model-1110)). On validation, unflagged errors fall from 21 to **15**, with the same 117 unnecessary reviews ([report](review-load-1.1.10.md)). On the real documents measured, it catches nothing new.
 
+**Then: a warning for numbers the scan cut off** (model 1.1.12, 2026-12-16), and more letters that stand for a digit (ruleset `2026.3`). On fresh generated scans, wrong numbers that nobody was warned about fall from 27 to 12 of 1,920 scans, with one more unnecessary review ([measurement](README.md#rules-1140-numbers-the-scan-cut-off-model-1112)). The validation split doesn't show it, because it has no scans.
+
 ## Limits
 
 - Everything here is synthetic. The share of each reason on real documents will differ.

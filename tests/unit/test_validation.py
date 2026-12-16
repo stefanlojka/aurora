@@ -110,7 +110,7 @@ def test_an_amount_the_database_cannot_hold_blocks_the_approval(value):
 
 @pytest.mark.parametrize("value", [
     "APP/2O23/30922", "REF/2023/O9278", "APP2O4690", "CASE/2026/97L01", "REF9B729", "INV5S8636856", "INVO7445110",
-    "inv-2o26-1",
+    "inv-2o26-1", "REFS8253", "REF/2025/S8908", "REF-2026-L5175", "INVB97665", "APP/2024/Z1234",
 ])
 def test_a_letter_that_is_likely_a_misread_digit_is_a_warning(value):
     found = outcome(validate("invoice", valid_invoice(invoice_number=value), TODAY), "number_characters")
@@ -120,6 +120,7 @@ def test_a_letter_that_is_likely_a_misread_digit_is_a_warning(value):
 
 @pytest.mark.parametrize("value", [
     "INV-2026-000123", "APP204690", "INV/09-70/201", "5Y4M2D-953", "PO-2026-17", "SO12345", "2026-A-17", "KO1234",
+    "S12345", "AGRS1234", "REF/S8908", "REF-2025-S17", "INV-2026-SE1234", "CASES-2026-17", "REF-2025-A1234",
 ])
 def test_usual_numbers_are_not_questioned(value):
     assert outcome(validate("invoice", valid_invoice(invoice_number=value), TODAY), "number_characters").passed

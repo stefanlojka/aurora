@@ -142,7 +142,7 @@ What a reason means for your copy, for example whether you must delete it too, i
   "approval_mode": "human",
   "provenance": {
     "model_name": "document-classifier", "model_version": "1.1.0",
-    "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb", "ruleset_version": "2026.2",
+    "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb", "ruleset_version": "2026.3",
     "type_corrected": false, "run_id": "3cc74765-cb37-4297-9b6e-e046c0343ebe"
   }
 }

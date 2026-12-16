@@ -64,7 +64,9 @@ from ml.extraction.positions import Boxes, contract_numbers
 # 1.13.0: where nothing states a contract's start date, the date in its opening sentence is
 # proposed ("entered into as of March 1, 2019"), always with a review hint. From CUAD's training
 # contracts (ml/extraction/opening.py).
-EXTRACTOR_VERSION = "rules-1.13.0"
+# 1.14.0: a number the scan seems to have cut off ("REF2 7170" read as "REF2") gets a review hint.
+# Values, confidences and the other hints are 1.13.0's.
+EXTRACTOR_VERSION = "rules-1.14.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -486,6 +488,11 @@ TOTAL_FAR_FROM_SUBTOTAL = "total_far_from_subtotal"
 # Only names of people were measured.
 OCR_READINGS_DIFFER = "ocr_readings_differ"
 SECOND_READING_KINDS = {"name"}
+# Digits right behind a number, after a space or a misread separator: "REF2 7170", "INV-2024.097876",
+# "REF-202 3-66002". Not a date, an amount or a word ("INV-123 10/12/2024"). On the training data it
+# fits behind none of the numbers that were read right (docs/evaluation/README.md).
+NUMBER_CUT_OFF = "number_cut_off"
+_MORE_DIGITS = re.compile(r"[.:,]\d|[ \t]{1,2}\d{1,6}(?:-\d+)?(?![\d.,/:]\d)(?!\w)")
 _SUBTOTAL_RE = re.compile(rf"\bsub[ _-]?total\s*[:.]?\s*(?P<v>{p.MONEY_PATTERN})", re.IGNORECASE)
 _CODE = r"\b(?:SEK|EUR|USD|GBP|NOK|DKK|CHF)\b"
 _SYMBOL = r"€|\$|£"
@@ -696,6 +703,11 @@ class RuleBasedExtractor:
                 self._period(pages, confs, results)
             if not results["start_date"].value:
                 self._agreement_date(pages, confs, results)
+        for fdef in FIELDS.get(doc_type, ()):
+            e = results[fdef.name]
+            if (fdef.kind == "reference" and e.value and e.page_number and e.span_end is not None
+                    and _MORE_DIGITS.match(pages[e.page_number - 1], e.span_end)):
+                e.review_hints = (*e.review_hints, NUMBER_CUT_OFF)
         if page_words:
             kinds = {f.name: f.kind for f in FIELDS.get(doc_type, ())}
             for e in results.values():
