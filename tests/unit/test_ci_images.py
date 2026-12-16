@@ -81,3 +81,13 @@ def test_system_packages_come_only_from_ubuntus_own_sources():
             installing.append(name)
             assert any("99ubuntu-only" in run for run in runs[:first]), name
     assert len(installing) == 3
+
+
+def test_images_are_downloaded_without_the_machines_own_login():
+    """GitHub's machines bring a Docker Hub login; when Docker Hub refuses it, every download fails."""
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"]
+    for name in ("images", "e2e", "failures"):
+        runs = [step.get("run", "") for step in jobs[name]["steps"]]
+        first = next(i for i, run in enumerate(runs)
+                     if any(word in run for word in ("docker build", "docker compose", "make failure-test")))
+        assert "docker logout" in runs[:first], name

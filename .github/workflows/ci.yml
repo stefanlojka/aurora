@@ -161,6 +161,10 @@ jobs:
     needs: [backend]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      # GitHub's machines bring a Docker Hub login of their own. Docker Hub has refused it (2026-12-16),
+      # and then refuses the public images too. Without a login they can be downloaded.
+      - name: Download from Docker Hub without the machine's own login
+        run: docker logout
       - name: Build
         run: |
           docker build -f infrastructure/docker/api.Dockerfile -t aurora/api:ci .
@@ -196,6 +200,8 @@ jobs:
     needs: [images, frontend]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Download from Docker Hub without the machine's own login
+        run: docker logout
       - name: Configure with generated secrets
         run: ./scripts/init-env.sh
       - name: Start the stack (builds images, runs migrations and the bootstrap model)
@@ -241,6 +247,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Download from Docker Hub without the machine's own login
+        run: docker logout
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14"
