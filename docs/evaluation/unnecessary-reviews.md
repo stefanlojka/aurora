@@ -1,6 +1,6 @@
 # Fewer unnecessary reviews (planned)
 
-**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Step 3 is built. Step 4 is measured. Step 5 was added and built on 2026-12-16. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
+**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Step 3 is built. Step 4 is measured. Step 5 was added and built on 2026-12-16, and so was a warning for [errors nobody was warned about](#the-other-side-errors-nobody-is-warned-about-built-2026-12-16). Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
 
 A review is *unnecessary* here when a document is flagged although its type and every field are right. By default a person approves every document anyway (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH=false`). What can be saved is confirming flagged fields that are right, not opening the document.
 
@@ -135,7 +135,46 @@ In the extra document the sender is misread, not the date.
 
 **The risk, measured on the third-party training and validation splits.** 32 US forms have 34 unclear dates, all read wrongly. Received on their date or up to 90 days later, **all 34 keep the warning**. An American document dated in the future can lose it: if all these forms arrived 30 days *before* their date, 9 of the 34 would have no warning. CUAD and FATURA have no unclear dates.
 
+## The other side: errors nobody is warned about (built 2026-12-16)
+
+An unnecessary review costs a minute. An error without a warning can end up in approved data. On 29 of the 600 validation documents something was wrong and nothing was flagged, all with simulated OCR noise. Their causes:
+
+| Cause | Example | Documents |
+|---|---|---|
+| A letter inside a number | `APP/2O23/30922` | 5 |
+| A digit inside a name | `Si1verdal Cleaning 5ervices` | 3 |
+| A misread label, so an optional field stays empty | `Payrnent due: 2026-02-09` | 7 |
+| Other misread letters, lost spaces or lost lines | `Tornas Novak` | The rest |
+
+One document has two of the first three causes, so together they cover 14.
+
+**Built: a warning for the first two** (`number_characters` and `name_characters` in the validation rules, ruleset `2026.2`).
+
+- **Numbers** (invoice, contract, application and reference number): O, I, L, S, B or Z between two digits, an O that starts a group of digits, or an O between `INV`, `REF`, `APP` or `CASE` and the digits.
+- **Names** (vendor, contract parties, sender): 0, 1, 5 or 8 inside a word, 0, 1 or 5 at its end, and 0 or 5 at its start. `3M`, `G4S`, `Web2Print` and `7-Eleven` aren't questioned. Names of people have had such a warning before.
+- **It only asks.** It never changes a value and never blocks the approval, because a real number can look like this. A person confirms or corrects it. It needs no new model version.
+
+Measured on validation with model 1.1.9 ([report](review-load-1.1.9.md)):
+
+| | Before | After |
+|---|---|---|
+| Not flagged, something wrong | 29 | **21** |
+| Flagged, nothing wrong | 117 | 117 |
+
+All 16 values with the new warning are wrong. On the 1,800 synthetic training documents, unflagged errors fall from 75 to 53, and it flags none of the true values.
+
+**On real documents it helps less.** Measured on the third-party training and validation splits:
+
+| | Values checked | Warnings |
+|---|---|---|
+| FATURA (800 invoice images) | 1,182 | 5, all on wrong invoice numbers. 2 of them had a warning already |
+| CUAD (408 contracts) | 666 | 1, on `4998S60076`. Whether it's right isn't known |
+
+Of the 13 wrong invoice numbers in FATURA without a warning, it finds 3 (`INVO7445110`). Eight of the other ten are written like `5Y4M2d-953`, where letters between digits are normal.
+
+**Not built: a warning for misread labels.** It would find the most, but a rough version also flagged 10 of CUAD's 408 contracts, mostly without a known missing value. It also belongs to the extraction rules, so it needs a new model release.
+
 ## Limits
 
 - Everything here is synthetic. The share of each reason on real documents will differ.
-- The steps were designed after seeing these validation results, so the validation numbers afterwards confirm that the rules work, not how much they help elsewhere.
+- The steps and the warning for misread characters were designed after seeing these validation results, so the validation numbers afterwards confirm that the rules work, not how much they help elsewhere.

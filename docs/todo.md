@@ -29,6 +29,9 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
     - [x] Step 4: measured how many examples a new layout needs (2026-12-14): about 20 for 11 of 12 synthetic layouts ([result](evaluation/unnecessary-reviews.md#step-4-how-many-examples-a-new-layout-needs-experiment-done-2026-12-14)).
     - [x] Step 5: no date warning when only day first is possible (2026-12-16): 127 fall to 117, or to 102 when documents arrive within 30 days of their date ([result](evaluation/unnecessary-reviews.md#step-5-dates-that-can-only-be-day-first-built-2026-12-16)).
     - [x] With 1.1.7: the review rate of known and unseen layouts on the test split (0 of 575 and 225 of 225).
+  - [ ] **Errors nobody is warned about** ([analysis](evaluation/unnecessary-reviews.md#the-other-side-errors-nobody-is-warned-about-built-2026-12-16)): 21 of 600 synthetic validation documents (29 until 2026-12-16).
+    - [x] Warn about numbers and company names that look misread (2026-12-16).
+    - [ ] Warn when the label of an empty optional field is misread. It needs few false alarms on real contracts first, and a new model release.
   - [ ] **Learn from approved documents, and catch misread names** ([plan](evaluation/approved-documents-and-names.md)):
     - [x] Part A (2026-12-14): names are kept out of the words of a model trained on approved documents, and its report shows whether the training helped. With 20 documents of a new layout, 9.5% still go to review (8.5% without the name filter).
     - [x] Part B, step 1 (2026-12-14, **passes**): reading a page again with Swedish only shows 56 of 62 misread names and warns on 1 of 584 right ones ([result](evaluation/approved-documents-and-names.md#result-of-step-1-2026-12-14)).

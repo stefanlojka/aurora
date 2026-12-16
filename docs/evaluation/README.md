@@ -1049,7 +1049,7 @@ Compared on the training splits (CUAD, FATURA, the US forms, VRDU) and on synthe
 | VRDU | 8 dates of contract periods, read month first |
 | Synthetic | 9 amounts have another value. All were wrong; 5 are right now, and the other 4 (digits misread) are flagged. 8 more only get the hint or include one more digit |
 
-No right value became wrong. On synthetic validation, 29 documents have an error and no flag (31 before) and 204 of 600 go to review (202 before); on 127 of those nothing is wrong, as before. (Since 2026-12-16 the [report](review-load-1.1.9.md) shows 194 and 117: [fewer questions about dates](unnecessary-reviews.md#step-5-dates-that-can-only-be-day-first-built-2026-12-16), with the same model.) 1.1.9 passes every gate. The classifier, both thresholds and the synthetic test numbers are 1.1.8's. No third-party test split was measured.
+No right value became wrong. On synthetic validation, 29 documents have an error and no flag (31 before) and 204 of 600 go to review (202 before); on 127 of those nothing is wrong, as before. (Since 2026-12-16 the [report](review-load-1.1.9.md) shows 21, 202 and 117 with the same model: [fewer questions about dates](unnecessary-reviews.md#step-5-dates-that-can-only-be-day-first-built-2026-12-16), and [warnings for characters that look misread](unnecessary-reviews.md#the-other-side-errors-nobody-is-warned-about-built-2026-12-16).) 1.1.9 passes every gate. The classifier, both thresholds and the synthetic test numbers are 1.1.8's. No third-party test split was measured.
 
 ## Routing thresholds (selected on validation, reported on test)
 

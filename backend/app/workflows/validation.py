@@ -16,7 +16,7 @@ from decimal import Decimal, InvalidOperation
 
 from app.workflows.schemas import fields_for
 
-RULESET_VERSION = "2026.1"
+RULESET_VERSION = "2026.2"
 
 ISO_CURRENCIES = {"SEK", "EUR", "USD", "GBP", "NOK", "DKK", "CHF"}
 REFERENCE_RE = re.compile(r"^[A-Z0-9][A-Z0-9/\-]{3,29}$")
@@ -164,6 +164,52 @@ def typed_values(doc_type: str, values: Values, today: date) -> list[RuleOutcome
     return out
 
 
+# Characters that text recognition mixes up: 0 and O, 1 and I or L, 5 and S, 8 and B, 2 and Z.
+# In a number: such a letter between two digits ("2O23"), an O that starts a group of digits
+# ("REF/O9278"), or one between a usual prefix and the digits ("INVO7445110").
+_LETTER_FOR_DIGIT = re.compile(
+    r"(?<=\d)[OILSBZ](?=\d)|(?<=[/\-])O(?=\d)|^(?:INV|REF|APP|CASE)O(?=\d)", re.IGNORECASE
+)
+# In a name: such a digit inside a word ("Si1verdal"), at its end ("Regiona1") or at its start
+# ("5ervices"). Names such as "G4S", "3M" and "Web2Print" don't match.
+_LETTER = r"[^\W\d_]"
+_DIGIT_FOR_LETTER = re.compile(
+    rf"(?<={_LETTER}{{2}})[0158](?={_LETTER})|(?<={_LETTER})[0158](?={_LETTER}{{2}})"
+    rf"|(?<={_LETTER}{{3}})[015]\b|\b[05](?={_LETTER}{{3}})"
+)
+# The extractor already questions a person's name with a digit in it ("name_implausible").
+COMPANY_NAMES = {"vendor_name", "party_a", "party_b", "sender"}
+
+
+def misread_characters(doc_type: str, values: Values, _today: date) -> list[RuleOutcome]:
+    """Only a warning: a real number or name can look like this, so a person decides."""
+    out = []
+    for spec in fields_for(doc_type):
+        value = values.get(spec.name)
+        if not value:
+            continue
+        if spec.data_type == "reference":
+            rule_id, pattern = "number_characters", _LETTER_FOR_DIGIT
+            problem = "has a letter where a digit is more likely, such as O for 0"
+        elif spec.name in COMPANY_NAMES:
+            rule_id, pattern = "name_characters", _DIGIT_FOR_LETTER
+            problem = "has a digit where a letter is more likely, such as 1 for l"
+        else:
+            continue
+        ok = not pattern.search(value)
+        out.append(
+            RuleOutcome(
+                rule_id,
+                ok,
+                "warning",
+                f"{spec.label} has no characters that look misread" if ok
+                else f"{spec.label} {problem}; check it against the page",
+                spec.name,
+            )
+        )
+    return out
+
+
 def _ordered_dates(
     rule_id: str, first: str, second: str, message: str, *, allow_equal: bool = True
 ) -> Rule:
@@ -212,7 +258,7 @@ def incapacity_period(doc_type: str, values: Values, _today: date) -> list[RuleO
     ]
 
 
-GENERIC_RULES: list[Rule] = [required_fields, typed_values]
+GENERIC_RULES: list[Rule] = [required_fields, typed_values, misread_characters]
 
 TYPE_RULES: dict[str, list[Rule]] = {
     "invoice": [

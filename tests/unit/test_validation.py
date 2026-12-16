@@ -106,3 +106,50 @@ def test_what_is_no_amount_is_refused(typed):
 def test_an_amount_the_database_cannot_hold_blocks_the_approval(value):
     outcomes = validate("invoice", {"total_amount": value}, date(2026, 1, 1))
     assert [o.passed for o in outcomes if o.rule_id == "amount_positive"] == [False]
+
+
+@pytest.mark.parametrize("value", [
+    "APP/2O23/30922", "REF/2023/O9278", "APP2O4690", "CASE/2026/97L01", "REF9B729", "INV5S8636856", "INVO7445110",
+    "inv-2o26-1",
+])
+def test_a_letter_that_is_likely_a_misread_digit_is_a_warning(value):
+    found = outcome(validate("invoice", valid_invoice(invoice_number=value), TODAY), "number_characters")
+    assert not found.passed
+    assert (found.severity, found.field_name) == ("warning", "invoice_number")
+
+
+@pytest.mark.parametrize("value", [
+    "INV-2026-000123", "APP204690", "INV/09-70/201", "5Y4M2D-953", "PO-2026-17", "SO12345", "2026-A-17", "KO1234",
+])
+def test_usual_numbers_are_not_questioned(value):
+    assert outcome(validate("invoice", valid_invoice(invoice_number=value), TODAY), "number_characters").passed
+
+
+@pytest.mark.parametrize("value", [
+    "Si1verdal Cleaning Services AS", "Silverdal Cleaning 5ervices AS", "Regiona1 Social Insurance Office",
+    "N0rdvik Bygg AB", "0rion Media", "Å1und Security", "SI1VERDAL AB",
+])
+def test_a_digit_that_is_likely_a_misread_letter_is_a_warning(value):
+    found = outcome(validate("invoice", valid_invoice(vendor_name=value), TODAY), "name_characters")
+    assert not found.passed
+    assert (found.severity, found.field_name) == ("warning", "vendor_name")
+
+
+@pytest.mark.parametrize("value", [
+    "Nordvik Bygg AB", "3M", "G4S", "B2B Media", "Web2Print", "7-Eleven", "Formula 1", "1st Choice", "Route 66 Motel",
+])
+def test_company_names_with_real_digits_are_not_questioned(value):
+    assert outcome(validate("invoice", valid_invoice(vendor_name=value), TODAY), "name_characters").passed
+
+
+def test_a_value_that_looks_misread_does_not_block_the_approval():
+    values = valid_invoice(invoice_number="INV-2O26-1", vendor_name="Si1verdal AB")
+    assert blocking_errors(validate("invoice", values, TODAY)) == []
+
+
+def test_only_numbers_and_company_names_are_checked_for_misread_characters():
+    """A person's name with a digit has the extractor's own warning already."""
+    values = {"patient_name": "Tom4s Nov1k", "physician_name": "Dr. Ann1ka Berg"}
+    rules = {o.rule_id for o in validate("medical_certificate", values, TODAY)}
+    assert not rules & {"number_characters", "name_characters"}
+    assert not {o.rule_id for o in validate("invoice", {}, TODAY)} & {"number_characters", "name_characters"}

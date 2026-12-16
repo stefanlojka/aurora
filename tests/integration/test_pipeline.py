@@ -575,6 +575,47 @@ def test_a_date_that_can_only_be_day_first_needs_no_review(
     assert event.details["dates_settled_by_elimination"] == settled
 
 
+def test_a_number_and_a_name_that_look_misread_are_questioned_but_can_be_approved(
+        client, auth, production_model):
+    pdf = io.BytesIO()
+    page = canvas.Canvas(pdf)
+    lines = ("From: Regiona1 Social Insurance Office", "To: Nora Wikström", "Date: 2026-02-19",
+             "Our reference: REF/2O26/25032", "Subject: Your request", "Dear Nora Wikström,",
+             "Thank you for your letter. We have received your request and will", "answer it as soon as possible.",
+             "Kind regards,", "Regiona1 Social Insurance Office")
+    for i, line in enumerate(lines):
+        page.drawString(60, 780 - 22 * i, line)
+    page.save()
+    r = upload(client, auth("social"), "letter.pdf", "social-services", pdf.getvalue())
+    assert r.status_code == 202, r.text
+    doc_id = r.json()["document"]["id"]
+    process(r.json()["run_id"])
+
+    results = client.get(f"/api/v1/documents/{doc_id}/results", headers=auth("social")).json()
+    fields = {f["name"]: f for f in results["fields"]}
+    for name, value, problem in (
+            ("reference_number", "REF/2O26/25032", "a letter where a digit is more likely"),
+            ("sender", "Regiona1 Social Insurance Office", "a digit where a letter is more likely")):
+        assert fields[name]["value"] == value
+        assert any(reason["code"] == "validation_warning" and problem in reason["message"]
+                   for reason in fields[name]["review_reasons"])
+    approve = f"/api/v1/documents/{doc_id}/review/approve"
+    assert client.post(approve, headers=auth("social"), json={}).status_code == 409
+
+    # One is corrected. The other is really printed like that, so the person confirms it.
+    for field in fields.values():
+        if field["review_reasons"]:
+            decision = ({"action": "correct", "value": "REF/2026/25032"} if field["name"] == "reference_number"
+                        else {"action": "confirm"})
+            r = client.post(f"/api/v1/documents/{doc_id}/review/fields/{field['id']}", headers=auth("social"),
+                            json=decision)
+            assert r.status_code == 200, r.text
+    r = client.post(approve, headers=auth("social"), json={})
+    assert r.status_code == 200, r.text
+    assert r.json()["fields"]["reference_number"] == "REF/2026/25032"
+    assert r.json()["fields"]["sender"] == "Regiona1 Social Insurance Office"
+
+
 def test_reprocessing_forgets_the_type_of_the_earlier_run(client, auth, production_model, session):
     r = upload(client, auth("admin"), "invoice-digital.pdf").json()
     doc_id, predicted = r["document"]["id"], "invoice"

@@ -1,20 +1,20 @@
 # Review load: document-classifier 1.1.9
 
-Written by `scripts/measure_reviews.py`. It runs the 600 synthetic **validation** documents (`synthetic-1.1.0-s42-ac3c4a39eb`) through the inference worker's code (extractor `rules-1.11.0`), the validation rules (`2026.1`) and the routing. No test split is read. What the numbers mean for the next steps is in the [plan](unnecessary-reviews.md).
+Written by `scripts/measure_reviews.py`. It runs the 600 synthetic **validation** documents (`synthetic-1.1.0-s42-ac3c4a39eb`) through the inference worker's code (extractor `rules-1.11.0`), the validation rules (`2026.2`) and the routing. No test split is read. What the numbers mean for the next steps is in the [plan](unnecessary-reviews.md).
 
-**194 of 600 documents (32.3%) are flagged for review. On 117 of them nothing was wrong. 29 documents have an error and no flag.**
+**202 of 600 documents (33.7%) are flagged for review. On 117 of them nothing was wrong. 21 documents have an error and no flag.**
 
 ## Flagged, and right or wrong
 
 | Documents | Total | Flagged, nothing wrong | Flagged, something wrong | Not flagged, nothing wrong | Not flagged, something wrong |
 |---|---|---|---|---|---|
-| All documents | 600 | 117 | 77 | 377 | 29 |
+| All documents | 600 | 117 | 85 | 377 | 21 |
 | Clean | 448 | 104 | 0 | 344 | 0 |
-| With simulated OCR noise | 152 | 13 | 77 | 33 | 29 |
-| All, received 3 days after their date | 600 | 102 | 76 | 392 | 30 |
-| All, received 30 days after their date | 600 | 102 | 76 | 392 | 30 |
-| All, received 90 days after their date | 600 | 108 | 77 | 386 | 29 |
-| All, with `AURORA_DATE_ORDER=day-first` | 600 | 67 | 75 | 427 | 31 |
+| With simulated OCR noise | 152 | 13 | 85 | 33 | 21 |
+| All, received 3 days after their date | 600 | 102 | 84 | 392 | 22 |
+| All, received 30 days after their date | 600 | 102 | 84 | 392 | 22 |
+| All, received 90 days after their date | 600 | 108 | 85 | 386 | 21 |
+| All, with `AURORA_DATE_ORDER=day-first` | 600 | 67 | 83 | 427 | 23 |
 
 "Something wrong" means a wrong document type, or a field whose value is wrong, missing or found although the document has none.
 
@@ -41,6 +41,7 @@ A document can have several. The last two columns count the flagged fields thems
 | `date_order_unknown` | 62 | 7 | 75 | 0 |
 | `validation_error` | 1 | 64 | 1 | 78 |
 | `field_missing` | 0 | 58 | 0 | 70 |
+| `validation_warning` | 0 | 15 | 0 | 16 |
 | `amount_unclear` | 0 | 6 | 5 | 1 |
 | `classification_low_confidence` | 0 | 1 | 0 | 0 |
 | `field_likely_missed` | 0 | 1 | 0 | 1 |
