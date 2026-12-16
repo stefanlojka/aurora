@@ -56,7 +56,10 @@ from ml.extraction.positions import Boxes, contract_numbers
 # so; a name from two boxes no longer covers the labels between them. And the patterns don't slow
 # down on pages with many empty lines. What changed on the training splits and
 # synthetic validation is in docs/evaluation/README.md.
-EXTRACTOR_VERSION = "rules-1.11.0"
+# 1.12.0: the hint on an optional field that wasn't found also comes when a scan damaged the label
+# or the value ("Payment. due", "June 14. 2026"), and for a letter's reference number. Values,
+# confidences and the other hints are 1.11.0's.
+EXTRACTOR_VERSION = "rules-1.12.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -845,8 +848,11 @@ class RuleBasedExtractor:
 
     def _likely_missed(self, pages: list[str], results: dict[str, Extraction]) -> None:
         read = {(e.page_number, e.span_start) for e in results.values() if e.value}
-        for name in missed.LABELS.keys() & results.keys():
-            if not results[name].value and (label := missed.find_label(name, pages, read)):
+        for name in (missed.LABELS.keys() | missed.DAMAGED_FIELDS) & results.keys():
+            if results[name].value:
+                continue
+            label = missed.find_label(name, pages, read) if name in missed.LABELS else None
+            if label := label or missed.find_damaged(name, pages, read):
                 results[name] = replace(results[name], page_number=label.page_number, span_start=label.start,
                                         span_end=label.end,
                                         review_hints=(*results[name].review_hints, LIKELY_MISSED))

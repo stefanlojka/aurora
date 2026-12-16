@@ -1,6 +1,6 @@
 # Evaluation evidence
 
-Every number in this directory was **measured** by the training pipeline (`ml/training/train_classifier.py`) and exported unchanged with `scripts/export_evaluation.py`. CI retrains the synthetic-only release configuration (1.1.9) and fails if any documented value differs from the re-measured one (`scripts/check_evaluation.py`; tolerance 0.005; timings excluded). 1.2.1 is also trained on third-party data, which never reaches CI, so it is checked by hand with `make evaluation-check-external` after `make fetch-data external-ocr`. 1.2.1's report was measured with extractor `rules-1.3.0`; since `rules-1.4.0` (2026-12-11) a rebuild runs the new rules, so that check can no longer reproduce its extraction numbers (it hasn't been re-run). The pinned pretrained package is unchanged. The 1.0.0, 1.1.0 to 1.1.6 and 1.2.0 reports are kept exactly as released and are not re-checked: 1.0.0 and 1.1.0 to 1.1.6 used extractors the current code no longer contains, and 1.2.0 was trained without the vocabulary filter (see [Training on third-party data](#training-on-third-party-data-slice-4)).
+Every number in this directory was **measured** by the training pipeline (`ml/training/train_classifier.py`) and exported unchanged with `scripts/export_evaluation.py`. CI retrains the synthetic-only release configuration (1.1.10) and fails if any documented value differs from the re-measured one (`scripts/check_evaluation.py`; tolerance 0.005; timings excluded). 1.2.1 is also trained on third-party data, which never reaches CI, so it is checked by hand with `make evaluation-check-external` after `make fetch-data external-ocr`. 1.2.1's report was measured with extractor `rules-1.3.0`; since `rules-1.4.0` (2026-12-11) a rebuild runs the new rules, so that check can no longer reproduce its extraction numbers (it hasn't been re-run). The pinned pretrained package is unchanged. The 1.0.0, 1.1.0 to 1.1.6 and 1.2.0 reports are kept exactly as released and are not re-checked: 1.0.0 and 1.1.0 to 1.1.6 used extractors the current code no longer contains, and 1.2.0 was trained without the vocabulary filter (see [Training on third-party data](#training-on-third-party-data-slice-4)).
 
 | File | Content |
 |---|---|
@@ -15,7 +15,8 @@ Every number in this directory was **measured** by the training pipeline (`ml/tr
 | `transformer-<model>.md` / `.json` | The [transformer comparison](#transformer-comparison-pre-registered): two fine-tuned models on 1.1.3's data and gates, written by `ml/training/train_transformer.py`. An experiment; not re-checked in CI |
 | `transformer-calibration-<model>.md` / `.json` | The [calibration follow-up](#follow-up-a-calibration-that-cant-collapse-bge-small-training-data-only) to that comparison, on training data only, written by `ml/training/transformer_calibration.py`. Not re-checked in CI |
 | `vendor-model-left-out.json` | The [vendor model experiment](#step-2-result-run-once-on-2026-12-13-it-fails-and-no-model-is-released) on left-out layouts, counts only, written by `ml/training/train_vendor.py`. Not re-checked in CI |
-| `review-load-1.1.9.md` / `.json` | Every reason for a review on the synthetic validation split, and whether anything was wrong, written by `scripts/measure_reviews.py` (`make review-load`) and checked in CI. What follows from it: [plan](unnecessary-reviews.md) |
+| `review-load-1.1.10.md` / `.json` | Every reason for a review on the synthetic validation split, and whether anything was wrong, written by `scripts/measure_reviews.py` (`make review-load`) and checked in CI. What follows from it: [plan](unnecessary-reviews.md) |
+| `review-load-1.1.9.md` / `.json` | The same for 1.1.9. No longer checked |
 | `review-load-1.1.8.md` / `.json` | The same for 1.1.8. No longer checked |
 | `review-load-1.1.7.md` / `.json` | The same for 1.1.7. No longer checked |
 | `review-load-1.1.6.md` / `.json` | The same for 1.1.6, on which the plan was based. No longer checked |
@@ -30,8 +31,8 @@ Reproduce:
 
 ```bash
 python -m ml.training.train_classifier --version 0.9.0 --template-set v1 --out artifacts/models
-python -m ml.training.train_classifier --version 1.1.9 --template-set v2 --out artifacts/models
-python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.9   # writes here
+python -m ml.training.train_classifier --version 1.1.10 --template-set v2 --out artifacts/models
+python scripts/export_evaluation.py artifacts/models/document-classifier/1.1.10   # writes here
 make ocr-eval                                                                    # OCR report; needs tesseract with English and Swedish data, about 12 minutes
 make fetch-data external-ocr external-eval                                       # CUAD and FATURA reports; downloads about 710 MB once, OCR takes about 7 minutes
 make train-external                                                              # 1.2.1, after fetch-data and external-ocr
@@ -883,7 +884,7 @@ If it fails, the rule isn't released, and the result is recorded here.
 
 *How it works for the reviewer.* The field says "not found" and has the reason `field_likely_missed`, with the message above. The screen opens the page and marks the label. The document can't be approved until a value is entered or the field is rejected. The approved result names no page or place for such a field, also when the reviewer entered a value, because AURORA didn't read one.
 
-*What it can't do:* warn when the label isn't printed, is worded in a way the list doesn't know, or was misread. The labels are English only. An empty field without a warning therefore still doesn't prove that the document has no such value.
+*What it can't do:* warn when the label isn't printed, is worded in a way the list doesn't know, or was misread (since 1.1.10 it [often can](#rules-1120-warnings-where-a-scan-damaged-the-label-or-the-value-model-1110)). The labels are English only. An empty field without a warning therefore still doesn't prove that the document has no such value.
 
 ## Data: synthetic, and what that means
 
@@ -911,30 +912,30 @@ Dataset versions are content-addressed (`synthetic-<generator>-s<seed>-<hash>`),
 
 ## Model versions
 
-| | 0.9.0 | 1.0.0 (retired) | 1.1.0 (superseded) | 1.1.1 (superseded) | 1.1.2 (superseded) | 1.1.3 (superseded) | 1.1.4 (superseded) | 1.1.5 (superseded) | 1.1.6 (superseded) | 1.1.7 (superseded) | 1.1.8 (superseded) | 1.1.9 (bootstrap production) | 1.2.1 (manual upgrade) | 1.3.0 (not released) | 1.4.0 (not released) |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Dataset | `synthetic-1.0.0-s42-427924f561` (template set v1) | `synthetic-1.1.0-s42-ac3c4a39eb` (template set v2) | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same, plus CUAD's and FATURA's training splits | same, plus CUAD's, FATURA's and the filled forms' training splits | same, with five more application forms |
-| Extractor | `rules-1.2.0` (published report) | `rules-1.1.0` | `rules-1.2.0` | `rules-1.3.0` | `rules-1.4.0` | `rules-1.5.0` | `rules-1.6.0` | `rules-1.7.0` | `rules-1.8.0` | `rules-1.9.0` | `rules-1.10.0` | `rules-1.11.0` | `rules-1.3.0` (published report) | `rules-1.3.0` | `rules-1.3.0` |
-| Quality gates | **failed** (`test_min_class_recall`) | passed | passed | passed | passed | passed | passed | passed | passed | passed | passed | passed | passed, including the source gates | **failed** (`us-application-forms_test_accuracy`) | **failed** (`test_min_class_recall`) |
-| Macro-F1 / accuracy | 0.9511 / 0.9587 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 0.9423 / 0.955 |
-| Min. class recall | 0.7311 (contract) | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 0.7805 (application) |
-| Held-out-layout accuracy | 0.8533 | 1.0 (optimistic, see below) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 0.84 |
-| ECE (calibrated / uncalibrated) | 0.0629 / 0.0908 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0764 / 0.1304 | 0.0599 / 0.1234 | 0.0391 / 0.1211 |
-| Overconfidence error | 0.0112 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0092 |
-| Classification threshold / review rate | – / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.967 / 0.2812 | 0.922 / 0.1725 | 0.847 / 0.1325 |
-| Field threshold | 0.475 | 0.539 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 |
-| Extraction micro-F1 (true type / end-to-end) | 0.9646 / 0.9443 | 0.9486 / 0.9486 | 0.9646 / 0.9646 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9657 / 0.9657 | 0.9657 / 0.9657 | 0.9657 / 0.9657 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9467 |
-| Classifier p50 latency | ~1.3 ms per document (machine dependent) | ~1.4 ms | ~1.2 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.4 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms |
+| | 0.9.0 | 1.0.0 (retired) | 1.1.0 (superseded) | 1.1.1 (superseded) | 1.1.2 (superseded) | 1.1.3 (superseded) | 1.1.4 (superseded) | 1.1.5 (superseded) | 1.1.6 (superseded) | 1.1.7 (superseded) | 1.1.8 (superseded) | 1.1.9 (superseded) | 1.1.10 (bootstrap production) | 1.2.1 (manual upgrade) | 1.3.0 (not released) | 1.4.0 (not released) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Dataset | `synthetic-1.0.0-s42-427924f561` (template set v1) | `synthetic-1.1.0-s42-ac3c4a39eb` (template set v2) | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same as 1.0.0 | same, plus CUAD's and FATURA's training splits | same, plus CUAD's, FATURA's and the filled forms' training splits | same, with five more application forms |
+| Extractor | `rules-1.2.0` (published report) | `rules-1.1.0` | `rules-1.2.0` | `rules-1.3.0` | `rules-1.4.0` | `rules-1.5.0` | `rules-1.6.0` | `rules-1.7.0` | `rules-1.8.0` | `rules-1.9.0` | `rules-1.10.0` | `rules-1.11.0` | `rules-1.12.0` | `rules-1.3.0` (published report) | `rules-1.3.0` | `rules-1.3.0` |
+| Quality gates | **failed** (`test_min_class_recall`) | passed | passed | passed | passed | passed | passed | passed | passed | passed | passed | passed | passed | passed, including the source gates | **failed** (`us-application-forms_test_accuracy`) | **failed** (`test_min_class_recall`) |
+| Macro-F1 / accuracy | 0.9511 / 0.9587 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 0.9423 / 0.955 |
+| Min. class recall | 0.7311 (contract) | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 0.7805 (application) |
+| Held-out-layout accuracy | 0.8533 | 1.0 (optimistic, see below) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 1.0 (optimistic) | 0.84 |
+| ECE (calibrated / uncalibrated) | 0.0629 / 0.0908 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0671 / 0.1228 | 0.0764 / 0.1304 | 0.0599 / 0.1234 | 0.0391 / 0.1211 |
+| Overconfidence error | 0.0112 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0092 |
+| Classification threshold / review rate | – / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.971 / 0.2812 | 0.967 / 0.2812 | 0.922 / 0.1725 | 0.847 / 0.1325 |
+| Field threshold | 0.475 | 0.539 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 | 0.475 |
+| Extraction micro-F1 (true type / end-to-end) | 0.9646 / 0.9443 | 0.9486 / 0.9486 | 0.9646 / 0.9646 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9657 / 0.9657 | 0.9657 / 0.9657 | 0.9657 / 0.9657 | 0.9657 / 0.9657 | 0.9651 / 0.9651 | 0.9651 / 0.9651 | 0.9651 / 0.9467 |
+| Classifier p50 latency | ~1.3 ms per document (machine dependent) | ~1.4 ms | ~1.2 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms | ~1.4 ms | ~1.4 ms | ~1.3 ms | ~1.3 ms | ~1.3 ms |
 
 All share the same algorithm: TF-IDF (word 1–2-grams + character 3–5-grams), then logistic regression, then sigmoid calibration on the validation split. All numbers in this table are on the synthetic test split.
 
-- 0.9.0 and 1.0.0 differ only in their training layouts. The bootstrap retrains 0.9.0 with the current extractor, so a fresh deployment's 0.9.0 runs `rules-1.11.0`; its classification, and the gate it fails, don't depend on the extractor. The published report was exported with `rules-1.2.0` and isn't re-checked.
-- 1.0.0 and 1.1.0 to 1.1.9 have the same classifier configuration and data, so every classification number is identical. The synthetic test numbers of 1.1.3 to 1.1.6 are also identical to 1.1.2's in extraction: `rules-1.5.0` and `rules-1.6.0` change nothing on the synthetic splits, and `rules-1.7.0` and `rules-1.8.0` only add review flags, which these numbers don't count. 1.1.7 finds four more sick-leave dates on the test split, all right, so its extraction is slightly better. 1.1.8's test numbers are 1.1.7's: its start date rule is for a contract layout of template set v2, which the test split doesn't use, and its name warning needs a page image, which synthetic documents don't have. 1.1.9's are the same too. They differ in the extractor, and therefore possibly in the field threshold, which is re-selected on validation for the extractor it will run with. A new extractor means a new model version even when the threshold doesn't move, because the package records the extractor it was evaluated with.
+- 0.9.0 and 1.0.0 differ only in their training layouts. The bootstrap retrains 0.9.0 with the current extractor, so a fresh deployment's 0.9.0 runs `rules-1.12.0`; its classification, and the gate it fails, don't depend on the extractor. The published report was exported with `rules-1.2.0` and isn't re-checked.
+- 1.0.0 and 1.1.0 to 1.1.10 have the same classifier configuration and data, so every classification number is identical. The synthetic test numbers of 1.1.3 to 1.1.6 are also identical to 1.1.2's in extraction: `rules-1.5.0` and `rules-1.6.0` change nothing on the synthetic splits, and `rules-1.7.0` and `rules-1.8.0` only add review flags, which these numbers don't count. 1.1.7 finds four more sick-leave dates on the test split, all right, so its extraction is slightly better. 1.1.8's test numbers are 1.1.7's: its start date rule is for a contract layout of template set v2, which the test split doesn't use, and its name warning needs a page image, which synthetic documents don't have. 1.1.9's and 1.1.10's are the same too. They differ in the extractor, and therefore possibly in the field threshold, which is re-selected on validation for the extractor it will run with. A new extractor means a new model version even when the threshold doesn't move, because the package records the extractor it was evaluated with.
 - 1.2.1 differs from 1.1.1 in its training data and in keeping name-like third-party terms out of its vocabulary. 1.2.0, the same without that filter, is withdrawn (see [Training on third-party data](#training-on-third-party-data-slice-4)); [its report](document-classifier-1.2.0.md) is kept.
 - 1.3.0 adds the filled forms' training splits and fails a source gate: it calls every held-out application a medical certificate ([1.3.0](#training-on-third-party-data-slice-4)). Its report is kept; it isn't released, and it can't be rebuilt from the current code (the application training split has grown).
 - 1.4.0 adds five application training forms and holds out an application family in validation. It passes every external gate and fails `test_min_class_recall` on synthetic applications in held-out layouts ([1.4.0](#training-on-third-party-data-slice-4)). Its report is kept; it isn't released.
 - 1.0.0 and 1.1.0 to 1.1.8 can't be reproduced from the current code. Their reports are kept as released, as the record of what ran in production.
-- The extractor runs from the code, not from the package: an inference worker built from the current code runs `rules-1.11.0` with any model, while 1.1.8's report shows `rules-1.10.0`, 1.1.7's shows `rules-1.9.0`, 1.1.6's `rules-1.8.0`, 1.1.5's `rules-1.7.0`, 1.1.4's `rules-1.6.0` and 1.2.1's `rules-1.3.0`.
+- The extractor runs from the code, not from the package: an inference worker built from the current code runs `rules-1.12.0` with any model, while 1.1.9's report shows `rules-1.11.0`, 1.1.8's shows `rules-1.10.0`, 1.1.7's shows `rules-1.9.0`, 1.1.6's `rules-1.8.0`, 1.1.5's `rules-1.7.0`, 1.1.4's `rules-1.6.0` and 1.2.1's `rules-1.3.0`.
 
 ## How 1.0.0 came about: read this before quoting its numbers
 
@@ -1050,6 +1051,32 @@ Compared on the training splits (CUAD, FATURA, the US forms, VRDU) and on synthe
 | Synthetic | 9 amounts have another value. All were wrong; 5 are right now, and the other 4 (digits misread) are flagged. 8 more only get the hint or include one more digit |
 
 No right value became wrong. On synthetic validation, 29 documents have an error and no flag (31 before) and 204 of 600 go to review (202 before); on 127 of those nothing is wrong, as before. (Since 2026-12-16 the [report](review-load-1.1.9.md) shows 21, 202 and 117 with the same model: [fewer questions about dates](unnecessary-reviews.md#step-5-dates-that-can-only-be-day-first-built-2026-12-16), and [warnings for characters that look misread](unnecessary-reviews.md#the-other-side-errors-nobody-is-warned-about-built-2026-12-16).) 1.1.9 passes every gate. The classifier, both thresholds and the synthetic test numbers are 1.1.8's. No third-party test split was measured.
+
+### rules-1.12.0: warnings where a scan damaged the label or the value (model 1.1.10)
+
+An optional field that wasn't found gets the [likely-missed warning](#warn-about-likely-misses-planned) only when its label is printed correctly with a fitting value behind it. `rules-1.12.0` also warns when the label or the value is damaged, and covers a letter's reference number. No value is proposed.
+
+**The first idea was misread letters in labels only** (`Payrnent due`). It looked good on the synthetic noise, whose letter mix-ups are the ones the rule knows. Tesseract on degraded pages showed something else: it damages punctuation and dates far more often (`Payment. due`, `Reference;`, `June 14. 2026`, `20.06 2026`). So the rule covers both.
+
+Measured on synthetic training documents without noise, rendered as pages, degraded in four ways (`fair`, `poor`, `severe` and blurred) and read by Tesseract. The rule was designed on the first set. The second was scored once, when the rule was fixed:
+
+| | Values missed | Warned before | Misread letters only | `rules-1.12.0` |
+|---|---|---|---|---|
+| 240 documents, for the design | 62 | 18 | 19 | 53 |
+| 300 fresh documents | 65 | 14 | 17 | **53** |
+
+Rightly empty fields on these pages got no warning. On the third-party training and development documents:
+
+| | Rightly empty fields | Warned before | `rules-1.12.0` |
+|---|---|---|---|
+| CUAD (408 contracts) | 795 | 12 | 13 |
+| FATURA (800 invoices) | 360 | 0 | 0 |
+| VRDU (development documents) | 72 | 0 | 0 |
+
+- **It finds nothing new on those real documents.** They have 18 missed values; 11 had a warning before, and the same 11 have one now. The gain is shown on simulated bad scans only.
+- **Nothing else changed:** no value, confidence or other warning, on any training document, on synthetic validation or on the degraded pages.
+- On synthetic validation, documents with an error and no flag fall from 21 to 15, and unnecessary reviews stay at 117 ([report](review-load-1.1.10.md)).
+- 1.1.10 passes every gate, with 1.1.9's classifier, thresholds and synthetic test numbers. No third-party test split was measured.
 
 ## Routing thresholds (selected on validation, reported on test)
 

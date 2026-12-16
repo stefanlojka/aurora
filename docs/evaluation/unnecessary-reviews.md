@@ -172,7 +172,7 @@ All 16 values with the new warning are wrong. On the 1,800 synthetic training do
 
 Of the 13 wrong invoice numbers in FATURA without a warning, it finds 3 (`INVO7445110`). Eight of the other ten are written like `5Y4M2d-953`, where letters between digits are normal.
 
-**Not built: a warning for misread labels.** It would find the most, but a rough version also flagged 10 of CUAD's 408 contracts, mostly without a known missing value. It also belongs to the extraction rules, so it needs a new model release.
+**Built next: a warning for damaged labels and values** (model 1.1.10, 2026-12-16). Misread letters in labels turned out to be rare on simulated bad scans, where damaged punctuation and dates are common, so the warning covers both ([measurement](README.md#rules-1120-warnings-where-a-scan-damaged-the-label-or-the-value-model-1110)). On validation, unflagged errors fall from 21 to **15**, with the same 117 unnecessary reviews ([report](review-load-1.1.10.md)). On the real documents measured, it catches nothing new.
 
 ## Limits
 

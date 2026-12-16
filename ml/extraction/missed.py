@@ -7,6 +7,10 @@ could read it reliably, they would have.
 
 The distance and the wording were chosen on training documents only, with the criteria in
 docs/evaluation/README.md, "Warn about likely misses".
+
+`find_damaged` does the same where the scan damaged the label or the value, so that no rule could
+read them: "Payment. due: 2026-05-03", "Due date: June 14. 2026", "Our refcrence: REF/2026/0712"
+(docs/evaluation/README.md, "rules-1.12.0").
 """
 
 from __future__ import annotations
@@ -78,3 +82,77 @@ def find_label(name: str, pages: Sequence[str], read: Collection[tuple[int | Non
                            for page, start in read):
                     return Label(number, label.start(), label.end())
     return None
+
+
+# Labels as the extractor's own rules know them, and a few more. "until" is an ordinary word, so it
+# counts only with a damaged date right behind it.
+_DAMAGED_LABELS = {
+    "due_date": ("due date", "date due", "payment due", "pay by", "payment deadline"),
+    "end_date": ("end date", "ending date", "expiry date", "expiration date", "termination date",
+                 "expires on", "terminates on", "in force until", "valid until", "valid through", "until"),
+    "contract_value": ("contract value", "total contract value", "contract price", "contract amount",
+                       "grand total", "total consideration", "total value", "agreement value"),
+    "reference_number": ("our reference", "reference", "reference number"),
+}
+DAMAGED_FIELDS = frozenset(_DAMAGED_LABELS)
+# What text recognition makes of a letter. Any other letter means another word: "and date" isn't
+# "end date".
+_MISREAD = {
+    "a": "[aàáä]", "b": "[b8]", "c": "[ce]", "d": "(?:d|cl)", "e": "[ecé]", "g": "[g9]",
+    "i": "[iíì1l|!]", "l": "[l1i|!]", "m": "(?:m|rn|nn|in)", "n": "(?:n|ri|ñ)", "o": "[o0ö]",
+    "s": "[s5]", "u": "[uü]", "z": "[z2]",
+}
+_DIGIT = r"[\dOoIlSB]"
+_GAP = r"(?:[ \t]{0,2}[.,:;/\-'’][ \t]{0,2}|[ \t])"
+_YEAR = r"(?:19|20)\d{2}"
+_WORD = r"[^\W\d_]{3,9}"
+# "20.06 2026", "2025-03-3O", "14 June. 2026", "Apni 8, 2023"
+_DAMAGED_DATE = re.compile(
+    rf"(?:{_DIGIT}{{1,2}}{_GAP}{_DIGIT}{{1,2}}{_GAP}{_YEAR}|{_YEAR}{_GAP}{_DIGIT}{{1,2}}{_GAP}{_DIGIT}{{1,2}}|"
+    rf"{_DIGIT}{{1,2}}{_GAP}?{_WORD}{_GAP}{_YEAR}|{_WORD}{_GAP}{_DIGIT}{{1,2}}{_GAP}{_YEAR})(?![\d/])")
+# "REF 2023-05994", "REF.2024-2 7078"
+_DAMAGED_REFERENCE = re.compile(
+    r"[A-Z]{2,5}(?:[ \t]{0,2}[/\-.,][ \t]{0,2}|[ \t])?\d[\dA-Z/\-. ]{3,}")
+_REFERENCE = re.compile(r"\b(?=[A-Z0-9/\-]*\d)[A-Z]{2,5}[/\-]?[A-Z0-9][A-Z0-9/\-]{3,}")
+_DAMAGED_VALUES = {"due_date": _DAMAGED_DATE, "end_date": _DAMAGED_DATE,
+                   "reference_number": _DAMAGED_REFERENCE}
+_BEHIND_LABEL = re.compile(r"[ \t:;.,!'’|_\-]{0,5}")
+
+
+def _damaged(label: str) -> re.Pattern[str]:
+    words = ("".join(_MISREAD.get(ch, ch) for ch in word) for word in label.split())
+    between = r"[ \t]{0,2}[.,:;]?[ \t]{0,2}"
+    return re.compile(rf"(?<![A-Za-z0-9]){between.join(words)}(?![A-Za-z])", re.IGNORECASE)
+
+
+_DAMAGED_PATTERNS = {name: tuple((label, _damaged(label)) for label in labels)
+                     for name, labels in _DAMAGED_LABELS.items()}
+
+
+def find_damaged(name: str, pages: Sequence[str],
+                 read: Collection[tuple[int | None, int | None]]) -> Label | None:
+    """The first label of this field that has a damaged value right behind it, or that is damaged
+    itself and has a fitting value close behind it. `read` is the same as for `find_label`."""
+    for number, text in enumerate(pages, 1):
+        taken = [start for page, start in read if page == number and start is not None]
+        for label, pattern in _DAMAGED_PATTERNS[name]:
+            for m in pattern.finditer(text):
+                value = _value_behind(name, label, text, m)
+                if value and not any(value.start() <= start < value.end() for start in taken):
+                    return Label(number, m.start(), m.end())
+    return None
+
+
+def _value_behind(name: str, label: str, text: str, m: re.Match[str]) -> re.Match[str] | None:
+    behind = _BEHIND_LABEL.match(text, m.end())
+    assert behind is not None  # it can match nothing at all
+    # "quoting the reference above" isn't a label.
+    if name == "reference_number" and not re.search(r"[:;.,!]", behind[0]):
+        return None
+    if name in _DAMAGED_VALUES and (value := _DAMAGED_VALUES[name].match(text, behind.end())):
+        return value
+    if label == "until" or " ".join(m[0].lower().split()) == label:
+        return None  # nothing is damaged: find_label has looked already
+    value = (_REFERENCE if name == "reference_number" else _VALUES[name]).search(
+        text, m.end(), m.end() + MAX_DISTANCE)
+    return value if value and not _BLANK_LINE.search(text, m.end(), value.start()) else None

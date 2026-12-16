@@ -47,8 +47,8 @@ def _due(printed: str, rest: str = "") -> tuple[str | None, tuple[str, ...]]:
     ("INV-12-05-2024", None, (LIKELY_MISSED,)), ("12-05-2024-7", None, (LIKELY_MISSED,)),
     ("555-12-05-2024", None, (LIKELY_MISSED,)), ("12-05-1042", None, (LIKELY_MISSED,)),
     ("12-05-20241", None, ()), ("1042/07/12", None, ()), ("2024/07/261", None, ()), ("2024/07/26/3", None, ()),
-    # The OCR's letter in place of a digit: not 2 July.
-    ("2024/07/2O", None, ()),
+    # The OCR's letter in place of a digit: not 2 July, but worth a question.
+    ("2024/07/2O", None, (LIKELY_MISSED,)),
 ])
 def test_the_date_formats_of_a_due_date(printed, value, hints):
     assert _due(printed) == (value, hints)
@@ -638,6 +638,49 @@ def test_a_label_without_a_fitting_value_close_behind_it_adds_no_hint(doc_type, 
     assert (e.value, e.review_hints, e.page_number, e.span_start) == (None, (), None, None)
 
 
+@pytest.mark.parametrize(("doc_type", "name", "text", "label"), [
+    # The label is damaged: a misread letter, or a stray mark.
+    ("invoice", "due_date", "Payrnent due: 2026-05-03\n", "Payrnent due"),
+    ("invoice", "due_date", "Payment. due: 2026-05-03\n", "Payment. due"),
+    ("invoice", "due_date", "Invoice date: 2026-04-01\nDue: date: 12 April 2026\n", "Due: date"),
+    ("contract", "contract_value", "The contract vaiue is 1,817,617.00 SEK.\n", "contract vaiue"),
+    ("correspondence", "reference_number", "Our refcrence: REF/2026/0712\n", "Our refcrence"),
+    ("correspondence", "reference_number", "Our reference; REF49073\n", "Our reference"),
+    # The value is.
+    ("invoice", "due_date", "Due date: 20.06 2026\n", "Due date"),
+    ("invoice", "due_date", "Due date: June 14. 2026\n", "Due date"),
+    ("invoice", "due_date", "Payment due: Märch 5, 2023\n", "Payment due"),
+    ("contract", "end_date", "It remains in force until 2025-03-3O.\n", "in force until"),
+    ("contract", "end_date", "Valid from 2024-10-22 until 22:10 2025.\n", "until"),
+    ("correspondence", "reference_number", "Reference: REF 2023-05994\n", "Reference"),
+])
+def test_a_label_or_value_that_the_scan_damaged_marks_an_empty_field_too(doc_type, name, text, label):
+    e = _field(doc_type, name, "Cover page", text)
+    assert e.value is None and e.review_hints == (LIKELY_MISSED,)
+    assert e.page_number == 2 and text[e.span_start:e.span_end] == label
+
+
+@pytest.mark.parametrize(("doc_type", "name", "text"), [
+    # Another word, not a misread one.
+    ("contract", "end_date", "Signature and date 04/06/26\n"),
+    ("invoice", "due_date", "Pay my 2026-05-03 invoice\n"),
+    # Nothing is damaged, and there is no value.
+    ("contract", "end_date", "It remains in force until further notice, as agreed in 2025.\n"),
+    ("correspondence", "reference_number", "Please contact us quoting the reference above.\n"),
+    ("correspondence", "reference_number", "Your reference: none\n"),
+    # A damaged label, with nothing that fits close behind it.
+    ("invoice", "due_date", "Payrnent due: on receipt\n\n2026-05-03\n"),
+])
+def test_other_words_and_labels_without_a_value_are_not_damaged_ones(doc_type, name, text):
+    assert _field(doc_type, name, text).review_hints == ()
+
+
+def test_a_damaged_label_before_the_value_of_another_field_is_not_a_miss():
+    text = "INVOICE\nPayrnent due in 14 days. Invoice date: 2026-05-03\n"
+    assert _field("invoice", "invoice_date", text).value == "2026-05-03"
+    assert _field("invoice", "due_date", text).review_hints == ()
+
+
 def test_the_value_of_another_field_is_not_a_missed_one():
     text = "INVOICE\nTotal payment due in 14 days.\nInvoice Date: 2026-05-03\n"
     assert _field("invoice", "invoice_date", text).value == "2026-05-03"
@@ -657,6 +700,14 @@ def test_searching_for_missed_values_stays_quick_on_a_long_page():
     page = "grand total (9) " * 4_000
     start = time.perf_counter()
     assert missed.find_label("contract_value", [page], ()) is None
+    assert time.perf_counter() - start < 3
+
+
+@pytest.mark.parametrize("name", sorted(missed.DAMAGED_FIELDS))
+@pytest.mark.parametrize("text", ["grand total (9) ", "until 12.", "reference: A", "due   date.  ", "rnrnrn", "1l|!"])
+def test_searching_for_damaged_labels_stays_quick_on_a_long_page(name, text):
+    start = time.perf_counter()
+    assert missed.find_damaged(name, [text * (60_000 // len(text))], ()) is None
     assert time.perf_counter() - start < 3
 
 
