@@ -37,7 +37,10 @@ SENSITIVE_KEYS = {
 _PATTERNS = [
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[email]"),
     (re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}\s?[A-Z0-9]{1,4}\b"), "[iban]"),
-    (re.compile(r"\b\d{6,8}[-+]?\d{4}\b"), "[personal-id]"),
+    # Our own ids (UUIDs) are kept: about 1 in 140 has a group of digits that looks like a personal
+    # number, and with it masked, the log lines of that run or document can't be found by its id.
+    (re.compile(r"\b([0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})\b|\b\d{6,8}[-+]?\d{4}\b"),
+     lambda m: m[1] or "[personal-id]"),
     (re.compile(r"(?i)bearer\s+[a-z0-9._-]+"), "Bearer [redacted]"),
 ]
 

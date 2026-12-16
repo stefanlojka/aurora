@@ -113,6 +113,25 @@ def test_masking_of_personal_data():
         assert secret not in masked
 
 
+
+@pytest.mark.parametrize("own_id", [
+    "12345678-1234-4302-adf7-bcce888726e4",  # starts like a personal number
+    "abcdef12-ab34-4302-adf7-123456789012",  # ends like one
+])
+def test_masking_keeps_our_own_ids(own_id):
+    """A failure test once looked for a run in the logs, and its id had been masked."""
+    assert mask(f"run {own_id} of documents/{own_id}/original") == f"run {own_id} of documents/{own_id}/original"
+    record = logging.LogRecord("t", logging.INFO, __file__, 1, "processed", None, None)
+    record.run_id = own_id
+    assert json.loads(JsonFormatter("test").format(record))["run_id"] == own_id
+
+
+@pytest.mark.parametrize("number", ["19800101-1234", "800101-1234", "800101+1234", "198001011234", "8001011234"])
+def test_masking_of_personal_numbers_in_every_form(number):
+    own_id = "12345678-1234-4302-adf7-bcce888726e4"
+    assert mask(f"{number}, run {own_id}: {number}") == f"[personal-id], run {own_id}: [personal-id]"
+
+
 def test_json_logs_redact_sensitive_keys():
     record = logging.LogRecord("t", logging.INFO, __file__, 1, "processed", None, None)
     record.text = "Patient: Nora Karlsson"
