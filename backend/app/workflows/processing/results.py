@@ -24,7 +24,7 @@ from app.workflows.models import (
     StageExecution,
     ValidationResult,
 )
-from app.workflows.processing.routing import VENDOR_UNLABELLED, Routing, route
+from app.workflows.processing.routing import VENDOR_UNLABELLED, Routing, day_first_is_certain, route
 from app.workflows.processing.stages import StageTicket, enqueue, fenced_stage, finish_stage
 from app.workflows.schemas import fields_for
 
@@ -101,6 +101,9 @@ def complete_inference(
         cls, output.fields, outcomes, classification_threshold=cls_threshold,
         field_threshold=fld_threshold,
         dates_are_day_first=settings.date_order == "day-first" and not output.shows_month_first,
+        # The day of the upload, so that processing it again later gives the same answer.
+        only_day_first_is_possible=not output.shows_month_first
+        and day_first_is_certain(cls.label, output.fields, document.created_at.date()),
         supplier_approvals=_supplier_approvals(session, document, output),
         ocr_checks_skipped=output.ocr_checks_skipped,
     )
@@ -235,6 +238,7 @@ def _record_decision(
             "document_reasons": [r["code"] for r in routing.document_reasons],
             "fields_flagged": sorted(routing.field_reasons),
             "dates_settled_by_setting": sorted(routing.dates_settled_by_setting),
+            "dates_settled_by_elimination": sorted(routing.dates_settled_by_elimination),
             "known_supplier_invoices": routing.known_supplier_invoices,
         },
     }

@@ -2,18 +2,23 @@
 
 Written by `scripts/measure_reviews.py`. It runs the 600 synthetic **validation** documents (`synthetic-1.1.0-s42-ac3c4a39eb`) through the inference worker's code (extractor `rules-1.11.0`), the validation rules (`2026.1`) and the routing. No test split is read. What the numbers mean for the next steps is in the [plan](unnecessary-reviews.md).
 
-**204 of 600 documents (34.0%) are flagged for review. On 127 of them nothing was wrong. 29 documents have an error and no flag.**
+**194 of 600 documents (32.3%) are flagged for review. On 117 of them nothing was wrong. 29 documents have an error and no flag.**
 
 ## Flagged, and right or wrong
 
 | Documents | Total | Flagged, nothing wrong | Flagged, something wrong | Not flagged, nothing wrong | Not flagged, something wrong |
 |---|---|---|---|---|---|
-| All documents | 600 | 127 | 77 | 367 | 29 |
-| Clean | 448 | 113 | 0 | 335 | 0 |
-| With simulated OCR noise | 152 | 14 | 77 | 32 | 29 |
+| All documents | 600 | 117 | 77 | 377 | 29 |
+| Clean | 448 | 104 | 0 | 344 | 0 |
+| With simulated OCR noise | 152 | 13 | 77 | 33 | 29 |
+| All, received 3 days after their date | 600 | 102 | 76 | 392 | 30 |
+| All, received 30 days after their date | 600 | 102 | 76 | 392 | 30 |
+| All, received 90 days after their date | 600 | 108 | 77 | 386 | 29 |
 | All, with `AURORA_DATE_ORDER=day-first` | 600 | 67 | 75 | 427 | 31 |
 
 "Something wrong" means a wrong document type, or a field whose value is wrong, missing or found although the document has none.
+
+An unclear date has no warning when only one order is possible, for example because the document would otherwise be dated after it arrived. All other rows take 2026-11-30 as the day of arrival, so they show this too rarely. Contracts have no date of their own and arrive on that day in every row.
 
 The last row is what the setting would change on these documents, which are all day first. It is off by default, and all other numbers here are without it.
 
@@ -21,9 +26,9 @@ The last row is what the setting would change on these documents, which are all 
 
 | Reasons on the document | Documents |
 |---|---|
-| `date_order_unknown` | 68 |
-| `vendor_unlabelled` | 51 |
-| `date_order_unknown` + `vendor_unlabelled` | 7 |
+| `date_order_unknown` | 58 |
+| `vendor_unlabelled` | 54 |
+| `date_order_unknown` + `vendor_unlabelled` | 4 |
 | `validation_error` + `vendor_unlabelled` | 1 |
 
 ## Every reason
@@ -32,8 +37,8 @@ A document can have several. The last two columns count the flagged fields thems
 
 | Reason | Documents, nothing wrong | Documents, something wrong | Flagged field right | Flagged field wrong or missing |
 |---|---|---|---|---|
-| `date_order_unknown` | 75 | 7 | 92 | 0 |
 | `vendor_unlabelled` | 59 | 18 | 74 | 3 |
+| `date_order_unknown` | 62 | 7 | 75 | 0 |
 | `validation_error` | 1 | 64 | 1 | 78 |
 | `field_missing` | 0 | 58 | 0 | 70 |
 | `amount_unclear` | 0 | 6 | 5 | 1 |

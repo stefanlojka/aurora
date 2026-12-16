@@ -21,12 +21,13 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - The 1.0 macro-F1 mostly shows that templates were memorised.
   - On unseen layouts, `contract_value`, `due_date` and `reference_number` score F1 0.0.
   - Version 1.1.9 (like 1.0.0 and 1.1.0 to 1.1.8) sends 28% of the synthetic test documents to review because of their type, although all types were right. All of them have a layout the model never saw. Recalibrating isn't the remedy ([why](evaluation/unnecessary-reviews.md#why-not-recalibrate)).
-  - [ ] **Fewer unnecessary reviews** ([plan](evaluation/unnecessary-reviews.md)): on 123 of 600 synthetic validation documents, nothing is wrong and a person is asked anyway.
+  - [ ] **Fewer unnecessary reviews** ([plan](evaluation/unnecessary-reviews.md)): on 117 of 600 synthetic validation documents, nothing is wrong and a person is asked anyway (127 until 2026-12-16).
     - [x] Step 1: measure every reason for a review ([report](evaluation/review-load-1.1.6.md), checked in CI).
     - [x] Step 2: dates with full stops are day first. **Not built:** a training contract writes `04.18.2018`, so full stops prove nothing ([result](evaluation/unnecessary-reviews.md#step-2-dates-with-full-stops-are-day-first-stopped-2026-12-14-not-built)).
     - [x] In place of step 2: `AURORA_DATE_ORDER=day-first`, off by default (2026-12-14). On validation, unnecessary reviews fall from 123 to 67. Not for operators who receive American documents ([risk](evaluation/unnecessary-reviews.md#step-2-now-a-setting-for-the-operator-built-2026-12-14)).
     - [x] Step 3: no vendor warning for suppliers that people have confirmed on two invoices with the same IBAN (2026-12-14). The gain on real invoices isn't known, because synthetic suppliers don't repeat.
     - [x] Step 4: measured how many examples a new layout needs (2026-12-14): about 20 for 11 of 12 synthetic layouts ([result](evaluation/unnecessary-reviews.md#step-4-how-many-examples-a-new-layout-needs-experiment-done-2026-12-14)).
+    - [x] Step 5: no date warning when only day first is possible (2026-12-16): 127 fall to 117, or to 102 when documents arrive within 30 days of their date ([result](evaluation/unnecessary-reviews.md#step-5-dates-that-can-only-be-day-first-built-2026-12-16)).
     - [x] With 1.1.7: the review rate of known and unseen layouts on the test split (0 of 575 and 225 of 225).
   - [ ] **Learn from approved documents, and catch misread names** ([plan](evaluation/approved-documents-and-names.md)):
     - [x] Part A (2026-12-14): names are kept out of the words of a model trained on approved documents, and its report shows whether the training helped. With 20 documents of a new layout, 9.5% still go to review (8.5% without the name filter).

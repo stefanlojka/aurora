@@ -8,7 +8,9 @@ attention.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 
+from app.workflows import validation
 from app.workflows.contracts import ClassificationOutput, FieldOutput
 from app.workflows.schemas import fields_for
 from app.workflows.validation import RuleOutcome
@@ -23,6 +25,8 @@ class Routing:
     field_threshold: float = 0.0
     # Dates that were left unflagged only because the operator set AURORA_DATE_ORDER.
     dates_settled_by_setting: list[str] = field(default_factory=list)
+    # Dates left unflagged because only day first is possible (day_first_is_certain).
+    dates_settled_by_elimination: list[str] = field(default_factory=list)
     # The approved invoices because of which the vendor was left unflagged; 0 if that isn't why.
     known_supplier_invoices: int = 0
 
@@ -35,6 +39,7 @@ class Routing:
             "classification_threshold": self.classification_threshold,
             "field_threshold": self.field_threshold,
             "dates_settled_by_setting": self.dates_settled_by_setting,
+            "dates_settled_by_elimination": self.dates_settled_by_elimination,
             "known_supplier_invoices": self.known_supplier_invoices,
         }
 
@@ -101,6 +106,34 @@ def _hint_message(hint: str, out: FieldOutput) -> str:
     return REVIEW_HINT_MESSAGES.get(hint, hint)
 
 
+# The validation rules that say which dates can't be, as opposed to those that are only unusual.
+IMPOSSIBLE_DATES = {"due_after_invoice_date", "end_after_start", "incapacity_order", "date_not_in_future"}
+
+
+def _month_first(value: str | None) -> str | None:
+    """A date that was read day first, read month first instead: "2026-04-03" as "2026-03-04"."""
+    parsed = validation.parse_date(value)
+    if parsed is None or parsed.day > 12:
+        return value
+    return parsed.replace(month=parsed.day, day=parsed.month).isoformat()
+
+
+def day_first_is_certain(label: str, fields: list[FieldOutput], received: date) -> bool:
+    """Whether the document's unclear dates can only be day first, as the extractor read them: month
+    first, it would be due before it was issued, for example, or dated after the day it was received.
+
+    One document is taken to write all its dates alike. If day first is impossible too, nothing is
+    certain. If only month first is possible, the values are wrong, so the warning must stay."""
+    def impossible(values: dict[str, str | None]) -> bool:
+        return any(not o.passed and o.rule_id in IMPOSSIBLE_DATES
+                   for o in validation.validate(label, values, received))
+
+    if not any(DATE_ORDER_UNKNOWN in f.review_hints for f in fields):
+        return False
+    return not impossible({f.name: f.value for f in fields}) and impossible(
+        {f.name: _month_first(f.value) if DATE_ORDER_UNKNOWN in f.review_hints else f.value for f in fields})
+
+
 def route(
     classification: ClassificationOutput,
     fields: list[FieldOutput],
@@ -109,11 +142,13 @@ def route(
     classification_threshold: float,
     field_threshold: float,
     dates_are_day_first: bool = False,
+    only_day_first_is_possible: bool = False,
     supplier_approvals: int = 0,
     ocr_checks_skipped: bool = False,
 ) -> Routing:
     """`dates_are_day_first`: unclear dates need no review, because the operator says so and the
     document shows nothing else. The extractor reads them day first already.
+    `only_day_first_is_possible`: they need none either, because of `day_first_is_certain`.
     `supplier_approvals`: the earlier invoices with this vendor and IBAN that people approved."""
     routing = Routing(
         review_required=False,
@@ -158,6 +193,9 @@ def route(
         for hint in out.review_hints:
             if hint == DATE_ORDER_UNKNOWN and dates_are_day_first:
                 routing.dates_settled_by_setting.append(spec.name)
+                continue
+            if hint == DATE_ORDER_UNKNOWN and only_day_first_is_possible:
+                routing.dates_settled_by_elimination.append(spec.name)
                 continue
             if hint == VENDOR_UNLABELLED and supplier_approvals >= KNOWN_SUPPLIER_INVOICES:
                 routing.known_supplier_invoices = supplier_approvals

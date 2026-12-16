@@ -1,6 +1,6 @@
 # Fewer unnecessary reviews (planned)
 
-**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Step 3 is built. Step 4 is measured. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
+**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Step 3 is built. Step 4 is measured. Step 5 was added and built on 2026-12-16. Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
 
 A review is *unnecessary* here when a document is flagged although its type and every field are right. By default a person approves every document anyway (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH=false`). What can be saved is confirming flagged fields that are right, not opening the document.
 
@@ -114,6 +114,26 @@ Approved documents can already be used for training (`--feedback`). How many it 
 - **One layout needs more:** a letter (`letter_b`) still has 60% flagged with 20 documents and 23% with 50. Between repetitions it varies from 38% to 91% with 20.
 - With 5 documents the predicted type is already right almost everywhere. What is missing is confidence, so these documents go to review rather than being accepted wrongly.
 - **Its limits:** synthetic documents of one layout resemble each other more than real ones do, so real layouts will probably need more. One layout was new at a time.
+
+### Step 5: dates that can only be day first (built 2026-12-16)
+
+`03/04/2026` can be 3 April or 4 March. Often one of them is impossible, because of another date on the document or the day the document arrived.
+
+- **Rule:** no `date_order_unknown` warning when the day-first reading, which AURORA uses anyway, breaks no date rule, and the month-first reading breaks at least one. The rules are the existing validation rules: due before issued, a period that ends before it starts, or a document dated after its upload (with one day of tolerance). "More than a year of sick leave" is only unusual, so it proves nothing.
+- **It only removes warnings.** No value changes, and it needs no new model version. If only month first is possible, the value is wrong and the warning stays. It also stays when anything on the document puts the month first.
+- **The day of the upload counts, not today,** so processing a document again later gives the same answer.
+- **It leaves a trace:** `dates_settled_by_elimination` in the routing record and in the audit event `routing.decided`.
+
+Measured on validation with model 1.1.9 ([report](review-load-1.1.9.md)). How much it helps depends on how soon a document arrives:
+
+| | Before | Received long after its date | 90 days after | 3 or 30 days after |
+|---|---|---|---|---|
+| Flagged, nothing wrong | 127 | **117** | **108** | **102** |
+| Not flagged, something wrong | 29 | 29 | 29 | 30 |
+
+In the extra document the sender is misread, not the date.
+
+**The risk, measured on the third-party training and validation splits.** 32 US forms have 34 unclear dates, all read wrongly. Received on their date or up to 90 days later, **all 34 keep the warning**. An American document dated in the future can lose it: if all these forms arrived 30 days *before* their date, 9 of the 34 would have no warning. CUAD and FATURA have no unclear dates.
 
 ## Limits
 

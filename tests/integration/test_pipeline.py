@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import json
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from reportlab.pdfgen import canvas
@@ -540,6 +540,39 @@ def test_the_operators_date_order_settles_unclear_dates(
     event = session.scalar(select(AuditEvent).where(AuditEvent.action == "routing.decided"))
     assert event.details["dates_settled_by_setting"] == settled
     assert client.get("/api/v1/admin/config", headers=auth("admin")).json()["date_order"] == setting
+
+
+@pytest.mark.parametrize(("uploaded", "printed", "flagged"), [
+    (datetime(2026, 2, 11, tzinfo=UTC), "", False),  # month first, it would be from 2 September
+    (datetime(2026, 11, 11, tzinfo=UTC), "", True),
+    (datetime(2026, 2, 11, tzinfo=UTC), "Valid from 30/09/2025 to 10/29/2025", True),  # it shows both orders
+])
+def test_a_date_that_can_only_be_day_first_needs_no_review(
+        client, auth, production_model, session, uploaded, printed, flagged):
+    pdf = io.BytesIO()
+    page = canvas.Canvas(pdf)
+    lines = ("From: Lakeside County", "To: Nora Wikström", "Date: 09/02/2026", "Subject: Your request",
+             "Dear Nora Wikström,", "Thank you for your letter. We have received your request and will",
+             "answer it as soon as possible.", printed, "Kind regards,", "Lakeside County")
+    for i, line in enumerate(lines):
+        page.drawString(60, 780 - 22 * i, line)
+    page.save()
+    r = upload(client, auth("social"), "letter.pdf", "social-services", pdf.getvalue())
+    assert r.status_code == 202, r.text
+    doc_id, run_id = r.json()["document"]["id"], r.json()["run_id"]
+    session.get(Document, uuid.UUID(doc_id)).created_at = uploaded
+    session.commit()
+    process(run_id)
+
+    results = client.get(f"/api/v1/documents/{doc_id}/results", headers=auth("social")).json()
+    field = next(f for f in results["fields"] if f["name"] == "letter_date")
+    assert field["value"] == "2026-02-09"
+    assert any("month-first" in r["message"] for r in field["review_reasons"]) is flagged
+    settled = [] if flagged else ["letter_date"]
+    session.expire_all()
+    assert session.get(ProcessingRun, uuid.UUID(run_id)).routing["dates_settled_by_elimination"] == settled
+    event = session.scalar(select(AuditEvent).where(AuditEvent.action == "routing.decided"))
+    assert event.details["dates_settled_by_elimination"] == settled
 
 
 def test_reprocessing_forgets_the_type_of_the_earlier_run(client, auth, production_model, session):
