@@ -68,3 +68,16 @@ def test_jobs_start_by_themselves_only_in_the_public_repository(workflow):
     for name, job in jobs.items():
         assert job.get("needs") or job.get("if") == (
             "github.repository == 'stefanlojka/aurora' || github.event_name == 'workflow_dispatch'"), name
+
+
+def test_system_packages_come_only_from_ubuntus_own_sources():
+    """GitHub's machines also list Microsoft's and others' sources; one that fails stops the whole job."""
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"]
+    installing = []
+    for name, job in jobs.items():
+        runs = [step.get("run", "") for step in job["steps"]]
+        first = next((i for i, run in enumerate(runs) if "apt-get" in run or "--with-deps" in run), None)
+        if first is not None:
+            installing.append(name)
+            assert any("99ubuntu-only" in run for run in runs[:first]), name
+    assert len(installing) == 3
