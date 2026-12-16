@@ -16,16 +16,12 @@ COMPOSE = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
 BACKEND = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"]["backend"]
 
 
-def test_ci_service_containers_match_compose():
-    for name, service in BACKEND["services"].items():
-        assert service["image"] == COMPOSE[name]["image"], name
-
-
-def test_ci_minio_matches_compose():
+@pytest.mark.parametrize("name", ["postgres", "minio"])
+def test_ci_starts_the_images_of_compose(name):
     runs = [step.get("run", "") for step in BACKEND["steps"]]
-    started = [run for run in runs if "docker run" in run and "minio" in run]
+    started = [run for run in runs if f"docker run -d --name {name} " in run]
     assert len(started) == 1
-    assert COMPOSE["minio"]["image"] in started[0]
+    assert COMPOSE[name]["image"] in started[0]
 
 
 def test_the_ocr_check_expects_the_language_data_the_ocr_evaluation_recorded():
@@ -55,7 +51,6 @@ def test_every_base_and_service_image_is_pinned_by_digest():
     bases = [line.split()[1] for f in dockerfiles for line in f.read_text().splitlines()
              if line.startswith("FROM ") and not line.split()[1].startswith(("worker", "base"))]
     images = [s["image"] for s in COMPOSE.values() if "image" in s and not s["image"].startswith("aurora/")]
-    images += [s["image"] for s in BACKEND["services"].values()]
     assert bases and images
     for image in bases + images:
         assert "@sha256:" in image, image
@@ -86,8 +81,9 @@ def test_system_packages_come_only_from_ubuntus_own_sources():
 def test_images_are_downloaded_without_the_machines_own_login():
     """GitHub's machines bring a Docker Hub login; when Docker Hub refuses it, every download fails."""
     jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"]
-    for name in ("images", "e2e", "failures"):
+    assert not [name for name, job in jobs.items() if "services" in job]  # downloaded before any step
+    for name in ("backend", "images", "e2e", "failures"):
         runs = [step.get("run", "") for step in jobs[name]["steps"]]
         first = next(i for i, run in enumerate(runs)
-                     if any(word in run for word in ("docker build", "docker compose", "make failure-test")))
+                     if any(word in run for word in ("docker run", "docker build", "docker compose", "make failure-test")))
         assert "docker logout" in runs[:first], name
