@@ -145,7 +145,8 @@ class Notifications:
                 self.connection.execute(f"LISTEN {self.channel}")  # a fixed name, never user input
             heard = any(True for _ in self.connection.notifies(timeout=seconds, stop_after=1))
             if heard:  # one look in the queue answers all that came so far
-                for _ in self.connection.notifies(timeout=0):
+                # An encrypted connection hands over one notification at a time, so ask until none is left.
+                while any(True for _ in self.connection.notifies(timeout=0)):
                     pass
             return heard
         except psycopg.Error as exc:
