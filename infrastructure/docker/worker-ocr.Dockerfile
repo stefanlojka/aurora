@@ -20,6 +20,7 @@ COPY pyproject.toml constraints.txt ./
 COPY backend ./backend
 COPY ml ./ml
 COPY workers ./workers
-RUN pip install -c constraints.txt --build-constraint constraints.txt ".[ocr]"
+COPY scripts/install.py ./scripts/
+RUN python scripts/install.py ocr
 USER aurora
 CMD ["python", "-m", "workers.runner", "ocr"]

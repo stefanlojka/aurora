@@ -56,27 +56,26 @@ def test_the_experiments_lock_only_adds_to_the_main_one():
     assert wanted == {"mlflow", "torch", "transformers", "accelerate"} <= added.keys()
 
 
-def test_every_image_installs_its_python_packages_from_the_lock():
-    images = check_lock.CONSTRAINTS.parent / "infrastructure/docker"
-    installs = [line for f in images.glob("*.Dockerfile") for line in f.read_text().splitlines()
-                if line.startswith("RUN") and "pip install" in line]
-    assert len(installs) >= 6
-    assert [line for line in installs if "-c constraints.txt" not in line] == []
-
-
-def _project_installs() -> list[str]:
+def _installs() -> list[str]:
     root = Path(__file__).resolve().parents[2]
     files = [*sorted((root / "infrastructure/docker").glob("*.Dockerfile")), root / "Makefile",
              root / ".github/workflows/ci.yml"]
     return [f"{path.name}: {line.strip()}" for path in files for line in path.read_text().splitlines()
-            if re.search(r"pip install -c constraints\.txt", line)]
+            if re.search(r"pip3? install|scripts/install\.py (?!\./)", line)]
 
 
-def test_the_build_backend_is_pinned_too():
-    """pip builds the project in a separate environment, where -c doesn't reach: setuptools would
-    be whatever version is newest that day."""
+def test_everything_is_installed_by_the_script_that_checks_the_hashes():
+    installs = _installs()
+    assert len(installs) >= 10
+    assert [line for line in installs if "pip install" in line] == []
+
+
+def test_every_package_in_the_locks_has_hashes_and_the_build_backend_is_among_them():
     root = Path(__file__).resolve().parents[2]
+    for lock in ("constraints.txt", "constraints-experiments.txt"):
+        text = (root / lock).read_text()
+        entries = re.split(r"^(?=[A-Za-z0-9])", text, flags=re.MULTILINE)[1:]
+        assert len(entries) == len(check_lock.pinned(text)) > 50
+        assert [e.split()[0] for e in entries if not re.search(r"--hash=sha256:[0-9a-f]{64}\b", e)] == []
+        assert "WARNING" not in text
     assert "setuptools" in check_lock.pinned((root / "constraints.txt").read_text())
-    installs = _project_installs()
-    assert len(installs) >= 9
-    assert [line for line in installs if "--build-constraint constraints.txt" not in line] == []

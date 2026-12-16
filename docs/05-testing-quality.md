@@ -93,6 +93,7 @@ A second workflow (`.github/workflows/audit.yml`) checks the locked dependencies
 **Supply chain.**
 
 - Every action in the workflows is pinned by commit SHA, with its version in a comment.
+- Python packages are installed by `scripts/install.py`, which checks each one against the SHA-256 in the lock and accepts only ready-built packages (one exception, `editorconfig-checker`, only for development). The tools that CI and `make lock` install on their own, `pip-audit` and `pip-tools`, are pinned by version only.
 - Trivy runs from its release image, pinned by digest. It does not use the `aquasecurity` actions, whose tags were hijacked in March 2026 (GHSA-69fq-xp46-6x23).
 - Images upgrade their OS packages when built, so a fix Debian or Alpine has released doesn't wait for a new base image.
 - Dependabot (`.github/dependabot.yml`) proposes updates weekly for actions, npm, Dockerfile base images and compose images, each only once the release is 7 days old. It proposes only patch releases for nginx (stable line), no new Python minor or major (that needs `make lock` and a model evaluation, as above), and no new Node major (the odd ones are never LTS). Dependabot doesn't update the service images in `ci.yml`; `tests/unit/test_ci_images.py` fails until they match `docker-compose.yml`. Python is excluded: an update needs `make lock` and a model evaluation, and pip-audit covers its known vulnerabilities.

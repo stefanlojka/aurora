@@ -12,13 +12,14 @@ COPY pyproject.toml constraints.txt ./
 COPY backend ./backend
 COPY ml ./ml
 COPY workers ./workers
-RUN pip install -c constraints.txt --build-constraint constraints.txt ".[inference]"
+COPY scripts/install.py ./scripts/
+RUN python scripts/install.py inference
 USER aurora
 CMD ["python", "-m", "workers.runner", "inference"]
 
 FROM worker AS ops
 USER root
-RUN pip install -c constraints.txt --build-constraint constraints.txt ".[ops]"
+RUN python scripts/install.py ops
 COPY scripts ./scripts
 RUN chmod +x scripts/*.sh
 USER aurora

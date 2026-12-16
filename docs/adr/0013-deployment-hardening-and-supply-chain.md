@@ -45,6 +45,11 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
    - **Python 3.14 since 2026-12-15** (was 3.12, chosen without a recorded reason). Moved together with the digests, and checked against the 3.12 images: the same predictions and OCR results, no slower ([result](../operations/python-3.14-and-base-images.md#result-2026-12-15)).
    - Dependabot proposes updates for actions, npm, base images and compose images after a 7-day cooldown, as new digests too. It proposes only patch releases for nginx, and no new Python minor or Node major (see `.github/dependabot.yml`).
    - Python updates stay manual: a re-lock (`make lock`) and a model evaluation.
+   - **Python packages are checked against their SHA-256 since 2026-12-15.** Until then the locks held versions only, so a file replaced on the package index would have been installed.
+     - pip can check hashes or install a project from its folder, not both at once. `scripts/install.py` therefore installs the packages by name, with versions and hashes from the locks, and then AURORA without its dependencies. One lock serves every image; a hashed file per image wasn't needed.
+     - It accepts only ready-built packages, because building one runs its code. The build backend, setuptools, is checked too.
+     - Tried in a container: a wrong hash for a dependency of a dependency, a wrong hash for setuptools, and a package missing from the lock are each refused. Every image got the same packages as before.
+     - **Not covered:** `editorconfig-checker` (development and CI only) has no ready-built package, and its build downloads a program that nothing checks. `pip-audit` and `pip-tools` are pinned by version only. The hashes show that a package is the one that was locked, not that it was harmless then.
 
 ## Alternatives considered
 

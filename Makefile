@@ -44,11 +44,11 @@ backup: ## Make an encrypted backup now, besides the daily one
 	./scripts/backup.sh
 
 # ---------------------------------------------------------------- development
-install: ## Create .venv with all Python extras (versions from constraints.txt) and install frontend packages
-	python3.14 -m venv .venv && $(PY) -m pip install -c constraints.txt --build-constraint constraints.txt -e ".[dev]"
+install: ## Create .venv with all Python extras (versions and checksums from constraints.txt) and install frontend packages
+	python3.14 -m venv .venv && $(PY) scripts/install.py --editable dev
 	cd frontend/web-app && npm ci
 
-lock: ## Re-resolve both constraints files (exact versions of every Python package) in python:3.14-slim; needs Docker
+lock: ## Re-resolve both constraints files (exact version and checksums of every Python package) in python:3.14-slim; needs Docker
 	./scripts/lock_dependencies.sh
 
 infra: ## Start only PostgreSQL and MinIO (for local development and tests)

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Regenerate the Python locks: every package pinned exactly.
+# Regenerate the Python locks: every package pinned exactly, with the SHA-256 of each of its files.
 #
 #     make lock                                  # both files, every package at its newest version
 #     scripts/lock_dependencies.sh add           # both files, only adding what pyproject.toml now needs
@@ -33,8 +33,12 @@ resolve() {
             mkdir /src && cd /src && tar -xf - 2>/dev/null &&
             pip install --quiet --root-user-action=ignore --disable-pip-version-check $PIP_TOOLS >&2 &&
             { [ '$start_from' = none ] || cp '$start_from' /tmp/lock.txt; } &&
-            pip-compile --quiet --no-header --strip-extras $* --output-file /tmp/lock.txt pyproject.toml >&2 &&
+            pip-compile --quiet --no-header --strip-extras --generate-hashes $* --output-file /tmp/lock.txt pyproject.toml >&2 &&
             cat /tmp/lock.txt" > "$out"
+    # pip-compile warns that the project itself has no hash and that setuptools isn't in the second
+    # lock; scripts/install.py installs the first on its own and takes the second from constraints.txt.
+    awk '/^# WARNING: /{skip=1} !/^#/{skip=0} !skip && NF' "$out" > "$new"
+    cat "$new" > "$out"
 }
 
 mode=${1:-all}
@@ -43,13 +47,13 @@ case $mode in all | add | experiments) ;; *) echo "unknown mode: $mode" >&2; exi
 start_from=none
 if [ "$mode" != experiments ]; then
     [ "$mode" = all ] || start_from=constraints.txt
-    # With the build backend: every `pip install` of the project passes
-    # --build-constraint constraints.txt, so setuptools is pinned as well.
+    # With the build backend: scripts/install.py builds the project under this lock, so
+    # setuptools is pinned as well.
     resolve --extra dev --extra ops --all-build-deps --allow-unsafe
     {
         echo "# Exact versions of every Python package in the dev and ops sets (generated: make lock)."
-        echo "# Used as a constraints file (pip install -c constraints.txt) by make install, CI and"
-        echo "# all Python images. Don't edit by hand; scripts/lock_dependencies.sh explains updating."
+        echo "# Used by scripts/install.py, which make install, CI and all Python images run."
+        echo "# Don't edit by hand; scripts/lock_dependencies.sh explains updating."
         # The project itself shows up as "aurora @ file:///src"; it is not a dependency.
         awk '/^aurora @ /{skip=1; next} skip && /^ +#/{next} {skip=0; print}' "$out"
     } > "$new"
@@ -62,8 +66,7 @@ start_from=none
 resolve --constraint constraints.txt --extra tracking --extra transformer
 {
     echo "# What the optional tracking and transformer extras add to constraints.txt (generated: make lock)."
-    echo "# Used together with it, for example by infrastructure/docker/mlflow.Dockerfile:"
-    echo "#     pip install -c constraints.txt -c constraints-experiments.txt --build-constraint constraints.txt -e \".[dev,tracking]\""
+    echo "# Used together with it, for example: python scripts/install.py --editable dev tracking"
     echo "# Don't edit by hand; scripts/lock_dependencies.sh explains updating."
     # Without the packages constraints.txt has already, so that each version is written once.
     awk 'FNR == NR {if ($0 ~ /^[A-Za-z0-9]/) {split($0, pin, "=="); known[pin[1]] = 1}; next}

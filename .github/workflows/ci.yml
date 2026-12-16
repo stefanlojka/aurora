@@ -59,7 +59,7 @@ jobs:
             cgr.dev/chainguard/minio@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c server /data
           for i in $(seq 1 30); do curl -sf http://localhost:9000/minio/health/ready && exit 0; sleep 1; done
           docker logs minio; exit 1
-      - run: pip install -c constraints.txt --build-constraint constraints.txt -e ".[dev]"
+      - run: python scripts/install.py --editable dev
       - name: Every installed package is pinned in constraints.txt
         run: python scripts/check_lock.py
       - name: Ruff
@@ -100,7 +100,7 @@ jobs:
             pyproject.toml
             constraints.txt
       # The review load runs the inference worker's code, which needs its packages.
-      - run: pip install -c constraints.txt --build-constraint constraints.txt -e ".[train,inference]"
+      - run: python scripts/install.py --editable train inference
       - name: Train the release configuration (same command as the bootstrap)
         run: python -m ml.training.train_classifier --version 1.1.9 --template-set v2 --out artifacts/models
       - name: Quality gates must pass
@@ -234,7 +234,7 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             constraints.txt
-      - run: pip install -c constraints.txt --build-constraint constraints.txt -e ".[dev]"
+      - run: python scripts/install.py --editable dev
       # No automatic retries: a test that fails now and then is a bug in the test or in AURORA.
       - name: Kill and freeze workers and stop services on a disposable stack
         run: make failure-test PY=python
