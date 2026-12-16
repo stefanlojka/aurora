@@ -27,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageFilter, ImageOps
 
 MIN_TEXT_LAYER_CHARS = 40
 # Tesseract page-segmentation mode 3: automatic layout analysis, which reads columns in order
@@ -71,6 +71,7 @@ class Page:
     # Degrees clockwise the page was turned to be upright (0, 90, 180 or 270). The preview and
     # the boxes show it turned, so they differ from the original file.
     turned: int = 0
+    denoised: bool = False  # read through a noise filter; the preview shows the page without it
     second: SecondReading | None = None
 
     def to_artifact(self) -> dict:
@@ -81,6 +82,7 @@ class Page:
             "height": self.height,
             "confidence": self.confidence,
             "turned": self.turned,
+            "denoised": self.denoised,
             "text": self.text,
             "tokens": [
                 {"t": t.text, "s": t.start, "e": t.end, "b": [round(c, 4) for c in t.bbox],
@@ -175,6 +177,42 @@ def _preprocess(image: Image.Image) -> Image.Image:
     return ImageOps.exif_transpose(image).convert("L")
 
 
+# Tesseract's reading collapses when a page is noisy enough: at full resolution, 0.5% of the
+# characters are wrong at a noise of 20 gray levels, 44% at 30 and 99.7% at 40. A 3 x 3 median
+# filter brings that back to 0.6%, but erases thin strokes of small text. So only a page with
+# noise is also read filtered, and _better chooses between the readings (ADR 0004). NOISY lies
+# between the generated "fair" pages (up to 1.0), which read well as they are, and the "poor"
+# ones (from 2.2).
+NOISY = 1.5
+# The filtered reading must have at least this share of the other's characters: it can lose whole
+# lines, and the confidence, a mean over the words that were found, doesn't show that.
+DENOISED_KEEPS = 0.9
+# Where the page as it is has no text at all, the filtered reading must be at least this confident:
+# below it, it was mostly made up, and an unreadable page must fail.
+DENOISED_ALONE = 0.6
+# Zero on smooth areas and even slopes, so on most of a page it shows only the noise.
+_NOISE_KERNEL = ImageFilter.Kernel((3, 3), (1, -2, 1, -2, 4, -2, 1, -2, 1), scale=1, offset=128)
+
+
+def noise_level(image: Image.Image) -> float:
+    """The noise of a grayscale page, roughly its standard deviation in gray levels. White paper
+    shows about half, because noise can't make it brighter than white. From the median, so text
+    and single specks don't count."""
+    counts = image.filter(_NOISE_KERNEL).histogram()
+    sizes = [counts[128], *(counts[128 + i] + counts[128 - i] for i in range(1, 128)), counts[0]]
+    half, seen = sum(sizes) / 2, 0
+    for size, count in enumerate(sizes):
+        if seen + count >= half:
+            median = size - 0.5 + (half - seen) / count if size else 0.0
+            return median / 0.6745 / 6  # the median of normal noise, and the kernel's gain
+        seen += count
+    return 0.0
+
+
+def _denoised(image: Image.Image) -> Image.Image:
+    return image.filter(ImageFilter.MedianFilter(3))
+
+
 def _upscaled(image: Image.Image, factor: int) -> Image.Image:
     return image.resize((image.width * factor, image.height * factor), Image.Resampling.LANCZOS)
 
@@ -188,6 +226,7 @@ class Reading:
     confidence: float | None
     turned: int = 0
     scale: int = 1  # the whole factor the image was enlarged by before reading
+    denoised: bool = False  # read through the noise filter (see NOISY)
     second: SecondReading | None = None
 
 
@@ -209,8 +248,9 @@ def ocr_image(
 
     `preprocess` and `psm` (Tesseract's page-segmentation mode) exist so the evaluation
     harness can compare variants. Production callers leave them at the defaults; only a call
-    without `preprocess` also reads a small image upscaled (see MIN_LONG_SIDE) and a badly read
-    one upside down. Token boxes are relative to the page, so they don't depend on the scale read.
+    without `preprocess` also reads a small image upscaled (see MIN_LONG_SIDE), a noisy one
+    filtered (see NOISY) and a badly read one upside down. Token boxes are relative to the
+    page, so they don't depend on the scale read.
     """
     r = read_image(image, language=language, timeout=timeout, preprocess=preprocess, psm=psm)
     return r.text, r.tokens, r.confidence
@@ -231,9 +271,11 @@ def read_image(
 
 def _second_reading(image: Image.Image, reading: Reading, language: str, timeout: int,
                     psm: int) -> SecondReading:
-    """Turned and enlarged as the kept reading was, so the places match. A failure is recorded,
+    """Filtered, turned and enlarged as the kept reading was, so the places match. A failure is recorded,
     not raised: the first reading is complete without it."""
     prepared = _preprocess(image)
+    if reading.denoised:
+        prepared = _denoised(prepared)
     if reading.turned:
         prepared = prepared.transpose(_TURN[reading.turned])
     if reading.scale > 1:
@@ -261,6 +303,28 @@ def _read_image(
     if preprocess is not None:
         return read(prepared)
     reading = _read_scaled(read, prepared)
+    denoised = False
+    if noise_level(prepared) >= NOISY:
+        cleaned = _denoised(prepared)
+        filtered = _read_scaled(read, cleaned)
+        if _better(filtered, reading):
+            prepared, reading, denoised = cleaned, filtered, True
+    reading = _upright(read, prepared, reading)
+    reading.denoised = denoised
+    return reading
+
+
+def _better(filtered: Reading, plain: Reading) -> bool:
+    """Whether to keep the filtered reading of a noisy page (see NOISY)."""
+    confidence = filtered.confidence or 0.0
+    if not plain.text:
+        return confidence >= DENOISED_ALONE
+    found, expected = (sum(len(t.text) for t in r.tokens) for r in (filtered, plain))
+    return confidence > (plain.confidence or 0.0) and found >= DENOISED_KEEPS * expected
+
+
+def _upright(read: Callable[[Image.Image], Reading], prepared: Image.Image, reading: Reading) -> Reading:
+    """The page's reading, or that of the page turned if it was upside down or sideways."""
     # As with scaling, only a page that has text is read again: an unreadable page must fail.
     if reading.text and (reading.confidence or 0.0) < TURN_BELOW:
         turned = _read_scaled(read, prepared.transpose(Image.Transpose.ROTATE_180))
@@ -537,7 +601,7 @@ def _page(number: int, image: Image.Image, reading: Reading, method: str, previe
         image = image.transpose(_TURN[reading.turned])
     return Page(number, reading.text, method, image.width, image.height, reading.tokens,
                 reading.confidence, _render_png(image) if preview else None, reading.turned,
-                reading.second)
+                reading.denoised, reading.second)
 
 
 def _render_dpi(page, dpi: int, max_pixels: int) -> float:

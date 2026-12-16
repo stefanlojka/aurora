@@ -335,7 +335,7 @@ def autocontrast_1pct(image: Image.Image) -> Image.Image:
 
 
 def median_filtered(image: Image.Image) -> Image.Image:
-    """Grayscale plus a 3x3 median filter (a candidate denoiser; not used in production)."""
+    """Grayscale plus a 3x3 median filter on every page (production filters only noisy ones)."""
     return ImageOps.exif_transpose(image).convert("L").filter(ImageFilter.MedianFilter(3))
 
 
@@ -346,7 +346,7 @@ CONFIGURATIONS: dict[str, dict] = {
     "grayscale, psm 6": {"psm": 6},
     "grayscale, psm 3, English only (before 2026-12-11)": {"language": "eng"},
     "grayscale, psm 3, English + Swedish (production)": {},
-    "grayscale + median filter, psm 3 (candidate)": {"preprocess": median_filtered},
+    "grayscale + median filter on every page, psm 3": {"preprocess": median_filtered},
 }
 
 COMPARISON_CONDITIONS: tuple[Degradation, ...] = (

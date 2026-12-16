@@ -107,7 +107,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 - [ ] **Still not measured:** OCR accuracy on real scans, and the Tesseract vs PaddleOCR comparison.
 - [ ] **OCR follow-ups from the harness** (details in [ADR 0004](adr/0004-ocr-engine.md#evidence-measured)):
   - [x] Swedish letters were lost with English language data (0 of 52 words read correctly). Production reads `eng+swe` since 2026-12-11 ([ADR 0004](adr/0004-ocr-engine.md)). Most diacritic errors that remain are a capital `Ö` read as `O`.
-  - OCR collapses abruptly at high noise (sigma 40, or sigma 18 on dim ink). A median filter fixes that but hurts low-resolution scans (1.21% to 11.00%). Try applying it only when noise is detected.
+  - [x] OCR collapsed abruptly at high noise (sigma 40, or sigma 18 on dim ink). Noisy pages are now also read through a median filter (2026-12-16, [ADR 0004](adr/0004-ocr-engine.md)): on generated `severe` pages, wrong characters fall from 100% to 8.8%, and pages without noise don't change. No development document is noisy enough to show the effect on a real scan.
   - Page confidence cannot see text that was never recognized: a page with a whole sentence missing scored 0.917. Consider a completeness check.
   - ~~The sample scans drew empty boxes for Swedish letters~~ (done 2026-12-11: they use Bitstream Vera, the generator refuses a letter it can't draw, and the image PDF's dates are fixed so regenerated files diff cleanly; [ADR 0004](adr/0004-ocr-engine.md)).
   - One OCR slip loses both sick-leave dates: the old certificate scan read `August 15; 2024`, and the date rule takes `from … to …` as a pair. Found on a demo sample, not a test split. A fix needs an extractor release.
