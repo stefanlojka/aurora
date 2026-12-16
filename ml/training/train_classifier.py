@@ -1,6 +1,6 @@
 """Reproducible training + evaluation of the document classifier and extractor.
 
-    python -m ml.training.train_classifier --version 1.1.12 --template-set v2 --out artifacts/models
+    python -m ml.training.train_classifier --version 1.1.13 --template-set v2 --out artifacts/models
 
 Produces a model package directory:
     model.joblib            fitted classifier (loaded by the inference worker)

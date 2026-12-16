@@ -66,7 +66,9 @@ from ml.extraction.positions import Boxes, contract_numbers
 # contracts (ml/extraction/opening.py).
 # 1.14.0: a number the scan seems to have cut off ("REF2 7170" read as "REF2") gets a review hint.
 # Values, confidences and the other hints are 1.13.0's.
-EXTRACTOR_VERSION = "rules-1.14.0"
+# 1.15.0: an invoice, contract, application or reference number has at least one digit. Before, a
+# heading "APPLICATION" or an empty "Invoice number:" made the next word the number.
+EXTRACTOR_VERSION = "rules-1.15.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -117,7 +119,9 @@ _BOXED_DATE = (rf"(?P<month>\d{{2}}){_EDGE}(?P<day>\d{{2}}){_EDGE}"
 # What was printed for the unreadable start date: no second "to" in it.
 _UNREAD_START = r"(?:(?!\b(?:to|until|and)\b)[^\n]){4,40}?"
 ORG = r"[A-ZÅÄÖÉÜ][\w'’\-.&,()]*(?: [\w'’\-.&,()]+){0,8}"
-REF = r"[A-Z0-9][A-Z0-9\-/]{3,29}"
+# A number has a digit. Without one, the word behind an empty label is taken for the number
+# ("Invoice number:" with "Supplier: ..." under it).
+REF = r"(?=[A-Z\-/]{0,29}\d)[A-Z0-9][A-Z0-9\-/]{3,29}"
 # An American amount with cents: "1,540.00"
 _CENTS = r"(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?![\d,.]\d)"
 # Legal forms that end a company name: Nordic, German, UK and US.
@@ -317,7 +321,7 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
     ),
     "application": (
         FieldDef("application_number", "reference", (
-            R(r"(?:application|case|request)\s*(?:number|no\.?|id|reference)?\s*[:.]?\s*(?P<v>(?:APP|CASE|REQ)[A-Z0-9\-/]{3,26})", 0.96),
+            R(r"(?:application|case|request)\s*(?:number|no\.?|id|reference)?\s*[:.]?\s*(?P<v>(?=[A-Z\-/]{0,28}\d)(?:APP|CASE|REQ)[A-Z0-9\-/]{3,26})", 0.96),
         )),
         FieldDef("applicant_name", "name", (
             R(rf"(?i:applicant name|name of applicant|applicant legal name)[ \t.]*:?[ \t.]*"

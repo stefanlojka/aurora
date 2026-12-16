@@ -906,13 +906,19 @@ def test_the_opening_sentence_is_read_quickly_whatever_the_page_holds():
 
 
 @pytest.mark.parametrize(("printed", "value"), [
-    ("REF2 7170", "REF2"), ("REFS 1819", "REFS"), ("REF-2024.63504", "REF-2024"), ("REF-2023:77355", "REF-2023"),
-    ("REF-202 3-66002", "REF-202"), ("REF/2025/11 109", "REF/2025/11"), ("REF- 2026-04338", "REF-"),
+    ("REF2 7170", "REF2"), ("REF-2024.63504", "REF-2024"), ("REF-2023:77355", "REF-2023"),
+    ("REF-202 3-66002", "REF-202"), ("REF/2025/11 109", "REF/2025/11"),
 ])
 def test_a_number_the_scan_cut_off_is_questioned(printed, value):
     """The rest isn't joined to it: what stands between them may have been a digit, too."""
     e = _field("correspondence", "reference_number", f"Our reference: {printed}\nSubject: Decision")
     assert (e.value, e.review_hints) == (value, (NUMBER_CUT_OFF,))
+
+
+@pytest.mark.parametrize("printed", ["REFS 1819", "REF- 2026-04338"])
+def test_a_number_cut_off_before_its_first_digit_is_missing_and_questioned(printed):
+    e = _field("correspondence", "reference_number", f"Our reference: {printed}\nSubject: Decision")
+    assert (e.value, e.review_hints) == (None, (LIKELY_MISSED,))
 
 
 @pytest.mark.parametrize("behind", [
@@ -937,3 +943,26 @@ def test_a_cut_off_number_read_with_low_confidence_gets_both_warnings():
     got = {e.name: e for e in RuleBasedExtractor().extract(
         "correspondence", [text], [0.9], [[(0, 3, 0.9), (4, 14, 0.9), (15, 19, 0.3), (20, 24, 0.9)]])}
     assert got["reference_number"].review_hints == (NUMBER_CUT_OFF, "ocr_low_confidence")
+
+
+@pytest.mark.parametrize("heading", ["APPLICATION", "Application", "CASE", "REQUEST"])
+@pytest.mark.parametrize("line", ["Application number: APP-2023-550023", "Application no.: APP-2023-550023"])
+def test_a_heading_doesnt_make_the_label_the_application_number(heading, line):
+    fields = {f.name: f for f in RuleBasedExtractor().extract("application", [f"{heading}\n{line}\nApplicant: Anna Berg\n"])}
+    assert fields["application_number"].value == "APP-2023-550023"
+
+
+@pytest.mark.parametrize(("doc_type", "name", "text"), [
+    ("application", "application_number", "APPLICATION\nApplication number:\nApplicant: Anna Berg"),
+    ("invoice", "invoice_number", "INVOICE\nInvoice number:\nSupplier: Berg AB"),
+    ("invoice", "invoice_number", "INVOICE\nInvoice no.: Date: 2026-03-01"),
+    ("contract", "contract_number", "Contract number:\nParty A: Berg AB"),
+    ("correspondence", "reference_number", "Our reference:\nSubject: Your question"),
+])
+def test_the_word_behind_an_empty_label_is_no_number(doc_type, name, text):
+    assert _field(doc_type, name, text).value is None
+
+
+def test_a_word_before_the_number_doesnt_hide_it():
+    text = "Agreement reference below\nContract number: CTR-2026-0042"
+    assert _field("contract", "contract_number", text).value == "CTR-2026-0042"

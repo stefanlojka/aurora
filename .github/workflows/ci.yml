@@ -102,19 +102,19 @@ jobs:
       # The review load runs the inference worker's code, which needs its packages.
       - run: python scripts/install.py --editable train inference
       - name: Train the release configuration (same command as the bootstrap)
-        run: python -m ml.training.train_classifier --version 1.1.12 --template-set v2 --out artifacts/models
+        run: python -m ml.training.train_classifier --version 1.1.13 --template-set v2 --out artifacts/models
       - name: Quality gates must pass
         run: |
-          python -c "import json,sys; g=json.load(open('artifacts/models/document-classifier/1.1.12/metadata.json'))['quality_gates']; print(json.dumps(g, indent=2)); sys.exit(0 if g['passed'] else 1)"
+          python -c "import json,sys; g=json.load(open('artifacts/models/document-classifier/1.1.13/metadata.json'))['quality_gates']; print(json.dumps(g, indent=2)); sys.exit(0 if g['passed'] else 1)"
       - name: Documented evaluation (docs/evaluation) is reproduced by this code
-        run: python scripts/check_evaluation.py artifacts/models/document-classifier/1.1.12 docs/evaluation/document-classifier-1.1.12.json
+        run: python scripts/check_evaluation.py artifacts/models/document-classifier/1.1.13 docs/evaluation/document-classifier-1.1.13.json
       - name: Documented review load is reproduced by this code
-        run: python scripts/measure_reviews.py artifacts/models/document-classifier/1.1.12 --check
+        run: python scripts/measure_reviews.py artifacts/models/document-classifier/1.1.13 --check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
           name: evaluation-report
-          path: artifacts/models/document-classifier/1.1.12/evaluation_report.md
+          path: artifacts/models/document-classifier/1.1.13/evaluation_report.md
 
   frontend:
     name: Frontend typecheck, build and screen tests
