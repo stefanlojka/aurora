@@ -107,6 +107,9 @@ class Settings(BaseSettings):
     # Comma-separated list of allowed browser origins.
     cors_origins: str = "http://localhost:5173,https://localhost:8443"
 
+    # Comma-separated servers whose certificates /metrics reports on (core/certificates.py).
+    certificate_addresses: str = ""
+
     # --- Upload validation ---------------------------------------------------
     max_upload_bytes: int = 15 * 1024 * 1024
     max_pdf_pages: int = 30
@@ -211,6 +214,10 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [v.strip() for v in self.cors_origins.split(",") if v.strip()]
+
+    @property
+    def certificate_address_list(self) -> list[str]:
+        return [v.strip() for v in self.certificate_addresses.split(",") if v.strip()]
 
     @model_validator(mode="after")
     def _validate_secrets(self) -> Settings:

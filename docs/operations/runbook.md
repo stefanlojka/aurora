@@ -125,7 +125,7 @@ AURORA is served only over HTTPS, at https://localhost:8443. Port 8080 sends bro
 The API, the database and the object storage accept only encrypted connections from the network, and every service checks that it talks to the real one: the web server and Prometheus for the API too ([design](../security/internal-tls.md)). Nothing has to be set up: the one-shot service `certs` runs at each `make up`, makes AURORA's own certificate authority (CA) and the servers' certificates, and renews a certificate with less than a year left.
 
 - **Where things are:** Docker volumes. `certs-ca` holds the CA's key and is mounted only by `certs`; `certs-<server>` holds one server's key; `certs-public` holds the CA's certificate, which is no secret. None is in a backup: a new installation makes its own.
-- **A server uses a renewed certificate from its next start.** The old one is valid for up to a year more, so any restart in that time does it: `docker compose restart postgres minio api web`.
+- **A server uses a renewed certificate from its next start.** The old one is valid for up to a year more, so any restart in that time does it, and the alert `AuroraCertificateEnding` comes a month before it is too late: `docker compose restart postgres minio api web`.
 - **See a certificate:** `docker compose run --rm --entrypoint openssl certs x509 -in /servers/postgres/public.crt -noout -subject -dates`.
 - **Start over with a new CA**, for example when its key may have leaked: `docker compose down`, then `docker volume rm aurora_certs-ca aurora_certs-public aurora_certs-postgres aurora_certs-minio aurora_certs-api aurora_certs-web`, then `make up`. These volumes hold no data of AURORA's.
 - **Programs on this computer.** One that uses `localhost:5432` encrypts by itself (the default of PostgreSQL's library), but checks the certificate only when told to. MinIO is at https://localhost:9000, its console at https://localhost:9001. `make up` and `make infra` leave the CA's certificate in `artifacts/internal-ca.pem`; the integration tests use it, and any other S3 client takes it from `AWS_CA_BUNDLE`.
@@ -161,6 +161,7 @@ Prometheus (`:9090`) scrapes the API (`/metrics`, internal only), the three work
 | `aurora_predictions_total{model_version,label}` | model version usage |
 | `aurora_routing_total{decision}`, `aurora_review_actions_total{action}` | review volume (a model-monitoring proxy) |
 | `aurora_documents_by_status{status}` | pipeline state |
+| `aurora_certificate_expiry_timestamp_seconds{server}` | when the certificate that `postgres`, `minio`, `api` or `web` shows now ends, and the CA's (`ca`) |
 | `aurora_dependency_up{dependency}` | whether the API reaches the database, the queue and the storage (1) or not (0) |
 | `aurora_worker_last_heartbeat_timestamp{worker}` | worker liveness |
 | `aurora_backup_last_success_timestamp_seconds`, `aurora_backup_enabled` | when the newest backup was made, by the service or by hand (0: none), and whether there is a key |
@@ -193,6 +194,7 @@ A larger pool isn't clearly faster, because the processor is the limit; the diff
 |---|---|---|
 | `AuroraTargetDown` | a scrape target is down for 2 min | `docker compose ps`; logs of that service |
 | `AuroraDependencyDown` | the API hasn't reached the database or the storage for 2 min | `docker compose ps`; logs of `postgres` or `minio` |
+| `AuroraCertificateEnding` | the certificate that a server shows now ends in less than 30 days | `make up`, then `docker compose restart postgres minio api web`: the first renews it, the second puts it to use. For `web` with a certificate of your own: replace the files in `infrastructure/tls/`, then `docker compose restart web`. For `ca` (after ten years): start over with a new CA ([how](#encryption-between-the-services)). The alert ends within 15 minutes |
 | `AuroraWorkerHeartbeatStale` | no heartbeat for over 120 s | the worker is hung or dead: `docker compose restart worker-…`. Leases make this safe (see below). |
 | `AuroraQueueBacklog` | a queue holds more than 50 messages for 10 min | check the worker is consuming; scale with `docker compose up -d --scale worker-ocr=2` |
 | `AuroraStuckProcessing` | the oldest pending job is over 15 min old | the reconciler should recover it; check the `worker-maintenance` logs and *Admin → Failed runs*. `select * from scheduled_jobs` shows when each maintenance job last ran and how it went |

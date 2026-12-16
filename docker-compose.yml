@@ -271,6 +271,8 @@ services:
       AURORA_S3_SECRET_KEY: ${AURORA_API_S3_SECRET_KEY:?set AURORA_API_S3_SECRET_KEY in .env}
       AURORA_SERVICE_NAME: aurora-api
       AURORA_API_PROCESSES:  # scripts/start-api.sh
+      # Their ends go to /metrics, for an alert a month before (backend/app/core/certificates.py).
+      AURORA_CERTIFICATE_ADDRESSES: "file:///certs/ca.pem,postgresql://postgres:5432,https://minio:9000,https://api:8000,https://web:8443"
     # No port on this computer: the way in is the web server.
     volumes: ["certs-api:/tls:ro", "certs-public:/certs:ro"]
     depends_on:

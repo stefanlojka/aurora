@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import current_principal, get_db, unqueued_db
 from app.core import metrics
+from app.core.certificates import certificate_ends
+from app.core.config import get_settings
 from app.core.db import get_engine, utcnow
 from app.core.storage import get_storage
 from app.documents.models import Document, DocumentStatus
@@ -80,6 +82,12 @@ class _State:
             reachable.add_metric(["database"], 0)
         reachable.add_metric(["storage"], int(get_storage().ping()))
         yield reachable
+        ends = GaugeMetricFamily(
+            "aurora_certificate_expiry_timestamp_seconds",
+            "When the certificate that the server shows now ends", labels=["server"])
+        for server, end in certificate_ends.read(get_settings().certificate_address_list).items():
+            ends.add_metric([server], end)
+        yield ends
 
     def _documents(self) -> list[GaugeMetricFamily]:
         visible = Document.deleted_at.is_(None)

@@ -40,6 +40,7 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
 8. **Encryption between the services** (added 2026-12-16, [design and trial](../security/internal-tls.md)). AURORA has its own certificate authority, made by the one-shot service `certs` at the first start. A server's key is in a volume that only that server mounts, the authority's key in one that only `certs` mounts. The authority is valid only for the names of AURORA's servers and `localhost`, so its key couldn't be used to imitate another website to somebody who trusts it.
    - **PostgreSQL** refuses unencrypted connections from the network, and every client checks the server's certificate and name. Clients need settings only.
    - **The API** speaks only HTTPS; nginx and Prometheus check its certificate and name.
+   - **An alert** comes 30 days before the end of a certificate that a server really shows, which the API asks for.
    - **MinIO** speaks only HTTPS, its console included. The strict profiles refuse an unencrypted address for the storage, except on the same machine.
 9. **Supply chain.**
    - Actions are pinned by commit SHA.

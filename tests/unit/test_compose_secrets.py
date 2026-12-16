@@ -22,7 +22,7 @@ POLICIES = ROOT / "infrastructure" / "minio" / "policies"
 
 # Settings that each service gets with a value of its own in docker-compose.yml, if at all.
 EXPLICIT = {"service_name", "database_url", "s3_endpoint_url", "s3_access_key",
-            "s3_secret_key", "jwt_secret", "oidc_client_secret"}
+            "s3_secret_key", "jwt_secret", "oidc_client_secret", "certificate_addresses"}
 # Settings only `init` gets: the roles' passwords, and seeding (which demands the demo password).
 INIT_ONLY = {"api_db_password", "ocr_db_password", "inference_db_password", "maintenance_db_password",
              "backup_db_password", "demo_password", "seed_demo_users"}

@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import json
+import re
+import time
 
 import httpx
 import pytest
 
-from tests.failures.stack import API, WEB, api_metrics, compose, small_document
+from tests.failures.stack import API, WEB, api_metrics, compose, small_document, wait_until
 
 CONNECT = """
 import os, psycopg
@@ -81,6 +83,18 @@ def test_prometheus_reads_the_api_over_https(stack):
                                  "http://localhost:9090/api/v1/targets?state=active"))["data"]["activeTargets"]
     [api] = [t for t in targets if t["labels"]["job"] == "aurora-api"]
     assert (api["scrapeUrl"], api["health"]) == ("https://api:8000/metrics", "up"), api["lastError"]
+
+
+def test_the_end_of_each_certificate_is_known(stack):
+    def read():
+        ends = dict(re.findall(
+            r'aurora_certificate_expiry_timestamp_seconds{server="(\w+)"} (\S+)', api_metrics()))
+        return ends if ends.keys() == {"ca", "postgres", "minio", "api", "web"} else None
+
+    ends = wait_until(read, 90, "the ends of all five")  # the API starts before the web server
+    days = {server: (float(end) - time.time()) / 86400 for server, end in ends.items()}
+    assert days.pop("ca") > 3600
+    assert all(364 < left <= 730 for left in days.values()), days
 
 
 def test_starting_again_changes_no_certificate(stack):

@@ -17,6 +17,14 @@ groups:
         labels:
           severity: critical
           summary: "The API can't reach the {{ $labels.dependency }}"
+      - alert: AuroraCertificateEnding
+        # `make up` renews a certificate a year before its end, but a server uses it only after a
+        # restart, and nobody renews one in infrastructure/tls.
+        expr: min by (server) (aurora_certificate_expiry_timestamp_seconds) - time() < 30 * 86400
+        for: 5m
+        labels:
+          severity: critical
+          summary: "The certificate of {{ $labels.server }} ends in less than 30 days; AURORA then stops working"
       - alert: AuroraWorkerHeartbeatStale
         expr: time() - aurora_worker_last_heartbeat_timestamp > 120
         for: 1m

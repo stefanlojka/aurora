@@ -1,6 +1,6 @@
 # Encrypted connections between the services
 
-**Status: steps 1 to 3 of 4 built (2026-12-16).** The main steps were tried in throwaway containers ([results](#what-the-trial-showed)).
+**Status: built (2026-12-16).** The main steps were tried in throwaway containers ([results](#what-the-trial-showed)).
 
 ## The gap
 
@@ -35,6 +35,7 @@ Each is useful alone, with its own tests and commit.
    - Files: `docker-compose.yml`, `scripts/start-api.sh`, `infrastructure/docker/nginx/app.conf`, the Prometheus configuration, `scripts/check-web-tls.sh`, `tests/failures/stack.py`, the README.
    - **Decided 2026-12-16 by the user:** the API answers only over HTTPS. So the web server always serves HTTPS too, port 8000 is no longer published, and port 8080 only sends browsers on ([runbook](../operations/runbook.md#https)).
 4. **Expiry.** An alert 30 days before a certificate ends, for a system that nobody restarts for a year.
+   - The API asks every server, every ten minutes, which certificate it shows, and reports the end as `aurora_certificate_expiry_timestamp_seconds`. Looking at the files instead would miss a server that still uses its old certificate. It covers a certificate of your own in `infrastructure/tls/` too, and the CA.
 
 **Left out:** the workers' metrics and Grafana's connection to Prometheus. They carry counts and times, no document data and no passwords.
 

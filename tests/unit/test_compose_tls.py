@@ -90,6 +90,12 @@ def test_the_api_speaks_only_https_and_has_no_port_on_this_computer():
     assert "https://localhost:8000/health/ready" in str(SERVICES["api"]["healthcheck"]["test"])
 
 
+def test_the_end_of_every_certificate_is_watched():
+    addresses = SERVICES["api"]["environment"]["AURORA_CERTIFICATE_ADDRESSES"].split(",")
+    assert addresses.pop(0) == "file:///certs/ca.pem"
+    assert {re.match(r"\w+://(\w+):\d+$", address)[1] for address in addresses} == SERVERS
+
+
 def test_the_web_server_and_prometheus_check_that_it_is_the_real_api():
     nginx = (ROOT / "infrastructure/docker/nginx/app.conf").read_text()
     for line in ("proxy_ssl_verify on;", "proxy_ssl_trusted_certificate /certs/ca.pem;", "proxy_ssl_name api;"):
