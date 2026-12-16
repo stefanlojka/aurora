@@ -21,7 +21,7 @@ from ml.extraction import parsers as p
 from ml.extraction.opening import STRENGTH as OPENING_STRENGTH
 from ml.extraction.opening import find_agreement_date
 from ml.extraction.parties import find_labelled, find_parties
-from ml.extraction.positions import Boxes, contract_numbers
+from ml.extraction.positions import Boxes, contract_numbers, invoice_dates, invoice_numbers
 
 # 1.1.0: IBANs split across lines and amounts inside ungrouped numbers (see docs/evaluation).
 # 1.2.0: contract parties come from the preamble only (ml/extraction/parties.py, ADR 0011).
@@ -68,7 +68,9 @@ from ml.extraction.positions import Boxes, contract_numbers
 # Values, confidences and the other hints are 1.13.0's.
 # 1.15.0: an invoice, contract, application or reference number has at least one digit. Before, a
 # heading "APPLICATION" or an empty "Invoice number:" made the next word the number.
-EXTRACTOR_VERSION = "rules-1.15.0"
+# 1.16.0: where the text gives no invoice number or date, the one directly right of "Invoice #" or
+# "Invoice Date" on the page is taken. From VRDU's development invoices (ml/extraction/positions.py).
+EXTRACTOR_VERSION = "rules-1.16.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -699,6 +701,8 @@ class RuleBasedExtractor:
                 if _far_from_subtotal(total.value, text):
                     total.review_hints = (*total.review_hints, TOTAL_FAR_FROM_SUBTOTAL)
             results["currency"] = self._currency(pages, confs, total)
+            if page_boxes:
+                self._placed_beside_invoice(pages, confs, page_boxes, results)
         if doc_type == "contract":
             self._parties(pages, confs, results)
             if page_boxes and not results["contract_number"].value:
@@ -846,6 +850,33 @@ class RuleBasedExtractor:
                     results["contract_number"] = Extraction(
                         "contract_number", v.raw, value, confidence, page_index + 1, v.start, v.end)
             return
+
+    def _placed_beside_invoice(
+        self, pages: list[str], confs: list[float | None], page_boxes: list[Boxes | None],
+        results: dict[str, Extraction]
+    ) -> None:
+        """invoice_number and invoice_date from their place beside the label, where the text gave
+        none. Different values beside the same label give none."""
+        order = _short_date_order(pages)
+        for name, find in (("invoice_number", invoice_numbers), ("invoice_date", invoice_dates)):
+            if results[name].value:
+                continue
+            placed = [(i, v) for i, (text, boxes) in enumerate(zip(pages, page_boxes, strict=True)) if boxes
+                      for v in find(text, boxes)]
+            if len({v.raw for _, v in placed}) != 1:
+                continue
+            page_index, v = placed[0]
+            hints: tuple[str, ...] = ()
+            if name == "invoice_date":
+                raw = p.expand_short_year(v.raw)
+                value, quality = p.parse_date(raw, order) if raw else (None, 0.0)
+                if raw and order is None and p.date_order_ambiguous(raw):
+                    hints = (DATE_ORDER_UNKNOWN,)
+            else:
+                value, quality = p.clean_reference(v.raw)
+            if value is not None:
+                confidence = round(v.strength * quality * _ocr_factor(confs[page_index]), 4)
+                results[name] = Extraction(name, v.raw, value, confidence, page_index + 1, v.start, v.end, hints)
 
     def _period(
         self, pages: list[str], confs: list[float | None], results: dict[str, Extraction]

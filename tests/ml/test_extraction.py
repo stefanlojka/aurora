@@ -966,3 +966,67 @@ def test_the_word_behind_an_empty_label_is_no_number(doc_type, name, text):
 def test_a_word_before_the_number_doesnt_hide_it():
     text = "Agreement reference below\nContract number: CTR-2026-0042"
     assert _field("contract", "contract_number", text).value == "CTR-2026-0042"
+
+
+# --- rules-1.16.0: invoice number and date beside their label on the page --------------------
+
+# A PDF's text with the labels first and the values later.
+INVOICE_LABELS = [("Invoice", 0.5, 0.05), ("#", 0.575, 0.05), ("Invoice", 0.5, 0.07), ("Date", 0.575, 0.07),
+                  ("Invoice", 0.5, 0.09), ("Month", 0.575, 0.09)]
+
+
+def _placed_invoice(*pages):
+    texts, boxes = zip(*pages, strict=True)
+    found = RuleBasedExtractor().extract("invoice", list(texts), [None] * len(texts), page_boxes=list(boxes))
+    return {e.name: e for e in found}
+
+
+def test_an_invoice_number_and_date_beside_their_labels_are_found():
+    text, boxes = _placed(*INVOICE_LABELS, ("05/28/20", 0.65, 0.07), ("1234567-2", 0.65, 0.051))
+    e = _placed_invoice((text, boxes))
+    assert (e["invoice_number"].value, e["invoice_date"].value) == ("1234567-2", "2020-05-28")
+    assert e["invoice_date"].review_hints == ()
+    assert text[e["invoice_number"].span_start:e["invoice_number"].span_end] == "1234567-2"
+    alone = _placed_invoice((text, None))                               # the text alone isn't enough
+    assert alone["invoice_number"].value is None and alone["invoice_date"].value is None
+
+
+@pytest.mark.parametrize("words", [
+    [],
+    [("1234567-2", 0.65, 0.12)],                                 # on another line
+    [("1234567-2", 0.85, 0.05)],                                 # in another column
+    [("Order", 0.65, 0.05), ("1234567", 0.72, 0.05)],            # something else comes first
+    [("Draft", 0.65, 0.05)],
+    [("05/28/20", 0.65, 0.05)],                                  # a date is no number
+])
+def test_what_is_not_beside_the_invoice_label_is_no_invoice_number(words):
+    assert _placed_invoice(_placed(*INVOICE_LABELS, *words))["invoice_number"].value is None
+
+
+def test_a_date_beside_its_label_that_can_be_read_two_ways_is_questioned():
+    words = [*INVOICE_LABELS, ("03/04/20", 0.65, 0.07)]
+    unclear = _placed_invoice(_placed(*words))["invoice_date"]
+    assert (unclear.value, unclear.review_hints) == ("2020-04-03", (DATE_ORDER_UNKNOWN,))
+    # another date on the page shows that the month comes first
+    clear = _placed_invoice(_placed(*words, ("05/28/20", 0.1, 0.5)))["invoice_date"]
+    assert (clear.value, clear.review_hints) == ("2020-03-04", ())
+
+
+def test_different_invoice_numbers_or_dates_on_two_pages_give_none():
+    def page(number, day):
+        return _placed(*INVOICE_LABELS, (number, 0.65, 0.05), (day, 0.65, 0.07))
+    e = _placed_invoice(page("1234567-2", "05/28/20"), page("1234567-2", "05/28/20"))
+    assert (e["invoice_number"].value, e["invoice_date"].value) == ("1234567-2", "2020-05-28")
+    e = _placed_invoice(page("1234567-2", "05/28/20"), page("1234567-3", "05/29/20"))
+    assert e["invoice_number"].value is None and e["invoice_date"].value is None
+
+
+def test_the_place_is_only_used_where_the_text_gives_no_invoice_number():
+    text, boxes = _placed(*INVOICE_LABELS, ("1234567-2", 0.65, 0.05), ("05/28/20", 0.65, 0.07))
+    e = _placed_invoice((text + "Invoice number: INV-2026-17\nInvoice date: 2026-03-01\n", boxes))
+    assert (e["invoice_number"].value, e["invoice_date"].value) == ("INV-2026-17", "2026-03-01")
+
+
+def test_a_contract_takes_nothing_from_an_invoice_label():
+    page = _placed(*INVOICE_LABELS, ("1234567-2", 0.65, 0.05))
+    assert _contract_number(page).value is None

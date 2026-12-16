@@ -2,13 +2,16 @@
 
 A PDF's text can list a form's labels first and its values later, so a pattern on the text finds
 nothing after "Contract #". The word boxes the OCR worker stores show the value right beside it.
-Developed on VRDU's development contracts only (ADR 0011, docs/evaluation/README.md, "Step 2").
+Developed on VRDU's development documents only (ADR 0011, docs/evaluation/README.md, "Step 2" for
+contracts and "rules-1.16.0" for invoices).
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+
+from ml.extraction.parsers import SHORT_DATE_PATTERN
 
 # x0, y0, x1, y1, relative to the page (0..1, from the top left)
 Box = tuple[float, float, float, float]
@@ -38,6 +41,9 @@ _NEAR, _SAME_COLUMN = 0.1, 0.5
 _AFTER_HASH = re.compile(r"\d{4,12}")
 # At least five digits without a "#": "Contract 2026" is a heading.
 _AFTER_CONTRACT = re.compile(r"\d{5,12}")
+# "1234567-2", "TV1234567"
+_INVOICE_NUMBER = re.compile(r"[A-Z]{0,4}\d{4,12}(?:-\d{1,3})?")
+_INVOICE_DATE = re.compile(SHORT_DATE_PATTERN)
 
 
 def _same_line(a: Box, b: Box) -> bool:
@@ -79,3 +85,31 @@ def contract_numbers(text: str, boxes: Boxes) -> tuple[list[Placed], list[Placed
             if value and _AFTER_CONTRACT.fullmatch(value.text):
                 plain.append(Placed(value.text, value.start, value.end, 0.85))
     return numbered, plain
+
+
+def _beside_invoice(text: str, boxes: Boxes, label: str, value: re.Pattern[str]) -> list[Placed]:
+    """The values directly right of "Invoice <label>", with or without a colon or a space."""
+    words = [_Word(text[s:e], s, e, box) for s, e, box in boxes]
+    placed = []
+    for word in words:
+        mark: _Word | None = word
+        if word.text.lower() == "invoice":
+            mark = _right_of(word, words, _NEAR)
+            if mark is None or mark.text.lower().removesuffix(":") != label:
+                continue
+        elif word.text.lower().removesuffix(":") != f"invoice{label}":
+            continue
+        found = _right_of(mark, words, _NEAR)
+        if found and value.fullmatch(found.text):
+            placed.append(Placed(found.text, found.start, found.end, 0.92))
+    return placed
+
+
+def invoice_numbers(text: str, boxes: Boxes) -> list[Placed]:
+    """The numbers directly right of "Invoice #"."""
+    return _beside_invoice(text, boxes, "#", _INVOICE_NUMBER)
+
+
+def invoice_dates(text: str, boxes: Boxes) -> list[Placed]:
+    """The numeric dates directly right of "Invoice Date", with two-digit years too."""
+    return _beside_invoice(text, boxes, "date", _INVOICE_DATE)
