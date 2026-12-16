@@ -47,3 +47,7 @@ updates:
     directory: /
     schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
+    ignore:
+      # The certificate job's Python: the same version as in the images above.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

@@ -13,7 +13,12 @@ WORKERS = {"worker-ocr", "worker-inference", "worker-maintenance"}
 
 def reachable(name: str) -> set[str]:
     own = set(SERVICES[name]["networks"])
-    return {other for other, s in SERVICES.items() if other != name and own & set(s["networks"])}
+    return {other for other, s in SERVICES.items() if other != name and own & set(s.get("networks", []))}
+
+
+def test_every_service_has_its_networks_and_only_the_certificate_job_has_none():
+    assert {name for name, s in SERVICES.items() if "networks" not in s} == {"certs"}
+    assert SERVICES["certs"]["network_mode"] == "none"
 
 
 def test_the_workers_reach_no_internet_and_only_what_they_need():
@@ -39,6 +44,7 @@ def test_every_long_running_service_is_limited_watched_and_hardened():
         assert "no-new-privileges:true" in service["security_opt"], name
         # PostgreSQL's image starts as root, to give the data folder to its own user.
         assert name == "postgres" or (service["cap_drop"] == ["ALL"] and service["read_only"]), name
+        assert "cap_add" not in service or (name, service["cap_add"]) == ("certs", ["CHOWN"]), name
         if service.get("restart") != "no":
             assert service["healthcheck"] and service["logging"], name
             assert service["deploy"]["resources"]["limits"]["memory"], name

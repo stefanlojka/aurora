@@ -1,0 +1,72 @@
+"""The services' connections are encrypted, and the servers refuse any other
+(docs/security/internal-tls.md)."""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.failures.stack import compose, small_document
+
+CONNECT = """
+import os, psycopg
+url = os.environ["AURORA_DATABASE_URL"].replace("+psycopg", "")
+with psycopg.connect(url, connect_timeout=5) as c:
+    print(*c.execute("select ssl, version from pg_stat_ssl where pid = pg_backend_pid()").fetchone())
+"""
+OTHER_CA = "/etc/ssl/certs/ca-certificates.crt"
+
+
+def connect(service: str, *changed: str) -> str:
+    settings = [part for setting in changed for part in ("-e", setting)]
+    return compose("exec", "-T", *settings, service, "python", "-c", CONNECT).strip()
+
+
+def certificates(command: str) -> str:
+    return compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "sh", "certs", "-c", command)
+
+
+def test_every_database_connection_is_encrypted(stack):
+    stack.finish(stack.upload(small_document()), 60)
+    rows = compose("exec", "-T", "postgres", "psql", "-U", "aurora", "-d", "aurora", "-At", "-c", """
+        select a.usename, s.ssl, s.version from pg_stat_activity a join pg_stat_ssl s using (pid)
+        where a.client_addr is not null""").split()
+    assert {row.split("|")[0] for row in rows} >= {
+        "aurora_api", "aurora_ocr", "aurora_inference", "aurora_maintenance"}
+    assert {row.split("|", 1)[1] for row in rows} == {"t|TLSv1.3"}
+
+
+@pytest.mark.parametrize("service", ["api", "worker-ocr"])
+def test_the_database_refuses_and_is_refused(stack, service):
+    assert connect(service) == "True TLSv1.3"
+    with pytest.raises(AssertionError, match=r"no pg_hba\.conf entry"):
+        connect(service, "PGSSLMODE=disable")
+    with pytest.raises(AssertionError, match="certificate verify failed"):
+        connect(service, f"PGSSLROOTCERT={OTHER_CA}")
+
+
+def test_starting_again_changes_no_certificate(stack):
+    read = "sha256sum /ca/* /public/* /servers/*/*"
+    before = certificates(read)
+    assert compose("run", "--rm", "--no-deps", "-T", "certs").split("\n")[0] == "certs: ready"
+    assert certificates(read) == before
+
+
+def test_a_certificate_about_to_expire_is_renewed_and_the_clients_accept_it(stack):
+    certificates("""cd /tmp; echo "subjectAltName=DNS:postgres" > extensions
+        openssl req -new -key /servers/postgres/private.key -subj /CN=postgres -out request
+        openssl x509 -req -in request -CA /ca/ca.pem -CAkey /ca/ca.key -days 300 -extfile extensions \\
+            -out /servers/postgres/public.crt""")
+    assert "new certificate for postgres" in compose("run", "--rm", "--no-deps", "-T", "certs")
+    compose("restart", "postgres")
+    compose("up", "--detach", "--no-deps", "--wait", "postgres")
+    assert connect("api") == "True TLSv1.3"
+    assert stack.finish(stack.upload(small_document()), 60)["status"] == "IN_REVIEW"
+
+
+def test_the_authority_is_good_for_no_other_name(stack):
+    """Somebody who was told to trust it isn't at risk from a certificate for another website."""
+    with pytest.raises(AssertionError, match="permitted subtree violation"):
+        certificates("""cd /tmp; echo "subjectAltName=DNS:bank.example" > extensions
+            openssl req -new -key /servers/postgres/private.key -subj /CN=bank.example -out request
+            openssl x509 -req -in request -CA /ca/ca.pem -CAkey /ca/ca.key -days 9 -extfile extensions -out made
+            openssl verify -CAfile /ca/ca.pem made""")

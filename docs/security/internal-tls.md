@@ -1,6 +1,6 @@
-# Plan: encrypted connections between the services
+# Encrypted connections between the services
 
-**Status: planned (2026-12-16), not started.** The main steps were tried in throwaway containers ([results](#what-the-trial-showed)).
+**Status: step 1 of 4 built (2026-12-16).** The main steps were tried in throwaway containers ([results](#what-the-trial-showed)).
 
 ## The gap
 
@@ -15,8 +15,9 @@ HTTPS ends at the web server. Behind it, everything crosses Docker's networks un
 | Decision | Choice | Why |
 |---|---|---|
 | Where the keys are | One Docker volume per server, readable only by that server's user. The CA's key is in a volume that only `certs` sees | PostgreSQL refuses a key that another user could read, so a folder of the Mac doesn't work. A taken-over service can't make certificates |
-| How `certs` runs | Without network, with the single right to change a file's owner | It holds the most valuable key |
-| Renewal | CA 10 years, servers 2 years. Every `make up` renews a certificate with less than a year left | The CA stays, so services that keep running still accept the renewed ones |
+| How `certs` runs | Without network, with the single right to change a file's group | It holds the most valuable key |
+| Renewal | CA 10 years, servers 2 years. Every `make up` renews a certificate with less than a year left; the server uses it from its next start | The CA stays, so services that keep running still accept the renewed ones. The old certificate is good for up to another year, so nothing has to restart at once |
+| What the CA may sign | Only the servers' names, `localhost` and this computer's own addresses | Somebody who tells their browser to trust it isn't at risk from a false certificate for another website |
 | Unencrypted connections | Refused by the database and the storage, not only avoided by the clients | Otherwise a wrong setting would go unnoticed |
 | Clients | Settings only: `PGSSLMODE=verify-full`, `PGSSLROOTCERT`, `AWS_CA_BUNDLE` | No change to the Python code |
 
@@ -41,7 +42,7 @@ Each is useful alone, with its own tests and commit.
 
 - **A mistake stops AURORA from starting.** So each step is tried on the disposable stack first, with the browser tests and the failure tests, and the deployment is updated only after a backup.
 - **An existing installation changes over in one `make up`.** The step is tested on a stack made by the version before it, not only on a new one.
-- **PostgreSQL keeps its old certificate until it is told to reload.** `make up` does that after a renewal.
+- **A server keeps its old certificate until it restarts.** Step 4's alert looks at the certificate a server really uses, not at the file.
 
 ## What the trial showed
 
