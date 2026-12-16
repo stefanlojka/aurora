@@ -198,9 +198,30 @@ ALERT_SMTP_PASSWORD='an app password'   # not the password of your mail account
 
 Apply it with `docker compose up -d grafana`. To test it, run `docker compose stop worker-maintenance`: the email comes after about 4 minutes. `docker compose start worker-maintenance` ends the alert. If nothing arrives, `docker compose logs grafana | grep -i notif` shows the mail server's answer.
 
-**Limit:** Grafana runs on the same machine as everything else. If the machine, Docker or Grafana stops, no email is sent. Only a check from another machine would notice that.
+**Limit:** Grafana runs on the same machine as everything else. When Docker, Prometheus or Grafana stops, only [the host watch](#the-host-watch) can tell you, and when the machine itself stops, only a check from another machine.
 
 The alerts live in Prometheus only; a new one is emailed without further setup. Its text is the label `summary`, because Grafana can't see annotations, and must not contain a changing value. `python3 scripts/check_alert_email.py` (also in CI) tests the whole way from a failing service to the email, with a mail server in a container.
+
+### The host watch
+
+`scripts/watch-host.sh` runs outside Docker, as a cron job. It checks that Docker, Prometheus and Grafana answer, sends an email when one has failed twice in a row, and another when all answer again. It uses the settings of the [alert emails](#alert-emails); without them it only logs. What it can't catch is in [its plan](host-watch.md#what-it-does-not-catch).
+
+`make watch-host` checks once, by hand. To run it every 5 minutes:
+
+1. In the project folder, print the line for cron: `echo "*/5 * * * * '$PWD/scripts/watch-host.sh' >/dev/null 2>&1"`.
+2. Run `crontab -e`, add that line and save.
+3. **On a Mac, if the project is in `Documents`, `Desktop` or `Downloads`:** cron can't read it there until `/usr/sbin/cron` is added in System Settings → Privacy & Security → Full Disk Access. That lets every cron job read all protected folders. Moving the project elsewhere avoids it.
+4. After 5 minutes, `tail -3 artifacts/host-watch/watch.log` must show a new line. If it doesn't, cron can't run the script: see step 3.
+5. Test the emails: `docker compose stop grafana` gives one within about 10 minutes, and `docker compose start grafana` the all-clear.
+
+When an email arrives:
+
+| It says | First response |
+|---|---|
+| Docker doesn't answer | AURORA is down. Start Docker (`colima start`, or Docker Desktop), then `docker compose ps`: the services start by themselves |
+| Prometheus or Grafana doesn't answer | AURORA itself may be fine, but its alerts aren't sent. `docker compose ps`, then `docker compose logs --tail 50 prometheus grafana` |
+
+A log line with `NOT SENT` gives the mail server's answer; the next run tries again. Before stopping AURORA on purpose for longer (`make down`), put a `#` before the line in `crontab -e`, or it reports that too.
 
 ## Failure handling: how the pipeline recovers by itself
 
@@ -315,7 +336,7 @@ Backups contain personal data, also when encrypted: include them in the retentio
   - Users can't see where they are signed in. *Sign out on all devices* ends every session, but not a chosen one.
   - Per-service credentials (ADR 0013): only the one-shot `init` job gets the whole `.env`.
 - **Operations gaps.**
-  - Alert emails come from the same host: if the host, Docker or Grafana stops, nobody is told.
+  - Alert emails come from the same host: if the host stops, nobody is told. If only Docker, Prometheus or Grafana stops, [the host watch](#the-host-watch) tells you, once its cron job is set up.
 - **Processing limits.**
   - Both workers run under `workers/runner.py`, which enforces the time limits (OCR 600 s soft, inference 60 s soft, each killed 60 s later). Startup fails if a kill time is not before `AURORA_STAGE_MAX_RUNTIME_SECONDS`.
   - A hard-killed OCR task takes its Tesseract subprocess with it (`setpriv --pdeathsig`, Linux only; tested in CI).

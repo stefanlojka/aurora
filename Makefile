@@ -43,6 +43,9 @@ backup-key: ## Create the key for encrypted backups; shows the private key once
 backup: ## Make an encrypted backup now, besides the daily one
 	./scripts/backup.sh
 
+watch-host: ## Check once that Docker, Prometheus and Grafana run; emails after two failures in a row (meant for cron, see the runbook)
+	@./scripts/watch-host.sh
+
 # ---------------------------------------------------------------- development
 install: ## Create .venv with all Python extras (versions and checksums from constraints.txt) and install frontend packages
 	python3.14 -m venv .venv && $(PY) scripts/install.py --editable dev
