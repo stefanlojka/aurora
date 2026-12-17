@@ -163,6 +163,16 @@ def ensure_role(conn: Connection, role: str, password: str, grants: Grants) -> N
         # PostgreSQL lets everyone call a new function, and a restore creates it anew.
         for function in (SUPPLIER_APPROVALS, SUPPLIER_IBAN_IS_NEW):
             cur.execute(sql.SQL("REVOKE ALL ON FUNCTION " + function + " FROM PUBLIC, {}").format(name))
+    grant(conn, role, grants)
+
+
+def grant(conn: Connection, role: str, grants: Grants) -> None:
+    """Give an existing `role` its privileges. A column dropped by a migration takes its
+    privileges with it, so they are given again after every migration."""
+    if not _ROLE_NAME.fullmatch(role):
+        raise ValueError(f"invalid role name {role!r}")
+    name = sql.Identifier(role)
+    with conn.connection.dbapi_connection.cursor() as cur:
         for table, privileges in grants.items():
             if privileges == ("EXECUTE",):
                 cur.execute(sql.SQL("GRANT EXECUTE ON FUNCTION " + table + " TO {}").format(name))

@@ -18,7 +18,7 @@ from sqlalchemy.exc import DataError, OperationalError
 
 from app.core import db_roles
 from app.core.config import get_settings
-from app.core.db import get_session_factory, utcnow
+from app.core.db import get_engine, get_session_factory, utcnow
 from app.core.errors import InvalidState
 from app.documents.models import Document
 from app.workflows import processing
@@ -335,6 +335,10 @@ def test_the_migration_removes_texts_of_deleted_documents_and_stale_types(client
     cfg.attributes["database_url"] = database
     command.downgrade(cfg, "0011")
     command.upgrade(cfg, "head")
+    # The downgrade dropped newer columns and their privileges, which `init` gives again after
+    # migrating. The API's test role lives for the whole test session.
+    with get_engine().begin() as conn:
+        db_roles.grant(conn, "aurora_api_test", db_roles.API_GRANTS)
     session.expire_all()
     assert deleted.routing == {"decision": "review_required", "review_required": True}
     assert stale.routing["document_reasons"] == ["x"]
