@@ -7,17 +7,34 @@ import { useTabTitle } from "../components/common";
 
 export function SignInFrame({ children }: { children: ReactNode }) {
     return (
-        <Box component="main" sx={{
-            display: "grid", placeItems: "center", minHeight: "100vh", bgcolor: "background.default",
-            backgroundImage: "radial-gradient(1000px 520px at 10% -10%, rgba(20, 184, 166, 0.18), transparent 60%), radial-gradient(900px 520px at 100% 0%, rgba(139, 92, 246, 0.16), transparent 60%), radial-gradient(800px 400px at 50% 110%, rgba(59, 130, 246, 0.10), transparent 60%)",
-        }}>
-            <Paper sx={{ p: { xs: 3, sm: 4 }, width: 400, maxWidth: "calc(100vw - 32px)", display: "flex", flexDirection: "column", gap: 2, boxShadow: "0 12px 32px -12px rgba(16, 24, 40, 0.18)" }}>
-                <Box sx={{ mb: 1, textAlign: "center" }}>
-                    <Typography variant="h5" component="h1" sx={{ letterSpacing: "0.14em", fontWeight: 700 }}>AURORA</Typography>
-                    <Typography variant="body2" color="textSecondary">Document processing and decision support</Typography>
+        <Box component="main" sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 5fr) minmax(0, 7fr)" }, minHeight: "100vh", bgcolor: "background.default" }}>
+            {/* On a wide screen, the same dark colour as the app's menu, with the name large. */}
+            <Box aria-hidden sx={{
+                display: { xs: "none", md: "flex" }, flexDirection: "column", justifyContent: "space-between", p: 6, color: "#fff",
+                background: "radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px) 0 0 / 22px 22px, radial-gradient(700px 420px at 0% 100%, rgba(99, 102, 241, 0.35), transparent 60%), linear-gradient(180deg, #19213a 0%, #121727 100%)",
+            }}>
+                <Typography sx={{ fontWeight: 700, letterSpacing: "0.12em", fontSize: "0.9375rem" }}>AURORA</Typography>
+                <Box sx={{ mb: "22vh" }}>
+                    <Typography sx={{ fontSize: "2.5rem", fontWeight: 700, lineHeight: 1.2, maxWidth: 360 }}>Documents in, checked data out.</Typography>
+                    <Box sx={{ width: 40, height: 3, borderRadius: 2, bgcolor: "#a5b4ff", my: 2.5 }} />
+                    <Typography sx={{ color: "rgba(255, 255, 255, 0.72)", maxWidth: 380 }}>Document processing and decision support</Typography>
+                    <Box component="ul" sx={{ listStyle: "none", p: 0, mt: 3, mb: 0, display: "grid", gap: 1.25, color: "rgba(255, 255, 255, 0.82)", fontSize: "0.9375rem" }}>
+                        {["Classifies each document and reads its fields", "Checks the values and explains every doubt", "Sends what it isn't sure of to a person"].map((t) => (
+                            <Box component="li" key={t} sx={{ display: "flex", alignItems: "center", gap: 1.25, "&::before": { content: '""', width: 6, height: 6, borderRadius: "50%", bgcolor: "#a5b4ff", flexShrink: 0 } }}>{t}</Box>
+                        ))}
+                    </Box>
                 </Box>
-                {children}
-            </Paper>
+                <Typography variant="caption" sx={{ color: "rgba(255, 255, 255, 0.5)" }}>Synthetic demo data only.</Typography>
+            </Box>
+            <Box sx={{ display: "grid", placeItems: "center", px: 2, py: 4 }}>
+                <Paper sx={{ p: { xs: 3, sm: 4 }, width: 400, maxWidth: "calc(100vw - 32px)", display: "flex", flexDirection: "column", gap: 2.5, boxShadow: "0 12px 32px -12px rgba(16, 24, 40, 0.18)" }}>
+                    <Box sx={{ mb: 0.5 }}>
+                        <Typography variant="h5" component="h1" sx={{ letterSpacing: "0.14em", fontWeight: 700 }}>AURORA</Typography>
+                        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>Sign in to continue</Typography>
+                    </Box>
+                    {children}
+                </Paper>
+            </Box>
         </Box>
     );
 }

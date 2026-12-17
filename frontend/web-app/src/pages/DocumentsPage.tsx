@@ -190,7 +190,7 @@ export function DocumentsPage() {
                         <TableBody>
                             {(docs.data?.items ?? []).map((d) => {
                                 const type = d.document_type ? humanize(d.document_type) : (d.predicted_type
-                                    ? <>{humanize(d.predicted_type)} <Typography component="span" variant="caption" color="textSecondary">(predicted)</Typography></>
+                                    ? <>{humanize(d.predicted_type)} <Typography component="span" variant="caption" color="textDisabled">(predicted)</Typography></>
                                     : null);
                                 return (
                                     <TableRow key={d.id} hover>
@@ -206,7 +206,7 @@ export function DocumentsPage() {
                                             <TableCell>{d.access_group}</TableCell>
                                             <TableCell align="right">{d.page_count ?? "–"}</TableCell>
                                             <TableCell align="right">{formatBytes(d.size_bytes)}</TableCell>
-                                            <TableCell>{formatDate(d.created_at)}</TableCell>
+                                            <TableCell sx={{ color: "text.secondary", fontSize: "0.8125rem" }}>{formatDate(d.created_at)}</TableCell>
                                         </>}
                                     </TableRow>
                                 );

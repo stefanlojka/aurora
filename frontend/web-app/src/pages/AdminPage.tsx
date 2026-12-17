@@ -133,7 +133,7 @@ function Users() {
             <ErrorAlert error={users.error} />
             <ErrorAlert error={lastError(create, toggle, unlock, endSessions, newKey)} />
             {apiKey && <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setApiKey(null)}>New API key (shown once, store it securely): <code>{apiKey}</code></Alert>}
-            <Paper component="form" onSubmit={submit} sx={{ p: 2.5, mb: 2, display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))" }, gap: 2, alignItems: "center" }}>
+            <Paper component="form" onSubmit={submit} sx={{ p: 2.5, mb: 2, display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))", lg: "repeat(5, minmax(0, 1fr)) auto" }, gap: 2, alignItems: "center" }}>
                 <Typography variant="subtitle1" component="h2" sx={{ gridColumn: "1 / -1" }}>New user</Typography>
                 <TextField size="small" slotProps={FLOAT} type="email" autoComplete="off" label="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
                 <TextField size="small" slotProps={FLOAT} label="Name" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} required />
@@ -142,7 +142,7 @@ function Users() {
                 </TextField>
                 <TextField size="small" slotProps={FLOAT} label="Groups" placeholder="finance, social-services" value={form.access_groups} onChange={(e) => setForm({ ...form, access_groups: e.target.value })} />
                 {form.role !== "integration" && <TextField size="small" type="password" autoComplete="new-password" slotProps={{ ...FLOAT, htmlInput: { minLength: 12 } }} label={company ? "Initial password (≥ 12, optional)" : "Initial password (≥ 12)"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!company} />}
-                <Button type="submit" variant="contained" disabled={create.isPending} sx={{ justifySelf: { xs: "start", md: "end" }, alignSelf: "end", gridColumn: { md: "3" } }}>Create user</Button>
+                <Button type="submit" variant="contained" disabled={create.isPending} sx={{ justifySelf: { xs: "start", md: "end" }, alignSelf: "end", gridColumn: { md: "3", lg: "auto" }, height: 40, minWidth: 140 }}>Create user</Button>
             </Paper>
             <TableContainer component={Paper}>
                 <Table size="small">
@@ -151,15 +151,15 @@ function Users() {
                         {(users.data ?? []).map((u) => (
                             <TableRow key={u.id}>
                                 <TableCell><Box sx={{ fontWeight: 500 }}>{u.email}</Box><Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>{u.display_name}</Typography></TableCell>
-                                <TableCell><Chip size="small" label={u.role} /></TableCell>
+                                <TableCell><Chip size="small" color="primary" label={u.role} /></TableCell>
                                 <TableCell>{u.access_groups.join(", ") || "–"}</TableCell>
                                 <TableCell>
-                                    <Switch size="small" checked={u.is_active} disabled={toggle.isPending} onChange={() => toggle.mutate(u)} slotProps={{ input: { "aria-label": `${u.email} is active` } }} />
+                                    <Switch checked={u.is_active} disabled={toggle.isPending} onChange={() => toggle.mutate(u)} slotProps={{ input: { "aria-label": `${u.email} is active` } }} />
                                     {u.locked_until && <Chip size="small" color="warning" label={`Locked until ${formatDate(u.locked_until)}`} />}
                                     {u.company_account && <Chip size="small" variant="outlined" label="Company account" />}
                                 </TableCell>
                                 <TableCell sx={NOWRAP}>{formatDate(u.created_at)}</TableCell>
-                                <TableCell align="right" sx={{ "& .MuiButton-root": { ml: 1, my: 0.25 } }}>
+                                <TableCell align="right" sx={{ whiteSpace: "nowrap", "& .MuiButton-root": { ml: 1, my: 0.25, width: 120 } }}>
                                     {u.locked_until && <Button size="small" variant="outlined" disabled={unlock.isPending} onClick={() => unlock.mutate(u)}>Unlock</Button>}
                                     {u.role === "integration"
                                         ? <>

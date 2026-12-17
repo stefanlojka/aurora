@@ -91,7 +91,7 @@ function DocumentDetailView({ id }: { id: string }) {
                 </>}
             />
             <ErrorAlert error={lastError(reprocess, save)} />
-            <Box sx={{ display: "flex", columnGap: 2, rowGap: 1, alignItems: "center", mt: -1.5, mb: 2, flexWrap: "wrap" }}>
+            <Box sx={{ display: "flex", columnGap: 2, rowGap: 1, alignItems: "center", mt: -1.5, mb: 2.5, flexWrap: "wrap", "& > :not(:first-of-type)": { pl: 2, borderLeft: 1, borderColor: "divider", lineHeight: "20px" } }}>
                 <StatusChip status={doc.status} />
                 {d.stages.map((s) => (
                     <Box key={s.stage} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, typography: "caption", color: s.status === "failed" ? "error.main" : "text.secondary" }}>
@@ -134,7 +134,7 @@ function DocumentDetailView({ id }: { id: string }) {
                                     <TableCell sx={{ fontWeight: 500, maxWidth: 320 }}>{f.final_value ?? f.value ?? "–"}{f.status === "corrected" && <Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>predicted: {f.value ?? "none"}</Typography>}</TableCell>
                                     <TableCell><Confidence value={f.confidence} threshold={f.threshold} /></TableCell>
                                     <TableCell>{(f.value && f.page_number) || "–"}</TableCell>
-                                    <TableCell><Chip size="small" label={f.status} color={f.status === "pending" ? "default" : f.status === "rejected" ? "error" : "success"} /></TableCell>
+                                    <TableCell><Chip size="small" label={f.status} color={f.status === "pending" ? "primary" : f.status === "rejected" ? "error" : "success"} /></TableCell>
                                     <TableCell><ReasonChips reasons={f.review_reasons} /><KnownSupplier field={f} routing={results.data.run?.routing} /></TableCell>
                                 </TableRow>
                             ))}
@@ -177,7 +177,7 @@ function DocumentDetailView({ id }: { id: string }) {
                                 {history.data.runs.map((r) => (
                                     <TableRow key={r.id} sx={{ "& td": { verticalAlign: "top" } }}>
                                         <TableCell>{r.run_number}</TableCell><TableCell>{r.trigger}</TableCell><TableCell>{r.status}{r.error && <Typography variant="caption" color="error" sx={{ display: "block" }}>{r.error}</Typography>}</TableCell>
-                                        <TableCell><Box sx={{ display: "grid", gridTemplateColumns: "minmax(80px, max-content) minmax(0, 1fr)", columnGap: 1.5, rowGap: 0.5, minWidth: 280 }}>{(history.data.stages[r.id] ?? []).map((s) => <Fragment key={s.stage}><Box sx={{ fontWeight: 600 }}>{s.stage}</Box><Box>{s.status} <Box component="span" sx={{ color: "text.secondary" }}>· {s.attempts}×</Box>{s.engine && <Box sx={{ color: "text.secondary", fontFamily: MONO, fontSize: "0.75rem" }}>{s.engine}</Box>}</Box></Fragment>)}</Box></TableCell>
+                                        <TableCell><Box sx={{ display: "grid", gridTemplateColumns: "minmax(72px, max-content) minmax(96px, max-content) minmax(0, 1fr)", columnGap: 2, rowGap: 0.75, minWidth: 280, alignItems: "baseline" }}>{(history.data.stages[r.id] ?? []).map((s) => <Fragment key={s.stage}><Box>{s.stage}</Box><Box>{s.status} <Box component="span" sx={{ color: "text.secondary" }}>· {s.attempts}×</Box></Box><Box sx={{ color: "#6b7280", fontFamily: MONO, fontSize: "0.75rem" }}>{s.engine ?? ""}</Box></Fragment>)}</Box></TableCell>
                                         <TableCell sx={DATE}>{formatDate(r.created_at)}</TableCell><TableCell sx={DATE}>{formatDate(r.finished_at)}</TableCell>
                                     </TableRow>
                                 ))}

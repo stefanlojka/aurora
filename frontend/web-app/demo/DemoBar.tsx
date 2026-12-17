@@ -39,11 +39,16 @@ export function DemoBar() {
                         <li>Correct the IBAN, for example to <code>SE45 5000 0000 0583 9825 7466</code>, or reject the field. Then approve.</li>
                         <li>See your decisions under <b>History &amp; audit</b>, and what another system would receive under <b>Approved results</b>.</li>
                     </Typography>
-                    <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
-                        The documents are synthetic. AURORA processed them on {recordedOn}; this page replays that recording and needs no server.
-                        So it can't take your own documents, and its search is simpler. The sign-in, the workers, the database and the monitoring aren't shown.
-                        The full system runs with Docker Compose: <Link href={SOURCE} target="_blank" rel="noopener">source and documentation</Link>.
-                    </Typography>
+                    <Box sx={{ mt: 2.5, pt: 2, borderTop: 1, borderColor: "divider", "& p": { fontSize: "0.8125rem" } }}>
+                        <Typography variant="body2" color="textSecondary">
+                            The documents are synthetic. AURORA processed them on {recordedOn}; this page replays that recording and needs no server.
+                            So it can't take your own documents, and its search is simpler.
+                        </Typography>
+                        <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
+                            The sign-in, the workers, the database and the monitoring aren't shown.
+                            The full system runs with Docker Compose: <Link href={SOURCE} target="_blank" rel="noopener">source and documentation</Link>.
+                        </Typography>
+                    </Box>
                 </DialogContent>
                 <DialogActions>
                     <Button onClick={close}>Look around</Button>

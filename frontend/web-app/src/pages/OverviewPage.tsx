@@ -3,7 +3,7 @@ import { Box, Paper, Table, TableBody, TableCell, TableContainer, TableHead, Tab
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { DocumentStatus, ModelVersion, Overview } from "../api/types";
-import { ErrorAlert, Loading, PageTitle, StatusChip } from "../components/common";
+import { ErrorAlert, Loading, PageTitle } from "../components/common";
 import { MONO } from "../theme";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import RateReviewIcon from "@mui/icons-material/RateReview";
@@ -37,16 +37,19 @@ function Breakdown({ parts }: { parts: { key: string; count: number; color: stri
                 <TableBody>
                     {parts.map((p) => (
                         <TableRow key={p.key}>
-                            <TableCell sx={{ pl: 0 }}><Box sx={{ display: "flex", alignItems: "center", gap: 1 }}><Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: p.color, flexShrink: 0 }} />{p.label}</Box></TableCell>
-                            <TableCell sx={{ width: "34%", px: 1 }}>
-                                <Box aria-hidden sx={{ height: 6, borderRadius: 3, bgcolor: "#eceef3", overflow: "hidden" }}>
+                            <TableCell sx={{ pl: 0, width: 128, whiteSpace: "nowrap" }}><Box sx={{ display: "flex", alignItems: "center", gap: 1 }}><Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: p.color, flexShrink: 0, opacity: p.count ? 1 : 0.55 }} /><Box sx={{ color: p.count ? "text.primary" : "text.secondary" }}>{p.label}</Box></Box></TableCell>
+                            <TableCell sx={{ px: 1.5 }}>
+                                <Box aria-hidden sx={{ height: 6, borderRadius: 3, bgcolor: "#e2e5ee", overflow: "hidden" }}>
                                     <Box sx={{ height: 1, width: `${(100 * p.count) / total}%`, bgcolor: p.color, borderRadius: 3 }} />
                                 </Box>
                             </TableCell>
-                            <TableCell align="right" sx={{ fontWeight: 600, color: p.count ? "text.primary" : "text.disabled" }}>{p.count}</TableCell>
-                            <TableCell align="right" sx={{ color: "text.secondary", width: 64, pr: 0 }}>{Math.round((100 * p.count) / total)}%</TableCell>
+                            <TableCell align="right" sx={{ width: 40, fontWeight: 600, color: p.count ? "text.primary" : "#6b7280" }}>{p.count}</TableCell>
+                            <TableCell align="right" sx={{ color: "#6b7280", width: 52, pr: 0 }}>{Math.round((100 * p.count) / total)}%</TableCell>
                         </TableRow>
                     ))}
+                    <TableRow sx={{ "& td": { borderBottom: 0, pt: 1.25, fontWeight: 600 } }}>
+                        <TableCell sx={{ pl: 0 }}>Total</TableCell><TableCell /><TableCell align="right">{total}</TableCell><TableCell align="right" sx={{ pr: 0, color: "#6b7280" }}>100%</TableCell>
+                    </TableRow>
                 </TableBody>
             </Table>
         </>
@@ -94,7 +97,7 @@ export function OverviewPage() {
                         <Paper sx={{ p: 2.5 }}>
                             <Typography variant="subtitle1" sx={{ mb: 1.5 }}>Documents by status</Typography>
                             <Breakdown parts={withZeros(o.documents_by_status as Partial<Record<DocumentStatus, number>>, MAIN_STATUSES).map(([status, count]) => ({
-                                key: status, count, color: STATUS_TONE[status as DocumentStatus], label: <StatusChip status={status as DocumentStatus} />,
+                                key: status, count, color: STATUS_TONE[status as DocumentStatus], label: <Typography variant="body2">{status.replace("_", " ").toLowerCase()}</Typography>,
                             }))} />
                         </Paper>
                         <Paper sx={{ p: 2.5 }}>

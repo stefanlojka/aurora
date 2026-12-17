@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
-    Alert, AlertTitle, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, MenuItem, Paper,
+    Alert, AlertTitle, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, MenuItem, Paper,
     Tab, Tabs, TextField, Tooltip, Typography,
 } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
@@ -36,7 +36,8 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
     const confirm = () => { onAction("confirm").catch(() => {}); };
     const reject = () => { onAction("reject").catch(() => {}); };
 
-    const meta = `${field.name} · ${field.required ? "required · " : ""}${field.data_type}${field.page_number ? ` · page ${field.page_number}` : ""} · ${field.status}`;
+    const meta = `${field.name}${field.required ? " · required" : ""}${field.page_number ? ` · p. ${field.page_number}` : ""}`;
+    const decided = done && <Chip size="small" label={field.status} color={field.status === "rejected" ? "default" : "success"} sx={{ height: 18, fontSize: "0.6875rem", "& .MuiChip-label": { px: 0.75 } }} />;
     const form = (
         <Box component="form" sx={{ display: "flex", gap: 1, mt: 0.5, flexWrap: { xs: "wrap", md: "nowrap" } }}
             onSubmit={(e) => { e.preventDefault(); onAction("correct", value).then(() => setEditing(false), () => {}); }}>
@@ -63,9 +64,9 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
         return (
             <Paper id={`field-${field.name}`} onFocus={onFocus} data-testid={`field-${field.name}`} sx={{ ...look, scrollMarginTop: 72 }}>
                 <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{humanize(field.name)}</Typography>{confidence}
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}><Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{humanize(field.name)}</Typography>{decided}</Box>{confidence}
                 </Box>
-                <Typography variant="caption" color="textSecondary" component="div" sx={{ mb: 1 }}>{meta}</Typography>
+                <Typography variant="caption" color="textSecondary" component="div" noWrap sx={{ mb: 1, fontFamily: MONO, fontSize: "0.6875rem" }}>{meta}</Typography>
                 {evidence}
                 <Box sx={{ my: 1 }}>{editing ? form : shownValue}{predicted}{note}</Box>
                 {/* They stay after the decision: the next field's buttons must not move under the finger. */}
@@ -82,17 +83,21 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
     }
     // One row: what the field is, its value, and the three decisions. Reasons, notes and the editor go below it.
     const iconButtons = {
-        "& .MuiIconButton-root": { width: 32, height: 32, borderRadius: 1.5, border: 1, borderColor: "#d0d5dd", color: "#4f5967" },
-        "& .MuiIconButton-root.Mui-disabled": { color: "#b4bac5", borderColor: "#e4e7ec" },
-        "& .confirm:not(.Mui-disabled)": { bgcolor: "primary.main", borderColor: "primary.main", color: "#fff", "&:hover": { bgcolor: "primary.dark" } },
+        "& .MuiIconButton-root": { width: 32, height: 32, borderRadius: 1.5, border: 1, borderColor: "#c4cad4", color: "#3d4656", bgcolor: "#fff", "&:hover": { bgcolor: "#f3f5f9" } },
+        "& .MuiIconButton-root.Mui-disabled": { color: "#3d4656", borderStyle: "dashed", borderColor: "#c4cad4", bgcolor: "transparent", "& svg": { opacity: 0.4 } },
+        "& .confirm": { bgcolor: "primary.main", borderColor: "primary.main", color: "#fff", "&:hover": { bgcolor: "primary.dark" }, "&.Mui-disabled": { bgcolor: "transparent", borderColor: "#c4cad4", color: "#3d4656" } },
     };
     return (
         <Paper onMouseEnter={onFocus} onFocus={onFocus} data-testid={`field-${field.name}`} sx={{ ...look, px: 2, py: 1.25, pl: done || flagged ? 1.75 : 2, mb: 1 }}>
             <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 0.9fr) minmax(0, 1.1fr) auto", columnGap: 2, alignItems: "center" }}>
                 <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="body2" component="div" sx={{ fontWeight: 600, lineHeight: 1.35 }}>{humanize(field.name)}{field.required ? " *" : ""}</Typography>
-                    <Typography variant="caption" color="textSecondary" component="div" sx={{ lineHeight: 1.4, overflowWrap: "anywhere" }}>
-                        <Box component="span" sx={{ fontFamily: MONO, fontSize: "0.6875rem" }}>{field.name}</Box>{field.page_number ? ` · p. ${field.page_number}` : ""} · {field.status}
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
+                        <Typography variant="body2" component="div" noWrap sx={{ fontWeight: 600, lineHeight: 1.35 }}>{humanize(field.name)}{field.required ? " *" : ""}</Typography>
+                        {decided}
+                    </Box>
+                    {/* One line in every card, so that the rows are the same height. */}
+                    <Typography variant="caption" color="textSecondary" component="div" noWrap sx={{ lineHeight: 1.4 }}>
+                        <Box component="span" sx={{ fontFamily: MONO, fontSize: "0.6875rem" }}>{field.name}</Box>{field.page_number ? ` · p. ${field.page_number}` : ""}
                     </Typography>
                 </Box>
                 <Box sx={{ minWidth: 0 }}>
@@ -134,7 +139,8 @@ function ZoomControls({ zoom, onChange }: { zoom: number; onChange: (zoom: numbe
             <Tooltip title="Zoom out"><span><IconButton size="small" aria-label="zoom out" disabled={at <= 0} onClick={() => onChange(ZOOMS[at - 1])}><ZoomOutIcon fontSize="small" /></IconButton></span></Tooltip>
             <Typography variant="body2" aria-live="polite" sx={{ width: "3.2em", textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{Math.round(zoom * 100)}%</Typography>
             <Tooltip title="Zoom in"><span><IconButton size="small" aria-label="zoom in" disabled={at >= ZOOMS.length - 1} onClick={() => onChange(ZOOMS[at + 1])}><ZoomInIcon fontSize="small" /></IconButton></span></Tooltip>
-            <Button size="small" color="inherit" disabled={zoom === 1} onClick={() => onChange(1)} sx={{ ml: 0.5, minWidth: 0 }}>Fit width</Button>
+            <Box aria-hidden sx={{ width: "1px", height: 20, bgcolor: "divider", mx: 0.75 }} />
+            <Button size="small" color="inherit" aria-pressed={zoom === 1} onClick={() => onChange(1)} sx={{ minWidth: 0, px: 1, color: "#3d4656", "&[aria-pressed=true]": { bgcolor: "#eef1f8" } }}>Fit width</Button>
         </Box>
     );
 }
@@ -247,7 +253,7 @@ function ReviewWorkspace({ id }: { id: string }) {
                             {current?.has_image && <ZoomControls zoom={zoom} onChange={setZoom} />}
                         </Box>
                         {/* Beside the fields, a zoomed page scrolls in its own frame; above them, with the window. */}
-                        <Box sx={{ bgcolor: "#e9ecf2", p: { xs: 1, md: 2 }, overflow: "auto", maxHeight: beside ? "calc(100vh - 200px)" : undefined }}>
+                        <Box sx={{ bgcolor: "#e9ecf2", p: { xs: 1, md: 1.25 }, overflow: "auto", maxHeight: beside ? "calc(100vh - 200px)" : undefined }}>
                             {current?.has_image ? (
                                 <Box sx={{ width: `${zoom * 100}%`, mx: "auto", boxShadow: "0 1px 3px rgba(16, 24, 40, 0.12), 0 4px 12px -4px rgba(16, 24, 40, 0.10)" }}>
                                     <PageViewer documentId={id} page={page} highlights={highlights} reveal={cameFrom} />

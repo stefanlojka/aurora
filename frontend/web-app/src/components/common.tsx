@@ -1,5 +1,5 @@
 import { Alert, Box, Chip, CircularProgress, LinearProgress, Link, Tooltip, Typography, useMediaQuery, type ChipProps, type Theme } from "@mui/material";
-import { Component, Fragment, useEffect, useState, type ReactNode } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router";
 import { errorMessage } from "../api/client";
 import { MONO } from "../theme";
@@ -181,18 +181,18 @@ export function Details({ details }: { details: Record<string, unknown> }) {
     if (entries.length === 0) return <Typography variant="body2" color="textSecondary">–</Typography>;
     const shown = all ? entries : entries.slice(0, SHOWN);
     return (
-        <Box sx={{ display: "grid", gridTemplateColumns: "96px minmax(0, 1fr)", columnGap: 2, rowGap: 0.25, fontSize: "0.8125rem", lineHeight: 1.5, maxWidth: 520 }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", alignItems: "baseline", columnGap: 2, rowGap: 0.25, fontSize: "0.8125rem", lineHeight: 1.5, maxWidth: 520 }}>
             {shown.map(([key, value]) => {
                 const text = value === null || value === undefined ? "–" : typeof value === "string" ? value : JSON.stringify(value);
                 return (
-                    <Fragment key={key}>
-                        <Box component="span" sx={{ color: "text.secondary", fontSize: "0.75rem", lineHeight: "1.25rem", overflow: "hidden", textOverflow: "ellipsis" }}>{key}</Box>
-                        <Box component="span" title={text.length > LONG ? text : undefined} sx={{ fontFamily: MONO, fontSize: "0.75rem", lineHeight: "1.25rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{text}</Box>
-                    </Fragment>
+                    <Box component="span" key={key} sx={{ display: "inline-flex", gap: 0.75, minWidth: 0, maxWidth: "100%" }}>
+                        <Box component="span" sx={{ color: "text.secondary", fontSize: "0.75rem", lineHeight: "1.25rem", flexShrink: 0 }}>{key}</Box>
+                        <Box component="span" title={text.length > LONG ? text : undefined} sx={{ fontFamily: MONO, fontSize: "0.75rem", lineHeight: "1.25rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: text.length > LONG ? "16ch" : undefined }}>{text}</Box>
+                    </Box>
                 );
             })}
             {entries.length > SHOWN && (
-                <Link component="button" type="button" onClick={() => setAll(!all)} sx={{ gridColumn: "1 / -1", justifySelf: "start", fontSize: "0.75rem" }}>
+                <Link component="button" type="button" onClick={() => setAll(!all)} sx={{ fontSize: "0.75rem", gridColumn: "1 / -1", justifySelf: "end" }}>
                     {all ? "Show less" : `${entries.length - SHOWN} more`}
                 </Link>
             )}

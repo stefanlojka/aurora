@@ -33,13 +33,20 @@ function ReportDialog({ id, onClose }: { id: string; onClose: () => void }) {
     const m = detail.data;
     return (
         <Dialog open onClose={onClose} fullWidth slotProps={{ paper: { sx: { maxWidth: 760 } } }}>
-            <DialogTitle>{m ? `${m.name} ${m.version}` : "Model"}</DialogTitle>
+            <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                {m ? `${m.name} ${m.version}` : "Model"}
+                {m && <Chip size="small" label={m.stage.replace("_", " ")} color={STAGE_COLOR[m.stage] ?? "default"} />}
+                {m && <Chip size="small" variant="outlined" color={m.quality_gates.passed ? "success" : "error"} label={m.quality_gates.passed ? "gates passed" : "gates failed"} />}
+            </DialogTitle>
             <DialogContent dividers sx={{ px: 3, py: 2.5 }}>
                 <ErrorAlert error={detail.error} />
                 {detail.isPending && <Loading />}
                 {m && (
                     <>
-                        <Typography variant="body2" color="textSecondary" component="div" sx={{ mb: 2.5, overflowWrap: "anywhere" }}>artifact sha256 <code>{m.artifact_sha256}</code> · dataset {m.dataset_version}</Typography>
+                        <Box sx={{ display: "grid", gridTemplateColumns: "max-content minmax(0, 1fr)", columnGap: 2, rowGap: 0.5, mb: 2.5, typography: "body2" }}>
+                            <Box sx={{ color: "text.secondary" }}>artifact sha256</Box><Box sx={{ fontFamily: MONO, fontSize: "0.8125rem", overflowWrap: "anywhere" }}>{m.artifact_sha256}</Box>
+                            <Box sx={{ color: "text.secondary" }}>dataset</Box><Box sx={{ fontFamily: MONO, fontSize: "0.8125rem", overflowWrap: "anywhere" }}>{m.dataset_version}</Box>
+                        </Box>
                         <Typography variant="subtitle1">Quality gates</Typography>
                         <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>Checked against the current quality gates; the package's own verdict was {m.quality_gates.recorded_passed ? "passed" : "failed"}.</Typography>
                         <TableContainer component={Paper} sx={{ mb: 1, boxShadow: "none" }}><Table size="small">
@@ -58,7 +65,7 @@ function ReportDialog({ id, onClose }: { id: string; onClose: () => void }) {
                     </>
                 )}
             </DialogContent>
-            <DialogActions sx={{ px: 3, py: 1.5 }}><Button variant="outlined" onClick={onClose}>Close</Button></DialogActions>
+            <DialogActions sx={{ px: 3, py: 1.5, boxShadow: "0 -6px 12px -8px rgba(16, 24, 40, 0.16)", position: "relative" }}><Button variant="outlined" onClick={onClose}>Close</Button></DialogActions>
         </Dialog>
     );
 }
@@ -66,6 +73,11 @@ function ReportDialog({ id, onClose }: { id: string; onClose: () => void }) {
 /** When a version was created and promoted, in one line for a narrow window. */
 function created(m: ModelVersion) {
     return `created ${formatDate(m.created_at)}${m.promoted_at ? ` · promoted ${formatDate(m.promoted_at)} by ${m.promoted_by}` : ""}`;
+}
+
+/** The training data, dates and thresholds, in one line under the version. */
+function details(m: ModelVersion) {
+    return `${m.dataset_version} · ${created(m)} · thresholds: type ≥ ${m.thresholds.classification ?? "–"}, field ≥ ${m.thresholds.field ?? "–"}`;
 }
 
 function metric(m: ModelVersion, key: string) {
@@ -95,9 +107,9 @@ function InProduction({ m }: { m: ModelVersion }) {
             </Box>
             <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 1.5, fontVariantNumeric: "tabular-nums" }}>
                 {HEADLINE.map(([key, label]) => (
-                    <Box key={key} sx={{ px: 2, py: 1.5, borderRadius: 2, bgcolor: "#f5f7fb", border: "1px solid #e6e9f0" }}>
-                        <Typography variant="caption" color="textSecondary" component="div" sx={{ lineHeight: 1.3, minHeight: "2.6em" }}>{label}</Typography>
-                        <Typography component="div" sx={{ fontSize: "1.5rem", fontWeight: 700, lineHeight: 1.3, color: m.quality_gates.failed?.includes(key) ? "error.main" : undefined }}>{metric(m, key)}</Typography>
+                    <Box key={key} sx={{ px: 1.75, py: 1, borderRadius: 2, bgcolor: "#f5f7fb", border: "1px solid #e6e9f0", minWidth: 0 }}>
+                        <Typography variant="caption" color="textSecondary" component="div" noWrap title={label} sx={{ lineHeight: 1.4, fontSize: "0.75rem" }}>{label}</Typography>
+                        <Typography component="div" sx={{ fontSize: "1.25rem", fontWeight: 700, lineHeight: 1.35, color: m.quality_gates.failed?.includes(key) ? "error.main" : undefined }}>{metric(m, key)}</Typography>
                     </Box>
                 ))}
             </Box>
@@ -157,7 +169,7 @@ export function ModelsPage() {
             {(models.data ?? []).filter((m) => m.stage === "production").map((m) => <InProduction key={m.id} m={m} />)}
             {!!models.data?.length && <Typography variant="subtitle1" component="h2" sx={{ mt: 3, mb: 1 }}>All versions</Typography>}
             <TableContainer component={Paper}>
-                <Table size="small" data-testid="models-table" sx={{ "& td, & th": { px: 1 }, "& td:first-of-type, & th:first-of-type": { pl: 2 }, "& td:last-of-type, & th:last-of-type": { pr: wide ? undefined : 2 }, "& td": { verticalAlign: "top", py: 1.5 } }}>
+                <Table size="small" data-testid="models-table" sx={{ "& td, & th": { px: 1 }, "& td:first-of-type, & th:first-of-type": { pl: 2 }, "& td:last-of-type, & th:last-of-type": { pr: wide ? undefined : 2 }, "& td": { verticalAlign: wide ? "top" : "middle", py: 1.5 } }}>
                     <TableHead>
                         {wide ? (
                             <TableRow>
@@ -167,31 +179,34 @@ export function ModelsPage() {
                             </TableRow>
                         ) : (
                             <TableRow>
-                                <TableCell>Version</TableCell>
-                                {HEADLINE.map(([key, label]) => <TableCell key={key} align="right" title={label} sx={{ verticalAlign: "bottom", lineHeight: 1.3 }}>{SHORT[key]}</TableCell>)}
+                                <TableCell sx={{ verticalAlign: "bottom" }}>Version</TableCell>
+                                {HEADLINE.map(([key, label]) => <TableCell key={key} align="right" title={label} sx={{ verticalAlign: "bottom", lineHeight: 1.3, width: 84 }}>{SHORT[key]}</TableCell>)}
                             </TableRow>
                         )}
                     </TableHead>
                     <TableBody>
                         {(models.data ?? []).map((m) => (
                             <TableRow key={m.id} hover>
-                                <TableCell sx={{ minWidth: 115 }}>
-                                    <Box component="span" sx={{ fontWeight: 700, fontSize: "1.0625rem" }}>{m.version}</Box>
-                                    {!wide && <Chip size="small" sx={{ ml: 1 }} label={m.stage.replace("_", " ")} color={STAGE_COLOR[m.stage] ?? "default"} />}
-                                    <Typography variant="caption" sx={{ display: "block", overflowWrap: "anywhere" }} color="textSecondary">{m.dataset_version}</Typography>
-                                    {!wide && (
-                                        // Below 1536 px the details stand under the version, so that each metric keeps its own column.
-                                        <>
-                                            <Typography variant="caption" sx={{ display: "block" }} color="textSecondary">{created(m)}</Typography>
-                                            <Typography variant="caption" sx={{ display: "block" }} color="textSecondary">thresholds: type ≥ {m.thresholds.classification ?? "–"} · field ≥ {m.thresholds.field ?? "–"}</Typography>
-                                            <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.75, mt: 1 }}>
-                                                <Chip size="small" variant="outlined" color={m.quality_gates.passed ? "success" : "error"} label={m.quality_gates.passed ? "gates passed" : "gates failed"} />
-                                                {gateTags(m)}
-                                            </Box>
-                                            <Box sx={{ display: "flex", gap: 1, mt: 1 }}>{actions(m)}</Box>
-                                        </>
-                                    )}
-                                </TableCell>
+                                {wide ? (
+                                    <TableCell sx={{ minWidth: 115 }}>
+                                        <Box component="span" sx={{ fontWeight: 700, fontSize: "1.0625rem" }}>{m.version}</Box>
+                                        <Typography variant="caption" sx={{ display: "block", overflowWrap: "anywhere" }} color="textSecondary">{m.dataset_version}</Typography>
+                                    </TableCell>
+                                ) : (
+                                    // Below 1536 px the details stand under the version, so that each metric keeps its own column.
+                                    <TableCell sx={{ minWidth: 115 }}>
+                                        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.75 }}>
+                                            <Box component="span" sx={{ fontWeight: 700, fontSize: "1.0625rem", mr: 0.5 }}>{m.version}</Box>
+                                            <Chip size="small" label={m.stage.replace("_", " ")} color={STAGE_COLOR[m.stage] ?? "default"} />
+                                            <Chip size="small" variant="outlined" color={m.quality_gates.passed ? "success" : "error"} label={m.quality_gates.passed ? "gates passed" : "gates failed"} />
+                                            {gateTags(m)}
+                                            <Box sx={{ display: "flex", gap: 0.75, ml: "auto" }}>{actions(m)}</Box>
+                                        </Box>
+                                        <Typography variant="caption" sx={{ display: "block", mt: 0.5, overflowWrap: "anywhere" }} color="textSecondary">
+                                            {details(m)}
+                                        </Typography>
+                                    </TableCell>
+                                )}
                                 {wide && <TableCell><Chip size="small" label={m.stage.replace("_", " ")} color={STAGE_COLOR[m.stage] ?? "default"} /></TableCell>}
                                 {wide && (
                                     <TableCell sx={{ minWidth: 140 }}>

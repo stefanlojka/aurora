@@ -1,4 +1,4 @@
-import { Box, Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow } from "@mui/material";
+import { Box, Chip, Tooltip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow } from "@mui/material";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
@@ -39,12 +39,19 @@ export function ReviewQueuePage() {
                     <TableBody>
                         {(queue.data?.items ?? []).map((item) => {
                             const type = item.document.document_type ?? item.predicted_type;
-                            const why = <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, alignItems: "center" }}>
+                            const shown = wide ? Math.max(0, 2 - item.document_reasons.length) : item.fields_flagged.length;
+                            const why = <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, alignItems: "center", "& > div": { flexWrap: wide ? "nowrap" : "wrap" } }}>
                                 {item.document_reasons.length > 0 && <ReasonChips reasons={item.document_reasons} />}
-                                {item.fields_flagged.map((f) => <Chip key={f} size="small" label={f} />)}
+                                {/* On a wide screen one line per row: room for two chips, the other fields behind "+N". On a phone all of them. */}
+                                {item.fields_flagged.slice(0, shown).map((f) => <Chip key={f} size="small" label={f} />)}
+                                {item.fields_flagged.length > shown && (
+                                    <Tooltip title={item.fields_flagged.slice(shown).join(", ")}>
+                                        <Chip size="small" variant="outlined" label={`+${item.fields_flagged.length - shown}`} />
+                                    </Tooltip>
+                                )}
                                 {!item.review_required && (
                                     <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, typography: "body2", color: "text.secondary" }}>
-                                        <CheckIcon aria-hidden sx={{ fontSize: 16, color: "success.main" }} />no flags: confirm and approve
+                                        <CheckIcon aria-hidden sx={{ fontSize: 16, color: "success.main" }} />no flags
                                     </Box>
                                 )}
                             </Box>;
@@ -62,7 +69,7 @@ export function ReviewQueuePage() {
                                         <TableCell><Confidence value={item.confidence} low={item.document_reasons.some((r) => r.code === "classification_low_confidence")} /></TableCell>
                                         <TableCell>{why}</TableCell>
                                         <TableCell sx={NOWRAP}>{item.document.access_group}</TableCell>
-                                        <TableCell sx={{ ...NOWRAP, color: "text.secondary" }}>{formatDate(item.document.created_at)}</TableCell>
+                                        <TableCell sx={{ ...NOWRAP, color: "text.secondary", fontSize: "0.8125rem" }}>{formatDate(item.document.created_at)}</TableCell>
                                     </>}
                                 </TableRow>
                             );
