@@ -7,9 +7,13 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { Link as RouterLink } from "react-router";
 import { api } from "../api/client";
 import type { ApiKeyInfo, AuditEvent, FailedRun, UserOut } from "../api/types";
-import { ErrorAlert, Loading, PageTitle, formatDate, lastError } from "../components/common";
+import { Details, ErrorAlert, Loading, NOWRAP, PageTitle, formatDate, lastError } from "../components/common";
+import { MONO } from "../theme";
 import { useAuth } from "../auth/AuthContext";
 import { useSignInOptions } from "../auth/companySignIn";
+
+/** Every label of a form row above its field, so that the row reads alike. */
+const FLOAT = { inputLabel: { shrink: true } };
 
 /** Connects a user with a company account by its permanent id, or disconnects them. */
 function CompanyAccountDialog({ user, canConnect, onClose }: { user: UserOut; canConnect: boolean; onClose: () => void }) {
@@ -129,15 +133,16 @@ function Users() {
             <ErrorAlert error={users.error} />
             <ErrorAlert error={lastError(create, toggle, unlock, endSessions, newKey)} />
             {apiKey && <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setApiKey(null)}>New API key (shown once, store it securely): <code>{apiKey}</code></Alert>}
-            <Paper component="form" onSubmit={submit} sx={{ p: 2, mb: 2, display: "flex", gap: 1, flexWrap: "wrap" }}>
-                <TextField size="small" type="email" autoComplete="off" label="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-                <TextField size="small" label="Name" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} required />
-                <TextField size="small" select label="Role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} sx={{ minWidth: 140 }}>
+            <Paper component="form" onSubmit={submit} sx={{ p: 2.5, mb: 2, display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))" }, gap: 2, alignItems: "center" }}>
+                <Typography variant="subtitle1" component="h2" sx={{ gridColumn: "1 / -1" }}>New user</Typography>
+                <TextField size="small" slotProps={FLOAT} type="email" autoComplete="off" label="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+                <TextField size="small" slotProps={FLOAT} label="Name" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} required />
+                <TextField size="small" slotProps={FLOAT} select label="Role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} >
                     {["admin", "reviewer", "reader", "integration"].map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}
                 </TextField>
-                <TextField size="small" label="Groups (comma separated)" value={form.access_groups} onChange={(e) => setForm({ ...form, access_groups: e.target.value })} />
-                {form.role !== "integration" && <TextField size="small" type="password" autoComplete="new-password" slotProps={{ htmlInput: { minLength: 12 } }} label={company ? "Initial password (≥ 12, optional)" : "Initial password (≥ 12)"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!company} sx={{ minWidth: company ? 260 : undefined }} />}
-                <Button type="submit" variant="contained" disabled={create.isPending}>Create user</Button>
+                <TextField size="small" slotProps={FLOAT} label="Groups" placeholder="finance, social-services" value={form.access_groups} onChange={(e) => setForm({ ...form, access_groups: e.target.value })} />
+                {form.role !== "integration" && <TextField size="small" type="password" autoComplete="new-password" slotProps={{ ...FLOAT, htmlInput: { minLength: 12 } }} label={company ? "Initial password (≥ 12, optional)" : "Initial password (≥ 12)"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!company} />}
+                <Button type="submit" variant="contained" disabled={create.isPending} sx={{ justifySelf: { xs: "start", md: "end" }, alignSelf: "end", gridColumn: { md: "3" } }}>Create user</Button>
             </Paper>
             <TableContainer component={Paper}>
                 <Table size="small">
@@ -145,7 +150,7 @@ function Users() {
                     <TableBody>
                         {(users.data ?? []).map((u) => (
                             <TableRow key={u.id}>
-                                <TableCell>{u.email}<Typography variant="caption" sx={{ display: "block" }}>{u.display_name}</Typography></TableCell>
+                                <TableCell><Box sx={{ fontWeight: 500 }}>{u.email}</Box><Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>{u.display_name}</Typography></TableCell>
                                 <TableCell><Chip size="small" label={u.role} /></TableCell>
                                 <TableCell>{u.access_groups.join(", ") || "–"}</TableCell>
                                 <TableCell>
@@ -153,16 +158,16 @@ function Users() {
                                     {u.locked_until && <Chip size="small" color="warning" label={`Locked until ${formatDate(u.locked_until)}`} />}
                                     {u.company_account && <Chip size="small" variant="outlined" label="Company account" />}
                                 </TableCell>
-                                <TableCell>{formatDate(u.created_at)}</TableCell>
-                                <TableCell>
-                                    {u.locked_until && <Button size="small" disabled={unlock.isPending} onClick={() => unlock.mutate(u)}>Unlock</Button>}
+                                <TableCell sx={NOWRAP}>{formatDate(u.created_at)}</TableCell>
+                                <TableCell align="right" sx={{ "& .MuiButton-root": { ml: 1, my: 0.25 } }}>
+                                    {u.locked_until && <Button size="small" variant="outlined" disabled={unlock.isPending} onClick={() => unlock.mutate(u)}>Unlock</Button>}
                                     {u.role === "integration"
                                         ? <>
-                                            <Button size="small" disabled={newKey.isPending} onClick={() => newKey.mutate(u)}>New API key</Button>
-                                            <Button size="small" onClick={() => setKeysOf(u)}>All keys</Button>
+                                            <Button size="small" variant="outlined" disabled={newKey.isPending} onClick={() => newKey.mutate(u)}>New API key</Button>
+                                            <Button size="small" variant="outlined" onClick={() => setKeysOf(u)}>All keys</Button>
                                         </>
-                                        : <Button size="small" disabled={endSessions.isPending} onClick={() => endSessions.mutate(u)}>End sessions</Button>}
-                                    {u.role !== "integration" && (company || u.company_account) && <Button size="small" onClick={() => setConnecting(u)}>Company account</Button>}
+                                        : <Button size="small" variant="outlined" disabled={endSessions.isPending} onClick={() => endSessions.mutate(u)}>End sessions</Button>}
+                                    {u.role !== "integration" && (company || u.company_account) && <Button size="small" variant="outlined" onClick={() => setConnecting(u)}>Company account</Button>}
                                 </TableCell>
                             </TableRow>
                         ))}
@@ -194,20 +199,20 @@ function Audit() {
                 <Button type="submit" variant="outlined">Filter</Button>
             </Box>
             <ErrorAlert error={events.error} />
-            <Typography variant="caption" color="text.secondary">The audit log is append-only: the database rejects updates and deletes.</Typography>
+            <Typography variant="caption" color="textSecondary">The audit log is append-only: the database rejects updates and deletes.</Typography>
             <TableContainer component={Paper}>
                 <Table size="small">
                     <TableHead><TableRow><TableCell>When</TableCell><TableCell>Actor</TableCell><TableCell>Action</TableCell><TableCell>Resource</TableCell><TableCell>Outcome</TableCell><TableCell>Details</TableCell><TableCell>Request</TableCell></TableRow></TableHead>
                     <TableBody>
                         {(events.data ?? []).map((e) => (
                             <TableRow key={e.id}>
-                                <TableCell>{formatDate(e.occurred_at)}</TableCell>
+                                <TableCell sx={NOWRAP}>{formatDate(e.occurred_at)}</TableCell>
                                 <TableCell>{e.actor_label}<Typography variant="caption" sx={{ display: "block" }}>{e.actor_type}</Typography></TableCell>
                                 <TableCell>{e.action}</TableCell>
                                 <TableCell>{e.resource_type === "document" && e.resource_id ? <Link component={RouterLink} to={`/documents/${e.resource_id}`}>{e.resource_type}</Link> : e.resource_type}</TableCell>
                                 <TableCell><Chip size="small" label={e.outcome} color={e.outcome === "success" ? "default" : "warning"} /></TableCell>
-                                <TableCell sx={{ fontFamily: "monospace", fontSize: 11, maxWidth: 480, wordBreak: "break-all" }}>{JSON.stringify(e.details)}</TableCell>
-                                <TableCell sx={{ fontFamily: "monospace", fontSize: 11 }}>{e.request_id?.slice(0, 8)}</TableCell>
+                                <TableCell><Details details={e.details} /></TableCell>
+                                <TableCell sx={{ fontFamily: MONO, fontSize: 12 }}>{e.request_id?.slice(0, 8)}</TableCell>
                             </TableRow>
                         ))}
                         {events.data?.length === 0 && <TableRow><TableCell colSpan={7}>No events{page ? " on this page" : filter ? ` with the action ${filter}` : ""}.</TableCell></TableRow>}
@@ -228,7 +233,7 @@ function FailedRuns() {
     return (
         <>
             <ErrorAlert error={runs.error} />
-            <Typography variant="body2" color="text.secondary" gutterBottom>
+            <Typography variant="body2" color="textSecondary" gutterBottom>
                 Runs that exhausted their retries or failed permanently (the dead-letter view). Reprocess from the document page after fixing the cause.
             </Typography>
             <TableContainer component={Paper}>

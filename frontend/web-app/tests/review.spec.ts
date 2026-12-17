@@ -110,8 +110,8 @@ test("changing the document type sends the new one", async ({ page, api }) => {
     api.on("POST /documents/doc-1/review/classification", () => { current = "contract"; return ok(); });
     const type = page.getByRole("combobox", { name: "Document type" });
     await type.click();
-    await page.getByRole("option", { name: "contract" }).click();
-    await expect(type).toHaveText("contract");
+    await page.getByRole("option", { name: "Contract" }).click();
+    await expect(type).toHaveText("Contract");
     expect(api.sent("POST /documents/doc-1/review/classification")[0].body).toEqual({ document_type: "contract" });
 });
 

@@ -12,10 +12,10 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthContext";
-import { ErrorAlert, ErrorBoundary, Loading, useWide } from "./common";
+import { Brand, ErrorAlert, ErrorBoundary, Loading, useWide } from "./common";
 import { PageFailed } from "../pages/MessagePages";
 
-const WIDTH = 220;
+const WIDTH = 232;
 
 export function Layout() {
     const { me, logout, logoutEverywhere, can } = useAuth();
@@ -35,38 +35,55 @@ export function Layout() {
     ];
     return (
         <Box sx={{ display: "flex" }}>
-            <AppBar position="fixed" sx={{ zIndex: (t) => ({ md: t.zIndex.drawer + 1 }) }} elevation={0}>
-                <Toolbar>
-                    {!wide && (
-                        <IconButton color="inherit" edge="start" onClick={() => setMenuOpen(true)} aria-label="open menu" aria-haspopup="dialog" sx={{ mr: 1 }}><MenuIcon /></IconButton>
-                    )}
-                    <Typography variant="h6" sx={{ flexGrow: 1, letterSpacing: 2 }}>AURORA</Typography>
-                    {wide && <Typography variant="body2" sx={{ mr: 1 }}>{me?.display_name}</Typography>}
-                    <Chip size="small" label={me?.role} sx={{ mr: 1, color: "inherit", borderColor: "rgba(255,255,255,.5)" }} variant="outlined" />
+            {!wide && <AppBar position="fixed">
+                <Toolbar sx={{ gap: 1 }}>
+                    <IconButton color="inherit" edge="start" onClick={() => setMenuOpen(true)} aria-label="open menu" aria-haspopup="dialog"><MenuIcon /></IconButton>
+                    <Box sx={{ flexGrow: 1 }}><Brand /></Box>
+                    <Chip size="small" label={me?.role} color="primary" />
                     <Tooltip title="Sign out">
-                        <IconButton color="inherit" onClick={logout} aria-label="sign out"><LogoutIcon /></IconButton>
+                        <IconButton onClick={logout} aria-label="sign out" sx={{ color: "text.secondary" }}><LogoutIcon fontSize="small" /></IconButton>
                     </Tooltip>
                 </Toolbar>
-            </AppBar>
+            </AppBar>}
             <Drawer
                 variant={wide ? "permanent" : "temporary"} open={wide || menuOpen} onClose={() => setMenuOpen(false)}
                 sx={{ width: { md: WIDTH }, flexShrink: 0, "& .MuiDrawer-paper": { width: WIDTH, boxSizing: "border-box" } }}
             >
-                <Toolbar>{!wide && <Typography variant="subtitle1" noWrap>{me?.display_name}</Typography>}</Toolbar>
-                <List component="nav" aria-label="Main menu" onClick={() => setMenuOpen(false)}>
+                <Toolbar sx={{ px: 2.5 }}>{wide ? <Brand /> : <Typography variant="subtitle1" noWrap>{me?.display_name}</Typography>}</Toolbar>
+                <List component="nav" aria-label="Main menu" onClick={() => setMenuOpen(false)} sx={{ px: 1.5, pt: 2, display: "grid", gap: 0.5 }}>
                     {items.filter((i) => i.show).map((i) => (
-                        <ListItemButton key={i.to} component={NavLink} to={i.to} end={i.to === "/"} sx={{ "&.active": { bgcolor: "action.selected" } }}>
-                            <ListItemIcon sx={{ minWidth: 36 }}>{i.icon}</ListItemIcon>
-                            <ListItemText primary={i.label} />
+                        <ListItemButton
+                            key={i.to} component={NavLink} to={i.to} end={i.to === "/"}
+                            sx={{
+                                py: 0.75, px: 1.5, color: "rgba(255, 255, 255, 0.74)", "& .MuiListItemIcon-root": { color: "rgba(255, 255, 255, 0.5)" }, "&:hover": { bgcolor: "rgba(255, 255, 255, 0.06)" },
+                                "&.active": { bgcolor: "rgba(140, 160, 255, 0.24)", color: "#fff", boxShadow: "inset 3px 0 0 #a5b4ff", "& .MuiListItemIcon-root": { color: "#fff" } },
+                            }}
+                        >
+                            <ListItemIcon sx={{ minWidth: 34, "& svg": { fontSize: 20 } }}>{i.icon}</ListItemIcon>
+                            <ListItemText primary={i.label} slotProps={{ primary: { sx: { fontSize: "0.875rem", fontWeight: 600 } } }} />
                         </ListItemButton>
                     ))}
                 </List>
-                <Box sx={{ mt: "auto", p: 2 }}>
-                    <Typography variant="caption" color="text.secondary">
+                <Box sx={{ mt: "auto", mx: 1.5, mb: 1.5, p: 1.5, pt: 2, borderTop: "1px solid rgba(255, 255, 255, 0.1)" }}>
+                    {wide && (
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
+                            <Box aria-hidden sx={{ width: 32, height: 32, borderRadius: "50%", display: "grid", placeItems: "center", flexShrink: 0, bgcolor: "rgba(140, 160, 255, 0.22)", color: "#dfe5ff", fontSize: "0.8125rem", fontWeight: 700 }}>
+                                {(me?.display_name ?? "?").split(" ").map((w) => w[0]).slice(0, 2).join("")}
+                            </Box>
+                            <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                                <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{me?.display_name}</Typography>
+                                <Typography variant="caption" component="div" sx={{ color: "rgba(255, 255, 255, 0.6)" }}>{me?.role}</Typography>
+                            </Box>
+                            <Tooltip title="Sign out">
+                                <IconButton onClick={logout} aria-label="sign out" sx={{ color: "rgba(255, 255, 255, 0.7)" }}><LogoutIcon fontSize="small" /></IconButton>
+                            </Tooltip>
+                        </Box>
+                    )}
+                    <Typography variant="caption" component="div" sx={{ fontSize: "0.75rem", color: "rgba(255, 255, 255, 0.62)" }}>
                         Groups: {me?.access_groups.join(", ") || "none"}
                         <br />Synthetic demo data only.
                     </Typography>
-                    <Button size="small" sx={{ mt: 1, ml: -0.5, textAlign: "left" }} onClick={() => { setMenuOpen(false); everywhere.reset(); setEverywhereOpen(true); }}>
+                    <Button size="small" sx={{ mt: 1, ml: -1, textAlign: "left", color: "#aebcff" }} onClick={() => { setMenuOpen(false); everywhere.reset(); setEverywhereOpen(true); }}>
                         Sign out on all devices
                     </Button>
                 </Box>
@@ -84,8 +101,8 @@ export function Layout() {
                     <Button color="error" disabled={everywhere.isPending} onClick={() => everywhere.mutate()}>Sign out everywhere</Button>
                 </DialogActions>
             </Dialog>
-            <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, md: 3 }, minWidth: 0 }}>
-                <Toolbar />
+            <Box component="main" sx={{ flexGrow: 1, px: { xs: 2, md: 3 }, py: { xs: 2, md: 4 }, minWidth: 0, maxWidth: 1360, mx: "auto", width: "100%" }}>
+                {!wide && <Toolbar />}
                 <ErrorBoundary at={pathname} fallback={<PageFailed />}>
                     <Suspense fallback={<Loading />}>
                         <Outlet />

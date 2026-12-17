@@ -1,16 +1,17 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
-    Alert, Box, Button, ButtonGroup, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Paper,
+    Alert, AlertTitle, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, Paper,
     Tab, Tabs, TextField, Tooltip, Typography,
 } from "@mui/material";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import CheckIcon from "@mui/icons-material/Check";
 import EditIcon from "@mui/icons-material/Edit";
 import CloseIcon from "@mui/icons-material/Close";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, isNotFound } from "../api/client";
 import type { Field, FieldSpec, Page, Results } from "../api/types";
-import { Confidence, ErrorAlert, KnownSupplier, Loading, PageTitle, ReasonChips, lastError, useWide } from "../components/common";
+import { MONO } from "../theme";
+import { humanize, Confidence, ErrorAlert, KnownSupplier, Loading, PageTitle, ReasonChips, lastError, useWide } from "../components/common";
 import { CUTOUT_WIDTH, PageCutout, PageViewer, type Highlight } from "../components/PageViewer";
 import { DocumentNotFoundPage } from "./MessagePages";
 
@@ -33,10 +34,14 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
     const confirm = () => { onAction("confirm").catch(() => {}); };
     const reject = () => { onAction("reject").catch(() => {}); };
 
+    const meta = `${field.name} · ${field.required ? "required · " : ""}${field.data_type}${field.page_number ? ` · page ${field.page_number}` : ""} · ${field.status}`;
     const caption = (
-        <Typography variant="caption" color="text.secondary">
-            {field.name}{field.required ? (beside ? " *" : " · required") : ""} · {field.data_type}{field.page_number ? ` · page ${field.page_number}` : ""} · {field.status}
-        </Typography>
+        <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" component="div" sx={{ fontWeight: 600 }}>{humanize(field.name)}{field.required ? " *" : ""}</Typography>
+            <Typography variant="caption" color="textSecondary" component="div">
+                <Box component="span" sx={{ fontFamily: MONO, fontSize: "0.75rem" }}>{field.name}</Box> · {field.data_type}{field.page_number ? ` · page ${field.page_number}` : ""} · {field.status}
+            </Typography>
+        </Box>
     );
     const form = (
         <Box component="form" sx={{ display: "flex", gap: 1, mt: 0.5, flexWrap: { xs: "wrap", md: "nowrap" } }}
@@ -48,28 +53,34 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
         </Box>
     );
     const shownValue = (
-        <Typography sx={{ fontFamily: "monospace", wordBreak: "break-all" }}>
+        <Typography sx={{ fontSize: "1.125rem", fontWeight: 600, fontVariantNumeric: "tabular-nums", wordBreak: "break-all", mt: 0.25 }}>
             {field.status === "rejected" ? <i>rejected</i> : (field.final_value ?? field.value ?? <i>not found</i>)}
         </Typography>
     );
-    const predicted = field.status === "corrected" && <Typography variant="caption" color="text.secondary">predicted: {field.value ?? "none"}</Typography>;
+    const predicted = field.status === "corrected" && <Typography variant="caption" color="textSecondary">predicted: {field.value ?? "none"}</Typography>;
     const confidence = <Confidence value={field.confidence} threshold={field.threshold} />;
-    const look = { p: 1.5, mb: 1, borderLeft: 4, borderLeftColor: done ? COLORS.done : flagged ? COLORS.flagged : "divider", bgcolor: active ? "action.hover" : undefined };
+    const look = {
+        px: 2.5, py: 2, pl: done || flagged ? 2.25 : 2.5, mb: 1.25, borderRadius: 2, borderLeftWidth: done || flagged ? 4 : 1, borderLeftColor: done ? COLORS.done : flagged ? COLORS.flagged : "divider",
+        bgcolor: active ? "#f7f9ff" : flagged ? "#fffbf3" : undefined, borderColor: active ? "#c9d3f5" : undefined, transition: "background-color .15s, border-color .15s",
+    };
 
     if (!beside) {
         // On a phone or tablet the page isn't beside the fields, so each one brings its own evidence.
         return (
             <Paper id={`field-${field.name}`} onFocus={onFocus} data-testid={`field-${field.name}`} sx={{ ...look, scrollMarginTop: 72 }}>
-                <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, mb: 1 }}>{caption}{confidence}</Box>
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{humanize(field.name)}</Typography>{confidence}
+                </Box>
+                <Typography variant="caption" color="textSecondary" component="div" sx={{ mb: 1 }}>{meta}</Typography>
                 {evidence}
                 <Box sx={{ my: 1 }}>{editing ? form : shownValue}{predicted}{note}</Box>
                 {/* They stay after the decision: the next field's buttons must not move under the finger. */}
                 {field.review_reasons.length > 0 && <ReasonChips reasons={field.review_reasons} explain />}
                 {!editing && (
                     <Box sx={{ display: "flex", gap: 1, mt: 1, maxWidth: CUTOUT_WIDTH, "& button": { ...TOUCH, flex: 1 } }}>
-                        <Button variant="outlined" aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={confirm}>Confirm</Button>
+                        <Button variant="contained" disableElevation aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={confirm}>Confirm</Button>
                         <Button variant="outlined" aria-label={`correct ${field.name}`} disabled={busy} onClick={edit}>Correct</Button>
-                        <Button variant="outlined" color="error" aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}>Reject</Button>
+                        <Button variant="outlined" color="error" sx={{ "&.Mui-disabled": { borderColor: "#d0d5dd", color: "#98a2b3" } }} aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}>Reject</Button>
                     </Box>
                 )}
             </Paper>
@@ -77,23 +88,24 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
     }
     return (
         <Paper onMouseEnter={onFocus} onFocus={onFocus} data-testid={`field-${field.name}`} sx={look}>
-            <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
-                <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-                    {caption}
-                    {editing ? form : shownValue}
-                    {predicted}
-                    {note}
-                    {flagged && <Box sx={{ mt: 0.5 }}><ReasonChips reasons={field.review_reasons} /></Box>}
-                </Box>
+            <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 2 }}>
+                {caption}
                 {confidence}
-                {!editing && (
-                    <ButtonGroup size="small" variant="text">
-                        <Tooltip title="Confirm predicted value"><span><IconButton aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={confirm}><CheckCircleIcon fontSize="small" /></IconButton></span></Tooltip>
-                        <Tooltip title="Correct value"><IconButton aria-label={`correct ${field.name}`} disabled={busy} onClick={edit}><EditIcon fontSize="small" /></IconButton></Tooltip>
-                        <Tooltip title={field.required ? "Required fields cannot be rejected" : "Reject (field not present)"}><span><IconButton aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}><CloseIcon fontSize="small" /></IconButton></span></Tooltip>
-                    </ButtonGroup>
-                )}
             </Box>
+            <Box sx={{ mt: 0.75 }}>
+                {editing ? form : shownValue}
+                {predicted}
+                {note}
+                {flagged && <Box sx={{ mt: 0.5 }}><ReasonChips reasons={field.review_reasons} /></Box>}
+            </Box>
+            {!editing && (
+                <Box sx={{ display: "flex", gap: 1, mt: 1.5, "& .MuiButton-root": { minWidth: 0, px: 1.5, py: 0.375, fontSize: "0.8125rem" }, "& .MuiButton-colorInherit": { color: "#2f3745", borderColor: "#d0d5dd", "& .MuiButton-startIcon": { color: "#4f5967" }, "&.Mui-disabled": { color: "#8a93a3", "& .MuiButton-startIcon": { color: "#a3aab6" } } },
+                    "& .MuiButton-containedPrimary": { border: "1px solid transparent" } }}>
+                    <Tooltip title="Confirm predicted value"><span><Button size="small" variant="contained" disableElevation startIcon={<CheckIcon />} aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={confirm}>Confirm</Button></span></Tooltip>
+                    <Tooltip title="Correct value"><Button size="small" variant="outlined" color="inherit" startIcon={<EditIcon />} aria-label={`correct ${field.name}`} disabled={busy} onClick={edit}>Correct</Button></Tooltip>
+                    <Tooltip title={field.required ? "Required fields cannot be rejected" : "Reject (field not present)"}><span><Button size="small" color="inherit" startIcon={<CloseIcon />} aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}>Reject</Button></span></Tooltip>
+                </Box>
+            )}
         </Paper>
     );
 }
@@ -167,13 +179,13 @@ function ReviewWorkspace({ id }: { id: string }) {
         if (!source?.has_image || !f.bboxes?.length) {
             return (
                 <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
-                    <Typography variant="body2" color="text.secondary">No place on the page is marked for this field.</Typography>
+                    <Typography variant="body2" color="textSecondary">No place on the page is marked for this field.</Typography>
                     <Button sx={{ ...TOUCH, flexShrink: 0 }} aria-label={`show page for ${f.name}`} onClick={() => showPage(f)}>Show page</Button>
                 </Box>
             );
         }
         if (!f.review_reasons.length && !opened.includes(f.name)) {
-            return <Button sx={TOUCH} aria-label={`show place of ${f.name}`} onClick={() => setOpened([...opened, f.name])}>Show place on the page</Button>;
+            return <Button sx={{ ...TOUCH, ml: -1 }} aria-label={`show place of ${f.name}`} onClick={() => setOpened([...opened, f.name])}>Show place on the page</Button>;
         }
         return <PageCutout documentId={id} page={source} onOpen={() => showPage(f)} highlight={{ boxes: f.bboxes, label: f.name, active: true, color: markColor(f) }} />;
     };
@@ -190,25 +202,27 @@ function ReviewWorkspace({ id }: { id: string }) {
     return (
         <>
             <PageTitle
-                title={`Review: ${r.document.filename}`} tabTitle="Review"
-                subtitle={<>Model {r.prediction?.model_version} · run #{r.run?.run_number} · <RouterLink to={`/documents/${id}`}>document details</RouterLink></>}
+                eyebrow="Review" title={r.document.filename} tabTitle="Review"
+                subtitle={<>Model {r.prediction?.model_version} · run #{r.run?.run_number} · <Link component={RouterLink} to={`/documents/${id}`}>document details</Link></>}
             />
             {!inReview && <Alert severity="info" sx={{ mb: 2 }}>This document is {r.document.status.toLowerCase()}; it is not awaiting review.</Alert>}
             <ErrorAlert error={lastError(fieldAction, reclassify, approve)} />
             <ErrorAlert error={pages.error ?? types.error} />
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1.1fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
-                <Box ref={viewer} sx={{ position: { lg: "sticky" }, top: { lg: 80 }, scrollMarginTop: 72 }}>
+                <Box ref={viewer} sx={{ position: { lg: "sticky" }, top: { lg: 24 }, scrollMarginTop: 72, order: { xs: 2, lg: 0 } }}>
                     {pageList.length > 1 && (
                         <Tabs value={page} onChange={(_, v) => setPage(v)} sx={{ mb: 1 }}>
                             {pageList.map((p) => <Tab key={p.page_number} value={p.page_number} label={`Page ${p.page_number}`} />)}
                         </Tabs>
                     )}
-                    {current?.has_image ? (
-                        <PageViewer documentId={id} page={page} highlights={highlights} reveal={cameFrom} />
-                    ) : (
-                        <Box component="pre" sx={{ whiteSpace: "pre-wrap", fontSize: 12, bgcolor: "white", p: 2, border: 1, borderColor: "divider" }}>{current?.text}</Box>
-                    )}
-                    {current && <Typography variant="caption" color="text.secondary">
+                    <Box sx={{ "& > *": { border: 1, borderColor: "divider", borderRadius: 1, boxShadow: "0 1px 3px rgba(16, 24, 40, 0.08)" } }}>
+                        {current?.has_image ? (
+                            <PageViewer documentId={id} page={page} highlights={highlights} reveal={cameFrom} />
+                        ) : (
+                            <Box component="pre" sx={{ whiteSpace: "pre-wrap", fontSize: 12, bgcolor: "white", p: 2, m: 0 }}>{current?.text}</Box>
+                        )}
+                    </Box>
+                    {current && <Typography variant="caption" color="textSecondary" component="div" sx={{ mt: 1 }}>
                         {current.method === "ocr" ? `OCR · mean word confidence ${((current.ocr_confidence ?? 0) * 100).toFixed(0)}%` : "Embedded PDF text layer"} ·
                         orange = flagged, blue = predicted, green = reviewed
                     </Typography>}
@@ -222,18 +236,18 @@ function ReviewWorkspace({ id }: { id: string }) {
                 </Box>
 
                 <Box>
-                    <Paper sx={{ p: 2, mb: 2 }}>
-                        <Box sx={{ display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}>
+                    <Paper sx={{ p: 2.5, mb: 2 }}>
+                        <Box sx={{ display: "flex", gap: 3, alignItems: "center", flexWrap: "wrap" }}>
                             <TextField select size="small" label="Document type" value={docType} sx={{ minWidth: 220 }}
                                 disabled={!inReview || reclassify.isPending}
                                 onChange={(e) => reclassify.mutate(e.target.value)}>
-                                {Object.keys(types.data ?? { [docType]: [] }).map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
+                                {Object.keys(types.data ?? { [docType]: [] }).map((t) => <MenuItem key={t} value={t}>{humanize(t)}</MenuItem>)}
                             </TextField>
-                            {r.prediction && <Box><Typography variant="caption" color="text.secondary">model confidence</Typography><Confidence value={r.prediction.confidence} threshold={r.prediction.threshold} /></Box>}
+                            {r.prediction && <Box><Typography variant="overline" component="div">Model confidence</Typography><Confidence value={r.prediction.confidence} threshold={r.prediction.threshold} /></Box>}
                         </Box>
                         {r.prediction && (
-                            <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
-                                {Object.entries(r.prediction.probabilities).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(" · ")}
+                            <Typography variant="caption" color="textSecondary" component="div" sx={{ mt: 1.5 }}>
+                                {Object.entries(r.prediction.probabilities).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${humanize(k)} ${(v * 100).toFixed(1)}%`).join(" · ")}
                             </Typography>
                         )}
                         {docReasons.length > 0 && <Box sx={{ mt: 1 }}><ReasonChips reasons={docReasons} explain={!beside} /></Box>}
@@ -241,7 +255,8 @@ function ReviewWorkspace({ id }: { id: string }) {
 
                     {failedRules.length > 0 && (
                         <Alert severity="warning" sx={{ mb: 2 }}>
-                            {failedRules.map((v) => <div key={`${v.rule_id}-${v.field_name}`}><b>{v.severity}</b> {v.message}</div>)}
+                            <AlertTitle sx={{ fontWeight: 600 }}>{failedRules.length === 1 ? "A check failed" : `${failedRules.length} checks failed`}</AlertTitle>
+                            {failedRules.map((v) => <div key={`${v.rule_id}-${v.field_name}`}><b>{v.severity === "error" ? "Error:" : "Warning:"}</b> {v.message}</div>)}
                         </Alert>
                     )}
 
@@ -254,12 +269,12 @@ function ReviewWorkspace({ id }: { id: string }) {
                     ))}
 
                     {inReview && (
-                        <Paper sx={{ p: 2, mt: 2 }}>
-                            <TextField fullWidth size="small" label="Comment (optional, stored with the decision)" value={comment} onChange={(e) => setComment(e.target.value)} sx={{ mb: 1 }} />
+                        <Paper sx={{ p: 2.5, mt: 2 }}>
+                            <TextField fullWidth size="small" label="Comment (optional, stored with the decision)" value={comment} onChange={(e) => setComment(e.target.value)} sx={{ mb: 1.5 }} />
                             <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: { xs: "wrap", md: "nowrap" } }}>
-                                <Button variant="contained" color="success" sx={TOUCH} disabled={unresolved.length > 0 || approve.isPending} onClick={() => approve.mutate()}>Approve</Button>
+                                <Button variant="contained" sx={TOUCH} disabled={unresolved.length > 0 || approve.isPending} onClick={() => approve.mutate()}>Approve</Button>
                                 <Button color="error" sx={TOUCH} onClick={() => { reject.reset(); setRejectOpen(true); }}>Reject document</Button>
-                                {unresolved.length > 0 && <Typography variant="caption" color="text.secondary">{unresolved.length} flagged field(s) still need a decision</Typography>}
+                                {unresolved.length > 0 && <Typography variant="caption" color="textSecondary">{unresolved.length} flagged field(s) still need a decision</Typography>}
                             </Box>
                         </Paper>
                     )}

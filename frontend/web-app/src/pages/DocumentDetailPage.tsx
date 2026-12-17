@@ -1,16 +1,21 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
-    Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Link, Paper, Tab, Table, TableBody,
+    Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Tab, Table, TableBody,
     TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, isNotFound } from "../api/client";
 import type { DocumentDetail, History, Page, Results } from "../api/types";
-import { Confidence, ErrorAlert, KnownSupplier, Loading, PROCESSING, PageTitle, ReasonChips, StatusChip, formatDate, lastError } from "../components/common";
+import { humanize, Confidence, Details, ErrorAlert, Fact, KnownSupplier, Loading, NOWRAP, PROCESSING, PageTitle, ReasonChips, StatusChip, formatDate, lastError } from "../components/common";
 import { PageViewer } from "../components/PageViewer";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import { MONO } from "../theme";
+import CheckIcon from "@mui/icons-material/Check";
 import { useAuth } from "../auth/AuthContext";
 import { DocumentNotFoundPage } from "./MessagePages";
+
+const DATE = { ...NOWRAP, color: "text.secondary" };
 
 async function download(id: string, filename: string) {
     const blob = await api.blob(`/documents/${id}/content`);
@@ -70,39 +75,43 @@ function DocumentDetailView({ id }: { id: string }) {
 
     return (
         <>
+            <Button component={RouterLink} to="/documents" size="small" startIcon={<ArrowBackIcon />} sx={{ ml: -1, mb: 0.5, color: "text.secondary" }}>All documents</Button>
             <PageTitle
-                title={doc.filename} tabTitle="Document"
+                eyebrow="Document" title={doc.filename} tabTitle="Document"
                 subtitle={<>{doc.access_group} · {doc.content_type} · sha256 {doc.sha256.slice(0, 12)}… · uploaded {formatDate(doc.created_at)}</>}
                 actions={<>
                     {doc.status === "IN_REVIEW" && can("documents:review") && (
                         <Button variant="contained" component={RouterLink} to={`/review/${id}`}>Open review</Button>
                     )}
-                    {can("documents:download") && <Button onClick={() => save.mutate(doc.filename)} disabled={save.isPending}>Download original</Button>}
+                    {can("documents:download") && <Button variant="outlined" onClick={() => save.mutate(doc.filename)} disabled={save.isPending}>Download original</Button>}
                     {can("documents:reprocess") && ["IN_REVIEW", "REJECTED", "FAILED", "APPROVED"].includes(doc.status) && (
-                        <Button onClick={() => reprocess.mutate()} disabled={reprocess.isPending}>Reprocess</Button>
+                        <Button variant="outlined" onClick={() => reprocess.mutate()} disabled={reprocess.isPending}>Reprocess</Button>
                     )}
                     {can("documents:delete") && <Button color="error" onClick={() => { remove.reset(); setDeleteOpen(true); }}>Delete</Button>}
                 </>}
             />
             <ErrorAlert error={lastError(reprocess, save)} />
-            <Box sx={{ display: "flex", gap: 2, alignItems: "center", mb: 2, flexWrap: "wrap" }}>
+            <Box sx={{ display: "flex", columnGap: 2, rowGap: 1, alignItems: "center", mt: -1.5, mb: 2, flexWrap: "wrap" }}>
                 <StatusChip status={doc.status} />
                 {d.stages.map((s) => (
-                    <Chip key={s.stage} size="small" variant="outlined"
-                        label={`${s.stage}: ${s.status}${s.attempts > 1 ? ` (attempt ${s.attempts}/${s.max_attempts})` : ""}${s.duration_ms ? ` · ${s.duration_ms} ms` : ""}`}
-                        color={s.status === "failed" ? "error" : s.status === "succeeded" ? "success" : "default"} />
+                    <Box key={s.stage} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, typography: "caption", color: s.status === "failed" ? "error.main" : "text.secondary" }}>
+                        {s.status === "succeeded" && <CheckIcon aria-hidden sx={{ fontSize: 15, color: "success.main" }} />}
+                        {`${s.stage}: ${s.status}${s.attempts > 1 ? ` (attempt ${s.attempts}/${s.max_attempts})` : ""}${s.duration_ms ? ` · ${s.duration_ms} ms` : ""}`}
+                    </Box>
                 ))}
-                {d.run && <Typography variant="caption" color="text.secondary">run #{d.run.run_number} ({d.run.trigger}) · pipeline {d.run.pipeline_version}</Typography>}
+                {d.run && <Typography variant="caption" color="textSecondary">run #{d.run.run_number} ({d.run.trigger}) · pipeline {d.run.pipeline_version}</Typography>}
             </Box>
             {doc.status === "FAILED" && <Alert severity="error" sx={{ mb: 2 }}>{doc.failure_reason ?? d.run?.error}</Alert>}
             {d.prediction && (
-                <Paper sx={{ p: 2, mb: 2, display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
-                    <Box><Typography variant="overline">Predicted type</Typography><Typography variant="h6">{d.prediction.label}</Typography></Box>
-                    <Box><Typography variant="overline">Confidence</Typography><Confidence value={d.prediction.confidence} threshold={d.prediction.threshold} /></Box>
-                    <Box><Typography variant="overline">Model</Typography><Typography variant="body2">{d.prediction.model_name} {d.prediction.model_version}<br />{d.prediction.dataset_version}</Typography></Box>
-                    {doc.document_type && doc.document_type !== d.prediction.label && <Box><Typography variant="overline">Reviewer type</Typography><Typography variant="h6">{doc.document_type}</Typography></Box>}
-                    <Box><Typography variant="overline">Routing</Typography><Typography variant="body2">{routing?.decision?.replace("_", " ") ?? "–"}</Typography></Box>
-                    {routing && routing.document_reasons.length > 0 && <ReasonChips reasons={routing.document_reasons} />}
+                <Paper sx={{ p: 2.5, mb: 3, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 3, alignItems: "start" }}>
+                    <Fact label="Predicted type"><Typography variant="h6" component="span">{humanize(d.prediction.label)}</Typography></Fact>
+                    <Fact label="Confidence"><Confidence value={d.prediction.confidence} threshold={d.prediction.threshold} /></Fact>
+                    <Fact label="Model">{d.prediction.model_name} {d.prediction.model_version}<Typography variant="caption" color="textSecondary" sx={{ display: "block", overflowWrap: "anywhere" }}>{d.prediction.dataset_version}</Typography></Fact>
+                    {doc.document_type && doc.document_type !== d.prediction.label && <Fact label="Reviewer type"><Typography variant="h6" component="span">{humanize(doc.document_type)}</Typography></Fact>}
+                    <Fact label="Routing">
+                        {routing?.decision?.replace("_", " ") ?? "–"}
+                        {routing && routing.document_reasons.length > 0 && <Box sx={{ mt: 0.75 }}><ReasonChips reasons={routing.document_reasons} /></Box>}
+                    </Fact>
                 </Paper>
             )}
 
@@ -118,11 +127,14 @@ function DocumentDetailView({ id }: { id: string }) {
                         <TableBody>
                             {results.data.fields.map((f) => (
                                 <TableRow key={f.id}>
-                                    <TableCell>{f.name}{f.required && " *"}</TableCell>
-                                    <TableCell sx={{ fontFamily: "monospace" }}>{f.final_value ?? f.value ?? "–"}{f.status === "corrected" && <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>predicted: {f.value ?? "none"}</Typography>}</TableCell>
+                                    <TableCell>
+                                        <Box sx={{ fontWeight: 500 }}>{humanize(f.name)}{f.required && " *"}</Box>
+                                        <Box sx={{ fontFamily: MONO, fontSize: "0.75rem", color: "text.secondary" }}>{f.name}</Box>
+                                    </TableCell>
+                                    <TableCell sx={{ fontWeight: 500, maxWidth: 320 }}>{f.final_value ?? f.value ?? "–"}{f.status === "corrected" && <Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>predicted: {f.value ?? "none"}</Typography>}</TableCell>
                                     <TableCell><Confidence value={f.confidence} threshold={f.threshold} /></TableCell>
                                     <TableCell>{(f.value && f.page_number) || "–"}</TableCell>
-                                    <TableCell>{f.status}</TableCell>
+                                    <TableCell><Chip size="small" label={f.status} color={f.status === "pending" ? "default" : f.status === "rejected" ? "error" : "success"} /></TableCell>
                                     <TableCell><ReasonChips reasons={f.review_reasons} /><KnownSupplier field={f} routing={results.data.run?.routing} /></TableCell>
                                 </TableRow>
                             ))}
@@ -148,7 +160,7 @@ function DocumentDetailView({ id }: { id: string }) {
                             {p.has_image && <PageViewer documentId={id} page={p.page_number} highlights={[]} />}
                             <Box>
                                 <Typography variant="subtitle2">Page {p.page_number} · {p.method === "ocr" ? `OCR (mean word confidence ${((p.ocr_confidence ?? 0) * 100).toFixed(0)}%)` : "embedded text layer"}</Typography>
-                                <Box component="pre" sx={{ whiteSpace: "pre-wrap", fontSize: 12, maxHeight: 600, overflow: "auto", bgcolor: "grey.50", p: 1 }}>{p.text}</Box>
+                                <Box component="pre" sx={{ whiteSpace: "pre-wrap", fontSize: 12, maxHeight: 600, overflow: "auto", bgcolor: "#f8fafc", border: 1, borderColor: "divider", borderRadius: 2, p: 1.5, mt: 1, mb: 0 }}>{p.text}</Box>
                             </Box>
                         </Paper>
                     ))}
@@ -158,15 +170,15 @@ function DocumentDetailView({ id }: { id: string }) {
             {tab === 2 && history.data && (
                 <Box sx={{ display: "grid", gap: 2 }}>
                     <TableContainer component={Paper}>
-                        <Typography variant="subtitle1" sx={{ p: 2, pb: 0 }}>Processing runs</Typography>
+                        <Typography variant="subtitle1" sx={{ px: 2, py: 1.5 }}>Processing runs</Typography>
                         <Table size="small">
                             <TableHead><TableRow><TableCell>#</TableCell><TableCell>Trigger</TableCell><TableCell>Status</TableCell><TableCell>Stages</TableCell><TableCell>Started</TableCell><TableCell>Finished</TableCell></TableRow></TableHead>
                             <TableBody>
                                 {history.data.runs.map((r) => (
-                                    <TableRow key={r.id}>
+                                    <TableRow key={r.id} sx={{ "& td": { verticalAlign: "top" } }}>
                                         <TableCell>{r.run_number}</TableCell><TableCell>{r.trigger}</TableCell><TableCell>{r.status}{r.error && <Typography variant="caption" color="error" sx={{ display: "block" }}>{r.error}</Typography>}</TableCell>
-                                        <TableCell>{(history.data.stages[r.id] ?? []).map((s) => `${s.stage} ${s.status} (${s.attempts}×${s.engine ? `, ${s.engine}` : ""})`).join(" · ")}</TableCell>
-                                        <TableCell>{formatDate(r.created_at)}</TableCell><TableCell>{formatDate(r.finished_at)}</TableCell>
+                                        <TableCell><Box sx={{ display: "grid", gridTemplateColumns: "minmax(80px, max-content) minmax(0, 1fr)", columnGap: 1.5, rowGap: 0.5, minWidth: 280 }}>{(history.data.stages[r.id] ?? []).map((s) => <Fragment key={s.stage}><Box sx={{ fontWeight: 600 }}>{s.stage}</Box><Box>{s.status} <Box component="span" sx={{ color: "text.secondary" }}>· {s.attempts}×</Box>{s.engine && <Box sx={{ color: "text.secondary", fontFamily: MONO, fontSize: "0.75rem" }}>{s.engine}</Box>}</Box></Fragment>)}</Box></TableCell>
+                                        <TableCell sx={DATE}>{formatDate(r.created_at)}</TableCell><TableCell sx={DATE}>{formatDate(r.finished_at)}</TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>
@@ -174,14 +186,14 @@ function DocumentDetailView({ id }: { id: string }) {
                     </TableContainer>
                     {history.data.decisions.length > 0 && (
                         <TableContainer component={Paper}>
-                            <Typography variant="subtitle1" sx={{ p: 2, pb: 0 }}>Review decisions</Typography>
+                            <Typography variant="subtitle1" sx={{ px: 2, py: 1.5 }}>Review decisions</Typography>
                             <Table size="small">
                                 <TableHead><TableRow><TableCell>When</TableCell><TableCell>Reviewer</TableCell><TableCell>Action</TableCell><TableCell>Target</TableCell><TableCell>Before → after</TableCell><TableCell>Comment</TableCell></TableRow></TableHead>
                                 <TableBody>
                                     {history.data.decisions.map((r) => (
                                         <TableRow key={r.id}>
-                                            <TableCell>{formatDate(r.created_at)}</TableCell><TableCell>{r.reviewer_label}</TableCell><TableCell>{r.action}</TableCell><TableCell>{r.target}</TableCell>
-                                            <TableCell sx={{ fontFamily: "monospace", fontSize: 12, overflowWrap: "anywhere" }}>{JSON.stringify(r.before)} → {JSON.stringify(r.after)}</TableCell><TableCell>{r.comment}</TableCell>
+                                            <TableCell sx={DATE}>{formatDate(r.created_at)}</TableCell><TableCell>{r.reviewer_label}</TableCell><TableCell>{r.action}</TableCell><TableCell>{r.target}</TableCell>
+                                            <TableCell sx={{ fontFamily: MONO, fontSize: 12, overflowWrap: "anywhere" }}>{JSON.stringify(r.before)} → {JSON.stringify(r.after)}</TableCell><TableCell>{r.comment}</TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>
@@ -189,14 +201,14 @@ function DocumentDetailView({ id }: { id: string }) {
                         </TableContainer>
                     )}
                     <TableContainer component={Paper}>
-                        <Typography variant="subtitle1" sx={{ p: 2, pb: 0 }}>Audit trail</Typography>
+                        <Typography variant="subtitle1" sx={{ px: 2, py: 1.5 }}>Audit trail</Typography>
                         <Table size="small" data-testid="audit-trail">
                             <TableHead><TableRow><TableCell>When</TableCell><TableCell>Actor</TableCell><TableCell>Action</TableCell><TableCell>Outcome</TableCell><TableCell>Details</TableCell></TableRow></TableHead>
                             <TableBody>
                                 {history.data.events.map((e) => (
                                     <TableRow key={e.id}>
-                                        <TableCell>{formatDate(e.occurred_at)}</TableCell><TableCell>{e.actor_label}</TableCell><TableCell>{e.action}</TableCell><TableCell>{e.outcome}</TableCell>
-                                        <TableCell sx={{ fontFamily: "monospace", fontSize: 11, maxWidth: 520, wordBreak: "break-all" }}>{JSON.stringify(e.details)}</TableCell>
+                                        <TableCell sx={DATE}>{formatDate(e.occurred_at)}</TableCell><TableCell>{e.actor_label}</TableCell><TableCell>{e.action}</TableCell><TableCell>{e.outcome}</TableCell>
+                                        <TableCell><Details details={e.details} /></TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>
@@ -219,8 +231,7 @@ function DocumentDetailView({ id }: { id: string }) {
                     <Button color="error" disabled={deleteReason.trim().length < 3 || remove.isPending} onClick={() => remove.mutate()}>Delete</Button>
                 </DialogActions>
             </Dialog>
-            {!can("documents:review") && doc.status === "IN_REVIEW" && <Typography variant="caption" color="text.secondary">Awaiting review by a reviewer.</Typography>}
-            <Box sx={{ mt: 2 }}><Link component={RouterLink} to="/documents">← all documents</Link></Box>
+            {!can("documents:review") && doc.status === "IN_REVIEW" && <Typography variant="caption" color="textSecondary">Awaiting review by a reviewer.</Typography>}
         </>
     );
 }

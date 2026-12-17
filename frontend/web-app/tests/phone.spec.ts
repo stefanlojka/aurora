@@ -22,7 +22,7 @@ for (const view of VIEWS) {
 const LISTS: { name: string; path: string; search?: string; row: (string | RegExp)[]; hidden: string }[] = [
     {
         name: "documents", path: "/documents", hidden: "Uploaded",
-        row: ["invoice_nordic_example_supplies_2026-11.pdf", "in review", "contract (predicted)", "finance", "2 pages", "2 KB", "01/12/2026, 08:00:00"],
+        row: ["invoice_nordic_example_supplies_2026-11.pdf", "in review", "Contract (predicted)", "finance", "2 pages", "2 KB", "01/12/2026, 08:00:00"],
     },
     { name: "search results", path: "/documents", search: "amount", hidden: "Match", row: ["invoice_nordic_example_supplies_2026-11.pdf", "page 1", "Total amount due"] },
     {

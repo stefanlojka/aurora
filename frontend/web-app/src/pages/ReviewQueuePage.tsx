@@ -3,7 +3,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { ReviewQueue } from "../api/types";
-import { Confidence, DocumentCell, ErrorAlert, PageTitle, ReasonChips, formatDate, useWide } from "../components/common";
+import CheckIcon from "@mui/icons-material/Check";
+import { humanize, Confidence, DocumentCell, ErrorAlert, NOWRAP, PageTitle, ReasonChips, formatDate, useWide } from "../components/common";
 
 export function ReviewQueuePage() {
     const wide = useWide();
@@ -38,11 +39,15 @@ export function ReviewQueuePage() {
                     <TableBody>
                         {(queue.data?.items ?? []).map((item) => {
                             const type = item.document.document_type ?? item.predicted_type;
-                            const why = <>
-                                <ReasonChips reasons={item.document_reasons} />
-                                {item.fields_flagged.map((f) => <Chip key={f} size="small" label={f} sx={{ mr: 0.5, mt: 0.5 }} />)}
-                                {!item.review_required && <Chip size="small" color="success" variant="outlined" label="no flags: confirm and approve" />}
-                            </>;
+                            const why = <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, alignItems: "center" }}>
+                                {item.document_reasons.length > 0 && <ReasonChips reasons={item.document_reasons} />}
+                                {item.fields_flagged.map((f) => <Chip key={f} size="small" label={f} />)}
+                                {!item.review_required && (
+                                    <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, typography: "body2", color: "text.secondary" }}>
+                                        <CheckIcon aria-hidden sx={{ fontSize: 16, color: "success.main" }} />no flags: confirm and approve
+                                    </Box>
+                                )}
+                            </Box>;
                             return (
                                 <TableRow key={item.document.id} hover>
                                     <TableCell>
@@ -53,11 +58,11 @@ export function ReviewQueuePage() {
                                         {!wide && <Box sx={{ my: 0.5 }}>{why}</Box>}
                                     </TableCell>
                                     {wide && <>
-                                        <TableCell>{type ?? "–"}</TableCell>
-                                        <TableCell><Confidence value={item.confidence} /></TableCell>
+                                        <TableCell sx={NOWRAP}>{type ? humanize(type) : "–"}</TableCell>
+                                        <TableCell><Confidence value={item.confidence} low={item.document_reasons.some((r) => r.code === "classification_low_confidence")} /></TableCell>
                                         <TableCell>{why}</TableCell>
-                                        <TableCell>{item.document.access_group}</TableCell>
-                                        <TableCell>{formatDate(item.document.created_at)}</TableCell>
+                                        <TableCell sx={NOWRAP}>{item.document.access_group}</TableCell>
+                                        <TableCell sx={{ ...NOWRAP, color: "text.secondary" }}>{formatDate(item.document.created_at)}</TableCell>
                                     </>}
                                 </TableRow>
                             );

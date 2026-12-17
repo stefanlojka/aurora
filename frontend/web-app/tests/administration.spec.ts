@@ -12,7 +12,8 @@ test("only a version that passes its quality gates can be promoted", async ({ pa
     const row = (version: string) => page.getByTestId("models-table").getByRole("row").filter({ hasText: version });
     await expect(row("1.1.5").getByRole("button", { name: "Promote" })).toHaveCount(0);
     await expect(row("0.9.0").getByRole("button", { name: "Promote" })).toBeDisabled();
-    await expect(row("0.9.0")).toContainText("test_macro_f1");
+    // A failed gate shows its readable name; its machine name is the tooltip.
+    await expect(row("0.9.0").getByTitle("test_macro_f1")).toHaveText("Macro f1");
     await row("1.2.0").getByRole("button", { name: "Promote" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Promote" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Quality gates failed" })).toHaveText("Quality gates failed (test_ece)");

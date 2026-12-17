@@ -1,7 +1,8 @@
 import { Alert, Box, Chip, CircularProgress, LinearProgress, Link, Tooltip, Typography, useMediaQuery, type ChipProps, type Theme } from "@mui/material";
-import { Component, useEffect, type ReactNode } from "react";
+import { Component, Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router";
 import { errorMessage } from "../api/client";
+import { MONO } from "../theme";
 import type { DocumentStatus, Field, Reason, Routing } from "../api/types";
 
 const STATUS_COLOR: Record<DocumentStatus, ChipProps["color"]> = {
@@ -10,11 +11,17 @@ const STATUS_COLOR: Record<DocumentStatus, ChipProps["color"]> = {
     OCR_RUNNING: "info",
     OCR_COMPLETED: "info",
     INFERENCE_RUNNING: "info",
-    IN_REVIEW: "warning",
+    IN_REVIEW: "primary",
     APPROVED: "success",
     REJECTED: "default",
     FAILED: "error",
 };
+
+/** A machine name as people read it: `medical_certificate` → "Medical certificate". */
+export function humanize(name: string) {
+    const words = name.replaceAll("_", " ").replace(/^test /, "");
+    return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 export const PROCESSING: DocumentStatus[] = ["RECEIVED", "QUEUED", "OCR_RUNNING", "OCR_COMPLETED", "INFERENCE_RUNNING"];
 
@@ -30,16 +37,17 @@ export function StatusChip({ status }: { status: DocumentStatus }) {
     );
 }
 
-export function Confidence({ value, threshold }: { value: number | null; threshold?: number | null }) {
-    if (value === null || value === undefined) return <Typography variant="body2" color="text.secondary">–</Typography>;
-    const below = threshold !== undefined && threshold !== null && value < threshold;
+/** `low` marks a value already known to be below its threshold, when the threshold itself isn't at hand. */
+export function Confidence({ value, threshold, low = false }: { value: number | null; threshold?: number | null; low?: boolean }) {
+    if (value === null || value === undefined) return <Typography variant="body2" color="textSecondary">–</Typography>;
+    const below = low || (threshold !== undefined && threshold !== null && value < threshold);
     return (
         <Tooltip title={threshold ? `threshold ${threshold.toFixed(3)}` : ""}>
-            <Box sx={{ minWidth: 90 }}>
-                <Typography variant="body2" color={below ? "warning.main" : "text.primary"} sx={{ fontWeight: below ? 600 : 400 }}>
+            <Box sx={{ display: "inline-flex", alignItems: "center", gap: 1 }}>
+                <Typography variant="body2" color={below ? "warning" : "textPrimary"} sx={{ width: "3.4em", fontWeight: below ? 600 : 500, fontVariantNumeric: "tabular-nums" }}>
                     {(value * 100).toFixed(1)}%
                 </Typography>
-                <LinearProgress aria-hidden variant="determinate" value={value * 100} color={below ? "warning" : "primary"} sx={{ height: 4, borderRadius: 2 }} />
+                <LinearProgress aria-hidden variant="determinate" value={value * 100} color={below ? "warning" : "primary"} sx={{ width: 64, height: 6, borderRadius: 3, flexShrink: 0 }} />
             </Box>
         </Tooltip>
     );
@@ -65,7 +73,7 @@ export function KnownSupplier({ field, routing }: { field: Field; routing?: Rout
     const why = routing?.known_supplier_invoices
         ? `Known supplier: confirmed on ${routing.known_supplier_invoices} earlier invoices with this IBAN`
         : routing?.vendor_settled_by_letterhead && "No label names the vendor: this name stands at the top of the page";
-    return why ? <Typography variant="caption" color="text.secondary" component="div">{why}</Typography> : null;
+    return why ? <Typography variant="caption" color="textSecondary" component="div">{why}</Typography> : null;
 }
 
 export function ErrorAlert({ error }: { error: unknown }) {
@@ -104,13 +112,20 @@ export function useTabTitle(title: string) {
     useEffect(() => { document.title = `${title} · AURORA`; }, [title]);
 }
 
-export function PageTitle({ title, tabTitle, subtitle, actions }: { title: string; tabTitle?: string; subtitle?: ReactNode; actions?: ReactNode }) {
+export function PageTitle({ title, eyebrow, tabTitle, subtitle, actions }: { title: string; eyebrow?: string; tabTitle?: string; subtitle?: ReactNode; actions?: ReactNode }) {
     useTabTitle(tabTitle ?? title);
     return (
-        <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", mb: 2, gap: 2, flexWrap: "wrap" }}>
+        <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", mb: 3, gap: 2, flexWrap: "wrap" }}>
             <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                <Typography variant="h5" component="h1">{title}</Typography>
-                {subtitle && <Typography variant="body2" color="text.secondary">{subtitle}</Typography>}
+                <Typography variant="h5" component="h1" aria-label={eyebrow ? `${eyebrow}: ${title}` : undefined}>
+                    {eyebrow && (
+                        <Box component="span" sx={{ display: "block", mb: 0.5, typography: "overline", color: "primary.main" }}>
+                            {eyebrow}
+                        </Box>
+                    )}
+                    {title}
+                </Typography>
+                {subtitle && <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>{subtitle}</Typography>}
             </Box>
             {actions && <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>{actions}</Box>}
         </Box>
@@ -129,11 +144,11 @@ export function useWide(from: "md" | "lg" | "xl" = "md"): boolean {
 /** A document's name in a list. In a narrow window the columns that don't fit follow as `details`. */
 export function DocumentCell({ to, filename, details }: { to: string; filename: string; details: ReactNode[] }) {
     const wide = useWide();
-    if (wide) return <Link component={RouterLink} to={to}>{filename}</Link>;
+    if (wide) return <Link component={RouterLink} to={to} title={filename} sx={{ display: "block", maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{filename}</Link>;
     return (
         <Box sx={{ overflowWrap: "anywhere" }}>
             <Link component={RouterLink} to={to} sx={{ display: "inline-block", py: 0.5 }}>{filename}</Link>
-            <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+            <Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>
                 {details.map((d, i) => <span key={i}>{i > 0 && " · "}{d}</span>)}
             </Typography>
         </Box>
@@ -146,4 +161,51 @@ export function formatDate(iso: string | null | undefined): string {
 
 export function formatBytes(n: number): string {
     return n < 1024 * 1024 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** The product's name, as a wordmark. */
+export function Brand({ size = 28 }: { size?: number }) {
+    return <Typography component="span" sx={{ fontWeight: 700, letterSpacing: "0.12em", fontSize: size * 0.55, lineHeight: 1, color: "inherit" }}>AURORA</Typography>;
+}
+
+/** For a date in a table: one line. */
+export const NOWRAP = { whiteSpace: "nowrap" } as const;
+
+const LONG = 48;
+const SHOWN = 3;
+
+/** An audit event's details as name and value pairs: the first few, the rest on request. A long value is cut short; hovering shows all of it. */
+export function Details({ details }: { details: Record<string, unknown> }) {
+    const [all, setAll] = useState(false);
+    const entries = Object.entries(details);
+    if (entries.length === 0) return <Typography variant="body2" color="textSecondary">–</Typography>;
+    const shown = all ? entries : entries.slice(0, SHOWN);
+    return (
+        <Box sx={{ display: "grid", gridTemplateColumns: "96px minmax(0, 1fr)", columnGap: 2, rowGap: 0.25, fontSize: "0.8125rem", lineHeight: 1.5, maxWidth: 520 }}>
+            {shown.map(([key, value]) => {
+                const text = value === null || value === undefined ? "–" : typeof value === "string" ? value : JSON.stringify(value);
+                return (
+                    <Fragment key={key}>
+                        <Box component="span" sx={{ color: "text.secondary", fontSize: "0.75rem", lineHeight: "1.25rem", overflow: "hidden", textOverflow: "ellipsis" }}>{key}</Box>
+                        <Box component="span" title={text.length > LONG ? text : undefined} sx={{ fontFamily: MONO, fontSize: "0.75rem", lineHeight: "1.25rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{text}</Box>
+                    </Fragment>
+                );
+            })}
+            {entries.length > SHOWN && (
+                <Link component="button" type="button" onClick={() => setAll(!all)} sx={{ gridColumn: "1 / -1", justifySelf: "start", fontSize: "0.75rem" }}>
+                    {all ? "Show less" : `${entries.length - SHOWN} more`}
+                </Link>
+            )}
+        </Box>
+    );
+}
+
+/** A label above its value, as in a summary of a document. */
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <Box sx={{ minWidth: 0 }}>
+            <Typography variant="overline" component="div" sx={{ mb: 0.5 }}>{label}</Typography>
+            <Box sx={{ typography: "body2", fontWeight: 500 }}>{children}</Box>
+        </Box>
+    );
 }

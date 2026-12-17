@@ -7,11 +7,14 @@ import { useTabTitle } from "../components/common";
 
 export function SignInFrame({ children }: { children: ReactNode }) {
     return (
-        <Box component="main" sx={{ display: "grid", placeItems: "center", minHeight: "100vh", bgcolor: "background.default" }}>
-            <Paper sx={{ p: 4, width: 380, maxWidth: "calc(100vw - 32px)", display: "flex", flexDirection: "column", gap: 2 }}>
-                <Box>
-                    <Typography variant="h5" component="h1" sx={{ letterSpacing: 3 }}>AURORA</Typography>
-                    <Typography variant="body2" color="text.secondary">Document processing and decision support</Typography>
+        <Box component="main" sx={{
+            display: "grid", placeItems: "center", minHeight: "100vh", bgcolor: "background.default",
+            backgroundImage: "radial-gradient(1000px 520px at 10% -10%, rgba(20, 184, 166, 0.18), transparent 60%), radial-gradient(900px 520px at 100% 0%, rgba(139, 92, 246, 0.16), transparent 60%), radial-gradient(800px 400px at 50% 110%, rgba(59, 130, 246, 0.10), transparent 60%)",
+        }}>
+            <Paper sx={{ p: { xs: 3, sm: 4 }, width: 400, maxWidth: "calc(100vw - 32px)", display: "flex", flexDirection: "column", gap: 2, boxShadow: "0 12px 32px -12px rgba(16, 24, 40, 0.18)" }}>
+                <Box sx={{ mb: 1, textAlign: "center" }}>
+                    <Typography variant="h5" component="h1" sx={{ letterSpacing: "0.14em", fontWeight: 700 }}>AURORA</Typography>
+                    <Typography variant="body2" color="textSecondary">Document processing and decision support</Typography>
                 </Box>
                 {children}
             </Paper>
@@ -44,8 +47,8 @@ function PasswordForm({ focus }: { focus: boolean }) {
             <TextField label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={focus} />
             <TextField label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
             {error && <Alert severity="error">{error}</Alert>}
-            <Button type="submit" variant="contained" disabled={busy}>Sign in</Button>
-            <Typography variant="caption" color="text.secondary">
+            <Button type="submit" variant="contained" size="large" disabled={busy}>Sign in</Button>
+            <Typography variant="caption" color="textSecondary" sx={{ textAlign: "center" }}>
                 Demo accounts are listed in the README. All documents are synthetic.
             </Typography>
         </Box>
@@ -89,7 +92,7 @@ export function LoginPage() {
             {company && password === "all" && (
                 <>
                     <Divider>or</Divider>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" color="textSecondary">
                         With your AURORA password, until you use your company account for the first time:
                     </Typography>
                 </>

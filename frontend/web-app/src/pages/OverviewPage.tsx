@@ -1,19 +1,67 @@
+import type { ReactNode } from "react";
 import { Box, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { DocumentStatus, ModelVersion, Overview } from "../api/types";
 import { ErrorAlert, Loading, PageTitle, StatusChip } from "../components/common";
+import { MONO } from "../theme";
+import UploadFileIcon from "@mui/icons-material/UploadFile";
+import RateReviewIcon from "@mui/icons-material/RateReview";
+import CallSplitIcon from "@mui/icons-material/CallSplit";
+import HourglassEmptyIcon from "@mui/icons-material/HourglassEmpty";
+import ScienceIcon from "@mui/icons-material/Science";
 import { useAuth } from "../auth/AuthContext";
 
 /** Less space between the columns on a phone. */
-const NARROW = { "& td, & th": { px: { xs: 0.5, md: 2 } } };
+const NARROW = { "& td, & th": { px: { xs: 0.5, md: 1.5 } } };
 
-function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
+const STATUS_TONE: Record<DocumentStatus, string> = {
+    RECEIVED: "#98a2b3", QUEUED: "#98a2b3", OCR_RUNNING: "#38bdf8", OCR_COMPLETED: "#38bdf8", INFERENCE_RUNNING: "#38bdf8",
+    IN_REVIEW: "#5b72d6", APPROVED: "#22c55e", REJECTED: "#667085", FAILED: "#ef4444",
+};
+/** Always listed, also at zero, so that a breakdown reads as one even when everything is in one state. */
+const MAIN_STATUSES: DocumentStatus[] = ["IN_REVIEW", "APPROVED", "REJECTED", "FAILED"];
+const MAIN_OUTCOMES = ["pending", "confirmed", "corrected", "rejected"];
+function withZeros<K extends string>(counts: Partial<Record<K, number>>, main: K[]) {
+    return [...main, ...(Object.keys(counts) as K[]).filter((k) => !main.includes(k))].map((k) => [k, counts[k] ?? 0] as const);
+}
+const FIELD_TONE: Record<string, string> = { pending: "#8f9fe0", confirmed: "#22c55e", corrected: "#3451b2", rejected: "#667085" };
+
+/** How a total divides: one bar, then each part with its count and share. */
+function Breakdown({ parts }: { parts: { key: string; count: number; color: string; label: ReactNode }[] }) {
+    const total = parts.reduce((sum, p) => sum + p.count, 0);
+    if (!total) return <Typography variant="body2" color="textSecondary">Nothing yet.</Typography>;
     return (
-        <Paper sx={{ p: 2 }}>
-            <Typography variant="overline" color="text.secondary">{label}</Typography>
-            <Typography variant="h4">{value}</Typography>
-            {hint && <Typography variant="caption" color="text.secondary">{hint}</Typography>}
+        <>
+            <Table size="small">
+                <TableBody>
+                    {parts.map((p) => (
+                        <TableRow key={p.key}>
+                            <TableCell sx={{ pl: 0 }}><Box sx={{ display: "flex", alignItems: "center", gap: 1 }}><Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: p.color, flexShrink: 0 }} />{p.label}</Box></TableCell>
+                            <TableCell sx={{ width: "34%", px: 1 }}>
+                                <Box aria-hidden sx={{ height: 6, borderRadius: 3, bgcolor: "#eceef3", overflow: "hidden" }}>
+                                    <Box sx={{ height: 1, width: `${(100 * p.count) / total}%`, bgcolor: p.color, borderRadius: 3 }} />
+                                </Box>
+                            </TableCell>
+                            <TableCell align="right" sx={{ fontWeight: 600, color: p.count ? "text.primary" : "text.disabled" }}>{p.count}</TableCell>
+                            <TableCell align="right" sx={{ color: "text.secondary", width: 64, pr: 0 }}>{Math.round((100 * p.count) / total)}%</TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+        </>
+    );
+}
+
+function Stat({ label, value, hint, icon, mono = false }: { label: string; value: string | number; hint: string; icon: ReactNode; mono?: boolean }) {
+    return (
+        <Paper sx={{ px: 2.5, py: 2, display: "flex", flexDirection: "column", gap: 0.75, minWidth: 0 }}>
+            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
+                <Typography variant="overline" component="div" noWrap title={label} sx={{ letterSpacing: "0.04em" }}>{label}</Typography>
+                <Box aria-hidden sx={{ display: "grid", placeItems: "center", width: 30, height: 30, borderRadius: "8px", flexShrink: 0, color: "primary.main", bgcolor: "primary.light", "& svg": { fontSize: 18 } }}>{icon}</Box>
+            </Box>
+            <Typography variant="h4" component="div" color={value === "–" ? "textDisabled" : "textPrimary"}>{value}</Typography>
+            <Typography variant="caption" color="textSecondary" noWrap title={hint} sx={mono ? { fontFamily: MONO, fontSize: "0.75rem" } : undefined}>{hint}</Typography>
         </Paper>
     );
 }
@@ -35,29 +83,29 @@ export function OverviewPage() {
             {overview.isPending && <Loading />}
             {o && (
                 <>
-                    <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 2, mb: 3 }}>
-                        <Stat label="Uploaded (24h)" value={o.uploaded_last_24h} />
-                        <Stat label="Awaiting review" value={inReview} />
-                        <Stat label="Routed to review" value={reviewShare === null ? "–" : `${(reviewShare * 100).toFixed(0)}%`} hint={`${totalRouted} processed runs`} />
-                        <Stat label="Oldest in processing" value={o.oldest_pending_age_s === null ? "–" : `${Math.round(o.oldest_pending_age_s)} s`} />
-                        <Stat label="Production model" value={production?.version ?? "–"} hint={production?.dataset_version} />
+                    <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 2, mb: 2 }}>
+                        <Stat label="Uploaded (24h)" value={o.uploaded_last_24h} hint="documents in the last day" icon={<UploadFileIcon />} />
+                        <Stat label="Awaiting review" value={inReview} hint="documents in the queue" icon={<RateReviewIcon />} />
+                        <Stat label="Routed to review" value={reviewShare === null ? "–" : `${(reviewShare * 100).toFixed(0)}%`} hint={`of ${totalRouted} processed runs`} icon={<CallSplitIcon />} />
+                        <Stat label="Oldest pending" value={o.oldest_pending_age_s === null ? "–" : `${Math.round(o.oldest_pending_age_s)} s`} hint={o.oldest_pending_age_s === null ? "nothing in processing" : "since upload"} icon={<HourglassEmptyIcon />} />
+                        <Stat label="Production model" value={production?.version ?? "–"} hint={production?.dataset_version ?? "none promoted"} mono={!!production} icon={<ScienceIcon />} />
                     </Box>
                     <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "repeat(2, minmax(0, 1fr))" }, gap: 2 }}>
-                        <Paper sx={{ p: 2 }}>
-                            <Typography variant="subtitle1" gutterBottom>Documents by status</Typography>
-                            <Table size="small">
-                                <TableBody>
-                                    {Object.entries(o.documents_by_status).map(([status, count]) => (
-                                        <TableRow key={status}>
-                                            <TableCell><StatusChip status={status as DocumentStatus} /></TableCell>
-                                            <TableCell align="right">{count}</TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                        <Paper sx={{ p: 2.5 }}>
+                            <Typography variant="subtitle1" sx={{ mb: 1.5 }}>Documents by status</Typography>
+                            <Breakdown parts={withZeros(o.documents_by_status as Partial<Record<DocumentStatus, number>>, MAIN_STATUSES).map(([status, count]) => ({
+                                key: status, count, color: STATUS_TONE[status as DocumentStatus], label: <StatusChip status={status as DocumentStatus} />,
+                            }))} />
                         </Paper>
-                        <Paper sx={{ p: 2 }}>
-                            <Typography variant="subtitle1" gutterBottom>Processing stages</Typography>
+                        <Paper sx={{ p: 2.5 }}>
+                            <Typography variant="subtitle1" sx={{ mb: 1.5 }}>Field review outcomes</Typography>
+                            <Breakdown parts={withZeros(o.field_review_status, MAIN_OUTCOMES).map(([status, count]) => ({
+                                key: status, count, color: FIELD_TONE[status] ?? "#98a2b3", label: <Typography variant="body2">{status}</Typography>,
+                            }))} />
+                            <Typography variant="caption" color="textSecondary" component="p" sx={{ mt: 1.5 }}>Corrections are captured as labelled feedback for retraining.</Typography>
+                        </Paper>
+                        <Paper sx={{ p: 2.5 }}>
+                            <Typography variant="subtitle1" sx={{ mb: 1 }}>Processing stages</Typography>
                             <TableContainer>
                                 <Table size="small" sx={NARROW}>
                                     <TableHead>
@@ -75,15 +123,15 @@ export function OverviewPage() {
                                 </Table>
                             </TableContainer>
                         </Paper>
-                        <Paper sx={{ p: 2 }}>
-                            <Typography variant="subtitle1" gutterBottom>Predictions by model version</Typography>
+                        <Paper sx={{ p: 2.5 }}>
+                            <Typography variant="subtitle1" sx={{ mb: 1 }}>Predictions by model version</Typography>
                             <TableContainer>
                                 <Table size="small" sx={NARROW}>
                                     <TableHead><TableRow><TableCell>Version</TableCell><TableCell align="right">Predictions</TableCell><TableCell align="right">Mean confidence</TableCell><TableCell align="right">Mean latency</TableCell></TableRow></TableHead>
                                     <TableBody>
                                         {o.predictions_by_model.map((p) => (
                                             <TableRow key={`${p.model_name}-${p.model_version}`}>
-                                                <TableCell>{p.model_name} {p.model_version}</TableCell><TableCell align="right">{p.count}</TableCell>
+                                                <TableCell sx={{ whiteSpace: "nowrap" }}>{p.model_name} {p.model_version}</TableCell><TableCell align="right">{p.count}</TableCell>
                                                 <TableCell align="right">{(p.avg_confidence * 100).toFixed(1)}%</TableCell>
                                                 <TableCell align="right">{p.avg_latency_ms === null ? "–" : `${p.avg_latency_ms.toFixed(1)} ms`}</TableCell>
                                             </TableRow>
@@ -91,17 +139,6 @@ export function OverviewPage() {
                                     </TableBody>
                                 </Table>
                             </TableContainer>
-                        </Paper>
-                        <Paper sx={{ p: 2 }}>
-                            <Typography variant="subtitle1" gutterBottom>Field review outcomes</Typography>
-                            <Table size="small">
-                                <TableBody>
-                                    {Object.entries(o.field_review_status).map(([status, count]) => (
-                                        <TableRow key={status}><TableCell>{status}</TableCell><TableCell align="right">{count}</TableCell></TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                            <Typography variant="caption" color="text.secondary">Corrections are captured as labelled feedback for retraining.</Typography>
                         </Paper>
                     </Box>
                 </>

@@ -66,7 +66,7 @@ function Marks({ highlights }: { highlights: Highlight[] }) {
                 left: `${b.x0 * 100}%`, top: `${b.y0 * 100}%`,
                 width: `${(b.x1 - b.x0) * 100}%`, height: `${(b.y1 - b.y0) * 100}%`,
                 // Drawn outside the box, which ends exactly where the letters do.
-                outline: `${h.active ? 2 : 1}px solid ${h.color}`, outlineOffset: "2px", bgcolor: h.active ? `${h.color}33` : `${h.color}14`,
+                outline: `2px solid ${h.color}`, outlineOffset: "2px", bgcolor: h.active ? `${h.color}40` : `${h.color}1f`,
                 pointerEvents: "none", transition: "all .15s",
                 scrollMargin: "88px", // clear of the header and the button that leads back
             }}
@@ -85,7 +85,7 @@ export function PageViewer({ documentId, page, highlights, reveal }: { documentI
     useEffect(() => {
         if (reveal && url && loaded === url) frame.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" });
     }, [reveal, url, loaded]);
-    if (failed) return <Typography color="text.secondary">No page image available.</Typography>;
+    if (failed) return <Typography color="textSecondary">No page image available.</Typography>;
     if (!url) return <Box sx={{ p: 4, textAlign: "center" }}><CircularProgress size={24} /></Box>;
     return (
         <Box ref={frame} sx={{ position: "relative", width: "100%", lineHeight: 0, border: 1, borderColor: "divider", bgcolor: "white" }}>
@@ -112,7 +112,7 @@ export const CUTOUT_WIDTH = 480;
 /** An enlarged cut-out of the page around one field. A tap opens the whole page. */
 export function PageCutout({ documentId, page, highlight, onOpen }: { documentId: string; page: Page; highlight: Highlight; onOpen: () => void }) {
     const { url, failed } = usePageImage(documentId, page.page_number);
-    if (failed || !page.width || !page.height) return <Typography variant="body2" color="text.secondary">No page image available.</Typography>;
+    if (failed || !page.width || !page.height) return <Typography variant="body2" color="textSecondary">No page image available.</Typography>;
     const part = cutout(highlight.boxes);
     return (
         // The border is on the outside: inside, it would count towards the proportions.

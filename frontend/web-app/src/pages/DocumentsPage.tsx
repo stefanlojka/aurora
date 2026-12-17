@@ -7,7 +7,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { Link as RouterLink } from "react-router";
 import { ApiError, api, errorMessage } from "../api/client";
 import type { DocumentList, SearchHit, SearchResults } from "../api/types";
-import { DocumentCell, ErrorAlert, PROCESSING, PageTitle, StatusChip, formatBytes, formatDate, useWide } from "../components/common";
+import { humanize, DocumentCell, ErrorAlert, PROCESSING, PageTitle, StatusChip, formatBytes, formatDate, useWide } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
 
 const SNIPPET = { fontFamily: "monospace", fontSize: 12 };
@@ -150,8 +150,8 @@ export function DocumentsPage() {
             <PageTitle title="Documents" subtitle={docs.data ? `${docs.data.total} documents` : undefined} />
             {can("documents:upload") && <UploadPanel />}
             <Box component="form" onSubmit={(e) => { e.preventDefault(); hitPaging.setPage(0); setSearch(query.trim()); }} sx={{ display: "flex", gap: 1, mb: 2 }}>
-                <TextField size="small" fullWidth label="Search in text, values and file names" placeholder='"Quotation marks" search exactly' value={query} onChange={(e) => setQuery(e.target.value)} />
-                <Button type="submit" variant="outlined" sx={{ flexShrink: { xs: 0, md: 1 } }}>Search</Button>
+                <TextField size="small" fullWidth sx={{ maxWidth: 560 }} label="Search in text, values and file names" placeholder='"Quotation marks" search exactly' value={query} onChange={(e) => setQuery(e.target.value)} />
+                <Button type="submit" variant="contained" sx={{ flexShrink: { xs: 0, md: 1 }, px: 2.5 }}>Search</Button>
                 {search && <Button sx={{ flexShrink: { xs: 0, md: 1 } }} onClick={() => { setSearch(""); setQuery(""); }}>Clear</Button>}
             </Box>
             <ErrorAlert error={docs.error ?? hits.error} />
@@ -189,8 +189,8 @@ export function DocumentsPage() {
                         </TableHead>
                         <TableBody>
                             {(docs.data?.items ?? []).map((d) => {
-                                const type = d.document_type ?? (d.predicted_type
-                                    ? <>{d.predicted_type} <Typography component="span" variant="caption" color="text.secondary">(predicted)</Typography></>
+                                const type = d.document_type ? humanize(d.document_type) : (d.predicted_type
+                                    ? <>{humanize(d.predicted_type)} <Typography component="span" variant="caption" color="textSecondary">(predicted)</Typography></>
                                     : null);
                                 return (
                                     <TableRow key={d.id} hover>

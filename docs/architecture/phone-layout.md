@@ -77,6 +77,7 @@ Each step is its own commit, with tests. After each one the app is complete and 
    - The cut-out is at most 480 px wide, so the buttons stay close to it.
    - **The whole page is taller than such a screen.** A tap on the cut-out therefore scrolls to the marked value, and the button that leads back stays at the bottom of the screen.
    - It depends on the width only, so a computer's window of that width gets the same cards.
+   - Since 2026-12-17 the fields come first and the whole page after them, as each card's cut-out already shows its place.
 
 Step 1 alone already made the app usable for reading. Step 3 was the largest, and the one that makes reviewing on a phone responsible.
 

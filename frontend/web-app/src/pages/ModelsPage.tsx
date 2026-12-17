@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import {
     Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Table, TableBody, TableCell,
     TableContainer, TableHead, TableRow, Typography,
@@ -6,8 +6,9 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { ModelVersion } from "../api/types";
-import { ErrorAlert, Loading, PageTitle, formatDate, lastError, useWide } from "../components/common";
+import { ErrorAlert, Loading, NOWRAP, humanize, PageTitle, formatDate, lastError, useWide } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
+import { MONO } from "../theme";
 
 // The Markdown parser is large and only needed here. Without it, the report is shown as plain text.
 const Report = lazy(() => import("../components/Report").catch(() => ({
@@ -31,32 +32,33 @@ function ReportDialog({ id, onClose }: { id: string; onClose: () => void }) {
     const detail = useQuery({ queryKey: ["model", id], queryFn: () => api.get<ModelVersion>(`/models/${id}`) });
     const m = detail.data;
     return (
-        <Dialog open onClose={onClose} maxWidth="lg" fullWidth>
+        <Dialog open onClose={onClose} fullWidth slotProps={{ paper: { sx: { maxWidth: 760 } } }}>
             <DialogTitle>{m ? `${m.name} ${m.version}` : "Model"}</DialogTitle>
-            <DialogContent dividers sx={{ "& table": { borderCollapse: "collapse", my: 1, fontSize: 13 }, "& td, & th": { border: 1, borderColor: "divider", px: 1, py: 0.25 } }}>
+            <DialogContent dividers sx={{ px: 3, py: 2.5 }}>
                 <ErrorAlert error={detail.error} />
                 {detail.isPending && <Loading />}
                 {m && (
                     <>
-                        <Typography variant="body2" sx={{ mb: 1 }}>artifact sha256 <code>{m.artifact_sha256}</code> · dataset {m.dataset_version}</Typography>
+                        <Typography variant="body2" color="textSecondary" component="div" sx={{ mb: 2.5, overflowWrap: "anywhere" }}>artifact sha256 <code>{m.artifact_sha256}</code> · dataset {m.dataset_version}</Typography>
                         <Typography variant="subtitle1">Quality gates</Typography>
-                        <Typography variant="body2" color="text.secondary">Checked against the current quality gates; the package's own verdict was {m.quality_gates.recorded_passed ? "passed" : "failed"}.</Typography>
-                        <Table size="small" sx={{ mb: 2 }}>
-                            <TableHead><TableRow><TableCell>Gate</TableCell><TableCell>Required</TableCell><TableCell>Measured</TableCell><TableCell>Result</TableCell></TableRow></TableHead>
+                        <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>Checked against the current quality gates; the package's own verdict was {m.quality_gates.recorded_passed ? "passed" : "failed"}.</Typography>
+                        <TableContainer component={Paper} sx={{ mb: 1, boxShadow: "none" }}><Table size="small">
+                            <TableHead><TableRow><TableCell>Gate</TableCell><TableCell align="right">Required</TableCell><TableCell align="right">Measured</TableCell><TableCell>Result</TableCell></TableRow></TableHead>
                             <TableBody>
                                 {(m.quality_gates.results ?? []).map((g) => (
                                     <TableRow key={g.name}>
-                                        <TableCell>{g.name}</TableCell><TableCell>{g.op} {g.value}</TableCell><TableCell>{g.reason ?? g.actual ?? "–"}</TableCell>
+                                        <TableCell>{g.name}</TableCell><TableCell align="right" sx={NOWRAP}>{g.op} {g.value}</TableCell><TableCell align="right">{g.reason ?? g.actual ?? "–"}</TableCell>
                                         <TableCell><Chip size="small" label={g.passed ? "passed" : "failed"} color={g.passed ? "success" : "error"} /></TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>
-                        </Table>
+                        </Table></TableContainer>
+                        {m.report_markdown && <Typography variant="subtitle1" sx={{ mt: 3 }}>Evaluation report</Typography>}
                         {m.report_markdown ? <Suspense fallback={<CircularProgress size={24} />}><Report markdown={m.report_markdown} /></Suspense> : <Typography>No evaluation report.</Typography>}
                     </>
                 )}
             </DialogContent>
-            <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
+            <DialogActions sx={{ px: 3, py: 1.5 }}><Button variant="outlined" onClick={onClose}>Close</Button></DialogActions>
         </Dialog>
     );
 }
@@ -66,11 +68,6 @@ function created(m: ModelVersion) {
     return `created ${formatDate(m.created_at)}${m.promoted_at ? ` · promoted ${formatDate(m.promoted_at)} by ${m.promoted_by}` : ""}`;
 }
 
-/** A gate's name, which may wrap after each underscore. */
-function breakable(name: string) {
-    return name.split(/(?<=_)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
-}
-
 function metric(m: ModelVersion, key: string) {
     return m.metrics[key] !== undefined ? m.metrics[key].toFixed(3) : "–";
 }
@@ -78,11 +75,41 @@ function metric(m: ModelVersion, key: string) {
 /** Below 1536 px (a tablet, most laptops): the metrics in one column, the stage and dates under the version. */
 function Metrics({ m }: { m: ModelVersion }) {
     return (
-        <Box sx={{ display: "grid", gridTemplateColumns: "auto auto", columnGap: 1, typography: "caption", lineHeight: 1.5 }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, max-content))", lg: "repeat(3, 148px)" }, columnGap: { xs: 2, lg: 3 }, rowGap: 1.25, fontVariantNumeric: "tabular-nums" }}>
             {HEADLINE.map(([key, label]) => (
-                <Fragment key={key}><Box component="span" sx={{ color: "text.secondary" }}>{label}</Box><Box component="span" sx={{ textAlign: "right" }}>{metric(m, key)}</Box></Fragment>
+                <Box key={key}>
+                    <Typography variant="caption" color="textSecondary" component="div" sx={{ lineHeight: 1.3 }}>{label}</Typography>
+                    <Typography variant="body2" component="div" sx={{ fontWeight: 600, color: m.quality_gates.failed?.includes(key) ? "error.main" : undefined }}>{metric(m, key)}</Typography>
+                </Box>
             ))}
         </Box>
+    );
+}
+
+/** The version in use, at a glance, above the list of every version. */
+function InProduction({ m }: { m: ModelVersion }) {
+    return (
+        <Paper sx={{ p: { xs: 2, md: 3 }, mb: 2 }}>
+            <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 2, flexWrap: "wrap", mb: 2.5 }}>
+                <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="overline" component="div" sx={{ color: "success.dark" }}>In production</Typography>
+                    <Typography component="div" sx={{ fontSize: "1.375rem", fontWeight: 700, lineHeight: 1.3 }}>{m.name} {m.version}</Typography>
+                    <Typography variant="body2" color="textSecondary" sx={{ overflowWrap: "anywhere" }}>
+                        trained on <Box component="span" sx={{ fontFamily: MONO, fontSize: "0.8125rem" }}>{m.dataset_version}</Box>
+                        {m.promoted_at && <> · promoted {formatDate(m.promoted_at)}{m.promoted_by ? ` by ${m.promoted_by}` : ""}</>}
+                    </Typography>
+                </Box>
+                <Chip size="small" color={m.quality_gates.passed ? "success" : "error"} label={m.quality_gates.passed ? "quality gates passed" : "quality gates failed"} />
+            </Box>
+            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 1.5, fontVariantNumeric: "tabular-nums" }}>
+                {HEADLINE.map(([key, label]) => (
+                    <Box key={key} sx={{ px: 2, py: 1.5, borderRadius: 2, bgcolor: "#f5f7fb", border: "1px solid #e6e9f0" }}>
+                        <Typography variant="caption" color="textSecondary" component="div" sx={{ lineHeight: 1.3, minHeight: "2.6em" }}>{label}</Typography>
+                        <Typography component="div" sx={{ fontSize: "1.5rem", fontWeight: 700, lineHeight: 1.3, color: m.quality_gates.failed?.includes(key) ? "error.main" : undefined }}>{metric(m, key)}</Typography>
+                    </Box>
+                ))}
+            </Box>
+        </Paper>
     );
 }
 
@@ -123,8 +150,10 @@ export function ModelsPage() {
             </Alert>
             <ErrorAlert error={models.error} />
             <ErrorAlert error={lastError(promote, rollback)} />
+            {(models.data ?? []).filter((m) => m.stage === "production").map((m) => <InProduction key={m.id} m={m} />)}
+            {!!models.data?.length && <Typography variant="subtitle1" component="h2" sx={{ mt: 3, mb: 1 }}>All versions</Typography>}
             <TableContainer component={Paper}>
-                <Table size="small" data-testid="models-table" sx={{ "& td, & th": { px: 1 } }}>
+                <Table size="small" data-testid="models-table" sx={{ "& td, & th": { px: 1 }, "& td:first-of-type, & th:first-of-type": { pl: 2 }, "& td": { verticalAlign: "top", py: 1.5 } }}>
                     <TableHead>
                         {wide ? (
                             <TableRow>
@@ -143,28 +172,28 @@ export function ModelsPage() {
                         {(models.data ?? []).map((m) => (
                             <TableRow key={m.id} hover>
                                 <TableCell sx={{ minWidth: 115 }}>
-                                    <b>{m.version}</b>
+                                    <Box component="span" sx={{ fontWeight: 700, fontSize: "1.0625rem" }}>{m.version}</Box>
                                     {!wide && <Chip size="small" sx={{ ml: 1 }} label={m.stage.replace("_", " ")} color={STAGE_COLOR[m.stage] ?? "default"} />}
-                                    <Typography variant="caption" sx={{ display: "block", overflowWrap: "anywhere" }} color="text.secondary">{m.dataset_version}</Typography>
-                                    {!wide && <Typography variant="caption" sx={{ display: "block" }} color="text.secondary">{created(m)}</Typography>}
+                                    <Typography variant="caption" sx={{ display: "block", overflowWrap: "anywhere" }} color="textSecondary">{m.dataset_version}</Typography>
+                                    {!wide && <Typography variant="caption" sx={{ display: "block" }} color="textSecondary">{created(m)}</Typography>}
                                 </TableCell>
                                 {wide && <TableCell><Chip size="small" label={m.stage.replace("_", " ")} color={STAGE_COLOR[m.stage] ?? "default"} /></TableCell>}
-                                <TableCell sx={{ minWidth: 150 }}>
+                                <TableCell sx={{ minWidth: 140 }}>
                                     <Chip size="small" variant="outlined" color={m.quality_gates.passed ? "success" : "error"} label={m.quality_gates.passed ? "passed" : "failed"} />
                                     {!m.quality_gates.passed && (m.quality_gates.failed ?? []).map((g) => (
-                                        <Typography key={g} variant="caption" color="error" sx={{ display: "block", lineHeight: 1.4, mt: 0.5 }}>{breakable(g)}</Typography>
+                                        <Box key={g} sx={{ width: "fit-content", maxWidth: 120, mt: 0.5, px: 0.75, py: 0.125, borderRadius: "6px", fontSize: "0.75rem", lineHeight: 1.5, color: "error.dark", bgcolor: "#fdecec", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={g}>{humanize(g)}</Box>
                                     ))}
                                 </TableCell>
                                 {wide
-                                    ? HEADLINE.map(([key]) => <TableCell key={key} align="right">{metric(m, key)}</TableCell>)
+                                    ? HEADLINE.map(([key]) => <TableCell key={key} align="right" sx={{ color: m.quality_gates.failed?.includes(key) ? "error.main" : undefined }}>{metric(m, key)}</TableCell>)
                                     : <TableCell><Metrics m={m} /></TableCell>}
-                                <TableCell>type ≥ {m.thresholds.classification ?? "–"}<br />field ≥ {m.thresholds.field ?? "–"}</TableCell>
+                                <TableCell sx={{ whiteSpace: "nowrap" }}>type ≥ {m.thresholds.classification ?? "–"}<br />field ≥ {m.thresholds.field ?? "–"}</TableCell>
                                 {wide && <TableCell>{formatDate(m.created_at)}{m.promoted_at && <Typography variant="caption" sx={{ display: "block" }}>promoted {formatDate(m.promoted_at)} by {m.promoted_by}</Typography>}</TableCell>}
-                                <TableCell>
+                                <TableCell sx={{ width: "1%", pr: wide ? undefined : "16px !important" }}>
                                     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-                                        <Button size="small" onClick={() => setOpenId(m.id)}>Report</Button>
+                                        <Button size="small" variant="outlined" onClick={() => setOpenId(m.id)}>Report</Button>
                                         {manage && m.stage !== "production" && (
-                                            <Button size="small" variant="outlined" disabled={!m.quality_gates.passed || promote.isPending} onClick={() => askPromote(m)}>Promote</Button>
+                                            <Button size="small" variant="contained" disabled={!m.quality_gates.passed || promote.isPending} onClick={() => askPromote(m)}>Promote</Button>
                                         )}
                                     </Box>
                                 </TableCell>

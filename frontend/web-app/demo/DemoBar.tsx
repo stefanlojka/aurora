@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 import { approvedResults, recordedOn } from "./install";
 
 const SOURCE = "https://github.com/stefanlojka/aurora";
-const MENU = 220; // the width of the app's menu
+const MENU = 232; // the width of the app's menu
 
 /** Says what the demo is, and shows what another system would receive. */
 export function DemoBar() {
@@ -15,10 +15,15 @@ export function DemoBar() {
     return (
         <>
             <Paper square component="aside" aria-label="Demo" sx={{
-                position: { md: "sticky" }, bottom: 0, mt: "auto", ml: { md: `${MENU}px` }, px: 2, py: 1, zIndex: 1, bgcolor: "#fff8e6",
-                display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 2,
+                position: { md: "sticky" }, bottom: 0, mt: "auto", ml: { md: `${MENU}px` }, px: { xs: 2, md: 3 }, py: 1, zIndex: 1, bgcolor: "#fff",
+                border: 0, borderTop: 1, borderColor: "divider", boxShadow: "0 -8px 20px -8px rgba(16, 24, 40, 0.18)",
+                display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 1, overflow: "visible",
+                "&::before": { content: '""', position: "absolute", left: 0, right: 0, top: -33, height: 32, pointerEvents: "none", background: "linear-gradient(180deg, rgba(244, 245, 248, 0), rgba(244, 245, 248, 0.92))" },
             }}>
-                <Typography variant="body2" sx={{ flexGrow: 1 }}><b>Demo</b> with recorded results of nine made-up documents. What you enter stays in this tab.</Typography>
+                <Typography variant="body2" color="textSecondary" sx={{ flexGrow: 1, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                    <Box component="b" sx={{ px: 1, py: 0.25, borderRadius: 1, bgcolor: "#fef3c7", color: "#92400e", fontSize: "0.75rem", fontWeight: 600 }}>Demo</Box>
+                    <span>Recorded results of nine made-up documents. What you enter stays in this tab.</span>
+                </Typography>
                 <Button size="small" onClick={() => setOpen("results")}>Approved results ({results.items.length})</Button>
                 <Button size="small" onClick={() => setOpen("about")}>About</Button>
                 <Button size="small" onClick={() => location.reload()}>Start over</Button>
@@ -26,15 +31,15 @@ export function DemoBar() {
             <Dialog open={open === "about"} onClose={close} maxWidth="sm">
                 <DialogTitle>AURORA: documents in, checked data out</DialogTitle>
                 <DialogContent>
-                    <Typography gutterBottom>
+                    <Typography variant="body2" gutterBottom>
                         AURORA reads documents, recognises their type, extracts the values and checks them. What it isn't sure of goes to a person. Try it as a reviewer:
                     </Typography>
-                    <Typography component="ol" sx={{ pl: 3, "& li": { mb: 0.5 } }}>
+                    <Typography variant="body2" component="ol" sx={{ pl: 3, "& li": { mb: 0.75 } }}>
                         <li>Open <b>invoice-invalid-iban.pdf</b>. Its IBAN fails the checksum, so it can't be approved.</li>
                         <li>Correct the IBAN, for example to <code>SE45 5000 0000 0583 9825 7466</code>, or reject the field. Then approve.</li>
                         <li>See your decisions under <b>History &amp; audit</b>, and what another system would receive under <b>Approved results</b>.</li>
                     </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+                    <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
                         The documents are synthetic. AURORA processed them on {recordedOn}; this page replays that recording and needs no server.
                         So it can't take your own documents, and its search is simpler. The sign-in, the workers, the database and the monitoring aren't shown.
                         The full system runs with Docker Compose: <Link href={SOURCE} target="_blank" rel="noopener">source and documentation</Link>.
@@ -54,7 +59,7 @@ export function DemoBar() {
                             : "Nothing yet: only approved documents are passed on. Approve one first."}
                     </Typography>
                     {results.items.length > 0 && (
-                        <Box component="pre" data-testid="approved-results" sx={{ fontSize: 12, bgcolor: "grey.50", p: 1, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(results, null, 2)}</Box>
+                        <Box component="pre" data-testid="approved-results" sx={{ fontSize: 12, bgcolor: "#f8fafc", border: 1, borderColor: "divider", borderRadius: 2, p: 2, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(results, null, 2)}</Box>
                     )}
                 </DialogContent>
                 <DialogActions><Button onClick={close}>Close</Button></DialogActions>

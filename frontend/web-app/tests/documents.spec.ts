@@ -121,7 +121,8 @@ test("a field without a value has no page, also when its label was found", async
         field("end_date", { value: null, raw_value: null, confidence: null, page_number: 2, review_reasons: [reason("field_likely_missed")] }),
     ] }));
     await page.goto("/documents/doc-1");
-    const cell = (name: string) => page.getByRole("row", { name: new RegExp(`^${name}`) }).getByRole("cell").nth(3);
+    // The row is named by the field's label, then its machine name.
+    const cell = (name: string) => page.getByRole("row", { name: new RegExp(name) }).getByRole("cell").nth(3);
     await expect(cell("start_date")).toHaveText("1");
     await expect(cell("end_date")).toHaveText("–");
     await expect(page.getByText("field likely missed")).toBeVisible();
