@@ -68,7 +68,7 @@ export function Layout() {
                     {wide && (
                         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
                             <Box aria-hidden sx={{ width: 32, height: 32, borderRadius: "50%", display: "grid", placeItems: "center", flexShrink: 0, bgcolor: "rgba(140, 160, 255, 0.22)", color: "#dfe5ff", fontSize: "0.8125rem", fontWeight: 700 }}>
-                                {(me?.display_name ?? "?").split(" ").map((w) => w[0]).slice(0, 2).join("")}
+                                {(me?.display_name ?? "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}
                             </Box>
                             <Box sx={{ minWidth: 0, flexGrow: 1 }}>
                                 <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{me?.display_name}</Typography>
@@ -79,7 +79,7 @@ export function Layout() {
                             </Tooltip>
                         </Box>
                     )}
-                    <Typography variant="caption" component="div" sx={{ fontSize: "0.75rem", color: "rgba(255, 255, 255, 0.62)" }}>
+                    <Typography variant="caption" component="div" sx={{ fontSize: "0.75rem", color: "rgba(255, 255, 255, 0.78)" }}>
                         Groups: {me?.access_groups.join(", ") || "none"}
                         <br />Synthetic demo data only.
                     </Typography>

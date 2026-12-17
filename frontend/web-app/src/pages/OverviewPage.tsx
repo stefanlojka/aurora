@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Box, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
+import { Box, Paper, Tooltip, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { DocumentStatus, ModelVersion, Overview } from "../api/types";
@@ -10,6 +10,7 @@ import RateReviewIcon from "@mui/icons-material/RateReview";
 import CallSplitIcon from "@mui/icons-material/CallSplit";
 import HourglassEmptyIcon from "@mui/icons-material/HourglassEmpty";
 import ScienceIcon from "@mui/icons-material/Science";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { useAuth } from "../auth/AuthContext";
 
 /** Less space between the columns on a phone. */
@@ -25,7 +26,7 @@ const MAIN_OUTCOMES = ["pending", "confirmed", "corrected", "rejected"];
 function withZeros<K extends string>(counts: Partial<Record<K, number>>, main: K[]) {
     return [...main, ...(Object.keys(counts) as K[]).filter((k) => !main.includes(k))].map((k) => [k, counts[k] ?? 0] as const);
 }
-const FIELD_TONE: Record<string, string> = { pending: "#8f9fe0", confirmed: "#22c55e", corrected: "#3451b2", rejected: "#667085" };
+const FIELD_TONE: Record<string, string> = { pending: "#3b5bdb", confirmed: "#16a34a", corrected: "#d97706", rejected: "#9b6b6b" };
 
 /** How a total divides: one bar, then each part with its count and share. */
 function Breakdown({ parts }: { parts: { key: string; count: number; color: string; label: ReactNode }[] }) {
@@ -33,22 +34,24 @@ function Breakdown({ parts }: { parts: { key: string; count: number; color: stri
     if (!total) return <Typography variant="body2" color="textSecondary">Nothing yet.</Typography>;
     return (
         <>
-            <Table size="small">
+            <Table size="small" sx={{ "& td": { py: 0.875 } }}>
                 <TableBody>
                     {parts.map((p) => (
                         <TableRow key={p.key}>
                             <TableCell sx={{ pl: 0, width: 128, whiteSpace: "nowrap" }}><Box sx={{ display: "flex", alignItems: "center", gap: 1 }}><Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: p.color, flexShrink: 0, opacity: p.count ? 1 : 0.55 }} /><Box sx={{ color: p.count ? "text.primary" : "text.secondary" }}>{p.label}</Box></Box></TableCell>
                             <TableCell sx={{ px: 1.5 }}>
-                                <Box aria-hidden sx={{ height: 6, borderRadius: 3, bgcolor: "#e2e5ee", overflow: "hidden" }}>
-                                    <Box sx={{ height: 1, width: `${(100 * p.count) / total}%`, bgcolor: p.color, borderRadius: 3 }} />
-                                </Box>
+                                {p.count > 0 && (
+                                    <Box aria-hidden sx={{ height: 6, borderRadius: 3, bgcolor: "#e2e5ee", overflow: "hidden" }}>
+                                        <Box sx={{ height: 1, width: `${(100 * p.count) / total}%`, bgcolor: p.color, borderRadius: 3 }} />
+                                    </Box>
+                                )}
                             </TableCell>
                             <TableCell align="right" sx={{ width: 40, fontWeight: 600, color: p.count ? "text.primary" : "#6b7280" }}>{p.count}</TableCell>
                             <TableCell align="right" sx={{ color: "#6b7280", width: 52, pr: 0 }}>{Math.round((100 * p.count) / total)}%</TableCell>
                         </TableRow>
                     ))}
                     <TableRow sx={{ "& td": { borderBottom: 0, pt: 1.25, fontWeight: 600 } }}>
-                        <TableCell sx={{ pl: 0 }}>Total</TableCell><TableCell /><TableCell align="right">{total}</TableCell><TableCell align="right" sx={{ pr: 0, color: "#6b7280" }}>100%</TableCell>
+                        <TableCell sx={{ pl: 0 }}>Total</TableCell><TableCell /><TableCell align="right">{total}</TableCell><TableCell sx={{ pr: 0 }} />
                     </TableRow>
                 </TableBody>
             </Table>
@@ -61,9 +64,9 @@ function Stat({ label, value, hint, icon, mono = false }: { label: string; value
         <Paper sx={{ px: 2.5, py: 2, display: "flex", flexDirection: "column", gap: 0.75, minWidth: 0 }}>
             <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
                 <Typography variant="overline" component="div" noWrap title={label} sx={{ letterSpacing: "0.04em" }}>{label}</Typography>
-                <Box aria-hidden sx={{ display: "grid", placeItems: "center", width: 30, height: 30, borderRadius: "8px", flexShrink: 0, color: "primary.main", bgcolor: "primary.light", "& svg": { fontSize: 18 } }}>{icon}</Box>
+                <Box aria-hidden sx={{ display: "grid", placeItems: "center", width: 20, height: 20, flexShrink: 0, color: "#98a2b3", "& svg": { fontSize: 18 } }}>{icon}</Box>
             </Box>
-            <Typography variant="h4" component="div" color={value === "–" ? "textDisabled" : "textPrimary"}>{value}</Typography>
+            <Typography variant="h4" component="div" color={value === "–" ? "textDisabled" : "textPrimary"} sx={{ fontVariantNumeric: "tabular-nums" }}>{value}</Typography>
             <Typography variant="caption" color="textSecondary" noWrap title={hint} sx={mono ? { fontFamily: MONO, fontSize: "0.75rem" } : undefined}>{hint}</Typography>
         </Paper>
     );
@@ -91,9 +94,9 @@ export function OverviewPage() {
                         <Stat label="Awaiting review" value={inReview} hint="documents in the queue" icon={<RateReviewIcon />} />
                         <Stat label="Routed to review" value={reviewShare === null ? "–" : `${(reviewShare * 100).toFixed(0)}%`} hint={`of ${totalRouted} processed runs`} icon={<CallSplitIcon />} />
                         <Stat label="Oldest pending" value={o.oldest_pending_age_s === null ? "–" : `${Math.round(o.oldest_pending_age_s)} s`} hint={o.oldest_pending_age_s === null ? "nothing in processing" : "since upload"} icon={<HourglassEmptyIcon />} />
-                        <Stat label="Production model" value={production?.version ?? "–"} hint={production?.dataset_version ?? "none promoted"} mono={!!production} icon={<ScienceIcon />} />
+                        <Stat label="Production model" value={production?.version ?? "–"} hint={production?.dataset_version ?? "none promoted"} icon={<ScienceIcon />} />
                     </Box>
-                    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "repeat(2, minmax(0, 1fr))" }, gap: 2 }}>
+                    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "repeat(2, minmax(0, 1fr))" }, gap: 2, alignItems: "start" }}>
                         <Paper sx={{ p: 2.5 }}>
                             <Typography variant="subtitle1" sx={{ mb: 1.5 }}>Documents by status</Typography>
                             <Breakdown parts={withZeros(o.documents_by_status as Partial<Record<DocumentStatus, number>>, MAIN_STATUSES).map(([status, count]) => ({
@@ -101,11 +104,15 @@ export function OverviewPage() {
                             }))} />
                         </Paper>
                         <Paper sx={{ p: 2.5 }}>
-                            <Typography variant="subtitle1" sx={{ mb: 1.5 }}>Field review outcomes</Typography>
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 1.5 }}>
+                                <Typography variant="subtitle1">Field review outcomes</Typography>
+                                <Tooltip title="Corrections are captured as labelled feedback for retraining.">
+                                    <InfoOutlinedIcon tabIndex={0} aria-label="Corrections are captured as labelled feedback for retraining." sx={{ fontSize: 16, color: "text.secondary" }} />
+                                </Tooltip>
+                            </Box>
                             <Breakdown parts={withZeros(o.field_review_status, MAIN_OUTCOMES).map(([status, count]) => ({
                                 key: status, count, color: FIELD_TONE[status] ?? "#98a2b3", label: <Typography variant="body2">{status}</Typography>,
                             }))} />
-                            <Typography variant="caption" color="textSecondary" component="p" sx={{ mt: 1.5 }}>Corrections are captured as labelled feedback for retraining.</Typography>
                         </Paper>
                         <Paper sx={{ p: 2.5 }}>
                             <Typography variant="subtitle1" sx={{ mb: 1 }}>Processing stages</Typography>

@@ -65,6 +65,7 @@ Each step is its own commit, with tests. After each one the app is complete and 
 2. **The lists (done 2026-12-14):** documents, search results and the review queue. Test: at 360 px neither list scrolls sideways, and the reasons for the review are visible.
    - **The queue and the search results have one column on a phone:** the reasons and the matching text stand below the file name, where they have the full width.
    - The page controls below a list leave out the words "Rows per page", which screen readers still get.
+   - **On a tablet and a small laptop too (2026-12-17):** the review queue and the document list scrolled sideways between 900 and 1199 px, and the queue up to 1535 px (163 px too wide at 1200). Below 1200 px both now use the phone's one-cell rows; from 1200 to 1535 px the queue shows the group and upload time under the file name, and has those columns from 1536 px. A demo test checks both lists at 900 to 1536 px.
 3. **The review page (done 2026-12-14):** the cut-out and the buttons. Test: an uncertain field, its cut-out and its buttons fit on the screen together; the cut-out shows the right place, also for a value on page 2 or across two lines; the fields without one say so; the whole review works by touch.
    - **The text in the cut-out is slightly smaller than planned:** 10-point text is about 11 px high at 390 px, because the card has its own margins.
    - The explanation of each review reason is written out, because a phone has no mouse to show it with.

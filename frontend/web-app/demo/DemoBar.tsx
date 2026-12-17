@@ -39,7 +39,7 @@ export function DemoBar() {
                         <li>Correct the IBAN, for example to <code>SE45 5000 0000 0583 9825 7466</code>, or reject the field. Then approve.</li>
                         <li>See your decisions under <b>History &amp; audit</b>, and what another system would receive under <b>Approved results</b>.</li>
                     </Typography>
-                    <Box sx={{ mt: 2.5, pt: 2, borderTop: 1, borderColor: "divider", "& p": { fontSize: "0.8125rem" } }}>
+                    <Box sx={{ mt: 2.5, pt: 2, borderTop: 1, borderColor: "divider", "& p": { fontSize: "0.8125rem", color: "#475569" } }}>
                         <Typography variant="body2" color="textSecondary">
                             The documents are synthetic. AURORA processed them on {recordedOn}; this page replays that recording and needs no server.
                             So it can't take your own documents, and its search is simpler.

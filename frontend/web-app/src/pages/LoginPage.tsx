@@ -7,14 +7,14 @@ import { useTabTitle } from "../components/common";
 
 export function SignInFrame({ children }: { children: ReactNode }) {
     return (
-        <Box component="main" sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 5fr) minmax(0, 7fr)" }, minHeight: "100vh", bgcolor: "background.default" }}>
+        <Box component="main" sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 5fr) minmax(0, 7fr)" }, minHeight: "100vh", bgcolor: "background.default", backgroundImage: { md: "radial-gradient(ellipse at 70% 45%, rgba(52, 81, 178, 0.07), transparent 60%)" } }}>
             {/* On a wide screen, the same dark colour as the app's menu, with the name large. */}
             <Box aria-hidden sx={{
                 display: { xs: "none", md: "flex" }, flexDirection: "column", justifyContent: "space-between", p: 6, color: "#fff",
                 background: "radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px) 0 0 / 22px 22px, radial-gradient(700px 420px at 0% 100%, rgba(99, 102, 241, 0.35), transparent 60%), linear-gradient(180deg, #19213a 0%, #121727 100%)",
             }}>
                 <Typography sx={{ fontWeight: 700, letterSpacing: "0.12em", fontSize: "0.9375rem" }}>AURORA</Typography>
-                <Box sx={{ mb: "22vh" }}>
+                <Box sx={{ mb: "16vh" }}>
                     <Typography sx={{ fontSize: "2.5rem", fontWeight: 700, lineHeight: 1.2, maxWidth: 360 }}>Documents in, checked data out.</Typography>
                     <Box sx={{ width: 40, height: 3, borderRadius: 2, bgcolor: "#a5b4ff", my: 2.5 }} />
                     <Typography sx={{ color: "rgba(255, 255, 255, 0.72)", maxWidth: 380 }}>Document processing and decision support</Typography>
@@ -27,10 +27,10 @@ export function SignInFrame({ children }: { children: ReactNode }) {
                 <Typography variant="caption" sx={{ color: "rgba(255, 255, 255, 0.5)" }}>Synthetic demo data only.</Typography>
             </Box>
             <Box sx={{ display: "grid", placeItems: "center", px: 2, py: 4 }}>
-                <Paper sx={{ p: { xs: 3, sm: 4 }, width: 400, maxWidth: "calc(100vw - 32px)", display: "flex", flexDirection: "column", gap: 2.5, boxShadow: "0 12px 32px -12px rgba(16, 24, 40, 0.18)" }}>
+                <Paper sx={{ p: { xs: 3, sm: 4 }, width: 480, maxWidth: "calc(100vw - 32px)", display: "flex", flexDirection: "column", gap: 2.5, boxShadow: "0 12px 32px -12px rgba(16, 24, 40, 0.18)" }}>
                     <Box sx={{ mb: 0.5 }}>
-                        <Typography variant="h5" component="h1" sx={{ letterSpacing: "0.14em", fontWeight: 700 }}>AURORA</Typography>
-                        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>Sign in to continue</Typography>
+                        <Typography component="h1" sx={{ fontSize: "1.25rem", fontWeight: 600 }}>Sign in</Typography>
+                        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>to AURORA</Typography>
                     </Box>
                     {children}
                 </Paper>
@@ -65,7 +65,7 @@ function PasswordForm({ focus }: { focus: boolean }) {
             <TextField label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
             {error && <Alert severity="error">{error}</Alert>}
             <Button type="submit" variant="contained" size="large" disabled={busy}>Sign in</Button>
-            <Typography variant="caption" color="textSecondary" sx={{ textAlign: "center" }}>
+            <Typography variant="body2" color="textSecondary" sx={{ textAlign: "center", fontSize: "0.8125rem" }}>
                 Demo accounts are listed in the README. All documents are synthetic.
             </Typography>
         </Box>

@@ -16,6 +16,25 @@ const test = base.extend<{ demo: Page }>({
     },
 });
 
+test("the review queue and the document list fit their cards at every width, without scrolling sideways", async ({ demo }) => {
+    await demo.getByRole("button", { name: "Open the review queue" }).click();
+    for (const list of ["review-queue", "documents-table"]) {
+        if (list === "documents-table") await demo.getByRole("link", { name: "Documents" }).first().click();
+        const table = demo.getByTestId(list);
+        await expect(table.getByRole("link")).toHaveCount(9);
+        for (const width of [900, 1024, 1200, 1280, 1440, 1536]) {
+            await demo.setViewportSize({ width, height: 900 });
+            await expect.poll(() => table.evaluate((t) => { const frame = t.closest(".MuiTableContainer-root")!; return frame.scrollWidth - frame.clientWidth; }), `${list} at ${width} px`).toBe(0);
+        }
+    }
+    // On a laptop each row of the queue stays on one line, whatever its reasons.
+    await demo.getByRole("link", { name: "Review queue" }).first().click();
+    await demo.setViewportSize({ width: 1280, height: 900 });
+    const rows = demo.getByTestId("review-queue").locator("tbody tr");
+    await expect(rows).toHaveCount(9);
+    await expect.poll(async () => { const h = await rows.evaluateAll((r) => r.map((x) => x.getBoundingClientRect().height)); return Math.max(...h) - Math.min(...h); }).toBeLessThan(3);
+});
+
 test("a visitor corrects the IBAN, approves, and sees what another system receives", async ({ demo }) => {
     await demo.getByRole("button", { name: "Open the review queue" }).click();
     await expect(demo.getByTestId("review-queue").getByRole("link")).toHaveCount(9);

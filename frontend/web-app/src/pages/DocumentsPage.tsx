@@ -117,7 +117,8 @@ function Pager({ total, paging, testId }: { total: number; paging: ReturnType<ty
 
 export function DocumentsPage() {
     const { can } = useAuth();
-    const wide = useWide();
+    // Below 1200 px the details stand under the file name, as on a phone, so that the list fits.
+    const wide = useWide("lg");
     const [query, setQuery] = useState("");
     const [search, setSearch] = useState("");
     const [docsTotal, setDocsTotal] = useState(0);
@@ -150,7 +151,7 @@ export function DocumentsPage() {
             <PageTitle title="Documents" subtitle={docs.data ? `${docs.data.total} documents` : undefined} />
             {can("documents:upload") && <UploadPanel />}
             <Box component="form" onSubmit={(e) => { e.preventDefault(); hitPaging.setPage(0); setSearch(query.trim()); }} sx={{ display: "flex", gap: 1, mb: 2 }}>
-                <TextField size="small" fullWidth sx={{ maxWidth: 560 }} label="Search in text, values and file names" placeholder='"Quotation marks" search exactly' value={query} onChange={(e) => setQuery(e.target.value)} />
+                <TextField size="small" fullWidth label="Search in text, values and file names" placeholder='"Quotation marks" search exactly' value={query} onChange={(e) => setQuery(e.target.value)} />
                 <Button type="submit" variant="contained" sx={{ flexShrink: { xs: 0, md: 1 }, px: 2.5 }}>Search</Button>
                 {search && <Button sx={{ flexShrink: { xs: 0, md: 1 } }} onClick={() => { setSearch(""); setQuery(""); }}>Clear</Button>}
             </Box>
@@ -195,7 +196,7 @@ export function DocumentsPage() {
                                 return (
                                     <TableRow key={d.id} hover>
                                         <TableCell>
-                                            <DocumentCell to={`/documents/${d.id}`} filename={d.filename} details={[
+                                            <DocumentCell compact={!wide} to={`/documents/${d.id}`} filename={d.filename} details={[
                                                 type ?? "no type yet", d.access_group, ...(d.page_count ? [`${d.page_count} ${d.page_count === 1 ? "page" : "pages"}`] : []),
                                                 formatBytes(d.size_bytes), formatDate(d.created_at),
                                             ]} />

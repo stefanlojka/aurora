@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import {
-    Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Tab, Table, TableBody,
+    Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Tab, Table, TableBody,
     TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,7 +15,7 @@ import CheckIcon from "@mui/icons-material/Check";
 import { useAuth } from "../auth/AuthContext";
 import { DocumentNotFoundPage } from "./MessagePages";
 
-const DATE = { ...NOWRAP, color: "text.secondary" };
+const DATE = { ...NOWRAP, color: "text.secondary", fontSize: "0.8125rem" };
 
 async function download(id: string, filename: string) {
     const blob = await api.blob(`/documents/${id}/content`);
@@ -78,7 +78,7 @@ function DocumentDetailView({ id }: { id: string }) {
             <Button component={RouterLink} to="/documents" size="small" startIcon={<ArrowBackIcon />} sx={{ ml: -1, mb: 0.5, color: "text.secondary" }}>All documents</Button>
             <PageTitle
                 eyebrow="Document" title={doc.filename} tabTitle="Document"
-                subtitle={<>{doc.access_group} · {doc.content_type} · sha256 {doc.sha256.slice(0, 12)}… · uploaded {formatDate(doc.created_at)}</>}
+                subtitle={<>{doc.access_group} · {doc.content_type} · sha256 <Box component="span" sx={{ fontFamily: MONO, fontSize: "0.8125rem" }}>{doc.sha256.slice(0, 12)}…</Box> · uploaded {formatDate(doc.created_at)}</>}
                 actions={<>
                     {doc.status === "IN_REVIEW" && can("documents:review") && (
                         <Button variant="contained" component={RouterLink} to={`/review/${id}`}>Open review</Button>
@@ -91,7 +91,7 @@ function DocumentDetailView({ id }: { id: string }) {
                 </>}
             />
             <ErrorAlert error={lastError(reprocess, save)} />
-            <Box sx={{ display: "flex", columnGap: 2, rowGap: 1, alignItems: "center", mt: -1.5, mb: 2.5, flexWrap: "wrap", "& > :not(:first-of-type)": { pl: 2, borderLeft: 1, borderColor: "divider", lineHeight: "20px" } }}>
+            <Box sx={{ display: "flex", columnGap: 2, rowGap: 1, alignItems: "center", mt: -1.5, mb: 2.5, flexWrap: "wrap", fontSize: "0.875rem", "& .MuiTypography-root": { fontSize: "0.875rem" }, "& > :not(:first-of-type)": { pl: 2, borderLeft: 1, borderColor: "divider", lineHeight: "20px" } }}>
                 <StatusChip status={doc.status} />
                 {d.stages.map((s) => (
                     <Box key={s.stage} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, typography: "caption", color: s.status === "failed" ? "error.main" : "text.secondary" }}>
@@ -134,7 +134,7 @@ function DocumentDetailView({ id }: { id: string }) {
                                     <TableCell sx={{ fontWeight: 500, maxWidth: 320 }}>{f.final_value ?? f.value ?? "–"}{f.status === "corrected" && <Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>predicted: {f.value ?? "none"}</Typography>}</TableCell>
                                     <TableCell><Confidence value={f.confidence} threshold={f.threshold} /></TableCell>
                                     <TableCell>{(f.value && f.page_number) || "–"}</TableCell>
-                                    <TableCell><Chip size="small" label={f.status} color={f.status === "pending" ? "primary" : f.status === "rejected" ? "error" : "success"} /></TableCell>
+                                    <TableCell><Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.875, fontSize: "0.8125rem", color: f.status === "pending" ? "text.secondary" : undefined, "&::before": { content: '""', width: 8, height: 8, borderRadius: "50%", bgcolor: f.status === "pending" ? "#3b5bdb" : f.status === "rejected" ? "#dc2626" : "#16a34a" } }}>{f.status}</Box></TableCell>
                                     <TableCell><ReasonChips reasons={f.review_reasons} /><KnownSupplier field={f} routing={results.data.run?.routing} /></TableCell>
                                 </TableRow>
                             ))}
@@ -170,14 +170,14 @@ function DocumentDetailView({ id }: { id: string }) {
             {tab === 2 && history.data && (
                 <Box sx={{ display: "grid", gap: 2 }}>
                     <TableContainer component={Paper}>
-                        <Typography variant="subtitle1" sx={{ px: 2, py: 1.5 }}>Processing runs</Typography>
+                        <Typography variant="subtitle1" sx={{ px: 2.5, pt: 2.25, pb: 1.5 }}>Processing runs</Typography>
                         <Table size="small">
                             <TableHead><TableRow><TableCell>#</TableCell><TableCell>Trigger</TableCell><TableCell>Status</TableCell><TableCell>Stages</TableCell><TableCell>Started</TableCell><TableCell>Finished</TableCell></TableRow></TableHead>
                             <TableBody>
                                 {history.data.runs.map((r) => (
                                     <TableRow key={r.id} sx={{ "& td": { verticalAlign: "top" } }}>
                                         <TableCell>{r.run_number}</TableCell><TableCell>{r.trigger}</TableCell><TableCell>{r.status}{r.error && <Typography variant="caption" color="error" sx={{ display: "block" }}>{r.error}</Typography>}</TableCell>
-                                        <TableCell><Box sx={{ display: "grid", gridTemplateColumns: "minmax(72px, max-content) minmax(96px, max-content) minmax(0, 1fr)", columnGap: 2, rowGap: 0.75, minWidth: 280, alignItems: "baseline" }}>{(history.data.stages[r.id] ?? []).map((s) => <Fragment key={s.stage}><Box>{s.stage}</Box><Box>{s.status} <Box component="span" sx={{ color: "text.secondary" }}>· {s.attempts}×</Box></Box><Box sx={{ color: "#6b7280", fontFamily: MONO, fontSize: "0.75rem" }}>{s.engine ?? ""}</Box></Fragment>)}</Box></TableCell>
+                                        <TableCell><Box sx={{ display: "grid", gridTemplateColumns: "90px 110px minmax(0, 1fr)", columnGap: 1.5, rowGap: 0.75, minWidth: 320, alignItems: "baseline" }}>{(history.data.stages[r.id] ?? []).map((s) => <Fragment key={s.stage}><Box>{s.stage}</Box><Box>{s.status} <Box component="span" sx={{ color: "text.secondary" }}>· {s.attempts}×</Box></Box><Box sx={{ color: "#3d4656", fontFamily: MONO, fontSize: "0.75rem", overflowWrap: "anywhere" }}>{s.engine ?? ""}</Box></Fragment>)}</Box></TableCell>
                                         <TableCell sx={DATE}>{formatDate(r.created_at)}</TableCell><TableCell sx={DATE}>{formatDate(r.finished_at)}</TableCell>
                                     </TableRow>
                                 ))}
@@ -201,8 +201,8 @@ function DocumentDetailView({ id }: { id: string }) {
                         </TableContainer>
                     )}
                     <TableContainer component={Paper}>
-                        <Typography variant="subtitle1" sx={{ px: 2, py: 1.5 }}>Audit trail</Typography>
-                        <Table size="small" data-testid="audit-trail">
+                        <Typography variant="subtitle1" sx={{ px: 2.5, pt: 2.25, pb: 1.5 }}>Audit trail</Typography>
+                        <Table size="small" data-testid="audit-trail" sx={{ "& td": { verticalAlign: "top" } }}>
                             <TableHead><TableRow><TableCell>When</TableCell><TableCell>Actor</TableCell><TableCell>Action</TableCell><TableCell>Outcome</TableCell><TableCell>Details</TableCell></TableRow></TableHead>
                             <TableBody>
                                 {history.data.events.map((e) => (

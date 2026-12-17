@@ -113,7 +113,7 @@ export const theme = createTheme({
         },
         MuiTableCell: {
             styleOverrides: {
-                root: { borderBottomColor: SOFT_LINE },
+                root: { borderBottomColor: SOFT_LINE, "&:first-of-type": { paddingLeft: 20 }, "&:last-of-type": { paddingRight: 20 } },
                 head: { fontSize: "0.75rem", fontWeight: 600, color: "#4a5366", backgroundColor: "#f7f8fb", borderBottomColor: LINE, whiteSpace: "nowrap", lineHeight: 1.4 },
                 sizeSmall: { paddingTop: 11, paddingBottom: 11 },
             },

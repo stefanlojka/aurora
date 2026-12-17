@@ -19,14 +19,15 @@ for (const view of VIEWS) {
     });
 }
 
-const LISTS: { name: string; path: string; search?: string; row: (string | RegExp)[]; hidden: string }[] = [
+// `wide`: the window width from which every value has its own column again.
+const LISTS: { name: string; path: string; search?: string; row: (string | RegExp)[]; hidden: string; wide?: number }[] = [
     {
         name: "documents", path: "/documents", hidden: "Uploaded",
         row: ["invoice_nordic_example_supplies_2026-11.pdf", "in review", "Contract (predicted)", "finance", "2 pages", "2 KB", "01/12/2026, 08:00:00"],
     },
     { name: "search results", path: "/documents", search: "amount", hidden: "Match", row: ["invoice_nordic_example_supplies_2026-11.pdf", "page 1", "Total amount due"] },
     {
-        name: "review queue", path: "/review", hidden: "Uploaded",
+        name: "review queue", path: "/review", hidden: "Uploaded", wide: 1536,
         row: ["invoice_nordic_example_supplies_2026-11.pdf", "invoice 91.0%", "finance", "01/12/2026, 08:00:00", "low confidence", "iban", "total_amount"],
     },
 ];
@@ -50,7 +51,7 @@ for (const list of LISTS) {
         // Its words are hidden to save space, but a screen reader still names the control.
         await expect(page.getByRole("combobox", { name: /Rows per page/ })).toBeVisible();
         // In a wide window each value has its own column again.
-        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.setViewportSize({ width: list.wide ?? 1280, height: 800 });
         await expect(page.getByRole("columnheader", { name: list.hidden })).toBeVisible();
     });
 }
@@ -303,7 +304,7 @@ test("the models fit a tablet held either way and a laptop, with every metric", 
     for (const size of [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1535, height: 900 }, { width: 1536, height: 900 }]) {
         await page.setViewportSize(size);
         // Each metric has its own column at every width; below 1536 px the other details stand under the version.
-        await expect(page.getByRole("columnheader", { name: "macro F1" })).toBeVisible();
+        await expect(page.getByRole("columnheader", { name: "Macro F1" })).toBeVisible();
         await expect(page.getByRole("columnheader", { name: size.width >= 1536 ? "Thresholds" : "Version" })).toBeVisible();
         for (const text of ["production", "0.987", "0.951", "0.912", "0.067", "0.358", "0.883", "type ≥ 0.6", "admin@aurora.example"]) {
             await expect(row, `at ${size.width} px`).toContainText(text);

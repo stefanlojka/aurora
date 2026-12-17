@@ -133,7 +133,7 @@ function Users() {
             <ErrorAlert error={users.error} />
             <ErrorAlert error={lastError(create, toggle, unlock, endSessions, newKey)} />
             {apiKey && <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setApiKey(null)}>New API key (shown once, store it securely): <code>{apiKey}</code></Alert>}
-            <Paper component="form" onSubmit={submit} sx={{ p: 2.5, mb: 2, display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))", lg: "repeat(5, minmax(0, 1fr)) auto" }, gap: 2, alignItems: "center" }}>
+            <Paper component="form" onSubmit={submit} sx={{ p: 2.5, mb: 2, display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))", lg: "minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1.3fr) minmax(0, 1.3fr) auto" }, gap: 2, alignItems: "center", "& .MuiInputBase-root": { minHeight: 40 } }}>
                 <Typography variant="subtitle1" component="h2" sx={{ gridColumn: "1 / -1" }}>New user</Typography>
                 <TextField size="small" slotProps={FLOAT} type="email" autoComplete="off" label="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
                 <TextField size="small" slotProps={FLOAT} label="Name" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} required />
@@ -158,7 +158,7 @@ function Users() {
                                     {u.locked_until && <Chip size="small" color="warning" label={`Locked until ${formatDate(u.locked_until)}`} />}
                                     {u.company_account && <Chip size="small" variant="outlined" label="Company account" />}
                                 </TableCell>
-                                <TableCell sx={NOWRAP}>{formatDate(u.created_at)}</TableCell>
+                                <TableCell sx={{ ...NOWRAP, color: "text.secondary", fontSize: "0.8125rem" }}>{formatDate(u.created_at)}</TableCell>
                                 <TableCell align="right" sx={{ whiteSpace: "nowrap", "& .MuiButton-root": { ml: 1, my: 0.25, width: 120 } }}>
                                     {u.locked_until && <Button size="small" variant="outlined" disabled={unlock.isPending} onClick={() => unlock.mutate(u)}>Unlock</Button>}
                                     {u.role === "integration"

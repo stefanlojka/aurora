@@ -17,11 +17,12 @@ import { humanize, Confidence, ErrorAlert, KnownSupplier, Loading, PageTitle, Re
 import { CUTOUT_WIDTH, PageCutout, PageViewer, type Highlight } from "../components/PageViewer";
 import { DocumentNotFoundPage } from "./MessagePages";
 
-const COLORS = { flagged: "#d97706", ok: "#2563eb", done: "#16a34a" };
+const COLORS = { flagged: "#d97706", error: "#dc2626", ok: "#2563eb", done: "#16a34a" };
+const hasError = (f: Field) => f.review_reasons.some((r) => r.code.includes("error") || r.code.includes("invalid"));
 /** Large enough for a finger. */
 const TOUCH = { minHeight: { xs: 44, lg: 0 } };
 
-const markColor = (f: Field) => f.status !== "pending" ? COLORS.done : f.review_reasons.length ? COLORS.flagged : COLORS.ok;
+const markColor = (f: Field) => f.status !== "pending" ? COLORS.done : hasError(f) ? COLORS.error : f.review_reasons.length ? COLORS.flagged : COLORS.ok;
 
 function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
     field: Field; active: boolean; busy: boolean; evidence: ReactNode; note: ReactNode;
@@ -55,8 +56,8 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
     const predicted = field.status === "corrected" && <Typography variant="caption" color="textSecondary">predicted: {field.value ?? "none"}</Typography>;
     const confidence = <Confidence value={field.confidence} threshold={field.threshold} />;
     const look = {
-        px: 2.5, py: 2, pl: done || flagged ? 2.25 : 2.5, mb: 1.25, borderRadius: 2, borderLeftWidth: done || flagged ? 4 : 1, borderLeftColor: done ? COLORS.done : flagged ? COLORS.flagged : "divider",
-        bgcolor: active ? "#f7f9ff" : flagged ? "#fffbf3" : undefined, borderColor: active ? "#c9d3f5" : undefined, transition: "background-color .15s, border-color .15s",
+        px: 2.5, py: 1.625, pl: done || flagged ? 2.25 : 2.5, mb: 1, borderRadius: 2, borderLeftWidth: done || flagged ? 4 : 1, borderLeftColor: done ? COLORS.done : flagged ? markColor(field) : "divider",
+        bgcolor: active ? "#f7f9ff" : flagged ? (hasError(field) ? "#fef6f6" : "#fffbf3") : undefined, borderColor: active ? "#c9d3f5" : undefined, transition: "background-color .15s, border-color .15s",
     };
 
     if (!beside) {
@@ -75,7 +76,7 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
                     <Box sx={{ display: "flex", gap: 1, mt: 1, maxWidth: CUTOUT_WIDTH, "& button": { ...TOUCH, flex: 1 } }}>
                         <Button variant="contained" disableElevation aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={confirm}>Confirm</Button>
                         <Button variant="outlined" aria-label={`correct ${field.name}`} disabled={busy} onClick={edit}>Correct</Button>
-                        <Button variant="outlined" color="error" sx={{ "&.Mui-disabled": { borderColor: "#d0d5dd", color: "#98a2b3" } }} aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}>Reject</Button>
+                        <Button variant="outlined" color="error" sx={{ "&.Mui-disabled": { borderColor: "#c4cad4", color: "#3d4656", opacity: 0.45 } }} aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}>Reject</Button>
                     </Box>
                 )}
             </Paper>
@@ -83,13 +84,13 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
     }
     // One row: what the field is, its value, and the three decisions. Reasons, notes and the editor go below it.
     const iconButtons = {
-        "& .MuiIconButton-root": { width: 32, height: 32, borderRadius: 1.5, border: 1, borderColor: "#c4cad4", color: "#3d4656", bgcolor: "#fff", "&:hover": { bgcolor: "#f3f5f9" } },
-        "& .MuiIconButton-root.Mui-disabled": { color: "#3d4656", borderStyle: "dashed", borderColor: "#c4cad4", bgcolor: "transparent", "& svg": { opacity: 0.4 } },
-        "& .confirm": { bgcolor: "primary.main", borderColor: "primary.main", color: "#fff", "&:hover": { bgcolor: "primary.dark" }, "&.Mui-disabled": { bgcolor: "transparent", borderColor: "#c4cad4", color: "#3d4656" } },
+        "& .MuiIconButton-root": { width: 36, height: 36, borderRadius: 1.5, border: 1, borderColor: "#c4cad4", color: "#1f2633", bgcolor: "#fff", "&:hover": { bgcolor: "#f3f5f9" } },
+        "& .MuiIconButton-root.Mui-disabled": { color: "#1f2633", borderColor: "#c4cad4", bgcolor: "#fff", opacity: 0.4, cursor: "not-allowed", pointerEvents: "auto" },
+        "& .confirm": { borderColor: "primary.main", color: "primary.main", "&:hover": { bgcolor: "primary.main", color: "#fff" }, "&.Mui-disabled": { borderColor: "primary.main", color: "primary.main", opacity: 0.4 } },
     };
     return (
         <Paper onMouseEnter={onFocus} onFocus={onFocus} data-testid={`field-${field.name}`} sx={{ ...look, px: 2, py: 1.25, pl: done || flagged ? 1.75 : 2, mb: 1 }}>
-            <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 0.9fr) minmax(0, 1.1fr) auto", columnGap: 2, alignItems: "center" }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 0.9fr) minmax(0, 1.1fr) auto", columnGap: 3, alignItems: "center" }}>
                 <Box sx={{ minWidth: 0 }}>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
                         <Typography variant="body2" component="div" noWrap sx={{ fontWeight: 600, lineHeight: 1.35 }}>{humanize(field.name)}{field.required ? " *" : ""}</Typography>
@@ -101,7 +102,7 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
                     </Typography>
                 </Box>
                 <Box sx={{ minWidth: 0 }}>
-                    <Typography sx={{ fontSize: "0.9375rem", fontWeight: 600, lineHeight: 1.35, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>
+                    <Typography sx={{ fontSize: "1.0625rem", fontWeight: 600, lineHeight: 1.3, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>
                         {field.status === "rejected" ? <i>rejected</i> : (field.final_value ?? field.value ?? <i>not found</i>)}
                     </Typography>
                     <Box sx={{ mt: 0.25 }}>{confidence}</Box>
@@ -216,7 +217,7 @@ function ReviewWorkspace({ id }: { id: string }) {
             );
         }
         if (!f.review_reasons.length && !opened.includes(f.name)) {
-            return <Button sx={{ ...TOUCH, ml: -1 }} aria-label={`show place of ${f.name}`} onClick={() => setOpened([...opened, f.name])}>Show place on the page</Button>;
+            return <Button size="small" sx={{ ...TOUCH, ml: -1, my: 0.5, alignSelf: "flex-start" }} aria-label={`show place of ${f.name}`} onClick={() => setOpened([...opened, f.name])}>Show place on the page</Button>;
         }
         return <PageCutout documentId={id} page={source} onOpen={() => showPage(f)} highlight={{ boxes: f.bboxes, label: f.name, active: true, color: markColor(f) }} />;
     };
@@ -295,8 +296,8 @@ function ReviewWorkspace({ id }: { id: string }) {
                     </Paper>
 
                     {failedRules.length > 0 && (
-                        <Alert severity="warning" sx={{ mb: 2 }}>
-                            <AlertTitle sx={{ fontWeight: 600 }}>{failedRules.length === 1 ? "A check failed" : `${failedRules.length} checks failed`}</AlertTitle>
+                        <Alert severity={failedRules.some((v) => v.severity === "error") ? "error" : "warning"} sx={{ mb: 2, py: 0.75, px: 1.75, fontSize: "0.8125rem", lineHeight: 1.5, border: 0, borderLeft: "3px solid", borderLeftColor: failedRules.some((v) => v.severity === "error") ? "#dc2626" : "#d97706", "& .MuiAlert-icon": { py: 0.75, mr: 1.25, fontSize: 20 }, borderRadius: 1.5, "& .MuiAlert-message": { py: 0.5 } }}>
+                            <AlertTitle sx={{ fontWeight: 650, fontSize: "0.875rem", mb: 0.25 }}>{failedRules.length === 1 ? "A check failed" : `${failedRules.length} checks failed`}</AlertTitle>
                             {failedRules.map((v) => <div key={`${v.rule_id}-${v.field_name}`}><b>{v.severity === "error" ? "Error:" : "Warning:"}</b> {v.message}</div>)}
                         </Alert>
                     )}

@@ -25,15 +25,14 @@ export function humanize(name: string) {
 
 export const PROCESSING: DocumentStatus[] = ["RECEIVED", "QUEUED", "OCR_RUNNING", "OCR_COMPLETED", "INFERENCE_RUNNING"];
 
+const DOT: Record<string, string> = { default: "#98a2b3", info: "#0284c7", primary: "#3b5bdb", success: "#16a34a", error: "#dc2626", warning: "#d97706", secondary: "#7c3aed" };
+
 export function StatusChip({ status }: { status: DocumentStatus }) {
     return (
-        <Chip
-            size="small"
-            label={status.replace("_", " ").toLowerCase()}
-            color={STATUS_COLOR[status]}
-            variant={PROCESSING.includes(status) ? "outlined" : "filled"}
-            data-testid="status-chip"
-        />
+        <Box component="span" data-testid="status-chip" sx={{ display: "inline-flex", alignItems: "center", gap: 0.875, fontSize: "0.8125rem", whiteSpace: "nowrap", "&::before": {
+            content: '""', width: 8, height: 8, borderRadius: "50%", flexShrink: 0, boxSizing: "border-box",
+            ...(PROCESSING.includes(status) ? { border: "2px solid", borderColor: DOT[STATUS_COLOR[status] ?? "default"] } : { bgcolor: DOT[STATUS_COLOR[status] ?? "default"] }),
+        } }}>{status.replace("_", " ").toLowerCase()}</Box>
     );
 }
 
@@ -142,8 +141,9 @@ export function useWide(from: "md" | "lg" | "xl" = "md"): boolean {
 }
 
 /** A document's name in a list. In a narrow window the columns that don't fit follow as `details`. */
-export function DocumentCell({ to, filename, details }: { to: string; filename: string; details: ReactNode[] }) {
-    const wide = useWide();
+/** `compact` shows the details under the name even on a wide screen, for a list that has no room for their columns. */
+export function DocumentCell({ to, filename, details, compact = false }: { to: string; filename: string; details: ReactNode[]; compact?: boolean }) {
+    const wide = useWide() && !compact;
     if (wide) return <Link component={RouterLink} to={to} title={filename} sx={{ display: "block", maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{filename}</Link>;
     return (
         <Box sx={{ overflowWrap: "anywhere" }}>
@@ -181,18 +181,18 @@ export function Details({ details }: { details: Record<string, unknown> }) {
     if (entries.length === 0) return <Typography variant="body2" color="textSecondary">–</Typography>;
     const shown = all ? entries : entries.slice(0, SHOWN);
     return (
-        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", alignItems: "baseline", columnGap: 2, rowGap: 0.25, fontSize: "0.8125rem", lineHeight: 1.5, maxWidth: 520 }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: "80px minmax(0, 1fr)", alignItems: "baseline", columnGap: 1.5, rowGap: 0.25, fontSize: "0.8125rem", lineHeight: 1.5, maxWidth: 520 }}>
             {shown.map(([key, value]) => {
                 const text = value === null || value === undefined ? "–" : typeof value === "string" ? value : JSON.stringify(value);
                 return (
-                    <Box component="span" key={key} sx={{ display: "inline-flex", gap: 0.75, minWidth: 0, maxWidth: "100%" }}>
-                        <Box component="span" sx={{ color: "text.secondary", fontSize: "0.75rem", lineHeight: "1.25rem", flexShrink: 0 }}>{key}</Box>
-                        <Box component="span" title={text.length > LONG ? text : undefined} sx={{ fontFamily: MONO, fontSize: "0.75rem", lineHeight: "1.25rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: text.length > LONG ? "16ch" : undefined }}>{text}</Box>
+                    <Box component="span" key={key} sx={{ display: "contents" }}>
+                        <Box component="span" sx={{ color: "text.secondary", fontSize: "0.75rem", lineHeight: "1.25rem", overflow: "hidden", textOverflow: "ellipsis" }}>{key}</Box>
+                        <Box component="span" title={text.length > LONG ? text : undefined} sx={{ fontFamily: MONO, fontSize: "0.75rem", lineHeight: "1.25rem", color: "#3d4656", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{text}</Box>
                     </Box>
                 );
             })}
             {entries.length > SHOWN && (
-                <Link component="button" type="button" onClick={() => setAll(!all)} sx={{ fontSize: "0.75rem", gridColumn: "1 / -1", justifySelf: "end" }}>
+                <Link component="button" type="button" onClick={() => setAll(!all)} sx={{ fontSize: "0.75rem", gridColumn: "2", justifySelf: "start" }}>
                     {all ? "Show less" : `${entries.length - SHOWN} more`}
                 </Link>
             )}
