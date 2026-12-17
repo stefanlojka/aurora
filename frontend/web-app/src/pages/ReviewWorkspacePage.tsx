@@ -37,14 +37,6 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
     const reject = () => { onAction("reject").catch(() => {}); };
 
     const meta = `${field.name} · ${field.required ? "required · " : ""}${field.data_type}${field.page_number ? ` · page ${field.page_number}` : ""} · ${field.status}`;
-    const caption = (
-        <Box sx={{ minWidth: 0 }}>
-            <Typography variant="body2" component="div" sx={{ fontWeight: 600 }}>{humanize(field.name)}{field.required ? " *" : ""}</Typography>
-            <Typography variant="caption" color="textSecondary" component="div">
-                <Box component="span" sx={{ fontFamily: MONO, fontSize: "0.75rem" }}>{field.name}</Box> · {field.data_type}{field.page_number ? ` · page ${field.page_number}` : ""} · {field.status}
-            </Typography>
-        </Box>
-    );
     const form = (
         <Box component="form" sx={{ display: "flex", gap: 1, mt: 0.5, flexWrap: { xs: "wrap", md: "nowrap" } }}
             onSubmit={(e) => { e.preventDefault(); onAction("correct", value).then(() => setEditing(false), () => {}); }}>
@@ -88,24 +80,39 @@ function FieldRow({ field, active, onFocus, onAction, busy, evidence, note }: {
             </Paper>
         );
     }
+    // One row: what the field is, its value, and the three decisions. Reasons, notes and the editor go below it.
+    const iconButtons = {
+        "& .MuiIconButton-root": { width: 32, height: 32, borderRadius: 1.5, border: 1, borderColor: "#d0d5dd", color: "#4f5967" },
+        "& .MuiIconButton-root.Mui-disabled": { color: "#b4bac5", borderColor: "#e4e7ec" },
+        "& .confirm:not(.Mui-disabled)": { bgcolor: "primary.main", borderColor: "primary.main", color: "#fff", "&:hover": { bgcolor: "primary.dark" } },
+    };
     return (
-        <Paper onMouseEnter={onFocus} onFocus={onFocus} data-testid={`field-${field.name}`} sx={look}>
-            <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 2 }}>
-                {caption}
-                {confidence}
+        <Paper onMouseEnter={onFocus} onFocus={onFocus} data-testid={`field-${field.name}`} sx={{ ...look, px: 2, py: 1.25, pl: done || flagged ? 1.75 : 2, mb: 1 }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 0.9fr) minmax(0, 1.1fr) auto", columnGap: 2, alignItems: "center" }}>
+                <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="body2" component="div" sx={{ fontWeight: 600, lineHeight: 1.35 }}>{humanize(field.name)}{field.required ? " *" : ""}</Typography>
+                    <Typography variant="caption" color="textSecondary" component="div" sx={{ lineHeight: 1.4, overflowWrap: "anywhere" }}>
+                        <Box component="span" sx={{ fontFamily: MONO, fontSize: "0.6875rem" }}>{field.name}</Box>{field.page_number ? ` · p. ${field.page_number}` : ""} · {field.status}
+                    </Typography>
+                </Box>
+                <Box sx={{ minWidth: 0 }}>
+                    <Typography sx={{ fontSize: "0.9375rem", fontWeight: 600, lineHeight: 1.35, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>
+                        {field.status === "rejected" ? <i>rejected</i> : (field.final_value ?? field.value ?? <i>not found</i>)}
+                    </Typography>
+                    <Box sx={{ mt: 0.25 }}>{confidence}</Box>
+                </Box>
+                <Box sx={{ display: "flex", gap: 0.75, visibility: editing ? "hidden" : undefined, ...iconButtons }}>
+                    <Tooltip title="Confirm predicted value"><span><IconButton className="confirm" aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={confirm}><CheckIcon fontSize="small" /></IconButton></span></Tooltip>
+                    <Tooltip title="Correct value"><span><IconButton aria-label={`correct ${field.name}`} disabled={busy} onClick={edit}><EditIcon fontSize="small" /></IconButton></span></Tooltip>
+                    <Tooltip title={field.required ? "Required fields cannot be rejected" : "Reject (field not present)"}><span><IconButton aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}><CloseIcon fontSize="small" /></IconButton></span></Tooltip>
+                </Box>
             </Box>
-            <Box sx={{ mt: 0.75 }}>
-                {editing ? form : shownValue}
-                {predicted}
-                {note}
-                {flagged && <Box sx={{ mt: 0.5 }}><ReasonChips reasons={field.review_reasons} /></Box>}
-            </Box>
-            {!editing && (
-                <Box sx={{ display: "flex", gap: 1, mt: 1.5, "& .MuiButton-root": { minWidth: 0, px: 1.5, py: 0.375, fontSize: "0.8125rem" }, "& .MuiButton-colorInherit": { color: "#2f3745", borderColor: "#d0d5dd", "& .MuiButton-startIcon": { color: "#4f5967" }, "&.Mui-disabled": { color: "#8a93a3", "& .MuiButton-startIcon": { color: "#a3aab6" } } },
-                    "& .MuiButton-containedPrimary": { border: "1px solid transparent" } }}>
-                    <Tooltip title="Confirm predicted value"><span><Button size="small" variant="contained" disableElevation startIcon={<CheckIcon />} aria-label={`confirm ${field.name}`} disabled={busy || !field.value} onClick={confirm}>Confirm</Button></span></Tooltip>
-                    <Tooltip title="Correct value"><Button size="small" variant="outlined" color="inherit" startIcon={<EditIcon />} aria-label={`correct ${field.name}`} disabled={busy} onClick={edit}>Correct</Button></Tooltip>
-                    <Tooltip title={field.required ? "Required fields cannot be rejected" : "Reject (field not present)"}><span><Button size="small" color="inherit" startIcon={<CloseIcon />} aria-label={`reject ${field.name}`} disabled={busy || field.required} onClick={reject}>Reject</Button></span></Tooltip>
+            {(editing || predicted || note || flagged) && (
+                <Box sx={{ mt: 0.75 }}>
+                    {editing && form}
+                    {predicted}
+                    {note}
+                    {flagged && <Box sx={{ mt: 0.5 }}><ReasonChips reasons={field.review_reasons} /></Box>}
                 </Box>
             )}
         </Paper>
