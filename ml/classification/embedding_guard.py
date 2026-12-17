@@ -55,12 +55,19 @@ class Embedder:
 
         self._torch = torch
         self.tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
-        self.model = AutoModel.from_pretrained(model_dir, local_files_only=True).eval()
+        self.model = AutoModel.from_pretrained(
+            model_dir, local_files_only=True, use_safetensors=True
+        ).eval()
         self.batch_size = batch_size
 
     def _chunks(self, text: str) -> list[list[int]]:
-        ids = self.tokenizer(text, add_special_tokens=False, truncation=False,
-                             verbose=False)["input_ids"]
+        ids = self.tokenizer(
+            text,
+            add_special_tokens=False,
+            truncation=True,
+            max_length=CHUNK_TOKENS * MAX_CHUNKS,
+            verbose=False,
+        )["input_ids"]
         chunks = [ids[i:i + CHUNK_TOKENS] for i in range(0, len(ids), CHUNK_TOKENS)]
         return (chunks or [[]])[:MAX_CHUNKS]
 
@@ -115,8 +122,11 @@ class NoveltyGuard:
         predicted = np.asarray(validation_predicted)
         guard.cutoffs = {
             "one-cutoff": {"*": float(np.percentile(any_score, percentile))},
-            "per-type": {str(t): float(np.percentile(type_score[predicted == t], percentile))
-                         for t in sorted(set(predicted.tolist()))},
+            "per-type": {
+                str(t): float(np.percentile(finite, percentile))
+                for t in sorted(set(predicted.tolist()))
+                if len(finite := type_score[(predicted == t) & np.isfinite(type_score)]) > 0
+            },
         }
         return guard
 
@@ -126,7 +136,7 @@ class NoveltyGuard:
         sims = _normalize(np.asarray(vectors, dtype=np.float32)) @ self.references.T
         if variant == "one-cutoff":
             return sims.max(axis=1)
-        out = np.full(len(sims), -1.0, dtype=np.float32)
+        out = np.full(len(sims), -np.inf, dtype=np.float32)
         for i, t in enumerate(predicted):
             same = self.reference_labels == t
             if same.any():

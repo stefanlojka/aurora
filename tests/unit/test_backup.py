@@ -14,6 +14,7 @@ import pytest
 
 from app.core.storage import Buckets, StorageError, StorageUnreachable
 from workers.backup import create as backup
+from workers.backup import extract as backup_extract
 from workers.backup import folder
 
 KEY = "age1" + "q" * 58
@@ -160,3 +161,81 @@ def test_a_dump_is_ended_when_nobody_reads_it_any_more(monkeypatch, stop):
         with pytest.raises(SystemExit):
             parts.throw(SystemExit(143))
     assert time.monotonic() - started < 10
+
+
+def _tar_bytes(entries: list[tuple[tarfile.TarInfo, bytes | None]]) -> bytes:
+    import io
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tar:
+        for info, data in entries:
+            if data is None:
+                tar.addfile(info)
+            else:
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def test_backup_extract_roundtrips_valid_archive(tmp_path):
+    objects = {"originals/documents/1/original/a": b"pdf", "derived/documents/1/ocr.json": b"{}"}
+    archive, _ = make(tmp_path, FakeStorage(dict(objects)))
+    dest = tmp_path / "out"
+    dest.mkdir()
+    extracted = backup_extract.decrypt_and_extract(archive, dest, decrypt=("cat",))
+    assert "SHA256SUMS" in extracted
+    assert "postgres.dump.000000" in extracted
+    assert (dest / "postgres.dump.000000").read_bytes() == b"database"
+    assert (dest / "objects/originals/documents/1/original/a").read_bytes() == b"pdf"
+    assert (dest / "postgres.dump.000000").stat().st_mode & 0o777 == 0o600
+    assert (dest / "objects/originals").stat().st_mode & 0o777 == 0o700
+
+
+def test_backup_extract_rejects_symlinks_hardlinks_and_traversal_before_writing(tmp_path):
+    import io
+
+    bad_cases = []
+    sym = tarfile.TarInfo("objects/originals/escape")
+    sym.type, sym.linkname = tarfile.SYMTYPE, "/etc/passwd"
+    bad_cases.append((sym, None))
+
+    lnk = tarfile.TarInfo("objects/originals/hard")
+    lnk.type, lnk.linkname = tarfile.LNKTYPE, "postgres.dump.000000"
+    bad_cases.append((lnk, None))
+
+    for bad_name in ("../escape", "/abs/path", "objects/../../escape", "unexpected.txt", "objects/a"):
+        info = tarfile.TarInfo(bad_name)
+        bad_cases.append((info, b"x"))
+
+    fifo = tarfile.TarInfo("objects/originals/pipe")
+    fifo.type = tarfile.FIFOTYPE
+    bad_cases.append((fifo, None))
+
+    for entry in bad_cases:
+        dest = tmp_path / f"bad-{len(list(tmp_path.iterdir()))}"
+        dest.mkdir()
+        raw = _tar_bytes([entry])
+        with pytest.raises(backup_extract.ExtractError):
+            backup_extract.extract_stream(io.BytesIO(raw), dest)
+        assert list(dest.iterdir()) == []
+
+
+def test_backup_extract_rejects_missing_manifest_or_dump_or_failed_decrypt(tmp_path):
+    import io
+
+    dest_a, dest_b = tmp_path / "a", tmp_path / "b"
+    dest_a.mkdir()
+    dest_b.mkdir()
+    no_sums = _tar_bytes([(tarfile.TarInfo("postgres.dump.000000"), b"db")])
+    with pytest.raises(backup_extract.ExtractError, match="SHA256SUMS"):
+        backup_extract.extract_stream(io.BytesIO(no_sums), dest_a)
+
+    no_dump = _tar_bytes([(tarfile.TarInfo("SHA256SUMS"), b"")])
+    with pytest.raises(backup_extract.ExtractError, match=r"postgres\.dump"):
+        backup_extract.extract_stream(io.BytesIO(no_dump), dest_b)
+
+    archive, _ = make(tmp_path, FakeStorage({}))
+    dest = tmp_path / "fail-decrypt"
+    dest.mkdir()
+    with pytest.raises(backup_extract.ExtractError, match="failed"):
+        backup_extract.decrypt_and_extract(archive, dest, decrypt=("sh", "-c", "cat \"$1\"; exit 1", "_"))

@@ -69,7 +69,15 @@ def reclassify(
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
 ) -> DocumentOut:
-    document = review.reclassify(session, principal, document_id, body.document_type, body.comment)
+    document = review.reclassify(
+        session,
+        principal,
+        document_id,
+        body.document_type,
+        body.comment,
+        expected_run_id=body.expected_run_id,
+        expected_updated_at=body.expected_updated_at,
+    )
     return DocumentOut.model_validate(document)
 
 
@@ -80,7 +88,16 @@ def approve(
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
 ) -> ApprovedOut:
-    return ApprovedOut.model_validate(review.approve(session, principal, document_id, body.comment))
+    return ApprovedOut.model_validate(
+        review.approve(
+            session,
+            principal,
+            document_id,
+            body.comment,
+            expected_run_id=body.expected_run_id,
+            expected_updated_at=body.expected_updated_at,
+        )
+    )
 
 
 @router.post("/documents/{document_id}/review/reject", response_model=DocumentOut)
@@ -90,4 +107,13 @@ def reject(
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
 ) -> DocumentOut:
-    return DocumentOut.model_validate(review.reject(session, principal, document_id, body.reason))
+    return DocumentOut.model_validate(
+        review.reject(
+            session,
+            principal,
+            document_id,
+            body.reason,
+            expected_run_id=body.expected_run_id,
+            expected_updated_at=body.expected_updated_at,
+        )
+    )

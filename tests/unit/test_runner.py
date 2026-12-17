@@ -125,6 +125,8 @@ def test_metrics_of_the_children_are_kept_for_the_parent(runner):
 
 
 def test_the_soft_limit_fails_the_attempt_as_retryable():
+    assert issubclass(StageTimeLimit, BaseException)
+    assert not issubclass(StageTimeLimit, Exception)
     assert classify_error(StageTimeLimit("soft time limit of 600 s reached"))[0] is True
 
 

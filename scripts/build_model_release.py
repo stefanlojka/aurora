@@ -90,10 +90,10 @@ def check_names(package: Path, meta: dict, data_dir: Path) -> dict[str, int]:
     import joblib
 
     model = joblib.load(package / "model.joblib")
-    word = model.model.estimator.estimator.steps[0][1].transformer_list[0][1]
+    vocab = model.word_vocabulary()
     texts = [d.text for name in meta["training_sources"] if name != SYNTHETIC
              for d in _load_training_split(name, data_dir)[0]]
-    return names_in_vocabulary(word.vocabulary_, texts)
+    return names_in_vocabulary(vocab, texts)
 
 
 def main(argv: list[str] | None = None) -> int:

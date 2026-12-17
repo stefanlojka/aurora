@@ -36,7 +36,7 @@ from app.workflows.schemas import fields_for
 
 
 def complete_ocr(session: Session, ticket: StageTicket, output: OcrOutput) -> bool:
-    row = fenced_stage(session, ticket)
+    row = fenced_stage(session, ticket, also_lock="inference")
     if row is None:
         return False
     document = session.get(Document, ticket.document_id, with_for_update=True)
@@ -97,8 +97,16 @@ def complete_inference(
         session.execute(delete(model).where(model.run_id == ticket.run_id))
 
     cls = output.classification
-    cls_threshold = settings.classification_threshold_override or cls.threshold
-    fld_threshold = settings.field_threshold_override or output.field_threshold
+    cls_threshold = (
+        settings.classification_threshold_override
+        if settings.classification_threshold_override is not None
+        else cls.threshold
+    )
+    fld_threshold = (
+        settings.field_threshold_override
+        if settings.field_threshold_override is not None
+        else output.field_threshold
+    )
     found = {f.name: f.value for f in output.fields}
     outcomes = validation.validate(
         cls.label, {spec.name: found.get(spec.name) for spec in fields_for(cls.label)}

@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,6 +40,11 @@ DEFAULT_PSM = 3
 MAX_PAGE_PIXELS = 40_000_000
 # Tesseract refuses an image with a longer side.
 MAX_PAGE_SIDE = 32_000
+# Bounds per-page extracted text/tokens so a compressed PDF text-bomb cannot OOM workers or
+# exceed PostgreSQL's 1 MiB tsvector limit.
+MAX_PAGE_CHARS = 250_000
+MAX_PAGE_TOKENS = 50_000
+PREVIEW_MAX_SIDE = 1600
 
 
 class OcrError(RuntimeError):
@@ -256,21 +262,31 @@ def ocr_image(
     return r.text, r.tokens, r.confidence
 
 
+def _remaining_timeout(timeout: int, deadline: float | None) -> float:
+    if deadline is None:
+        return float(timeout)
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise OcrError("OCR time budget exceeded", retryable=True)
+    return min(float(timeout), left)
+
+
 def read_image(
     image: Image.Image, *, language: str = DEFAULT_LANGUAGE, timeout: int = 120,
     preprocess: Callable[[Image.Image], Image.Image] | None = None, psm: int = DEFAULT_PSM,
-    second_language: str | None = None,
+    second_language: str | None = None, deadline: float | None = None,
 ) -> Reading:
     """`ocr_image`, also saying whether the page was turned. With `second_language`, the image
     that gave the kept reading is read again with that language data (see SecondReading)."""
-    reading = _read_image(image, language=language, timeout=timeout, preprocess=preprocess, psm=psm)
+    reading = _read_image(image, language=language, timeout=timeout, preprocess=preprocess,
+                          psm=psm, deadline=deadline)
     if second_language and preprocess is None and reading.text:
-        reading.second = _second_reading(image, reading, second_language, timeout, psm)
+        reading.second = _second_reading(image, reading, second_language, timeout, psm, deadline)
     return reading
 
 
 def _second_reading(image: Image.Image, reading: Reading, language: str, timeout: int,
-                    psm: int) -> SecondReading:
+                    psm: int, deadline: float | None = None) -> SecondReading:
     """Filtered, turned and enlarged as the kept reading was, so the places match. A failure is recorded,
     not raised: the first reading is complete without it."""
     prepared = _preprocess(image)
@@ -282,7 +298,7 @@ def _second_reading(image: Image.Image, reading: Reading, language: str, timeout
         prepared = _upscaled(prepared, reading.scale)
     try:
         _, tokens, _ = _tesseract(shutil.which("tesseract") or "tesseract", prepared,
-                                  language=language, timeout=timeout, psm=psm)
+                                  language=language, timeout=timeout, psm=psm, deadline=deadline)
     except OcrError as exc:
         return SecondReading(language, error=str(exc))
     return SecondReading(language, tokens)
@@ -291,13 +307,15 @@ def _second_reading(image: Image.Image, reading: Reading, language: str, timeout
 def _read_image(
     image: Image.Image, *, language: str, timeout: int,
     preprocess: Callable[[Image.Image], Image.Image] | None, psm: int,
+    deadline: float | None = None,
 ) -> Reading:
     exe = shutil.which("tesseract")
     if not exe:
         raise OcrError("tesseract binary not found", retryable=False)
 
     def read(prepared: Image.Image) -> Reading:
-        return Reading(*_tesseract(exe, prepared, language=language, timeout=timeout, psm=psm))
+        return Reading(*_tesseract(exe, prepared, language=language, timeout=timeout, psm=psm,
+                                   deadline=deadline))
 
     prepared = (preprocess or _preprocess)(image)
     if preprocess is not None:
@@ -377,8 +395,12 @@ def dies_with_parent(cmd: list[str]) -> list[str]:
     return [setpriv, "--pdeathsig", "KILL", *cmd] if setpriv else cmd
 
 
-def _tesseract(exe: str, prepared: Image.Image, *, language: str, timeout: int, psm: int
-               ) -> tuple[str, list[Token], float | None]:
+def _tesseract(exe: str, prepared: Image.Image, *, language: str, timeout: int, psm: int,
+               deadline: float | None = None) -> tuple[str, list[Token], float | None]:
+    width, height = prepared.size
+    if width <= 0 or height <= 0:
+        raise OcrError("image has invalid dimensions", retryable=False)
+    effective_timeout = _remaining_timeout(timeout, deadline)
     buf = io.BytesIO()
     prepared.save(buf, format="PNG")
     try:
@@ -386,11 +408,11 @@ def _tesseract(exe: str, prepared: Image.Image, *, language: str, timeout: int, 
             dies_with_parent([exe, "stdin", "stdout", "-l", language, "--psm", str(psm), "tsv"]),
             input=buf.getvalue(),
             capture_output=True,
-            timeout=timeout,
+            timeout=effective_timeout,
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
-        raise OcrError(f"tesseract timed out after {timeout}s", retryable=True) from exc
+        raise OcrError(f"tesseract timed out after {effective_timeout:g}s", retryable=True) from exc
     if proc.returncode != 0:
         raise OcrError(
             f"tesseract failed with exit code {proc.returncode}: "
@@ -433,6 +455,8 @@ def _tesseract(exe: str, prepared: Image.Image, *, language: str, timeout: int, 
         conf = max(0.0, min(conf, 100.0)) / 100.0 if conf >= 0 else None
         if conf is not None:
             confs.append(conf)
+        if offset >= MAX_PAGE_CHARS or len(tokens) >= MAX_PAGE_TOKENS:
+            break
         tokens.append(
             Token(word, offset, offset + len(word),
                   (left / width, top / height, (left + w) / width, (top + h) / height), conf)
@@ -499,11 +523,17 @@ def _pdf_text_layer(page) -> tuple[str, list[Token]]:
                 tokens.append(Token("".join(word), wstart, offset, box))
             word, box = [], None
 
+        import pypdfium2 as pdfium
+
         for index in range(count):
+            if offset >= MAX_PAGE_CHARS or len(tokens) >= MAX_PAGE_TOKENS:
+                break
             ch = textpage.get_text_range(index, 1)
             if ch in ("", "\r"):
                 continue
-            if ch in (" ", "\t", "\n", "\u00a0"):
+            # Collapse all Unicode whitespace (e.g. U+2003 em-space) so downstream extraction
+            # regexes never encounter unbounded whitespace runs.
+            if ch.isspace():
                 flush()
                 ch = "\n" if ch == "\n" else " "
                 if text_parts and text_parts[-1] == " " and ch == "\n":
@@ -518,7 +548,7 @@ def _pdf_text_layer(page) -> tuple[str, list[Token]]:
                 left, bottom, right, top = textpage.get_charbox(index)
                 (xa, ya), (xb, yb) = shown(left, bottom), shown(right, top)
                 cb = (min(xa, xb), min(ya, yb), max(xa, xb), max(ya, yb))
-            except Exception:
+            except (pdfium.PdfiumError, OSError, ValueError):
                 cb = None
             if not word:
                 wstart = offset
@@ -549,6 +579,8 @@ def _is_scan(page) -> bool:
     import pypdfium2.raw as pdfium_c
 
     width, height = page.get_size()
+    if width <= 0 or height <= 0:
+        return False
     if page.get_rotation() in (90, 270):  # the size is of the page as shown, bounds aren't
         width, height = height, width
     for image in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,)):
@@ -558,20 +590,21 @@ def _is_scan(page) -> bool:
     return False
 
 
-def _looks_turned(image: Image.Image, dpi: int, timeout: int) -> bool:
+def _looks_turned(image: Image.Image, dpi: int, timeout: int, deadline: float | None = None) -> bool:
     """Tesseract's orientation detection. It errs on some upright pages, so it only decides
     which pages are worth a second look. False when it can't tell (too little text)."""
     exe = shutil.which("tesseract")
     if not exe:
         return False  # the layer is still usable without Tesseract
+    effective_timeout = _remaining_timeout(timeout, deadline)
     buf = io.BytesIO()
     image.convert("L").save(buf, format="PNG", dpi=(dpi, dpi))
     try:
         proc = subprocess.run(  # noqa: S603 - fixed executable, no shell
             dies_with_parent([exe, "stdin", "stdout", "--psm", "0"]),
-            input=buf.getvalue(), capture_output=True, timeout=timeout, check=False)
+            input=buf.getvalue(), capture_output=True, timeout=effective_timeout, check=False)
     except subprocess.TimeoutExpired as exc:
-        raise OcrError(f"tesseract timed out after {timeout}s", retryable=True) from exc
+        raise OcrError(f"tesseract timed out after {effective_timeout:g}s", retryable=True) from exc
     found = re.search(rb"^Rotate: (\d+)", proc.stdout, re.MULTILINE)
     return found is not None and int(found[1]) != 0
 
@@ -607,54 +640,89 @@ def _page(number: int, image: Image.Image, reading: Reading, method: str, previe
 def _render_dpi(page, dpi: int, max_pixels: int) -> float:
     """`dpi`, or less for a page so large that its image wouldn't fit into memory."""
     width, height = (side / 72 for side in page.get_size())
+    if width <= 0 or height <= 0:
+        raise OcrError("PDF page has invalid dimensions", retryable=False)
     return min(dpi, math.sqrt(max_pixels / (width * height)), MAX_PAGE_SIDE / max(width, height))
 
 
 def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE,
                 timeout: int = 120, render_previews: bool = True,
-                second_language: str | None = None, max_pixels: int = MAX_PAGE_PIXELS) -> list[Page]:
+                second_language: str | None = None, max_pixels: int = MAX_PAGE_PIXELS,
+                total_timeout: float | None = None, max_pages: int | None = None) -> list[Page]:
     import pypdfium2 as pdfium
 
+    deadline = time.monotonic() + total_timeout if total_timeout is not None else None
     with PDFIUM_LOCK:
         try:
             pdf = pdfium.PdfDocument(data)
         except pdfium.PdfiumError as exc:
             raise OcrError(f"cannot open PDF: {exc}", retryable=False) from exc
         page_count = len(pdf)
+    if max_pages is not None and page_count > max_pages:
+        with PDFIUM_LOCK:
+            pdf.close()
+        raise OcrError(f"PDF has {page_count} pages; the limit is {max_pages}", retryable=False)
     pages: list[Page] = []
     try:
         for index in range(page_count):
             with PDFIUM_LOCK:
-                page = pdf[index]
+                try:
+                    page = pdf[index]
+                except pdfium.PdfiumError as exc:
+                    raise OcrError(f"cannot read PDF page {index + 1}: {exc}", retryable=False) from exc
                 try:
                     text, tokens = _pdf_text_layer(page)
                     has_layer = len(text.strip()) >= MIN_TEXT_LAYER_CHARS
                     scan = has_layer and _is_scan(page)
                     page_dpi = _render_dpi(page, dpi, max_pixels)
-                    bitmap = page.render(scale=page_dpi / 72)
-                    # Copy into a PIL-owned buffer so nothing references pdfium memory
-                    # once the lock is released.
-                    image = bitmap.to_pil().copy()
-                    bitmap.close()
+                    w_pt, h_pt = page.get_size()
+                    needs_ocr = not has_layer or scan
+                    image: Image.Image | None = None
+                    if needs_ocr:
+                        render_dpi = page_dpi
+                    elif render_previews:
+                        render_dpi = min(page_dpi, PREVIEW_MAX_SIDE * 72 / max(w_pt, h_pt))
+                    else:
+                        render_dpi = 0.0
+                    if render_dpi > 0:
+                        bitmap = page.render(scale=render_dpi / 72)
+                        # Copy into a PIL-owned buffer so nothing references pdfium memory
+                        # once the lock is released.
+                        image = bitmap.to_pil().copy()
+                        bitmap.close()
+                except pdfium.PdfiumError as exc:
+                    raise OcrError(f"cannot read PDF page {index + 1}: {exc}", retryable=False) from exc
                 finally:
                     page.close()
             reading = None
             if not has_layer:
+                assert image is not None
                 reading = read_image(image, language=language, timeout=timeout,
-                                     second_language=second_language)
-            elif scan and _looks_turned(image, round(page_dpi), timeout):
-                reading = read_image(image, language=language, timeout=timeout)
+                                     second_language=second_language, deadline=deadline)
+            elif scan and image is not None and _looks_turned(image, round(page_dpi), timeout, deadline):
+                reading = read_image(image, language=language, timeout=timeout, deadline=deadline)
                 if not _contradicts(reading, text):
                     reading = None
                 elif second_language:
                     # Only once the reading replaces the layer: a kept layer needs no second one.
                     reading.second = _second_reading(image, reading, second_language, timeout,
-                                                     DEFAULT_PSM)
+                                                     DEFAULT_PSM, deadline)
             if reading is None:
                 reading, method = Reading(text, tokens, None), "text_layer"
             else:
                 method = "ocr"
-            pages.append(_page(index + 1, image, reading, method, render_previews))
+            if needs_ocr:
+                assert image is not None
+                pages.append(_page(index + 1, image, reading, method, render_previews))
+            else:
+                scale = page_dpi / 72
+                pages.append(Page(
+                    index + 1, reading.text, method,
+                    max(1, math.ceil(w_pt * scale)), max(1, math.ceil(h_pt * scale)),
+                    reading.tokens, reading.confidence,
+                    _render_png(image) if (render_previews and image is not None) else None,
+                    reading.turned, reading.denoised, reading.second,
+                ))
     finally:
         with PDFIUM_LOCK:
             pdf.close()
@@ -665,7 +733,7 @@ def _frame(img: Image.Image, number: int, max_pixels: int) -> Image.Image:
     """One page of an image file. Each has its own size, and any can be damaged."""
     try:
         img.seek(number)
-        if img.width * img.height > max_pixels:
+        if img.width * img.height > max_pixels or max(img.width, img.height) > MAX_PAGE_SIDE:
             raise OcrError(f"page {number + 1} of the image is too large", retryable=False)
         # Apply a photo's rotation tag here, so the preview shows the page the boxes belong to.
         return ImageOps.exif_transpose(img).convert("RGB")
@@ -675,18 +743,24 @@ def _frame(img: Image.Image, number: int, max_pixels: int) -> Image.Image:
 
 def extract_image(data: bytes, *, language: str = DEFAULT_LANGUAGE, timeout: int = 120,
                   render_previews: bool = True, second_language: str | None = None,
-                  max_pixels: int = MAX_PAGE_PIXELS) -> list[Page]:
+                  max_pixels: int = MAX_PAGE_PIXELS, total_timeout: float | None = None,
+                  max_pages: int | None = None) -> list[Page]:
+    deadline = time.monotonic() + total_timeout if total_timeout is not None else None
     try:
         img = Image.open(io.BytesIO(data))
-    except Exception as exc:
+    except (OSError, EOFError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
         raise OcrError(f"cannot open image: {exc}", retryable=False) from exc
-    pages: list[Page] = []
-    for frame in range(getattr(img, "n_frames", 1)):
-        image = _frame(img, frame, max_pixels)
-        reading = read_image(image, language=language, timeout=timeout,
-                             second_language=second_language)
-        pages.append(_page(frame + 1, image, reading, "ocr", render_previews))
-    return pages
+    with img:
+        frames = int(getattr(img, "n_frames", 1))
+        if max_pages is not None and frames > max_pages:
+            raise OcrError(f"image has {frames} pages; the limit is {max_pages}", retryable=False)
+        pages: list[Page] = []
+        for frame in range(frames):
+            image = _frame(img, frame, max_pixels)
+            reading = read_image(image, language=language, timeout=timeout,
+                                 second_language=second_language, deadline=deadline)
+            pages.append(_page(frame + 1, image, reading, "ocr", render_previews))
+        return pages
 
 
 def extract(data: bytes, content_type: str, **kwargs) -> list[Page]:

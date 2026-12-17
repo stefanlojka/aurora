@@ -26,6 +26,18 @@ port=${AURORA_HTTPS_PORT:-8443}
 case "$port" in *[!0-9]*|''|0*|??????*) port=99999 ;; esac
 [ "$port" -le 65535 ] || { echo "$0: AURORA_HTTPS_PORT must be a port number" >&2; exit 1; }
 if [ "$port" = 443 ]; then shown=; else shown=:$port; fi
+public_host=${AURORA_PUBLIC_HOST:-localhost}
+case "$public_host" in
+    ''|*[!A-Za-z0-9.-]*|-*|*-|.*|*.|*..*)
+        echo "$0: AURORA_PUBLIC_HOST must be a host name" >&2
+        exit 1
+        ;;
+esac
+if [ "$public_host" = localhost ]; then
+    allowed_hosts="localhost 127.0.0.1"
+else
+    allowed_hosts="$public_host"
+fi
 # Off unless set: a browser then refuses plain HTTP for this host name on every port, which on
 # localhost would cut off Grafana and everything else there.
 hsts=${AURORA_HSTS_SECONDS:-0}
@@ -37,7 +49,7 @@ cat > "$site" <<CONF
 include /etc/nginx/aurora/https.conf;
 server {
     listen 8080;
-    server_name _;
+    server_name $allowed_hosts;
     server_tokens off;
     # Refused, not sent on: a program that follows a redirect would go on sending its password or
     # key unencrypted first, and nobody would notice.
@@ -46,8 +58,22 @@ server {
         return 403 "The API answers only over HTTPS.\n";
     }
     location / {
-        return 308 https://\$host$shown\$request_uri;
+        # Canonical host, never the untrusted Host header, because 308 is cached permanently.
+        return 308 https://$public_host$shown\$request_uri;
+    }
+}
+server {
+    listen 8080 default_server;
+    server_name _;
+    server_tokens off;
+    location /api/ {
+        default_type text/plain;
+        return 403 "The API answers only over HTTPS.\n";
+    }
+    location / {
+        default_type text/plain;
+        return 421 "Misdirected Request\n";
     }
 }
 CONF
-echo "$0: HTTPS on 8443 (published as $port) with $certificate"
+echo "$0: HTTPS on 8443 (published as https://$public_host$shown) with $certificate"

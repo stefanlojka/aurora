@@ -36,8 +36,12 @@ def classification_metrics(y_true: Sequence[str], y_pred: Sequence[str], labels:
 
 
 def expected_calibration_error(confidences: np.ndarray, correct: np.ndarray, bins: int = 10) -> dict:
-    if len(confidences) == 0 or not np.isfinite(confidences).all():
-        raise ValueError("calibration needs at least one confidence, and every one a number")
+    if (
+        len(confidences) == 0
+        or not np.isfinite(confidences).all()
+        or bool((confidences < 0).any() or (confidences > 1).any())
+    ):
+        raise ValueError("calibration needs at least one confidence in [0, 1]")
     edges = np.linspace(0, 1, bins + 1)
     ece, over, table = 0.0, 0.0, []
     for lo, hi in itertools.pairwise(edges):
@@ -57,6 +61,8 @@ def expected_calibration_error(confidences: np.ndarray, correct: np.ndarray, bin
 
 
 def multiclass_brier(proba: np.ndarray, y_true: Sequence[str], labels: list[str]) -> float:
+    if not len(y_true):
+        raise ValueError("no documents to evaluate")
     onehot = np.zeros_like(proba)
     index = {label: i for i, label in enumerate(labels)}
     for row, label in enumerate(y_true):
@@ -81,17 +87,27 @@ def coverage_curve(confidences: np.ndarray, correct: np.ndarray,
 
 
 def select_threshold(confidences: np.ndarray, correct: np.ndarray, target: float,
-                     default: float = 0.95) -> dict:
+                     default: float = 1.01) -> dict:
     """Lowest threshold whose accepted predictions reach `target` accuracy.
 
-    Chosen on the validation split, then reported on the test split.
+    Chosen on the validation split, then reported on the test split. Evaluates exact sorted
+    unique confidences so high-confidence values in (0.9995, 1.0) are not rounded to 1.0,
+    and fails closed (`default=1.01`, sending everything to review) when no cutoff qualifies.
     """
-    candidates = np.unique(np.round(confidences, 3))
+    candidates = np.unique(confidences)
     for t in sorted(candidates):
         accepted = confidences >= t
         if accepted.sum() >= 20 and correct[accepted].mean() >= target:
-            return {"threshold": float(round(t, 3)), "target_accuracy": target,
-                    "validation_coverage": round(float(accepted.mean()), 4), "fallback": False}
+            rounded = round(float(t), 3)
+            rounded_accepted = confidences >= rounded
+            chosen = (
+                rounded
+                if rounded_accepted.sum() >= 20 and correct[rounded_accepted].mean() >= target
+                else round(float(t), 6)
+            )
+            final_accepted = confidences >= chosen
+            return {"threshold": float(chosen), "target_accuracy": target,
+                    "validation_coverage": round(float(final_accepted.mean()), 4), "fallback": False}
     return {"threshold": default, "target_accuracy": target, "validation_coverage": None,
             "fallback": True}
 

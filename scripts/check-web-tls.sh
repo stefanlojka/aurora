@@ -30,6 +30,7 @@ start() {  # $1 = directory mounted as /etc/nginx/tls
     docker rm -f "$name" >/dev/null 2>&1 || true
     docker run -d --name "$name" --read-only --tmpfs /tmp --cap-drop ALL \
         --security-opt no-new-privileges:true -e AURORA_HTTPS_PORT="${port:-18443}" \
+        -e AURORA_PUBLIC_HOST="${public_host:-localhost}" \
         -e AURORA_HSTS_SECONDS="${hsts:-}" -v "$1:/etc/nginx/tls:ro" -v "$work/made:/tls:ro" \
         -v "$work/api:/certs:ro" -p 127.0.0.1:18080:8080 -p 127.0.0.1:18443:8443 "$image" >/dev/null
     i=0
@@ -45,12 +46,13 @@ once() {  # $1 = headers, $2 = what is asked for: each security header is there 
         [ "$count" = 1 ] || fail "$2: $count times $header"
     done
 }
-refused() {  # $1 = AURORA_HTTPS_PORT, $2 = AURORA_HSTS_SECONDS, $3 = what the log says
+refused() {  # $1 = AURORA_HTTPS_PORT, $2 = AURORA_HSTS_SECONDS, $3 = AURORA_PUBLIC_HOST, $4 = what the log says
     docker rm -f "$name" >/dev/null 2>&1 || true
     docker run --name "$name" --read-only --tmpfs /tmp --cap-drop ALL -v "$work/pair:/etc/nginx/tls:ro" \
         -v "$work/api:/certs:ro" \
-        -e AURORA_HTTPS_PORT="$1" -e AURORA_HSTS_SECONDS="$2" "$image" >/dev/null 2>&1 && fail "port '$1', HSTS '$2': started"
-    docker logs "$name" 2>&1 | grep -q "$3" || fail "port '$1', HSTS '$2': no explanation in the log"
+        -e AURORA_HTTPS_PORT="$1" -e AURORA_HSTS_SECONDS="$2" -e AURORA_PUBLIC_HOST="$3" "$image" \
+        >/dev/null 2>&1 && fail "port '$1', HSTS '$2', host '$3': started"
+    docker logs "$name" 2>&1 | grep -q "$4" || fail "port '$1', HSTS '$2', host '$3': no explanation in the log"
 }
 fail() { echo "FAIL: $*" >&2; docker logs "$name" >&2 || true; exit 1; }
 
@@ -112,6 +114,8 @@ unset -f curl
 start "$work/pair"
 out=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' 'http://localhost:18080/documents?page=2')
 [ "$out" = "308 https://localhost:18443/documents?page=2" ] || fail "certificate: HTTP gave '$out'"
+spoofed=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Host: evil.example' 'http://127.0.0.1:18080/documents')
+[ "$spoofed" = "421 " ] || fail "spoofed Host header was redirected: '$spoofed'"
 for path in /api/v1/auth/token /api/v1/integration/v1/results /api//v1/documents /x/../api/v1/documents; do
     out=$(curl -s --path-as-is -w '%{http_code}' -X POST -d '{}' "http://localhost:18080$path" | tr '\n' ' ')
     [ "$out" = "The API answers only over HTTPS. 403" ] || fail "the API over HTTP: $path gave '$out'"
@@ -136,9 +140,12 @@ for path in / /assets/none.js; do
         | grep -qi '^strict-transport-security: max-age=3600' || fail "HSTS isn't sent for $path"
 done
 for wrong in 0 65536 99999999999999999999 '80;return'; do
-    refused "$wrong" 0 "must be a port number"
+    refused "$wrong" 0 localhost "must be a port number"
 done
-refused 8443 '1; preload' "must be a number"
+refused 8443 '1; preload' localhost "must be a number"
+for wrong_host in 'evil.example;return' '-bad' 'bad.' 'a..b'; do
+    refused 8443 0 "$wrong_host" "must be a host name"
+done
 echo "ok: HSTS when asked for, no :443 in the redirect, wrong settings are refused"
 
 cp "$work/pair/cert.pem" "$work/half/"

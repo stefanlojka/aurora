@@ -105,3 +105,19 @@ def test_the_web_server_and_prometheus_check_that_it_is_the_real_api():
     assert (jobs["aurora-api"]["scheme"], jobs["aurora-api"]["tls_config"]) == ("https", {"ca_file": "/certs/ca.pem"})
     for name in ("web", "prometheus"):
         assert mounts(name)["certs-public"].startswith("certs-public:/certs:ro")
+
+
+def test_http_redirect_uses_configured_public_host_not_request_host():
+    script = (ROOT / "infrastructure/docker/nginx/40-aurora-tls.sh").read_text()
+    assert "return 308 https://$public_host$shown\\$request_uri;" in script
+    assert "return 308 https://\\$host" not in script
+    assert "return 421" in script
+    assert SERVICES["web"]["environment"]["AURORA_PUBLIC_HOST"] == "${AURORA_PUBLIC_HOST:-localhost}"
+
+
+def test_restore_does_not_pipe_sql_through_psql_or_untar_unvalidated_on_host():
+    script = (ROOT / "scripts/restore.sh").read_text()
+    assert "workers.backup.extract" in script
+    assert "| tar -x" not in script
+    assert "pg_restore --no-owner --no-privileges --exit-on-error --single-transaction" in script
+    assert "pg_restore --no-owner --no-privileges --file -" not in script

@@ -110,8 +110,8 @@ API_GRANTS: Grants = {
                   "updated_at)"),
     # SELECT is for the WHERE of the DELETE.
     "pending_uploads": ("SELECT", "INSERT", "DELETE"),
-    # `routing` to remove a deleted document's texts from it.
-    "processing_runs": ("SELECT", "INSERT", "UPDATE (status, routing)"),
+    # `routing` and `error` to remove a deleted document's texts from them.
+    "processing_runs": ("SELECT", "INSERT", "UPDATE (status, routing, error)"),
     "stage_executions": ("SELECT", "INSERT"),
     # DELETE removes a deleted document's content.
     "document_pages": ("SELECT", "DELETE"),

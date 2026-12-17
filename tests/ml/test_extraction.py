@@ -107,6 +107,25 @@ def test_iban_is_not_joined_with_the_next_line():
     assert text[iban.span_start:iban.span_end] == "SE45 5000 0000 0583 9825 7466"
 
 
+def test_norwegian_15_char_iban_is_extracted():
+    text = "Invoice Total: NOK 1 200.00\nIBAN: NO93 8601 1117 947\n"
+    (iban,) = [e for e in RuleBasedExtractor().extract("invoice", [text], [None]) if e.name == "iban"]
+    assert iban.value == "NO9386011117947"
+
+
+@pytest.mark.parametrize("line", ["Total: - 500.00", "Total: ( 500.00 )"])
+def test_spaced_negative_or_bracketed_amounts_are_flagged_unclear(line):
+    (total,) = [e for e in RuleBasedExtractor().extract("invoice", [line], [None]) if e.name == "total_amount"]
+    assert "amount_unclear" in total.review_hints
+
+
+def test_subtotal_check_uses_last_subtotal_before_total():
+    text = "Subtotal: 100.00\nSubtotal: 500.00\nTotal: 600.00\n"
+    (total,) = [e for e in RuleBasedExtractor().extract("invoice", [text], [None]) if e.name == "total_amount"]
+    assert total.value == "600.00"
+    assert "total_far_from_subtotal" not in total.review_hints
+
+
 def test_extraction_carries_provenance():
     doc = next(d for d in generate_corpus(40, 3, allow_holdout=False, noise_share=0) if d.label == "invoice")
     result = {e.name: e for e in RuleBasedExtractor().extract("invoice", doc.pages, [None] * len(doc.pages))}
@@ -1179,3 +1198,19 @@ def test_an_unlabelled_guess_gives_way_to_the_payee():
     guess = "Lindqvist Partners Media LLC\n"
     guessed = _vendor((guess + text, [(s + len(guess), e + len(guess), b) for s, e, b in boxes]))
     assert guessed.value == "KQZX"
+
+
+def test_extraction_regexes_resist_unicode_whitespace_redos():
+    import time
+
+    from ml.extraction import parties
+
+    evil_party = "Party A: A" + "\u2003" * 10_000 + "!"
+    evil_from = "from: a" + "\u2003" * 10_000 + "!"
+    evil_behalf = "on behalf of a" + "\u2003" * 10_000 + "!"
+
+    started = time.perf_counter()
+    parties.find_labelled(evil_party)
+    parties.find_parties("This agreement is made between A" + "\u2003" * 10_000 + "!")
+    RuleBasedExtractor().extract("correspondence", [evil_from, evil_behalf], [None, None])
+    assert time.perf_counter() - started < 0.25

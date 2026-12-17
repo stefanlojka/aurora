@@ -51,8 +51,8 @@ MONEY_PATTERN = (
 )
 MONEY_RE = re.compile(MONEY_PATTERN)
 # Groups are separated by single spaces only: a newline must never join an IBAN
-# with the start of the next line.
-IBAN_BODY = r"[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,4})?"
+# with the start of the next line. Allows 15-char IBANs (e.g. Norway) up to ISO 13616's 34 chars.
+IBAN_BODY = r"[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?"
 IBAN_RE = re.compile(rf"\b({IBAN_BODY})\b")
 
 
@@ -147,7 +147,8 @@ def parse_currency(raw: str | None) -> str | None:
 
 def normalize_iban(raw: str) -> tuple[str | None, float]:
     iban = re.sub(r"\s", "", raw).upper()
-    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{10,30}", iban):
+    # ISO 13616: 2-letter country + 2 check digits + 11..30 BBAN chars (15..34 total).
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", iban):
         return None, 0.0
     digits = "".join(str(int(c, 36)) for c in iban[4:] + iban[:4])
     # An invalid checksum is still extracted faithfully; validation rules flag it.

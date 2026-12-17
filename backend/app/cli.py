@@ -162,13 +162,15 @@ def export_feedback(args: argparse.Namespace) -> int:
     from app.workflows import queries
 
     out = Path(args.output)
-    with session_scope() as session:
-        examples = queries.feedback_examples(session)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w") as fh:
-        for ex in examples:
+    count = 0
+    # Feedback JSONL contains document text (personal data): restrict permissions to owner only.
+    fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh, session_scope() as session:
+        for ex in queries.iter_feedback_examples(session):
             fh.write(json.dumps(ex) + "\n")
-    print(f"exported {len(examples)} reviewed examples to {out}")
+            count += 1
+    print(f"exported {count} reviewed examples to {out}")
     return 0
 
 

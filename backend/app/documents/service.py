@@ -137,7 +137,7 @@ def create_document(
         "document",
         document.id,
         details={
-            "filename": validated.filename,
+            # The filename can hold personal data, and audit_events is append-only.
             "content_type": validated.content_type,
             "size_bytes": validated.size_bytes,
             "sha256": validated.sha256,
@@ -209,14 +209,17 @@ def purge_document(
     Derived database rows (pages with OCR text, predictions, fields) are removed
     by the caller's module (workflows) before this is called.
     """
-    removed_originals = storage.delete_prefix(
-        storage.buckets.originals, derived_prefix(str(document.id))
-    )
+    # Delete derived artifacts before the immutable original so a failure on derived leaves the
+    # original intact and the transaction rolls back cleanly.
     removed_derived = storage.delete_prefix(
         storage.buckets.derived, derived_prefix(str(document.id))
     )
+    removed_originals = storage.delete_prefix(
+        storage.buckets.originals, derived_prefix(str(document.id))
+    )
     document.deleted_at = utcnow()
     document.filename = "[deleted]"
+    document.failure_reason = None
     audit.record(
         session,
         actor,

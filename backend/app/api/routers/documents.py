@@ -7,7 +7,14 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, Path, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_principal, download_turn, get_db, settings_dep, storage_dep
+from app.api.deps import (
+    current_principal,
+    download_turn,
+    get_db,
+    settings_dep,
+    storage_dep,
+    storage_turn,
+)
 from app.api.schemas import (
     MAX_INTEGER,
     MAX_OFFSET,
@@ -42,6 +49,7 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 def upload_document(
     file: UploadFile = File(...),
     access_group: str | None = Form(default=None),
+    _turn: None = Depends(storage_turn),
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
     storage: ObjectStorage = Depends(storage_dep),
@@ -245,6 +253,7 @@ def reprocess(
 def delete_document(
     document_id: uuid.UUID,
     body: DeleteRequest,
+    _turn: None = Depends(storage_turn),
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
     storage: ObjectStorage = Depends(storage_dep),
@@ -253,5 +262,8 @@ def delete_document(
 
     A POST, because the reason is free text: in the address, it would end up in web server logs.
     """
-    removed = retention.delete_document(session, storage, principal, document_id, body.reason)
+    try:
+        removed = retention.delete_document(session, storage, principal, document_id, body.reason)
+    except StorageError as exc:
+        raise documents.StorageUnavailable("Document storage is temporarily unavailable") from exc
     return {"deleted": True, "objects_removed": removed}

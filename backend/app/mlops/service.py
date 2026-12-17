@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
@@ -53,25 +54,26 @@ def register_package(
     The registry only reads the metadata and stores bytes; it does not import the
     ML library, keeping the business application independent of it.
     """
-    metadata = json.loads((package_dir / "metadata.json").read_text())
+    metadata_bytes = (package_dir / "metadata.json").read_bytes()
+    metadata = json.loads(metadata_bytes)
+    metadata_digest = hashlib.sha256(metadata_bytes).hexdigest()
     artifact = (package_dir / "model.joblib").read_bytes()
     digest = hashlib.sha256(artifact).hexdigest()
     name, version = metadata["name"], metadata["version"]
+
+    def _check_existing(existing: ModelVersion) -> ModelVersion:
+        if existing.artifact_sha256 != digest or (
+            existing.metadata_sha256 is not None and existing.metadata_sha256 != metadata_digest
+        ):
+            raise Conflict(f"{name}:{version} is already registered with different content")
+        return existing
+
     existing = session.scalar(
         select(ModelVersion).where(ModelVersion.name == name, ModelVersion.version == version)
     )
     if existing:
-        if existing.artifact_sha256 != digest:
-            raise Conflict(f"{name}:{version} is already registered with different content")
-        return existing
+        return _check_existing(existing)
     prefix = f"{name}/{version}"
-    storage.put(storage.buckets.models, f"{prefix}/model.joblib", artifact, immutable=False)
-    storage.put(
-        storage.buckets.models,
-        f"{prefix}/metadata.json",
-        (package_dir / "metadata.json").read_bytes(),
-        "application/json",
-    )
     report = package_dir / "evaluation_report.md"
     mv = ModelVersion(
         name=name,
@@ -80,6 +82,7 @@ def register_package(
         algorithm=metadata["algorithm"],
         artifact_key=f"{prefix}/model.joblib",
         artifact_sha256=digest,
+        metadata_sha256=metadata_digest,
         dataset_version=metadata["dataset_version"],
         metrics=metadata.get("metrics", {}),
         thresholds=metadata.get("thresholds", {}),
@@ -87,15 +90,28 @@ def register_package(
         report_markdown=report.read_text() if report.exists() else None,
         training_run_id=metadata.get("mlflow_run_id"),
     )
-    session.add(mv)
-    session.flush()
+    # Claim (name, version) in the database before writing to storage so a concurrent
+    # registration with different bytes cannot overwrite the winning version's objects.
+    try:
+        with session.begin_nested():
+            session.add(mv)
+            session.flush()
+    except IntegrityError as exc:
+        winner = session.scalar(
+            select(ModelVersion).where(ModelVersion.name == name, ModelVersion.version == version)
+        )
+        if winner:
+            return _check_existing(winner)
+        raise Conflict(f"{name}:{version} could not be registered") from exc
+    storage.put(storage.buckets.models, f"{prefix}/model.joblib", artifact, immutable=False)
+    storage.put(storage.buckets.models, f"{prefix}/metadata.json", metadata_bytes, "application/json")
     audit.record(
         session,
         actor,
         "model.registered",
         "model_version",
         mv.id,
-        details={"name": name, "version": version, "sha256": digest},
+        details={"name": name, "version": version, "sha256": digest, "metadata_sha256": metadata_digest},
     )
     return mv
 

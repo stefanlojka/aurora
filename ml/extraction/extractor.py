@@ -458,12 +458,12 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             R(rf"^[^\S\n]*(?P<v>{D})[^\S\n]*$", 0.85, re.IGNORECASE | re.MULTILINE),
         )),
         FieldDef("sender", "org", (
-            R(r"^[^\S\n]*from\s*:\s*(?P<v>[^\n]+?)[^\S\n]*$", 0.95, re.IGNORECASE | re.MULTILINE),
+            R(r"^[^\S\n]*from\s*:\s*(?P<v>[^\n]*\S)[^\S\n]*$", 0.95, re.IGNORECASE | re.MULTILINE),
             R(r"^(?P<v>[^\n]*\S)\s+informs:[^\S\n]*$", 0.9, re.MULTILINE),
-            R(r"on behalf of\s+(?P<v>[^\n]+?)[^\S\n]*$", 0.88, re.IGNORECASE | re.MULTILINE),
+            R(r"on behalf of\s+(?P<v>[^\n]*\S)[^\S\n]*$", 0.88, re.IGNORECASE | re.MULTILINE),
         )),
         FieldDef("subject", "text", (
-            R(r"^[^\S\n]*(?:subject|re|regarding)\s*:\s*(?P<v>[^\n]{3,120}?)[^\S\n]*$", 0.95,
+            R(r"^[^\S\n]*(?:subject|re|regarding)\s*:\s*(?P<v>[^\n]{2,119}\S)[^\S\n]*$", 0.95,
               re.IGNORECASE | re.MULTILINE),
         )),
     ),
@@ -516,17 +516,17 @@ Words = list[tuple[int, int, float | None]]
 
 
 _MARK = rf"(?:{'|'.join(p.CURRENCY_CODES)}|€|\$|£|kr)"
-_MINUS_BEFORE = re.compile(rf"[-−](?:{_MARK}[ \t]?)?$", re.IGNORECASE)
+_MINUS_BEFORE = re.compile(rf"[-−][ \t]*(?:{_MARK}[ \t]*)?$", re.IGNORECASE)
 _MINUS_AFTER = re.compile(rf"(?:[ \t]?{_MARK})?[-−](?!\w)", re.IGNORECASE)
-_BRACKET_BEFORE = re.compile(rf"\((?:{_MARK}[ \t]?)?$", re.IGNORECASE)
-_BRACKET_AFTER = re.compile(rf"(?:[ \t]?{_MARK})?\)", re.IGNORECASE)
+_BRACKET_BEFORE = re.compile(rf"\([ \t]*(?:{_MARK}[ \t]*)?$", re.IGNORECASE)
+_BRACKET_AFTER = re.compile(rf"(?:[ \t]*{_MARK})?[ \t]*\)", re.IGNORECASE)
 
 
 def _whole_amount(text: str, start: int, end: int) -> tuple[int, bool]:
     """Where the amount at start:end really ends, and whether it can be read as it is printed."""
     if re.match(r"[.,]\d(?!\d)", text[end:end + 3]) and not re.search(r"[.,]\d\d$", text[start:end]):
         return end + 2, False  # "100.5"
-    before, after = text[max(0, start - 6):start], text[end:end + 6]
+    before, after = text[max(0, start - 8):start], text[end:end + 8]
     unclear = (re.match(r"[.,]\d", after) or _MINUS_BEFORE.search(before) or _MINUS_AFTER.match(after)
                or (_BRACKET_BEFORE.search(before) and _BRACKET_AFTER.match(after)))
     return end, not unclear
@@ -582,8 +582,9 @@ def _checked_vendor(e: Extraction, pages: list[str]) -> Extraction:
     return e
 
 
-def _far_from_subtotal(total: str, text: str) -> bool:
-    m = _SUBTOTAL_RE.search(text)
+def _far_from_subtotal(total: str, text: str, before_pos: int | None = None) -> bool:
+    matches = list(_SUBTOTAL_RE.finditer(text[:before_pos] if before_pos is not None else text))
+    m = matches[-1] if matches else None
     subtotal = p.parse_amount(m.group("v"))[0] if m else None
     if not subtotal or float(subtotal) <= 0:
         return False
@@ -733,7 +734,7 @@ class RuleBasedExtractor:
                 if (re.search(rf"(?:{_SYMBOL})[ \t]*$", text[max(0, total.span_start - 3):total.span_start])
                         and re.match(rf"[ \t]*{_CODE}", text[total.span_end:])):
                     total.review_hints = (*total.review_hints, CURRENCY_MARKS_DOUBLED)
-                if _far_from_subtotal(total.value, text):
+                if _far_from_subtotal(total.value, text, total.span_start):
                     total.review_hints = (*total.review_hints, TOTAL_FAR_FROM_SUBTOTAL)
             results["currency"] = self._currency(pages, confs, total)
             if page_boxes:

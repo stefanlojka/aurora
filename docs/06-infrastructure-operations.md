@@ -74,7 +74,7 @@ The operations guide is in [operations/runbook.md](operations/runbook.md). It co
   - a one-shot `init` job (migrations, buckets, demo users, bootstrap models)
   - optionally `mlflow` (`--profile mlops`)
 
-  PostgreSQL, MinIO, the API, the workers and the backup service have compose health checks, and `make up` waits for them. Workers are also monitored through heartbeat metrics and the `AuroraWorkerHeartbeatStale` alert instead.
+  PostgreSQL, MinIO, the API, the workers and the backup service have compose health checks, and `make up` waits for them. Workers are also monitored through heartbeat metrics and the `AuroraWorkerHeartbeatStale` alert.
 - **Web app delivery.** nginx compresses the scripts, but not the API's answers (the size of a compressed answer can give away parts of its content). Each page's code is a separate file whose name changes with its content. A browser tab opened before an update may ask for a file that no longer exists; the page then says so and offers to load again.
 - **Configuration (§2).**
   - `.env.example` holds placeholders only, and `make env` generates random secrets.
@@ -83,7 +83,7 @@ The operations guide is in [operations/runbook.md](operations/runbook.md). It co
 - **Observability (§3).**
   - Every metric listed is exported: see the runbook's metric table.
   - A Grafana dashboard is provisioned.
-  - Nine Prometheus alert rules are defined. Grafana emails them once a mail server is set in `.env` ([runbook](operations/runbook.md#alert-emails)); nothing outside the host notices when the host itself stops.
+  - Twelve Prometheus alert rules are defined. Grafana emails them once a mail server is set in `.env` ([runbook](operations/runbook.md#alert-emails)); `scripts/watch-host.sh` monitors Docker, Web, Prometheus and Grafana from the host, while nothing outside the host notices when the host itself stops.
 - **Reliability (§4)** is covered by [ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md):
   - leases, fencing, bounded backoff, a dead-letter state with reprocessing, a reconciler, and live/ready endpoints;
   - jobs are enqueued in the same transaction as the state that makes them ready, so none is lost between a commit and a message ([ADR 0015](adr/0015-postgresql-job-queue.md));

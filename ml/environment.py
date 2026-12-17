@@ -20,6 +20,8 @@ ML_LIBRARIES = {
     "scipy": "scipy",
     "joblib": "joblib",
 }
+# Packages before 1.1.0 recorded scikit-learn and numpy only; both must always be present.
+REQUIRED_LIBRARIES = ("scikit_learn", "numpy")
 
 
 def _installed(distribution: str) -> str | None:
@@ -40,14 +42,19 @@ def current() -> dict[str, str | None]:
 def mismatches(recorded: dict) -> list[str]:
     """Differences between a package's recorded ML library versions and the installed ones.
 
-    Only libraries the package recorded are compared (packages before 1.1.0 recorded
-    scikit-learn and numpy only). Python and platform are informational: a patch release of
-    Python does not change how these pickles load.
+    scikit-learn and numpy must always be recorded (packages before 1.1.0 recorded those two
+    only); scipy and joblib are checked whenever recorded. Python and platform are
+    informational: a patch release of Python does not change how these pickles load.
     """
     problems = []
     for key, dist in ML_LIBRARIES.items():
         wanted = recorded.get(key)
-        if wanted is None:
+        if wanted is None or wanted == "":
+            if key in REQUIRED_LIBRARIES:
+                problems.append(f"{dist} version not recorded")
+            continue
+        if not isinstance(wanted, str):
+            problems.append(f"{dist} recorded version is invalid")
             continue
         have = _installed(dist)
         if have != wanted:

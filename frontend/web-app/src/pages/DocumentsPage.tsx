@@ -77,7 +77,11 @@ function UploadPanel() {
                 <input
                     ref={input} type="file" hidden multiple data-testid="upload-input"
                     accept="application/pdf,image/png,image/jpeg,image/tiff"
-                    onChange={(e) => { upload.mutate(Array.from(e.target.files ?? [])); e.target.value = ""; }}
+                    onChange={(e) => {
+                        const files = Array.from(e.target.files ?? []);
+                        if (files.length) upload.mutate(files);
+                        e.target.value = "";
+                    }}
                 />
             </Box>
             {messages.map((m, i) => (

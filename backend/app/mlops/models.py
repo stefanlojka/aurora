@@ -28,6 +28,7 @@ class ModelVersion(TimestampMixin, Base):
     algorithm: Mapped[str] = mapped_column(String(200), nullable=False)
     artifact_key: Mapped[str] = mapped_column(String(300), nullable=False)
     artifact_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    metadata_sha256: Mapped[str | None] = mapped_column(String(64))
     dataset_version: Mapped[str] = mapped_column(String(100), nullable=False)
     metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     thresholds: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)

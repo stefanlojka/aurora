@@ -50,6 +50,7 @@ def create_app() -> FastAPI:
     settings.check_sign_in()  # the API signs and checks tokens: refuse to start without a secret
     configure_logging(settings.service_name, settings.log_level)
 
+    expose_docs = settings.profile != "production"
     app = FastAPI(
         title="AURORA API",
         version="1.0.0",
@@ -57,18 +58,19 @@ def create_app() -> FastAPI:
             "Enterprise AI document processing: ingestion, OCR, classification, extraction, "
             "validation, human review and an integration API for approved results."
         ),
-        openapi_url=f"{API_PREFIX}/openapi.json",
+        openapi_url=f"{API_PREFIX}/openapi.json" if expose_docs else None,
         docs_url=None,  # below
         redoc_url=None,
     )
 
-    @app.get(f"{API_PREFIX}/docs", include_in_schema=False)
-    def docs() -> HTMLResponse:
-        page = get_swagger_ui_html(
-            openapi_url="", title=app.title, swagger_favicon_url="data:,",
-            swagger_ui_parameters={"spec": app.openapi(), "supportedSubmitMethods": []})
-        page.headers["Content-Security-Policy"] = DOCS_POLICY
-        return page
+    if expose_docs:
+        @app.get(f"{API_PREFIX}/docs", include_in_schema=False)
+        def docs() -> HTMLResponse:
+            page = get_swagger_ui_html(
+                openapi_url="", title=app.title, swagger_favicon_url="data:,",
+                swagger_ui_parameters={"spec": app.openapi(), "supportedSubmitMethods": []})
+            page.headers["Content-Security-Policy"] = DOCS_POLICY
+            return page
 
     @app.middleware("http")
     async def observe(request: Request, call_next):
@@ -86,6 +88,7 @@ def create_app() -> FastAPI:
                 response = await unhandled(request, exc)
             status = response.status_code
             response.headers["X-Request-ID"] = rid
+            response.headers.setdefault("Cache-Control", "no-store")
             response.headers.setdefault("X-Content-Type-Options", "nosniff")
             response.headers.setdefault("Referrer-Policy", "no-referrer")
             response.headers.setdefault("X-Frame-Options", "DENY")

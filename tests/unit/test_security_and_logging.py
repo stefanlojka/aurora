@@ -107,9 +107,15 @@ def test_strict_profiles_reject_unreplaced_example_placeholders():
 
 
 def test_masking_of_personal_data():
-    text = "mail nora@example.org iban SE45 5000 0000 0583 9825 7466 id 19800101-1234 Bearer abc.def"
+    text = (
+        "mail nora@example.org iban SE45 5000 0000 0583 9825 7466 id 19800101-1234 "
+        "Bearer abc+def/123= Basic dXNlcjpwYXNz key ak_deadbeef.secret_token_99"
+    )
     masked = mask(text)
-    for secret in ("nora@example.org", "5000 0000", "19800101-1234", "abc.def"):
+    for secret in (
+        "nora@example.org", "5000 0000", "19800101-1234",
+        "abc+def/123=", "dXNlcjpwYXNz", "ak_deadbeef.secret_token_99",
+    ):
         assert secret not in masked
 
 

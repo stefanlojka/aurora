@@ -7,8 +7,8 @@ import uuid
 from collections.abc import Callable
 from datetime import timedelta
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import exists, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.audit.service import SYSTEM
 from app.core.config import Settings
@@ -33,8 +33,20 @@ def reconcile(session: Session, settings: Settings) -> dict[str, int]:
     """
     now = utcnow()
     expired = [StageExecution.status == "running", StageExecution.locked_until < now]
-    left_out = [StageExecution.status == "pending", StageExecution.available_at.is_(None),
-                StageExecution.updated_at < now - timedelta(minutes=settings.stuck_run_minutes)]
+    ocr_stage = aliased(StageExecution)
+    ocr_done = exists(
+        select(1).where(
+            ocr_stage.run_id == StageExecution.run_id,
+            ocr_stage.stage == "ocr",
+            ocr_stage.status == "succeeded",
+        )
+    )
+    left_out = [
+        StageExecution.status == "pending",
+        StageExecution.available_at.is_(None),
+        StageExecution.updated_at < now - timedelta(minutes=settings.stuck_run_minutes),
+        or_(StageExecution.stage != "inference", ocr_done),
+    ]
     counts = {"expired_leases": 0, "stale_pending": 0, "failed": 0, "errors": 0}
     for conditions, recover in ((expired, _end_attempt), (left_out, _queue_again)):
         ids = session.scalars(

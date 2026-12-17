@@ -89,3 +89,17 @@ def test_a_server_that_is_down_keeps_its_last_value_and_is_asked_again_soon(monk
 
 def test_one_that_never_answered_is_left_out():
     assert CertificateEnds().read(["https://127.0.0.1:1", "file:///missing/ca.pem"]) == {}
+
+
+def test_portless_and_duplicate_host_addresses_are_handled_safely(monkeypatch):
+    seen = []
+
+    def fake_read(address: str) -> float:
+        seen.append(address)
+        return 100.0 if "8443" in address else 200.0
+
+    # Unsupported scheme raises ValueError (caught by CertificateEnds.read, never crashes /metrics).
+    assert CertificateEnds().read(["http://example.com"]) == {}
+    monkeypatch.setattr(certificates, "read_end", fake_read)
+    ends = CertificateEnds().read(["https://localhost:8443", "https://localhost:9000"])
+    assert ends == {"localhost:8443": 100.0, "localhost:9000": 200.0}

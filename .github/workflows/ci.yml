@@ -142,6 +142,7 @@ jobs:
           cache-dependency-path: frontend/web-app/package-lock.json
       - run: npm ci
       - run: npm run build
+      - run: npm run build:demo
       - run: npm run typecheck  # includes the screen tests
       - name: System packages only from Ubuntu's own sources
         run: |
@@ -189,10 +190,13 @@ jobs:
           docker run --rm -v "$PWD/scripts:/check:ro" --entrypoint python aurora/worker-ocr:ci -I /check/check_ocr_engine.py
           # The default AURORA_OCR_LANGUAGE is eng+swe; osd finds turned pages (ADR 0004).
           docker run --rm --entrypoint sh aurora/worker-ocr:ci -c "tesseract --list-langs | grep -x eng && tesseract --list-langs | grep -x swe && tesseract --list-langs | grep -x osd"
-      - name: Web serves HTTP, or HTTPS when given a certificate (read-only, no capabilities)
+      - name: Web serves HTTPS only (read-only, no capabilities)
         run: ./scripts/check-web-tls.sh aurora/web:ci
-      - name: Scan the images for fixable HIGH and CRITICAL vulnerabilities (Trivy, pinned by digest)
-        run: ./scripts/scan-images.sh aurora/api:ci aurora/worker-ocr:ci aurora/worker-inference:ci aurora/ops:ci aurora/web:ci aurora/backup:ci aurora/mlflow:ci
+      - name: Scan custom and third-party images for fixable HIGH and CRITICAL vulnerabilities (Trivy, pinned by digest)
+        run: |
+          third_party=$(grep -E '^\s+image:\s+\S+@sha256:' docker-compose.yml | awk '{print $2}' | sort -u)
+          for img in $third_party; do docker pull "$img"; done
+          ./scripts/scan-images.sh aurora/api:ci aurora/worker-ocr:ci aurora/worker-inference:ci aurora/ops:ci aurora/web:ci aurora/backup:ci aurora/mlflow:ci $third_party
 
   e2e:
     name: End-to-end (docker compose stack + Playwright)

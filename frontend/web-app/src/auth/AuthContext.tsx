@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, setUnauthorizedHandler, tokenStore } from "../api/client";
 import type { Me } from "../api/types";
@@ -33,14 +33,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [error, setError] = useState<unknown>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const queryClient = useQueryClient();
+    const restoreSeq = useRef(0);
 
     // Forget the session in this tab (the server already refused the token).
     const clearSession = useCallback(() => {
+        restoreSeq.current += 1;
         tokenStore.clear();
         otherTabs.forget();
         returnTo.clear();
         setMe(null);
         setError(null);
+        setLoading(false);
         // Everything the user has seen goes. The sign-in page may be waiting for its own question.
         queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SIGN_IN_OPTIONS });
         queryClient.getMutationCache().clear();
@@ -88,14 +91,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // A refused token (401) reaches the handler above. Any other failure says nothing about the
     // session, so it is kept.
     const restore = useCallback(() => {
-        if (!tokenStore.get()) return;
+        const token = tokenStore.get();
+        if (!token) return;
+        const seq = ++restoreSeq.current;
         setLoading(true);
         setError(null);
         api
             .get<Me>("/auth/me")
-            .then((user) => { if (otherTabs.signedOut(user.id)) endSession(); else setMe(user); })
-            .catch((err) => { if (tokenStore.get()) setError(err); })
-            .finally(() => setLoading(false));
+            .then((user) => {
+                if (restoreSeq.current !== seq || tokenStore.get() !== token) return;
+                if (otherTabs.signedOut(user.id)) endSession();
+                else setMe(user);
+            })
+            .catch((err) => {
+                if (restoreSeq.current !== seq || tokenStore.get() !== token) return;
+                setError(err);
+            })
+            .finally(() => {
+                if (restoreSeq.current === seq) setLoading(false);
+            });
     }, [endSession]);
 
     useEffect(() => {

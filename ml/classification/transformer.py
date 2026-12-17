@@ -154,7 +154,12 @@ def fine_tune(model_dir: Path, texts: Sequence[str], labels: Sequence[str],
     index = {c: i for i, c in enumerate(names)}
     tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
     model = AutoModelForSequenceClassification.from_pretrained(
-        model_dir, local_files_only=True, id2label=dict(enumerate(names)), label2id=index)
+        model_dir,
+        local_files_only=True,
+        use_safetensors=True,
+        id2label=dict(enumerate(names)),
+        label2id=index,
+    )
     prepared = [prepare(t) for t in texts]
     y = torch.tensor([index[label] for label in labels])
 

@@ -96,6 +96,7 @@ def delete_document(
     for run in runs:
         if run.status in {"queued", "running"}:
             run.status = "superseded"
+        run.error = None
         if run.routing:
             # The reasons' messages can too: what a second reading found, for example. The
             # decision stays for the statistics.

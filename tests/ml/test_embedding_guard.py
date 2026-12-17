@@ -75,3 +75,11 @@ def test_the_cache_is_kept_for_the_next_run(tmp_path):
     novelty_guard.CachedEmbedder(Embedder(), tmp_path).embed(["a", "b"])
     assert len(novelty_guard.CachedEmbedder(None, tmp_path).embed(["a", "b"])) == 2
     assert len(list(tmp_path.iterdir())) == 1
+
+
+def test_per_type_guard_fails_closed_for_type_without_references():
+    refs = _unit([1, 0, 0], [0, 1, 0])
+    g = NoveltyGuard.fit(refs, ["invoice", "contract"], _unit([1, 0, 0], [0, 0, 1]),
+                         ["invoice", "application"])
+    assert "application" not in g.cutoffs["per-type"]
+    assert not g.passes(_unit([0, 0, 1]), ["application"], "per-type")[0]

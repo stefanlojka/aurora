@@ -77,7 +77,7 @@ def select_field_threshold(records) -> dict:
               for _, t, p, c in records if p is not None and c is not None]
     conf = np.array([c for c, _ in scored])
     correct = np.array([ok for _, ok in scored], dtype=float)
-    return M.select_threshold(conf, correct, FIELD_TARGET_PRECISION, default=0.9)
+    return M.select_threshold(conf, correct, FIELD_TARGET_PRECISION)
 
 
 def field_threshold_effect(records, threshold: float) -> dict:

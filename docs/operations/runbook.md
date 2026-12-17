@@ -116,10 +116,10 @@ AURORA is served only over HTTPS, at https://localhost:8443. Port 8080 sends bro
 
   `make up` leaves the file there. The CA can vouch only for AURORA's servers and `localhost`, not for any website. `make reset` and a new installation make a new CA: trust that one then, and delete the old one. To undo it, delete "AURORA internal CA" in the program Keychain Access. Firefox has a list of its own (Settings → Certificates).
 - **Programs** need the same file: `curl --cacert artifacts/internal-ca.pem https://localhost:8443/api/v1/…`.
-- **Shared deployment:** put a certificate from a CA your users trust, with its chain, in `infrastructure/tls/cert.pem`, and its key in `key.pem` (the directory is git-ignored), then `docker compose restart web`. It replaces the one above. nginx runs as uid 101 in the container, so the key must be readable by that user: `chown 101 key.pem && chmod 600 key.pem`. With only one of the two files the web server refuses to start. Set `AURORA_HTTPS_PORT` if the published port isn't 8443; the redirect uses it.
+- **Shared deployment:** put a certificate from a CA your users trust, with its chain, in `infrastructure/tls/cert.pem`, and its key in `key.pem` (the directory is git-ignored), then `docker compose restart web`. It replaces the one above. nginx runs as uid 101 in the container, so the key must be readable by that user: `chown 101 key.pem && chmod 600 key.pem`. With only one of the two files the web server refuses to start. Set `AURORA_PUBLIC_HOST` (default `localhost`) and `AURORA_HTTPS_PORT` (default `8443`); the port-8080 redirect uses only the configured host and port, and refuses unknown `Host` headers with `421`.
 - TLS 1.2 and 1.3 only, with forward secrecy. No HSTS by default: on `localhost` it would apply to every local port. For a host name of its own, set `AURORA_HSTS_SECONDS` in `.env`, first to a small number such as 300: browsers refuse plain HTTP for that name until the time is over, and you can't take it back.
 - `scripts/check-web-tls.sh` checks all this, the headers and the limit on sign-ins against the image (CI runs it).
-- **The API's documentation** (`/api/v1/docs`) loads its scripts from a public website, as before, so it needs the internet. It is now at the same address as the app, so the browser keeps it apart: it can't read the app's sign-in, and can't send requests ("Try it out" is gone).
+- **The API's documentation** (`/api/v1/docs` and `/api/v1/openapi.json`) is disabled when `AURORA_PROFILE=production`. In non-production profiles `/api/v1/docs` loads its scripts from a public website and runs in a sandboxed origin, so it can't read the app's sign-in and can't send requests ("Try it out" is gone). API responses set `Cache-Control: no-store`.
 - **Not covered:** an API that a developer starts on their own machine with `uvicorn --reload` speaks HTTP, on `localhost` only.
 
 ## Encryption between the services
@@ -231,7 +231,7 @@ The alerts live in Prometheus only; a new one is emailed without further setup. 
 
 ### The host watch
 
-`scripts/watch-host.sh` runs outside Docker, as a cron job. It checks that Docker, Prometheus and Grafana answer, sends an email when one has failed twice in a row, and another when all answer again. It uses the settings of the [alert emails](#alert-emails); without them it only logs. What it can't catch is in [its plan](host-watch.md#what-it-does-not-catch).
+`scripts/watch-host.sh` runs outside Docker, as a cron job. It checks that Docker, Web (`https://127.0.0.1:${AURORA_HTTPS_PORT:-8443}/`), Prometheus and Grafana answer, sends an email when one has failed twice in a row, and another when all answer again. It uses the settings of the [alert emails](#alert-emails); without them it only logs. What it can't catch is in [its plan](host-watch.md#what-it-does-not-catch).
 
 `make watch-host` checks once, by hand. To run it every 5 minutes:
 
@@ -319,9 +319,9 @@ The files are copied after the database. One written in between has no database 
 
 **Restore** proceeds as follows:
 
-1. Decrypt the backup into a private folder inside `backups/`, then verify the checksums. With a wrong key or a damaged file it ends here, before anything is stopped. The readable copy is removed at the end; only if the computer stops in the middle, delete `backups/.restore.*` by hand.
+1. Decrypt and extract the backup inside the hardened `backup` container (`workers.backup.extract`, validating every tar entry before writing and rejecting links, path traversal and unexpected files) into a private folder inside `backups/`, then verify `SHA256SUMS`. With a wrong key or a damaged file it ends here, before anything is stopped. The readable copy is removed at the end; only if the computer stops in the middle, delete `backups/.restore.*` by hand.
 2. Stop the application services and the backup service.
-3. Replace the whole database in one transaction. If anything fails, for example because the backup is cut off, the database stays as it was. A backup from before an update works too, and so does one of the unencrypted folders made until 2026-12-13.
+3. Restore the dump directly via `pg_restore --single-transaction` into a fresh staging database (never piping SQL through `psql`), then swap it into place once `pg_restore` succeeds. If anything fails, the staging database is dropped and the database stays as it was. A backup from before an update works too, and so does one of the unencrypted folders made until 2026-12-13.
 4. Copy every file of the backup back, then remove the objects that aren't in it.
 5. Restart the application services. This step runs even if an earlier step failed. `init` runs again first: it migrates an older backup and resets the rights of the services' database roles, which a backup doesn't contain.
 

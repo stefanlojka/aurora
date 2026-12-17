@@ -145,6 +145,16 @@ def test_tampered_artifact_is_not_loaded(session, storage, versions):
         ModelCache().get(mv, storage)
 
 
+def test_tampered_metadata_is_not_loaded(session, storage, versions):
+    from workers.inference.engine import ModelCache, ModelIntegrityError
+
+    mv = versions["1.0.0"]
+    assert mv.metadata_sha256 is not None
+    storage.put(storage.buckets.models, mv.metadata_key, b'{"environment": {}}', "application/json")
+    with pytest.raises(ModelIntegrityError, match="metadata hash mismatch"):
+        ModelCache().get(mv, storage)
+
+
 def _with_environment(session, storage, model_package, tmp_path, version, environment):
     pkg = _package(model_package, tmp_path, version, True)
     meta = json.loads((pkg / "metadata.json").read_text())
@@ -160,6 +170,7 @@ def _with_environment(session, storage, model_package, tmp_path, version, enviro
 
 @pytest.mark.parametrize("environment", [
     {"scikit_learn": "0.0.1", "numpy": "0.0.1"},  # trained under other library versions
+    {},  # empty environment dict must fail closed
     None,  # nothing recorded, so nothing can be checked
 ])
 def test_model_from_another_environment_is_not_loaded(session, storage, model_package, tmp_path,

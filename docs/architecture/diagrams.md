@@ -20,7 +20,7 @@ flowchart LR
     ops -- "Grafana / Prometheus" --> aurora
 ```
 
-There are no outbound calls to external services: no SaaS OCR and no hosted LLM ([ADR 0009](../adr/0009-self-hosted-inference.md)).
+There are no outbound calls for document processing: no SaaS OCR and no hosted LLM ([ADR 0009](../adr/0009-self-hosted-inference.md)). Optional OIDC sign-in (`api`) and optional SMTP alert emails (`grafana`) are the only runtime outbound connections.
 
 ## 2. Containers (C4 level 2)
 
@@ -49,8 +49,8 @@ flowchart TB
     bak -- pg_dump --> pg
     bak -- "read every object" --> minio
     bak -- "age, public key only" --> files
-    web -- "/api/*" --> api
-    erp -- "X-API-Key" --> api
+    web -- "/api/* (HTTPS)" --> api
+    erp -- "X-API-Key (HTTPS :8443)" --> web
     api -- "SQL; queues OCR in the upload's transaction" --> pg
     api -- "S3: put original, get page images" --> minio
     ocr -- "LISTEN, take a stage (SKIP LOCKED);<br/>short transactions: begin, complete, fail;<br/>queues inference on completion" --> pg
@@ -61,10 +61,11 @@ flowchart TB
     mnt -- "list + delete expired documents' files" --> minio
     init --> pg
     init --> minio
-    prom -- "scrape /metrics" --> api
+    prom -- "scrape /metrics (HTTPS)" --> api
     prom -- "scrape :9101" --> ocr
     prom -- "scrape :9102" --> inf
     prom -- "scrape :9103" --> mnt
+    prom -- "scrape :9104" --> bak
     graf --> prom
 ```
 
@@ -76,17 +77,19 @@ flowchart TB
 flowchart TB
     subgraph app[backend/app: modular monolith]
         apiL[api<br/>routers, schemas, auth dependencies, error envelope]
-        wf[workflows<br/>processing, review, retention, queries,<br/>states, validation, contracts]
+        wf[workflows<br/>processing, review, retention, queries,<br/>publishing, search_query, states, validation, contracts]
         mlops[mlops<br/>model registry, promotion, rollback]
         docs[documents<br/>file validation, storage keys, document service]
-        ident[identity<br/>users, API keys, JWT, roles, access groups]
+        ident[identity<br/>users, API keys, JWT, OIDC, roles, access groups]
         audit[audit<br/>append-only audit events]
-        core[core<br/>config, db, storage, queue, logging, metrics, errors]
+        core[core<br/>config, db, db_roles, storage, schedule, certificates, logging, metrics, errors]
     end
     subgraph w[workers]
+        wr[runner: spawn child pool + soft/hard limits]
         wo[ocr.tasks]
         wi[inference.tasks / engine]
         wm[maintenance.tasks]
+        wb[backup: create, extract, service]
         wc[common: run_stage, LeaseRenewer, error classification]
     end
     subgraph ml[ml: independent library]
@@ -112,14 +115,14 @@ The arrows are import directions, and CI enforces them with import-linter (`pypr
 
 - `ml` imports neither `app` nor `workers`.
 - `app` imports neither `workers` nor `ml`. The API never loads a model.
-- `workers.ocr` and `workers.inference` are independent of each other.
+- `workers.ocr`, `workers.inference`, `workers.maintenance` and `workers.backup` are mutually independent.
 - Inside `app`, layers only call downward: `api` → `workflows | mlops` → `documents` → `identity` → `audit` → `core`.
 
 Workers and the API share one contract module, `app/workflows/contracts.py` (Pydantic models for stage outputs), and one service for every state change during processing, `app/workflows/processing`.
 
 Inside `workflows`, three more contracts keep the parts separate ([how it was split](workflows-split.md)):
 
-- `processing | retention | queries` → `review` → `contracts | states | validation` → `schemas | models`. A new file fails CI until it is given a place. `processing` uses `review` only for automatic approval.
+- `processing | retention | queries` → `review` → `contracts | publishing | search_query | states | validation` → `schemas | models`. A new file fails CI until it is given a place. `processing` uses `review` only for automatic approval.
 - `retention` and `queries` don't import `review`.
 - Inside `processing`, `submission`, `results` and `recovery` build on `stages` and `routing`, not on each other.
 
@@ -218,14 +221,16 @@ erDiagram
 
     documents { uuid id; text access_group; text status; text sha256; text storage_key; uuid current_run_id }
     processing_runs { uuid id; int run_number; text trigger; text status; text pipeline_version; jsonb routing }
-    stage_executions { text stage; text status; int attempts; int max_attempts; timestamptz locked_until; timestamptz waiting_since; text last_error }
+    stage_executions { text stage; text status; int attempts; int max_attempts; timestamptz available_at; timestamptz locked_until; timestamptz waiting_since; text last_error }
     document_pages { int page_number; text method; float ocr_confidence; text image_key; tsvector search_vector }
     classification_predictions { text label; float confidence; jsonb probabilities; float threshold }
     extracted_fields { text name; text value; float confidence; int page_number; int span_start; int span_end; jsonb bboxes; text status; text final_value }
-    model_versions { text name; text version; text stage; text artifact_sha256; text dataset_version; jsonb metrics; jsonb quality_gates }
+    model_versions { text name; text version; text stage; text artifact_sha256; text metadata_sha256; text dataset_version; jsonb metrics; jsonb quality_gates }
     result_changes { bigint change; text kind; text reason; timestamptz changed_at }
     pending_uploads { uuid document_id; timestamptz created_at }
     ended_sessions { text token_id; timestamptz expires_at }
+    login_throttle { text scope; text key; int failures; timestamptz window_started_at; timestamptz locked_until }
+    scheduled_jobs { text name; timestamptz next_run_at; timestamptz last_started_at; timestamptz last_finished_at; text last_outcome }
     audit_events { bigint id; timestamptz occurred_at; text actor_label; text action; text outcome; jsonb details }
 ```
 
@@ -246,28 +251,32 @@ Traceability chain for any value shown to a user:
 
 ```mermaid
 flowchart TB
-    subgraph host[Host: all ports bound to 127.0.0.1]
-        subgraph net[compose network aurora_default]
-            web[web :8443] -- HTTPS --> api[api :8000<br/>1 process]
+    subgraph host[Host: all published ports bound to 127.0.0.1]
+        subgraph net[Segmented compose networks: web, data (internal), workers (internal), monitoring, mlops]
+            web[web :8443 / :8080] -- HTTPS --> api[api :8000 internal<br/>1 process]
             api
             wocr[worker-ocr<br/>runner, 2 children, metrics :9101]
             winf[worker-inference<br/>runner, 2 children, metrics :9102]
             wmnt[worker-maintenance<br/>runner, 2 children, metrics :9103]
             bak[backup<br/>metrics :9104]
+            certs[certs, network_mode: none, exits 0]
+            susers[storage-users, exits 0]
             init[init, exits 0]
-            pg[(postgres :5432)]
-            mn[(minio :9000 / console :9001)]
+            pg[(postgres :5432 TLS 1.3)]
+            mn[(minio :9000 / console :9001 HTTPS)]
             prom[prometheus :9090]
             graf[grafana :3000]
         end
         v1[(volume postgres-data)]
         v3[(volume minio-data)]
         v4[(volumes prometheus-data, grafana-data)]
+        vc[(volumes certs-ca, certs-public, certs-*)]
         dir[(folder backups/<br/>or AURORA_BACKUP_DIR)]
     end
     pg --- v1
     mn --- v3
     prom --- v4
+    certs --- vc
     bak --- dir
 ```
 
@@ -279,6 +288,7 @@ flowchart TB
 | `aurora/ops` (target `ops`) | worker + `.[ops]` | uid 10001 | one-shot `init`; contains training code and the bootstrap script |
 | `aurora/backup` | python:3.14-slim + age, postgresql-client-17 | the folder's owner (`AURORA_BACKUP_USER`) | `.[backup]` |
 | `aurora/web` | nginx:1.30-alpine, own `nginx.conf` for a non-root user | nginx, uid 101 | static build; CSP and security headers; proxies only `/api/` |
+| `aurora/mlflow` | python:3.14-slim | uid 10001 | optional `--profile mlops` tracking server |
 
 Every base image, and every service image in `docker-compose.yml` and CI, is pinned by digest (`tag@sha256:…`).
 
@@ -317,10 +327,10 @@ flowchart LR
     end
 
     user -- "credentials once, then bearer token" --> web --> api
-    client -- "API key" --> api
-    file --> api
+    client -- "API key (HTTPS :8443)" --> web
+    file --> web
     api -- "validated bytes" --> s3
-    api -- "run id only (no content in messages)" --> ocr
+    api -- "stage row + empty pg_notify wake-up" --> pg
     ocr -- "text, boxes" --> s3
     ocr --> pg
     inf --> pg
@@ -328,4 +338,4 @@ flowchart LR
     api -- "approved results only" --> client
 ```
 
-Queue messages carry only a run id, never document content or personal data. Logs pass through a redaction filter that masks emails, IBAN-like strings, personal identity numbers and bearer tokens. The threats and mitigations for each boundary are in the [threat model](../security/threat-model.md).
+Queue notifications (`pg_notify`) carry an empty payload — never document content or personal data — and workers claim stages directly from PostgreSQL. Logs pass through a redaction filter that masks emails, IBAN-like strings, personal identity numbers, API keys, Basic auth and bearer tokens. The threats and mitigations for each boundary are in the [threat model](../security/threat-model.md).

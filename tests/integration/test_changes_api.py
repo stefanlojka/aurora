@@ -120,6 +120,9 @@ def test_a_position_from_before_a_restore_is_refused(client, auth, in_review):
 
 def test_reading_changes_is_audited(client, auth, in_review, session):
     doc_id = in_review()
+    # Empty polls do not bloat the append-only audit log.
+    assert get(client, auth)["items"] == []
+    assert session.scalars(select(AuditEvent).where(AuditEvent.action == "results.export")).all() == []
     decide(client, auth, doc_id, "approve")
     get(client, auth)
     delete(client, auth, doc_id)

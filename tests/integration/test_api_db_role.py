@@ -65,6 +65,7 @@ def test_every_table_has_an_entry():
     # a model's evidence
     "INSERT INTO model_versions DEFAULT VALUES",
     "UPDATE model_versions SET artifact_sha256 = 'x'",
+    "UPDATE model_versions SET metadata_sha256 = 'x'",
     "UPDATE model_versions SET metrics = '{}'",
     "UPDATE model_versions SET quality_gates = '{}'",
     "DELETE FROM model_versions",

@@ -22,15 +22,23 @@ request_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 # Keys whose values are never emitted.
 SENSITIVE_KEYS = {
     "password",
+    "password_hash",
     "token",
     "access_token",
+    "id_token",
     "authorization",
     "api_key",
+    "key_hash",
     "secret",
+    "client_secret",
+    "cookie",
+    "code",
     "text",
     "content",
     "page_text",
     "value",
+    "raw_value",
+    "final_value",
     "source_text",
 }
 
@@ -41,7 +49,9 @@ _PATTERNS = [
     # number, and with it masked, the log lines of that run or document can't be found by its id.
     (re.compile(r"\b([0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})\b|\b\d{6,8}[-+]?\d{4}\b"),
      lambda m: m[1] or "[personal-id]"),
-    (re.compile(r"(?i)bearer\s+[a-z0-9._-]+"), "Bearer [redacted]"),
+    (re.compile(r"(?i)bearer\s+[a-z0-9._+/=-]+"), "Bearer [redacted]"),
+    (re.compile(r"(?i)basic\s+[a-z0-9+/=]{8,}"), "Basic [redacted]"),
+    (re.compile(r"\bak_[0-9a-f]{8}\.[A-Za-z0-9_-]+"), "[api-key]"),
 ]
 
 _STD_ATTRS = set(logging.LogRecord("", 0, "", 0, "", None, None).__dict__) | {"message"}

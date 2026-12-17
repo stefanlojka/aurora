@@ -228,11 +228,35 @@ def test_reclassification_realigns_fields(client, auth, invoice_in_review):
     r = client.post(f"/api/v1/documents/{invoice_in_review}/review/classification", headers=auth("finance"),
                     json={"document_type": "correspondence", "comment": "Reminder letter"})
     assert r.status_code == 200, r.text
-    names = {f["name"] for f in _results(client, auth, invoice_in_review)["fields"]}
+    after = _results(client, auth, invoice_in_review)
+    names = {f["name"] for f in after["fields"]}
     assert {"letter_date", "sender"} <= names and "iban" not in names
+    assert after["validation"] == []  # old-type prediction validation cleared
     bad = client.post(f"/api/v1/documents/{invoice_in_review}/review/classification",
                       headers=auth("finance"), json={"document_type": "spaceship"})
     assert bad.status_code == 422
+
+
+def test_optimistic_concurrency_rejects_stale_review_signoff(client, auth, invoice_in_review):
+    before = _results(client, auth, invoice_in_review)
+    stale_updated = before["document"]["updated_at"]
+    _resolve_flags(client, auth, invoice_in_review, corrections={"iban": "SE4550000000058398257466"})
+    conflict = client.post(
+        f"/api/v1/documents/{invoice_in_review}/review/approve",
+        headers=auth("finance"),
+        json={"expected_updated_at": stale_updated},
+    )
+    assert conflict.status_code == 409
+    fresh = _results(client, auth, invoice_in_review)
+    ok = client.post(
+        f"/api/v1/documents/{invoice_in_review}/review/approve",
+        headers=auth("finance"),
+        json={
+            "expected_run_id": fresh["run"]["id"],
+            "expected_updated_at": fresh["document"]["updated_at"],
+        },
+    )
+    assert ok.status_code == 200, ok.text
 
 
 def test_review_audit_events_do_not_contain_values(client, auth, invoice_in_review, session):
@@ -241,6 +265,20 @@ def test_review_audit_events_do_not_contain_values(client, auth, invoice_in_revi
     assert events
     for e in events:
         assert "SE4550000000058398257466" not in str(e.details)
+    upload_event = session.scalar(select(AuditEvent).where(AuditEvent.action == "document.upload"))
+    assert upload_event is not None and "filename" not in upload_event.details
+    r = client.post(
+        f"/api/v1/documents/{invoice_in_review}/review/reject",
+        headers=auth("finance"),
+        json={"reason": "Contains patient name Jane Doe"},
+    )
+    assert r.status_code == 200, r.text
+    status_events = session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "document.status_changed")
+    ).all()
+    assert all("Jane Doe" not in str(e.details) for e in status_events)
+    rejected = [e for e in status_events if e.details.get("to") == "REJECTED"]
+    assert len(rejected) == 1 and "reason" not in rejected[0].details
 
 
 def test_audit_log_is_append_only(client, auth, session, users):

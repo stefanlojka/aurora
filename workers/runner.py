@@ -51,8 +51,10 @@ STOP_CHECK_SECONDS = 1.0
 log = logging.getLogger("aurora.worker.runner")
 
 
-class StageTimeLimit(Exception):
-    """The work in hand reached its soft time limit. Retryable (workers.common.classify_error)."""
+class StageTimeLimit(BaseException):
+    """The work in hand reached its soft time limit. Inherits from BaseException so inner
+    `except Exception:` blocks cannot swallow or misclassify it. Retryable
+    (workers.common.classify_error)."""
 
 
 def _sleep(seconds: float) -> bool:

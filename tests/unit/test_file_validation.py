@@ -127,3 +127,27 @@ def test_a_picture_that_mentions_a_pdf_is_a_picture():
 
     assert sniff_content_type(b"\x89PNG\r\n\x1a\n" + b"tEXt%PDF-1.7") == "image/png"
     assert sniff_content_type(b"junk\n%PDF-1.7") == "application/pdf"
+
+
+def test_cumulative_multi_frame_tiff_and_extreme_dimensions_are_rejected():
+    # Three frames each within max_image_pixels=1_000_000 (900k px each), but total 2.7M > 2 * 1M.
+    multi = tiff((1000, 900), (1000, 900), (1000, 900))
+    with pytest.raises(ValidationFailed) as info:
+        validate_upload(multi, "multi.tiff", **{**LIMITS, "max_image_pixels": 1_000_000})
+    assert info.value.details["reason"] == "too_large"
+
+    # Long thin strip under total pixel cap but over MAX_PAGE_SIDE (32_000).
+    strip = png(32_001, 60)
+    with pytest.raises(ValidationFailed) as info:
+        validate_upload(strip, "strip.png", **LIMITS)
+    assert info.value.details["reason"] == "too_large"
+
+    # Oversized PDF page (> 14_400 pt).
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(15_000, 1000), invariant=1)
+    c.drawString(72, 72, "Huge")
+    c.showPage()
+    c.save()
+    with pytest.raises(ValidationFailed) as info:
+        validate_upload(buf.getvalue(), "huge-page.pdf", **LIMITS)
+    assert info.value.details["reason"] == "too_large"

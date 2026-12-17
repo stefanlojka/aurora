@@ -68,14 +68,17 @@ async def database_turn() -> AsyncIterator[None]:
 
 
 async def download_turn() -> AsyncIterator[None]:
-    """For reading files from the object storage, which can be slow or hang. It comes before the
-    database's turn, so that downloads never take all of those."""
+    """For operations touching object storage (downloads, uploads, deletes), which can be slow or
+    hang. It comes before the database's turn, so storage work never takes all database turns."""
     turns = _download_turns()
     await _wait_for(turns)
     try:
         yield
     finally:
         turns.release()
+
+
+storage_turn = download_turn
 
 
 def unqueued_db() -> Iterator[Session]:

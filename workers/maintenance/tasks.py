@@ -20,7 +20,7 @@ from app.core.storage import get_storage
 from app.documents import uploads
 from app.workflows import processing, retention
 from workers.common import classify_error, new_session
-from workers.runner import Job
+from workers.runner import Job, StageTimeLimit
 
 SERVICE = "aurora-worker-maintenance"
 log = logging.getLogger("aurora.worker.maintenance")
@@ -83,7 +83,7 @@ def run(name: str) -> str:
     started = time.perf_counter()
     try:
         result = TIMETABLE[name][1]()
-    except Exception as exc:
+    except (Exception, StageTimeLimit) as exc:
         log.exception("scheduled job failed", extra={"job": name})
         outcome, error = "failed", classify_error(exc)[1]
     else:

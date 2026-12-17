@@ -12,9 +12,9 @@
 #   aurora-backup     everything: list and read (only once `make backup-key` has run)
 set -eu
 : "${MINIO_ROOT_USER:?}" "${MINIO_ROOT_PASSWORD:?}"
-# mc reads the root credentials from the environment rather than writing them to a config file.
-export MC_HOST_aurora="https://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio:9000"
+# Through stdin: avoids URL-encoding issues on reserved password characters and hides secrets from ps.
 export MC_CONFIG_DIR=/tmp/mc
+printf '%s\n%s\n' "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" | mc alias set aurora https://minio:9000 >/dev/null
 
 apply() {  # $1 = user, $2 = secret
     user=$1

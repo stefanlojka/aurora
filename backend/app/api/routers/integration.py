@@ -48,11 +48,12 @@ def list_results(
 ) -> IntegrationResultList:
     rows = queries.approved_results(session, principal, since=since, limit=limit)
     items = [_to_out(r, d) for r, d in rows]
-    audit.record(
-        session, principal.actor, "results.export", "approved_result", None,
-        details={"count": len(items), "since": since.isoformat() if since else None},
-    )
-    session.commit()
+    if items:
+        audit.record(
+            session, principal.actor, "results.export", "approved_result", None,
+            details={"count": len(items), "since": since.isoformat() if since else None},
+        )
+        session.commit()
     return IntegrationResultList(items=items, next_since=items[-1].approved_at if items else since)
 
 
@@ -77,12 +78,13 @@ def list_changes(
         for change, document, result in rows
     ]
     next_after = items[-1].change if items else after
-    audit.record(
-        session, principal.actor, "results.export", "result_change", None,
-        details={"count": len(items), "after": after, "next_after": next_after,
-                 "withdrawn": sum(item.type == "withdrawn" for item in items)},
-    )
-    session.commit()
+    if items:
+        audit.record(
+            session, principal.actor, "results.export", "result_change", None,
+            details={"count": len(items), "after": after, "next_after": next_after,
+                     "withdrawn": sum(item.type == "withdrawn" for item in items)},
+        )
+        session.commit()
     return IntegrationChangeList(items=items, next_after=next_after, has_more=has_more)
 
 

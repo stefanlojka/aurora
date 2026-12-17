@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import uuid
+from collections import defaultdict
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 
 from sqlalchemy import (
@@ -189,7 +191,12 @@ def search(
     access.require(principal, Permission.DOCUMENT_READ)
     typed = search_query.build(session, query)
     tsquery = cast(typed.broad, TSQUERY)
-    found = _found(query, tsquery, cast(typed.exact, TSQUERY)).subquery()
+    visible = (
+        access.visible_documents(principal)
+        .with_only_columns(Document.id, Document.current_run_id, Document.filename)
+        .cte("visible_documents")
+    )
+    found = _found(query, tsquery, cast(typed.exact, TSQUERY), visible).subquery()
     # A page can be found in several ways but is listed once.
     document = (found.c.document_id, found.c.run_id)
     place = (
@@ -282,9 +289,9 @@ def _any(array: ColumnElement) -> ColumnElement:
     return func.cardinality(array) > 0
 
 
-def _found(query: str, broad: ColumnElement, exact: ColumnElement) -> CompoundSelect | Select:
-    """Every place with a match, one row per page text, field and file name, for every user's
-    documents: the caller must filter them. Fields without a page and file names have no page."""
+def _found(query: str, broad: ColumnElement, exact: ColumnElement, visible) -> CompoundSelect | Select:
+    """Every place with a match, scoped to the caller's visible, non-deleted, current-run
+    documents before aggregation so invisible groups and superseded runs are never scanned."""
     no, zero, no_field = literal(False), literal(0.0, Float), null().cast(Uuid)
     vector = DocumentPage.search_vector
     places = [
@@ -297,7 +304,15 @@ def _found(query: str, broad: ColumnElement, exact: ColumnElement) -> CompoundSe
             cast(func.ts_rank(vector, broad), Float).label("rank"),
             no.label("in_filename"),
             no_field.label("field_id"),
-        ).where(vector.op("@@")(broad))
+        )
+        .join(
+            visible,
+            and_(
+                DocumentPage.document_id == visible.c.id,
+                DocumentPage.run_id == visible.c.current_run_id,
+            ),
+        )
+        .where(vector.op("@@")(broad))
     ]
     # What the API shows as the field's value: the reviewer's decision, if there is one.
     # A rejected value is gone.
@@ -305,15 +320,24 @@ def _found(query: str, broad: ColumnElement, exact: ColumnElement) -> CompoundSe
         (ExtractedField.status == "pending", ExtractedField.value), else_=ExtractedField.final_value
     )
     in_value = search_query.contains(value, query)
-    in_filename = search_query.contains(Document.filename, query)
+    in_filename = search_query.contains(visible.c.filename, query)
     if in_value is not None and in_filename is not None:
         places.append(
             select(ExtractedField.document_id, ExtractedField.run_id, ExtractedField.page_number,
-                   no, no, zero, no, ExtractedField.id).where(in_value)
+                   no, no, zero, no, ExtractedField.id)
+            .join(
+                visible,
+                and_(
+                    ExtractedField.document_id == visible.c.id,
+                    ExtractedField.run_id == visible.c.current_run_id,
+                ),
+            )
+            .where(in_value)
         )
         places.append(
-            select(Document.id, Document.current_run_id, null().cast(Integer),
-                   no, no, zero, literal(True), no_field).where(in_filename)
+            select(visible.c.id, visible.c.current_run_id, null().cast(Integer),
+                   no, no, zero, literal(True), no_field)
+            .where(in_filename)
         )
     return union_all(*places)
 
@@ -364,11 +388,18 @@ def failed_runs(session: Session, principal: Principal, limit: int = 100) -> lis
         .where(Document.status == S.FAILED.value),
         principal,
     ).order_by(ProcessingRun.finished_at.desc().nullslast())
-    out = []
-    for doc, run in session.execute(stmt.limit(limit)):
-        stages = _stages(session, run.id)
-        out.append({"document": doc, "run": run, "stages": stages})
-    return out
+    rows = session.execute(stmt.limit(limit)).all()
+    if not rows:
+        return []
+    run_ids = [run.id for _, run in rows]
+    by_run: dict[uuid.UUID, list[StageExecution]] = defaultdict(list)
+    for stage in session.scalars(
+        select(StageExecution)
+        .where(StageExecution.run_id.in_(run_ids))
+        .order_by(*STAGE_ORDER)
+    ):
+        by_run[stage.run_id].append(stage)
+    return [{"document": doc, "run": run, "stages": by_run.get(run.id, [])} for doc, run in rows]
 
 
 def overview(session: Session, principal: Principal) -> dict:
@@ -523,32 +554,30 @@ def approved_result(
     return row[0], row[1]
 
 
-def feedback_examples(session: Session) -> list[dict]:
-    """Approved documents as candidate training examples (human-verified labels).
-
-    Only approved results are exported, each with the original prediction and
-    model version so a curator can see where the model was wrong. Whether an
-    example enters a new dataset version is decided by the ML pipeline's
-    quality checks, not here.
-    """
+def iter_feedback_examples(session: Session, *, batch_size: int = 200) -> Iterator[dict]:
+    """Stream approved documents as candidate training examples in batches (no N+1 page reads)."""
     rows = session.execute(
         select(ApprovedResult, ClassificationPrediction)
         .join(ClassificationPrediction, ClassificationPrediction.run_id == ApprovedResult.run_id)
         .where(ApprovedResult.superseded_at.is_(None), ApprovedResult.approval_mode == "human")
+        .order_by(ApprovedResult.created_at, ApprovedResult.id)
     ).all()
-    out = []
-    for result, pred in rows:
-        texts = session.scalars(
-            select(DocumentPage.text)
-            .where(DocumentPage.run_id == result.run_id)
-            .order_by(DocumentPage.page_number)
-        ).all()
-        corrected = [
-            name for name, f in result.provenance.get("fields", {}).items()
-            if f.get("status") == "corrected"
-        ]
-        out.append(
-            {
+    for start in range(0, len(rows), batch_size):
+        chunk = rows[start:start + batch_size]
+        run_ids = [result.run_id for result, _ in chunk]
+        pages_by_run: dict[uuid.UUID, list[str]] = defaultdict(list)
+        for run_id, text in session.execute(
+            select(DocumentPage.run_id, DocumentPage.text)
+            .where(DocumentPage.run_id.in_(run_ids))
+            .order_by(DocumentPage.run_id, DocumentPage.page_number)
+        ):
+            pages_by_run[run_id].append(text)
+        for result, pred in chunk:
+            corrected = [
+                name for name, f in result.provenance.get("fields", {}).items()
+                if f.get("status") == "corrected"
+            ]
+            yield {
                 "document_id": str(result.document_id),
                 "approved_result_id": str(result.id),
                 "label": result.document_type,
@@ -558,7 +587,10 @@ def feedback_examples(session: Session) -> list[dict]:
                 "fields": result.fields,
                 "corrected_fields": corrected,
                 "reviewer": result.approved_by,
-                "pages": list(texts),
+                "pages": pages_by_run.get(result.run_id, []),
             }
-        )
-    return out
+
+
+def feedback_examples(session: Session) -> list[dict]:
+    """Approved documents as candidate training examples (human-verified labels)."""
+    return list(iter_feedback_examples(session))

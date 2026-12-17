@@ -15,11 +15,13 @@ Neither should run in the request path, and neither should force its dependencie
 ## Decision
 
 1. **One FastAPI application** (`backend/app`) holds every business capability as a module: `api`, `workflows`, `mlops`, `documents`, `identity`, `audit`, `core`. The modules call each other only downward through service functions. import-linter enforces this layering in CI.
-2. **Two workers** deploy separately (Celery workers until 2026-12-15; since then they take work from PostgreSQL under `workers/runner.py`, [ADR 0015](0015-postgresql-job-queue.md)):
+2. **Separately deployable workers** (Celery workers until 2026-12-15; since then they take work from PostgreSQL under `workers/runner.py`, [ADR 0015](0015-postgresql-job-queue.md)):
    - `workers/ocr`: PDFium and Tesseract.
-   - `workers/inference`: scikit-learn, the extractor, and the reconciler task.
+   - `workers/inference`: scikit-learn and the rule-based extractor.
+   - `workers/maintenance`: scheduled recovery, retention and cleanup jobs ([ADR 0014](0014-scheduled-retention-and-maintenance-worker.md), [ADR 0015](0015-postgresql-job-queue.md); the reconciler originally lived in `workers/inference`).
+   - `workers/backup`: daily `age`-encrypted backups using read-only accounts.
 
-   Each has its own image with only the dependencies it needs, selected through `pyproject` extras `ocr`, `inference` and `api`.
+   Each has its own image with only the dependencies it needs, selected through `pyproject` extras `ocr`, `inference`, `backup` and `api`.
 3. **`ml/` is an independent library.** It imports nothing from `app` or `workers`, and the API never imports `ml`, so it never loads a model. Workers combine the two. They reuse the `app.workflows.processing` service for every state change, so state rules live in exactly one place.
 4. **No Kubernetes and no more services** (no separate search engine, model server or identity provider) until there is a concrete need.
 

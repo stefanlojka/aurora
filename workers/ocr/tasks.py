@@ -40,6 +40,8 @@ def extract_text(ticket: StageTicket) -> OcrOutput:
         timeout=settings.ocr_timeout_seconds,
         second_language=settings.ocr_second_language or None,
         max_pixels=settings.max_image_pixels,
+        total_timeout=max(1.0, settings.ocr_task_timeout_seconds - 15.0),
+        max_pages=settings.max_pdf_pages,
     )
     if not any(p.text.strip() for p in pages):
         raise PermanentError("no text could be extracted from any page")

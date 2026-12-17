@@ -160,6 +160,17 @@ def combine(synthetic: Dataset, sources: tuple[str, ...], data_dir: Path,
             "validation": {"n": len(parts.validation), "sha256": _digest(parts.validation),
                            "groups": parts.validation_groups},
         }
+    # Prevent approved (--feedback) training documents from overlapping newly added external
+    # validation splits.
+    ext_val_hashes = {
+        hashlib.sha256(d.text.encode()).hexdigest()
+        for d in validation[len(synthetic.validation):]
+    }
+    if ext_val_hashes:
+        train = [
+            d for d in train
+            if source_of(d) != APPROVED or hashlib.sha256(d.text.encode()).hexdigest() not in ext_val_hashes
+        ]
     content = _digest(train) + _digest(validation)
     short = hashlib.sha256(content.encode()).hexdigest()[:10]
     version = f"{synthetic.version}+{'+'.join(sources)}-{short}"

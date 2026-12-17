@@ -42,10 +42,12 @@ def enqueue(session: Session, row: StageExecution, delay: float = 0.0) -> None:
     """Make a pending stage ready for a worker, in the caller's transaction.
 
     Postgres delivers the notification only when that transaction commits, so a stage is never
-    announced before it can be seen, and never made ready without being announced.
+    announced before it can be seen, and never made ready without being announced. Delayed
+    retries are picked up on the next poll once `available_at` passes.
     """
     row.available_at = utcnow() + timedelta(seconds=delay)
-    session.execute(select(func.pg_notify(STAGE_CHANNEL[row.stage], "")))
+    if delay <= 0:
+        session.execute(select(func.pg_notify(STAGE_CHANNEL[row.stage], "")))
 
 
 def claim_next(session: Session, stage: str, settings: Settings) -> StageTicket | None:
@@ -184,14 +186,34 @@ def renew_lease(session: Session, ticket: StageTicket, settings: Settings) -> bo
     return result.rowcount == 1
 
 
-def fenced_stage(session: Session, ticket: StageTicket) -> StageExecution | None:
+def fenced_stage(
+    session: Session, ticket: StageTicket, *, also_lock: str | None = None
+) -> StageExecution | None:
     """The locked stage, or None when this attempt's result must not be stored: another attempt
-    took over, or the document was deleted meanwhile. Locks the document before looking, as a
-    deletion does, so neither can overlook the other."""
-    row = _lock_stage(session, ticket.run_id, ticket.stage)
+    took over, the run was superseded, or the document was deleted meanwhile.
+
+    Locks `StageExecution` rows in deterministic stage order before locking `Document`, matching
+    `reconcile` and `_start` so concurrent transactions cannot AB-BA deadlock.
+    """
+    if also_lock is not None:
+        locked = list(
+            session.scalars(
+                select(StageExecution)
+                .where(
+                    StageExecution.run_id == ticket.run_id,
+                    StageExecution.stage.in_([ticket.stage, also_lock]),
+                )
+                .order_by(StageExecution.stage)
+                .with_for_update()
+            )
+        )
+        row = next((s for s in locked if s.stage == ticket.stage), None)
+    else:
+        row = _lock_stage(session, ticket.run_id, ticket.stage)
     document = session.get(Document, ticket.document_id, with_for_update=True, populate_existing=True)
     if (row is None or row.status != "running" or row.attempts != ticket.attempt
-            or document is None or document.deleted_at is not None):
+            or document is None or document.deleted_at is not None
+            or document.current_run_id != ticket.run_id):
         log.warning(
             "stale stage result discarded",
             extra={"run_id": str(ticket.run_id), "stage": ticket.stage, "attempt": ticket.attempt},
@@ -226,6 +248,16 @@ def fail_run(
     row.locked_until = None
     row.available_at = None
     row.last_error = error[:2000]
+    # Mark downstream pending stages of this run terminal so dead `pending` rows do not accumulate.
+    session.execute(
+        update(StageExecution)
+        .where(
+            StageExecution.run_id == run.id,
+            StageExecution.id != row.id,
+            StageExecution.status == "pending",
+        )
+        .values(status="cancelled", available_at=None, locked_until=None)
+    )
     run.status = "failed"
     run.error = error[:2000]
     run.finished_at = utcnow()
@@ -272,7 +304,7 @@ def fail_stage(
     if retryable and row.attempts < row.max_attempts:
         row.status = "pending"
         row.locked_until = None
-        delay = float(min(300, 5 * 2 ** (row.attempts - 1)))
+        delay = float(min(300, 5 * 2 ** min(row.attempts - 1, 10)))
         enqueue(session, row, delay)
         states.transition(session, document, STAGE_RETRY_STATUS[row.stage], SYSTEM,
                           reason="waiting for storage" if outage_wait else "retry scheduled")

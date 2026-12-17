@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
@@ -67,7 +68,8 @@ def authenticate_password(
         raise Forbidden("Sign in with your company account. Passwords are turned off.")
     email = email.lower().strip()
     user = session.scalar(select(User).where(User.email == email))
-    actor = Actor(id=user.id if user else None, type="user", label=email[:200])
+    # Don't record an unknown email in the append-only audit log: users sometimes mistype a password there.
+    actor = Actor(id=user.id if user else None, type="user", label=user.email if user else "unknown")
     wait = throttle.retry_after(session, settings, email, address)
     if wait is not None:
         # Refused before the password is checked: a locked account is no password oracle.
@@ -123,7 +125,6 @@ def _connect_by_email(session: Session, who: CompanyIdentity) -> User | None:
     if not user or not user.is_active or user.role == Role.INTEGRATION:
         return None
     if user.oidc_issuer == who.issuer:
-        # Connected already: with somebody else, or by the same person a moment ago.
         return user if user.oidc_subject == who.subject else None
     _connect(session, to_principal(user).actor, user, who.issuer, who.subject)
     return user
@@ -234,8 +235,11 @@ def principal_from_api_key(session: Session, full_key: str) -> Principal:
     if user.role != Role.INTEGRATION:
         # A key never expires and skips the sign-in, so it must not carry a person's rights.
         raise Unauthenticated("Only integration clients use API keys")
-    key.last_used_at = utcnow()
-    session.commit()
+    # Debounce last_used_at writes so concurrent integration polling does not contend on the key row.
+    now = utcnow()
+    if key.last_used_at is None or now - key.last_used_at >= timedelta(minutes=5):
+        key.last_used_at = now
+        session.commit()
     return to_principal(user, auth_method="api_key")
 
 

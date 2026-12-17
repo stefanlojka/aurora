@@ -27,15 +27,21 @@ TIMEOUT_SECONDS = 1.0  # the answer to Prometheus waits for this
 SSL_REQUEST = (8).to_bytes(4, "big") + (80877103).to_bytes(4, "big")
 
 
+DEFAULT_PORTS = {"https": 443, "postgresql": 5432}
+
+
 def read_end(address: str) -> float:
-    """The end of the certificate at postgresql://host:port, https://host:port or file:///path."""
+    """The end of the certificate at postgresql://host[:port], https://host[:port] or file:///path."""
     url = urlsplit(address)
     if url.scheme == "file":
         return _end(x509.load_pem_x509_certificate(Path(url.path).read_bytes()))
+    if url.scheme not in DEFAULT_PORTS or not url.hostname:
+        raise ValueError(f"unsupported certificate address: {address!r}")
+    port = url.port or DEFAULT_PORTS[url.scheme]
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
-    with socket.create_connection((url.hostname, url.port), TIMEOUT_SECONDS) as plain:
+    with socket.create_connection((url.hostname, port), TIMEOUT_SECONDS) as plain:
         if url.scheme == "postgresql":
             plain.sendall(SSL_REQUEST)
             if plain.recv(1) != b"S":
@@ -69,8 +75,18 @@ class CertificateEnds:
                 except (OSError, ValueError) as exc:
                     self._next_look[address] = time.monotonic() + AFTER_A_FAILURE_SECONDS
                     log.warning("certificate not read", extra={"address": address, "error": str(exc)})
-            return {urlsplit(a).hostname or Path(urlsplit(a).path).stem: end
-                    for a, end in self._ends.items() if a in addresses}
+            hosts = [urlsplit(a).hostname for a in addresses if urlsplit(a).hostname]
+            duplicate_hosts = {h for h in hosts if hosts.count(h) > 1}
+
+            def _label(addr: str) -> str:
+                u = urlsplit(addr)
+                if not u.hostname:
+                    return Path(u.path).stem
+                if u.hostname in duplicate_hosts:
+                    return f"{u.hostname}:{u.port or DEFAULT_PORTS.get(u.scheme, '')}"
+                return u.hostname
+
+            return {_label(a): end for a, end in self._ends.items() if a in addresses}
 
 
 certificate_ends = CertificateEnds()

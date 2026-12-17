@@ -48,12 +48,14 @@ def test_invalid_token_and_api_key_are_rejected(client):
 
 def test_failed_login_is_generic_and_audited(client, users, session):
     r = client.post("/api/v1/auth/token", json={"email": "reviewer@aurora.example", "password": "wrong-password"})
-    unknown = client.post("/api/v1/auth/token", json={"email": "nobody@aurora.example", "password": "wrong-password"})
+    unknown = client.post("/api/v1/auth/token", json={"email": "mistyped-secret-value", "password": "wrong-password"})
     assert r.status_code == unknown.status_code == 401
     assert r.json()["message"] == unknown.json()["message"]
     denied = session.scalars(select(AuditEvent).where(AuditEvent.action == "auth.login",
                                                       AuditEvent.outcome == "denied")).all()
     assert len(denied) == 2
+    assert {e.actor_label for e in denied} == {"reviewer@aurora.example", "unknown"}
+    assert all("mistyped-secret-value" not in str(e.actor_label) for e in denied)
 
 
 def test_integration_clients_cannot_log_in_with_password(client, users):

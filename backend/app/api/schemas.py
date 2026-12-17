@@ -325,14 +325,20 @@ class FieldReview(BaseModel):
 class Reclassify(BaseModel):
     document_type: str
     comment: str | None = Field(default=None, max_length=2000)
+    expected_run_id: uuid.UUID | None = None
+    expected_updated_at: datetime | None = None
 
 
 class Approve(BaseModel):
     comment: str | None = Field(default=None, max_length=2000)
+    expected_run_id: uuid.UUID | None = None
+    expected_updated_at: datetime | None = None
 
 
 class Reject(BaseModel):
     reason: str = Field(min_length=3, max_length=2000)
+    expected_run_id: uuid.UUID | None = None
+    expected_updated_at: datetime | None = None
 
 
 class ReviewQueueItem(BaseModel):

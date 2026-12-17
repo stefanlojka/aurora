@@ -11,7 +11,7 @@ COPY ml ./ml
 COPY workers ./workers
 COPY scripts/install.py ./scripts/
 RUN python scripts/install.py api
-COPY scripts/start-api.sh ./scripts/
+COPY --chmod=755 scripts/start-api.sh ./scripts/
 USER aurora
 EXPOSE 8000
 CMD ["/app/scripts/start-api.sh"]

@@ -15,7 +15,7 @@ Documents contain personal and medical data, and the deployment must work offlin
   - Model unavailable is retryable.
   - An integrity mismatch is permanent and is never retried.
   - **Timeouts are enforced.** The worker runs its stages in child processes under `workers/runner.py` (Celery's prefork pool until 2026-12-15; [ADR 0015](0015-postgresql-job-queue.md)). `AURORA_INFERENCE_TIMEOUT_SECONDS` (60 s) is a soft limit that raises in the task (retryable), and the child is killed 60 s later if it does not react. The lease then lapses and the reconciler retries. Inference is a ~1 ms scikit-learn call, so the limit is a safety net for a hung native call or a future slower model.
-- **No outbound network** is needed by any service at runtime.
+- **No outbound network** is needed for OCR or ML inference at runtime (workers sit on an `internal` network with no internet egress; optional OIDC sign-in on `api` and optional alert email on `grafana` are the only runtime outbound connections).
 
 ## Alternatives considered
 

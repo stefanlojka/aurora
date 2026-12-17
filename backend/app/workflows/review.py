@@ -22,14 +22,14 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
 from app.audit.service import Actor
 from app.core import metrics
 from app.core.db import utcnow
-from app.core.errors import InvalidState, NotFound, ValidationFailed
+from app.core.errors import Conflict, InvalidState, NotFound, ValidationFailed
 from app.documents import access
 from app.documents.models import Document
 from app.documents.models import DocumentStatus as S
@@ -182,6 +182,7 @@ def review_field(
         field.status = "rejected"
     field.reviewed_by = principal.id
     field.reviewed_at = utcnow()
+    document.updated_at = utcnow()
     _decision(
         session,
         principal.actor,
@@ -197,12 +198,26 @@ def review_field(
     return field
 
 
+def _check_expected_version(
+    document: Document,
+    expected_run_id: uuid.UUID | None,
+    expected_updated_at: datetime | None,
+) -> None:
+    if expected_run_id is not None and document.current_run_id != expected_run_id:
+        raise Conflict("The document was reprocessed while you were reviewing it. Reload before deciding.")
+    if expected_updated_at is not None and document.updated_at != expected_updated_at:
+        raise Conflict("The document changed while you were reviewing it. Reload before deciding.")
+
+
 def reclassify(
     session: Session,
     principal: Principal,
     document_id: uuid.UUID,
     document_type: str,
     comment: str | None = None,
+    *,
+    expected_run_id: uuid.UUID | None = None,
+    expected_updated_at: datetime | None = None,
 ) -> Document:
     if document_type not in DOCUMENT_TYPES:
         raise ValidationFailed("Unknown document type", allowed=sorted(DOCUMENT_TYPES))
@@ -210,11 +225,13 @@ def reclassify(
         session, principal, document_id, Permission.DOCUMENT_REVIEW, for_update=True
     )
     _require_in_review(document)
+    _check_expected_version(document, expected_run_id, expected_updated_at)
     run = _current_run(session, document)
     previous = _effective_type(session, document, run)
     if previous == document_type:
         raise ValidationFailed("Document already has this type")
     document.document_type = document_type
+    document.updated_at = utcnow()
     # Align fields with the new schema: drop fields that do not exist for the new
     # type and add empty rows for its fields so the reviewer can fill them in.
     existing = {
@@ -225,6 +242,7 @@ def reclassify(
         if name not in new_specs:
             session.delete(f)
     extractor_version = next(iter(existing.values())).extractor_version if existing else "manual"
+    added_reason = [{"code": "reclassified", "message": "Enter value after reclassification"}]
     for name, spec in new_specs.items():
         if name not in existing:
             session.add(
@@ -235,11 +253,23 @@ def reclassify(
                     data_type=spec.data_type,
                     required=spec.required,
                     extractor_version=extractor_version,
-                    review_reasons=[
-                        {"code": "reclassified", "message": "Enter value after reclassification"}
-                    ],
+                    review_reasons=added_reason,
                 )
             )
+    # Remove prediction-phase validation rows for the old schema and refresh routing field flags
+    # so results and the review queue reflect the reclassified schema.
+    session.execute(
+        delete(ValidationResult).where(
+            ValidationResult.run_id == run.id, ValidationResult.phase == "prediction"
+        )
+    )
+    if isinstance(run.routing, dict):
+        old_reasons = run.routing.get("field_reasons") or {}
+        new_reasons = {name: old_reasons[name] for name in new_specs if name in old_reasons}
+        for name in new_specs:
+            if name not in existing:
+                new_reasons[name] = added_reason
+        run.routing = {**run.routing, "review_required": True, "field_reasons": new_reasons}
     _decision(
         session,
         principal.actor,
@@ -256,12 +286,19 @@ def reclassify(
 
 
 def approve(
-    session: Session, principal: Principal, document_id: uuid.UUID, comment: str | None = None
+    session: Session,
+    principal: Principal,
+    document_id: uuid.UUID,
+    comment: str | None = None,
+    *,
+    expected_run_id: uuid.UUID | None = None,
+    expected_updated_at: datetime | None = None,
 ) -> ApprovedResult:
     document = access.get_document_for(
         session, principal, document_id, Permission.DOCUMENT_REVIEW, for_update=True
     )
     _require_in_review(document)
+    _check_expected_version(document, expected_run_id, expected_updated_at)
     run = _current_run(session, document)
     result = approve_internal(session, document, run, principal.actor, mode="human", comment=comment)
     session.commit()
@@ -348,6 +385,7 @@ def approve_internal(
             "run_id": str(run.id),
             "model_name": pred.model_name if pred else None,
             "model_version": pred.model_version if pred else None,
+            "model_version_id": str(pred.model_version_id) if pred and pred.model_version_id else None,
             "dataset_version": pred.dataset_version if pred else None,
             "predicted_type": pred.label if pred else None,
             "predicted_confidence": pred.confidence if pred else None,
@@ -371,7 +409,7 @@ def approve_internal(
         },
         approved_by=actor.label,
         approval_mode=mode,
-        amount_total=Decimal(amount) if amount else None,
+        amount_total=Decimal(amount).quantize(Decimal("0.01")) if amount else None,
         created_at=published.changed_at,
     )
     session.add(result)
@@ -386,7 +424,13 @@ def approve_internal(
 
 
 def reject(
-    session: Session, principal: Principal, document_id: uuid.UUID, reason: str
+    session: Session,
+    principal: Principal,
+    document_id: uuid.UUID,
+    reason: str,
+    *,
+    expected_run_id: uuid.UUID | None = None,
+    expected_updated_at: datetime | None = None,
 ) -> Document:
     if not reason or not reason.strip():
         raise ValidationFailed("A rejection reason is required")
@@ -394,8 +438,11 @@ def reject(
         session, principal, document_id, Permission.DOCUMENT_REVIEW, for_update=True
     )
     _require_in_review(document)
+    _check_expected_version(document, expected_run_id, expected_updated_at)
     run = _current_run(session, document)
-    states.transition(session, document, S.REJECTED, principal.actor, reason=reason[:500])
+    # The free-text rejection reason stays in review_decisions.comment (redacted on deletion),
+    # not in the append-only audit trail.
+    states.transition(session, document, S.REJECTED, principal.actor)
     _decision(
         session, principal.actor, document, run, "reject", "document", None,
         {"status": "REJECTED"}, reason[:2000],

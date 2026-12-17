@@ -151,3 +151,17 @@ def test_dies_with_parent_only_wraps_on_linux_with_setpriv(monkeypatch):
     monkeypatch.setattr(ocr.sys, "platform", "linux")
     monkeypatch.setattr(ocr.shutil, "which", lambda name: "/usr/bin/setpriv" if name == "setpriv" else None)
     assert ocr.dies_with_parent(["tesseract", "x"]) == ["/usr/bin/setpriv", "--pdeathsig", "KILL", "tesseract", "x"]
+
+
+def test_zero_dimension_pdf_and_expired_ocr_deadline_fail_cleanly():
+    class ZeroPage:
+        def get_size(self):
+            return (0.0, 600.0)
+
+    with pytest.raises(ocr.OcrError, match="invalid dimensions") as exc:
+        ocr._render_dpi(ZeroPage(), 200, ocr.MAX_PAGE_PIXELS)
+    assert not exc.value.retryable
+
+    with pytest.raises(ocr.OcrError, match="budget exceeded") as timeout_exc:
+        ocr._remaining_timeout(120, time.monotonic() - 1.0)
+    assert timeout_exc.value.retryable

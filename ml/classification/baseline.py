@@ -144,7 +144,7 @@ class TextClassifier:
         pipe = build_pipeline(seed, word_vocab=vocab)
         pipe.fit(texts, train_labels)
         raw = cls(pipe, list(pipe.classes_))
-        if not calibrate or calib_texts is None:
+        if not calibrate or not calib_texts or not calib_labels:
             return raw, raw
         calib = [normalize_for_classification(t) for t in calib_texts]
         if method == "temperature":
@@ -153,6 +153,13 @@ class TextClassifier:
             calibrated = CalibratedClassifierCV(FrozenEstimator(pipe), method="sigmoid")
             calibrated.fit(calib, calib_labels)
         return cls(calibrated, list(calibrated.classes_)), raw
+
+    def word_vocabulary(self) -> dict[str, int]:
+        """The fitted word-level TF-IDF vocabulary, regardless of calibration wrapper."""
+        est = self.model
+        while not hasattr(est, "steps"):
+            est = est.estimator if hasattr(est, "estimator") else est.model
+        return dict(est.steps[0][1].transformer_list[0][1].vocabulary_)
 
     def predict_proba(self, texts: list[str]) -> np.ndarray:
         return self.model.predict_proba([normalize_for_classification(t) for t in texts])

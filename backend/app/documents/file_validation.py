@@ -26,6 +26,14 @@ JPEG = "image/jpeg"
 TIFF = "image/tiff"
 
 SUPPORTED_TYPES = (PDF, PNG, JPEG, TIFF)
+MAX_PAGE_SIDE = 32_000  # Tesseract rejects longer sides (see ml.preprocessing.ocr)
+MAX_PDF_PAGE_POINTS = 14_400.0  # 200 inches at 72 pt/in
+MAX_PNG_TEXT_MEMORY = 2 * 1024 * 1024  # cap Pillow PNG compressed text chunk inflation
+_PIL_FORMAT = {PNG: "PNG", JPEG: "JPEG", TIFF: "TIFF"}
+_MODE_BYTES_PER_PIXEL = {
+    "1": 1, "L": 1, "P": 1, "LA": 2, "PA": 2, "I;16": 2, "I;16B": 2, "I;16L": 2, "I;16N": 2,
+    "RGB": 3, "YCbCr": 3, "LAB": 3, "HSV": 3, "RGBA": 4, "RGBX": 4, "CMYK": 4, "I": 4, "F": 4,
+}
 
 _SIGNATURES: list[tuple[bytes, str]] = [
     (b"\x89PNG\r\n\x1a\n", PNG),
@@ -86,30 +94,49 @@ def _validate_pdf(data: bytes, max_pages: int) -> int:
                 raise ValidationFailed(
                     f"The PDF has {pages} pages; the limit is {max_pages}", reason="too_many_pages"
                 )
+            for index in range(pages):
+                page = pdf[index]
+                try:
+                    width, height = page.get_size()
+                finally:
+                    page.close()
+                if width <= 0 or height <= 0:
+                    raise ValidationFailed("The PDF has invalid page dimensions", reason="malformed_pdf")
+                if max(width, height) > MAX_PDF_PAGE_POINTS:
+                    raise ValidationFailed("The PDF page dimensions are too large", reason="too_large")
             return pages
+        except pdfium.PdfiumError as exc:
+            raise ValidationFailed("The PDF is malformed or corrupted", reason="malformed_pdf") from exc
         finally:
             pdf.close()
 
 
-def _validate_image(data: bytes, max_pixels: int, max_pages: int) -> int:
+def _validate_image(data: bytes, content_type: str, max_pixels: int, max_pages: int) -> int:
     # Imported lazily (like pypdfium2): upload validation runs only in the API, and
     # workers import the pipeline module without needing imaging libraries.
-    from PIL import Image
+    from PIL import Image, PngImagePlugin
 
+    PngImagePlugin.MAX_TEXT_MEMORY = MAX_PNG_TEXT_MEMORY
+    formats = [_PIL_FORMAT[content_type]]
+    max_total_pixels = max_pixels * 2
+    max_frame_bytes = max_pixels * 4
     try:
-        with Image.open(io.BytesIO(data)) as img:
+        with Image.open(io.BytesIO(data), formats=formats) as img:
             frames = int(getattr(img, "n_frames", 1))
             if frames > max_pages:
                 raise ValidationFailed(f"The image has {frames} pages; the limit is {max_pages}",
                                        reason="too_many_pages")
-            _check_size(img, max_pixels)
+            _check_size(img, max_pixels, max_frame_bytes)
             img.verify()
         # verify() leaves the image unusable; reopen and decode every page fully to catch
         # truncated files that pass the header checks. Each page of a TIFF has its own size.
-        with Image.open(io.BytesIO(data)) as img:
+        total_pixels = 0
+        with Image.open(io.BytesIO(data), formats=formats) as img:
             for frame in range(frames):
                 img.seek(frame)
-                _check_size(img, max_pixels)
+                total_pixels += _check_size(img, max_pixels, max_frame_bytes)
+                if total_pixels > max_total_pixels:
+                    raise ValidationFailed("The image resolution is too large", reason="too_large")
                 img.load()
         return frames
     except ValidationFailed:
@@ -120,13 +147,16 @@ def _validate_image(data: bytes, max_pixels: int, max_pages: int) -> int:
         raise ValidationFailed("The image is malformed or corrupted", reason="malformed_image") from exc
 
 
-def _check_size(img: Image, max_pixels: int) -> None:
+def _check_size(img: Image, max_pixels: int, max_frame_bytes: int) -> int:
     """Before decoding: the size is in the header."""
     width, height = img.size
-    if width * height > max_pixels:
+    pixels = width * height
+    bpp = _MODE_BYTES_PER_PIXEL.get(img.mode, 4)
+    if pixels > max_pixels or max(width, height) > MAX_PAGE_SIDE or pixels * bpp > max_frame_bytes:
         raise ValidationFailed("The image resolution is too large", reason="too_large")
     if width < 50 or height < 50:
         raise ValidationFailed("The image is too small to process", reason="too_small")
+    return pixels
 
 
 def validate_upload(
@@ -149,7 +179,7 @@ def validate_upload(
     if content_type == PDF:
         pages = _validate_pdf(data, max_pdf_pages)
     else:
-        pages = _validate_image(data, max_image_pixels, max_pdf_pages)
+        pages = _validate_image(data, content_type, max_image_pixels, max_pdf_pages)
     return ValidatedFile(
         content_type=content_type,
         size_bytes=len(data),

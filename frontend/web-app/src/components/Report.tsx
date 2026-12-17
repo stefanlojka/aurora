@@ -36,7 +36,14 @@ export default function Report({ markdown }: { markdown: string }) {
             "& th": { textAlign: "left", fontSize: "0.75rem", fontWeight: 600, color: "text.secondary", bgcolor: "#f9fafb", whiteSpace: "nowrap" },
             "& th, & td": { px: 1.5, py: 0.75, borderBottom: 1, borderColor: "divider" },
         }}>
-            <Markdown remarkPlugins={[remarkGfm]} components={{ li: Item }}>{markdown}</Markdown>
+            <Markdown
+                remarkPlugins={[remarkGfm]}
+                disallowedElements={["img"]}
+                components={{
+                    li: Item,
+                    a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
+                }}
+            >{markdown}</Markdown>
         </Box>
     );
 }

@@ -117,7 +117,11 @@ def typed_values(doc_type: str, values: Values, today: date) -> list[RuleOutcome
                 out.append(RuleOutcome("date_format", True, "error", f"{spec.label} is valid", spec.name))
         elif spec.data_type == "money":
             amount = parse_money(value)
-            ok = amount is not None and 0 < amount < AMOUNT_LIMIT
+            ok = (
+                amount is not None
+                and 0 < amount < AMOUNT_LIMIT
+                and amount.quantize(Decimal("0.01")) < AMOUNT_LIMIT
+            )
             out.append(
                 RuleOutcome(
                     "amount_positive",

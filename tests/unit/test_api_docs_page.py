@@ -31,3 +31,27 @@ def test_the_web_server_adds_no_second_policy_to_it():
     folder = Path(__file__).resolve().parents[2] / "infrastructure/docker/nginx"
     assert '/api/v1/docs "";' in (folder / "nginx.conf").read_text()
     assert "Content-Security-Policy $content_security_policy always;" in (folder / "headers.conf").read_text()
+
+
+def test_api_responses_are_not_stored_in_caches(page):
+    assert page.headers["cache-control"] == "no-store"
+    from app.main import create_app
+
+    live = TestClient(create_app()).get("/health/live")
+    assert live.headers["cache-control"] == "no-store"
+
+
+def test_docs_and_openapi_are_disabled_in_production(monkeypatch):
+    from app import main
+    from app.core.config import Settings
+
+    prod = Settings(
+        _env_file=None,
+        profile="production",
+        jwt_secret="x" * 40,
+        s3_secret_key="s3-" + "y" * 30,
+    )
+    monkeypatch.setattr(main, "get_settings", lambda: prod)
+    client = TestClient(main.create_app())
+    assert client.get("/api/v1/docs").status_code == 404
+    assert client.get("/api/v1/openapi.json").status_code == 404

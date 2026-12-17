@@ -74,6 +74,28 @@ def test_threshold_selection_meets_target_on_given_data():
     assert correct[accepted].mean() >= 0.95
 
 
+def test_threshold_selection_handles_high_precision_and_fails_closed():
+    # High-confidence values in (0.9995, 1.0) must not round to 1.0 and fall back to 0.95.
+    conf = np.array([0.96] * 50 + [0.9994] + [0.9997] * 50)
+    correct = np.array([0] * 50 + [0] + [1] * 50)
+    result = select_threshold(conf, correct, target=0.99)
+    assert result["fallback"] is False
+    assert 0.9994 < result["threshold"] <= 0.9997
+
+    # When no threshold reaches target, fail closed (> 1.0) so nothing is auto-accepted.
+    impossible = select_threshold(np.array([0.99] * 30), np.array([0] * 30), target=0.99)
+    assert impossible["fallback"] is True and impossible["threshold"] > 1.0
+
+
+def test_word_vocabulary_works_across_calibration_modes():
+    texts = ["invoice total amount due payment"] * 10 + ["contract agreement parties clause"] * 10
+    labels = ["invoice"] * 10 + ["contract"] * 10
+    cal_sig, raw = TextClassifier.train(texts, labels, texts, labels, calibrate=True, method="sigmoid")
+    cal_tmp, _ = TextClassifier.train(texts, labels, texts, labels, calibrate=True, method="temperature")
+    assert raw.word_vocabulary() == cal_sig.word_vocabulary() == cal_tmp.word_vocabulary()
+    assert "invoice" in raw.word_vocabulary()
+
+
 def test_the_review_rate_is_reported_for_known_and_unseen_layouts():
     documents = [SimpleNamespace(holdout_template=held_out) for held_out in (False, True, False, True, False)]
     accepted = np.array([True, False, False, False, True])

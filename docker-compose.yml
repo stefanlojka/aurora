@@ -122,6 +122,7 @@ x-storage-tls: &storage-tls
 networks:
   web:         # the web server -> the API; the API -> a company's sign-in service
   data:        # the API and the one-shot jobs -> the database and the object storage
+    internal: true
   workers:     # the workers and the backup -> the database and the object storage
     internal: true
   monitoring:  # Prometheus -> the API; Grafana -> Prometheus and the mail server
@@ -309,6 +310,7 @@ services:
     # A stage killed at its hard time limit takes its Tesseract with it (setpriv --pdeathsig,
     # ml/preprocessing/ocr.py); init: reaps what is left.
     init: true
+    stop_grace_period: 90s
     volumes: [certs-public:/certs:ro]
     healthcheck: *worker-health
     depends_on:
@@ -332,6 +334,7 @@ services:
       WORKER_METRICS_PORT: "9102"
     # Child processes under time limits, started by the image's CMD (workers/runner.py inference).
     # The maintenance worker below uses the same image with another command.
+    stop_grace_period: 90s
     volumes: [certs-public:/certs:ro]
     healthcheck: *worker-health
     depends_on:
@@ -357,6 +360,7 @@ services:
       AURORA_SERVICE_NAME: aurora-worker-maintenance
       WORKER_METRICS_PORT: "9103"
     command: ["python", "-m", "workers.runner", "maintenance"]
+    stop_grace_period: 60s
     volumes: [certs-public:/certs:ro]
     healthcheck: *worker-health
     depends_on:
@@ -375,6 +379,7 @@ services:
     # HTTPS only, with the certificate in infrastructure/tls (cert.pem and key.pem) if there is one,
     # otherwise with one from `certs`, for localhost. 8080 only sends browsers on. See the runbook.
     environment:
+      AURORA_PUBLIC_HOST: ${AURORA_PUBLIC_HOST:-localhost}
       AURORA_HTTPS_PORT: ${AURORA_HTTPS_PORT:-8443}
       AURORA_HSTS_SECONDS: ${AURORA_HSTS_SECONDS:-0}  # only for a host name of its own (runbook)
     volumes: ["./infrastructure/tls:/etc/nginx/tls:ro", "certs-web:/tls:ro", "certs-public:/certs:ro"]
@@ -420,6 +425,7 @@ services:
       AURORA_S3_ACCESS_KEY: aurora-backup
       AURORA_S3_SECRET_KEY: ${AURORA_BACKUP_S3_SECRET_KEY:-}
     volumes: ["${AURORA_BACKUP_DIR:-./backups}:/backups", "certs-public:/certs:ro"]
+    stop_grace_period: 60s
     healthcheck:
       <<: *worker-health
       test: ["CMD", "python", "-m", "workers.backup.healthcheck"]
@@ -472,6 +478,9 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
       # Alert emails, off until ALERT_EMAIL_TO is set (provisioning/alerting/aurora.yml).
       GF_SMTP_ENABLED: ${ALERT_EMAIL_TO:+true}
       GF_SMTP_HOST: ${ALERT_SMTP_HOST:-}

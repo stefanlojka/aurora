@@ -56,11 +56,14 @@ def transition(
         document.failure_reason = reason
     elif target == S.QUEUED:
         document.failure_reason = None
+    event_details = {"from": current.value, "to": target.value, **(details or {})}
+    if reason is not None:
+        event_details["reason"] = reason
     audit.record(
         session,
         actor,
         "document.status_changed",
         "document",
         document.id,
-        details={"from": current.value, "to": target.value, "reason": reason, **(details or {})},
+        details=event_details,
     )

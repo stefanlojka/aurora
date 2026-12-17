@@ -209,7 +209,10 @@ def test_a_failed_cleanup_is_finished_by_the_next_one(
 
 def test_nothing_read_from_a_deleted_document_stays(client, auth, production_model, session, storage):
     doc_id, run_id = _processed(client, auth)
+    document = session.get(Document, uuid.UUID(doc_id))
+    document.failure_reason = "sensitive error fragment"
     run = session.get(ProcessingRun, uuid.UUID(run_id))
+    run.error = "sensitive run error"
     run.routing = run.routing | {"field_reasons": {"vendor_name": [
         {"code": "ocr_readings_differ", "message": "A second reading has \"Someone Else\" here"}]}}
     session.commit()
@@ -221,6 +224,8 @@ def test_nothing_read_from_a_deleted_document_stays(client, auth, production_mod
     session.expire_all()
     assert session.scalar(select(ValidationResult.id).where(ValidationResult.run_id == run.id)) is None
     assert set(run.routing) == {"decision", "review_required"} and run.routing["decision"] == decision
+    assert document.failure_reason is None
+    assert run.error is None
 
 
 def test_a_file_the_storage_could_not_delete_stops_the_deletion(client, auth, session, storage, monkeypatch):

@@ -177,10 +177,13 @@ def test_another_dataset_is_refused(small_run, monkeypatch):
 @pytest.mark.parametrize(("change", "message"), [
     ({"extractor_version": "rules-0.0.1"}, "rules-0.0.1"),
     ({"environment": {"numpy": "0.0.1"}}, "library versions"),
+    ({"environment": {}}, "library versions"),
 ])
 def test_a_package_of_other_code_is_refused_before_it_is_loaded(tmp_path, monkeypatch, change, message):
+    from ml import environment as ml_environment
+
     monkeypatch.setattr(R.joblib, "load", lambda _path: pytest.fail("the package was loaded"))
     (tmp_path / "metadata.json").write_text(json.dumps(
-        {"extractor_version": R.EXTRACTOR_VERSION, "environment": {}} | change))
+        {"extractor_version": R.EXTRACTOR_VERSION, "environment": ml_environment.current()} | change))
     with pytest.raises(SystemExit, match=re.escape(message)):
         R.load(tmp_path)

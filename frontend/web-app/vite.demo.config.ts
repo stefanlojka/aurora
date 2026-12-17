@@ -7,8 +7,16 @@ export default defineConfig({
     root: fileURLToPath(new URL("./demo", import.meta.url)),
     base: "./", // works in any folder of any host
     plugins: [react()],
-    // The sample documents lie outside the web app.
-    server: { port: 5174, fs: { allow: [fileURLToPath(new URL("../..", import.meta.url))] } },
+    // Only the web app and the sample documents (never the repo root, which may hold .env).
+    server: {
+        port: 5174,
+        fs: {
+            allow: [
+                fileURLToPath(new URL(".", import.meta.url)),
+                fileURLToPath(new URL("../../samples", import.meta.url)),
+            ],
+        },
+    },
     build: {
         outDir: fileURLToPath(new URL("./dist-demo", import.meta.url)),
         emptyOutDir: true,

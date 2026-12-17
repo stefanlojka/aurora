@@ -102,7 +102,9 @@ def test_what_is_no_amount_is_refused(typed):
         normalize_input("money", typed)
 
 
-@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity", "0", "-1", "1000000000000.00", "1e400"])
+@pytest.mark.parametrize(
+    "value", ["NaN", "Infinity", "-Infinity", "0", "-1", "999999999999.999", "1000000000000.00", "1e400"]
+)
 def test_an_amount_the_database_cannot_hold_blocks_the_approval(value):
     outcomes = validate("invoice", {"total_amount": value}, date(2026, 1, 1))
     assert [o.passed for o in outcomes if o.rule_id == "amount_positive"] == [False]

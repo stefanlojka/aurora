@@ -40,6 +40,7 @@ def test_only_documents_that_people_approved_reach_the_training(client, auth,
 
     out = tmp_path / "new-folder" / "feedback.jsonl"
     assert cli.main(["export-feedback", "--output", str(out)]) == 0
+    assert out.stat().st_mode & 0o777 == 0o600
     (example,) = [json.loads(line) for line in out.read_text().splitlines()]
     assert example["document_id"] == doc_id and example["corrected_fields"] == ["vendor_name"]
 

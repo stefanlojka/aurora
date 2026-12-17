@@ -29,6 +29,7 @@ DOCKER = """#!/bin/bash
 CURL = """#!/bin/bash
 printf '%s\\n' "$*" >> "$STAND_INS/command-lines"
 case "$*" in
+    *127.0.0.1:8443/) [ ! -e "$STAND_INS/web" ] ;;
     *127.0.0.1:9090/-/ready) [ ! -e "$STAND_INS/prometheus" ] ;;
     *127.0.0.1:3000/api/health) [ ! -e "$STAND_INS/grafana" ] ;;
     *) exec {curl} "$@" ;;
@@ -147,7 +148,7 @@ def host(tmp_path, certificate):
 
 
 def test_no_email_while_everything_works(host):
-    assert host.watch(3).split(" ", 1)[1] == "Docker=ok Prometheus=ok Grafana=ok\n"
+    assert host.watch(3).split(" ", 1)[1] == "Docker=ok Web=ok Prometheus=ok Grafana=ok\n"
     assert host.server.mails == []
 
 
@@ -159,7 +160,7 @@ def test_a_single_failure_is_not_reported(host):
     assert host.server.mails == []
 
 
-@pytest.mark.parametrize("name", ["docker", "prometheus", "grafana"])
+@pytest.mark.parametrize("name", ["docker", "web", "prometheus", "grafana"])
 def test_a_long_failure_gives_one_email_and_its_end_another(host, name):
     host.stop(name)
     host.watch(5)
@@ -171,10 +172,10 @@ def test_a_long_failure_gives_one_email_and_its_end_another(host, name):
 
 
 def test_docker_taking_everything_down_gives_one_email(host):
-    host.stop("docker", "prometheus", "grafana")
+    host.stop("docker", "web", "prometheus", "grafana")
     host.watch(4)
     assert host.subjects == ["Problem"]
-    assert host.server.mails[0]["text"].count("doesn't answer\n") == 3
+    assert host.server.mails[0]["text"].count("doesn't answer\n") == 4
 
 
 def test_another_failure_is_reported_and_the_all_clear_waits_for_both(host):
@@ -248,7 +249,7 @@ def test_docker_not_answering_at_all_counts_as_a_failure(host):
     script = host.folder / "scripts" / "watch-host.sh"
     script.write_text(script.read_text().replace("LIMIT=10 ", "LIMIT=1 "))
     host.stop("docker-hangs")
-    assert "Docker=failed(1) Prometheus=ok" in host.watch()
+    assert "Docker=failed(1) Web=ok Prometheus=ok" in host.watch()
 
 
 def test_the_log_is_kept_short_and_a_damaged_state_does_not_stop_the_watch(host):
@@ -258,4 +259,4 @@ def test_the_log_is_kept_short_and_a_damaged_state_does_not_stop_the_watch(host)
     (log.parent / "state").write_text("Docker x\n\0\nGrafana\n")
     host.watch()
     assert len(log.read_text().splitlines()) == 2016
-    assert (log.parent / "state").read_text() == "Docker 0 no\nPrometheus 0 no\nGrafana 0 no\n"
+    assert (log.parent / "state").read_text() == "Docker 0 no\nWeb 0 no\nPrometheus 0 no\nGrafana 0 no\n"

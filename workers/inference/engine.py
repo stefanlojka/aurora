@@ -86,6 +86,12 @@ class ModelCache:
                 raise ModelIntegrityError(
                     f"artifact hash mismatch for {mv.name}:{mv.version}; refusing to load"
                 )
+            if mv.metadata_sha256 is not None:
+                metadata_digest = hashlib.sha256(raw_metadata).hexdigest()
+                if metadata_digest != mv.metadata_sha256:
+                    raise ModelIntegrityError(
+                        f"metadata hash mismatch for {mv.name}:{mv.version}; refusing to load"
+                    )
             try:
                 metadata = json.loads(raw_metadata)
             except ValueError as exc:
@@ -128,6 +134,9 @@ def _bboxes_for_spans(tokens: list[dict], spans: Iterable[tuple[int, int]]) -> l
     return out
 
 
+MAX_OCR_ARTIFACT_BYTES = 50 * 1024 * 1024  # guard worker RAM against pathological ocr.json
+
+
 def infer(
     model: LoadedModel,
     pages: list[tuple[int, str, float | None]],
@@ -141,9 +150,10 @@ def infer(
 
     checks_skipped = False
     try:
-        artifact = json.loads(
-            storage.get(storage.buckets.derived, ocr_artifact_key(document_id, run_id))
-        )
+        raw_artifact = storage.get(storage.buckets.derived, ocr_artifact_key(document_id, run_id))
+        if len(raw_artifact) > MAX_OCR_ARTIFACT_BYTES:
+            raise ValueError(f"OCR artifact exceeds {MAX_OCR_ARTIFACT_BYTES} bytes")
+        artifact = json.loads(raw_artifact)
         tokens_by_page = {p["page_number"]: p["tokens"] for p in artifact["pages"]}
         # A failed second reading, and an artifact from before there were any, have no words.
         second_by_page = {p["page_number"]: [(t["t"], tuple(t["b"])) for t in p["second"]["tokens"]]

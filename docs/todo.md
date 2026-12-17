@@ -10,7 +10,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 
 ## Most important
 
-- [x] **CI runs and is green** on GitHub: all five jobs pass, including the end-to-end job on the full compose stack. The first run failed because an unpinned scikit-learn changed the model's calibration; the ML stack is now pinned (see the next item for the rest).
+- [x] **CI runs and is green** on GitHub: all six jobs pass (`backend`, `model`, `frontend`, `images`, `e2e`, `failures`), including the end-to-end job on the full compose stack. The first run failed because an unpinned scikit-learn changed the model's calibration; the ML stack is now pinned (see the next item for the rest).
 - [x] **Python dependencies are locked:** `constraints.txt` (`make lock`) is used by `make install`, CI and every Python image, and CI fails on an unpinned package. The inference worker refuses a model trained under other ML library versions ([ADR 0006](adr/0006-model-registry-and-reproducible-evaluation.md)).
   - [x] **Base and service images pinned by digest, Tesseract and its language data exactly, and Python 3.14** (2026-12-15, [result](operations/python-3.14-and-base-images.md#result-2026-12-15)). The same predictions and the same OCR text as on 3.12. The other Debian packages are still upgraded at build time (option A).
     - [x] The project's deployment runs the 3.14 images (moved 2026-12-15).
@@ -128,7 +128,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - [x] A letter whose reference number is lost because its label was partly unread gets no warning. Measured on 1,208 generated scans: 4 cases, too few for a rule (2026-12-16). Wrong numbers were more common and now get a warning ([result](evaluation/README.md#rules-1140-numbers-the-scan-cut-off-model-1112)).
   - ~~The sample scans drew empty boxes for Swedish letters~~ (done 2026-12-11: they use Bitstream Vera, the generator refuses a letter it can't draw, and the image PDF's dates are fixed so regenerated files diff cleanly; [ADR 0004](adr/0004-ocr-engine.md)).
   - One OCR slip loses both sick-leave dates: the old certificate scan read `August 15; 2024`, and the date rule takes `from … to …` as a pair. Found on a demo sample, not a test split. A fix needs an extractor release.
-- [x] **Inference timeouts are enforced.** The inference worker moved to the prefork pool like OCR; both share `workers/start-prefork.sh` ([ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md), [ADR 0009](adr/0009-self-hosted-inference.md)). Verified by hand (soft limit and hard kill); not automated in CI.
+- [x] **Inference timeouts are enforced.** The inference worker originally moved to the prefork pool like OCR; since 2026-12-15 both run on `workers/runner.py` with per-task subprocess soft/hard limits ([ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md), [ADR 0009](adr/0009-self-hosted-inference.md), [ADR 0015](adr/0015-postgresql-job-queue.md)). Verified by hand and covered by `make failure-test`.
 
 ## Security
 
@@ -155,7 +155,7 @@ Details in the [threat model](security/threat-model.md).
 - [x] **The API has its own restricted database account** (2026-12-13, [plan and results](security/api-database-role.md)). Before, it connected as the owner role, a superuser. An existing `.env` needs `AURORA_API_DB_PASSWORD` ([runbook](operations/runbook.md#start-stop-upgrade)).
 - [x] **Workers ignore commands sent through Redis** (2026-12-13): Celery's remote control let any service stop the others. Its scheduler also no longer adds a useless message a day to a queue nobody reads. Since 2026-12-15 there is no Redis ([ADR 0015](adr/0015-postgresql-job-queue.md)).
 - [x] **Each service has its own Redis user** (2026-12-13, [plan and results](security/redis-accounts.md)), limited to its queues. Before, all shared one password with full rights. An existing `.env` needed five new passwords. Since 2026-12-15 there is no Redis ([ADR 0015](adr/0015-postgresql-job-queue.md)).
-- [x] **The workers and the scheduler have health checks** (2026-12-13, `workers/healthcheck.py`), so `make up` fails when one can't start.
+- [x] **The workers have health checks** (2026-12-13, `workers/healthcheck.py`; originally also the separate scheduler container before [ADR 0015](adr/0015-postgresql-job-queue.md) moved scheduling into the maintenance worker), so `make up` fails when one can't start.
 - [x] **A hard-killed OCR task takes Tesseract with it** (2026-12-11): `setpriv --pdeathsig KILL`, tested on Linux.
 - [x] **Dependency vulnerability scanning** (2026-12-11): `pip-audit` on `constraints.txt` and `npm audit` on `package-lock.json`, on every push and every Monday (`.github/workflows/audit.yml`). Both clean when added.
 - [x] **Container images are scanned** (2026-12-11): Trivy, pinned by digest, on every push; fails on fixable HIGH/CRITICAL.

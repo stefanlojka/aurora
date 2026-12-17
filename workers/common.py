@@ -214,12 +214,13 @@ def run_stage(
             output = work(ticket)
         finally:
             renewer.stop()
+            renewer.join(timeout=1.0)
         session = new_session()
         try:
             ok = complete(session, ticket, output)
         finally:
             session.close()
-    except Exception as exc:
+    except (Exception, StageTimeLimit) as exc:
         retryable, message = classify_error(exc)
         log.warning(
             "stage attempt failed",

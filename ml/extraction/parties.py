@@ -112,20 +112,24 @@ class _Name:
 
 
 def _name_at(text: str, pos: int) -> _Name | None:
-    m = ONE_LINE.match(text, pos)
-    if m and _at_line_end(text, m.end("v")):
-        wrapped = WRAPPED.match(text, pos)
+    # A valid party name is <= 100 chars; bounding the match window prevents quadratic backtracking
+    # over long whitespace or text runs.
+    window = text[pos:pos + 300]
+    m = ONE_LINE.match(window)
+    if m and _at_line_end(text, pos + m.end("v")):
+        wrapped = WRAPPED.match(window)
         if wrapped and looks_like_a_party(wrapped["v"]):
             m = wrapped
     if not m or not looks_like_a_party(m["v"]):
         return None
-    if re.match(r"\s*\(as defined", text[m.end("v"):]):
+    end = pos + m.end("v")
+    if re.match(r"\s*\(as defined", text[end:end + 40]):
         return None  # a defined term ("Support Services (as defined below)"), not a party
     raw = m["v"].rstrip()
     cut = _DESCRIPTION_AFTER_SUFFIX.search(raw)
     if cut:
         raw = raw[:cut.end()]
-    return _Name(raw, m.start("v"), m.end("v"))
+    return _Name(raw, pos + m.start("v"), end)
 
 
 def _segment_end(text: str, start: int) -> int:

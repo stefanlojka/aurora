@@ -44,11 +44,12 @@ if [ -f "$source_dir" ]; then
     # Inside the project, because not every folder is shared with Docker's virtual machine.
     work=$(mktemp -d "$PWD/backups/.restore.XXXXXX")
     echo "[restore] decrypting"
-    # age fails at the first changed byte and when the end is missing.
+    # age fails at the first changed byte and when the end is missing. Extraction runs inside the
+    # hardened backup container and validates every tar member before writing it.
     printf '%s\n' "$key" | AURORA_BACKUP_DIR="$work" docker compose run --rm --no-deps -T --user "$(id -u):$(id -g)" \
-        -v "$archive:/backup.tar.age:ro" --entrypoint age backup --decrypt --identity - /backup.tar.age \
-        2>"$work/age.log" | tar -x -f - -C "$work" 2>"$work/tar.log" || {
-            grep '^age: error' "$work/age.log" >&2 || cat "$work/age.log" "$work/tar.log" >&2
+        -v "$archive:/backup.tar.age:ro" --entrypoint python backup -m workers.backup.extract \
+        /backup.tar.age /backups 2>"$work/extract.log" || {
+            grep '^age: error' "$work/extract.log" >&2 || cat "$work/extract.log" >&2
             echo "can't read $archive: wrong key, the file is damaged, or the disk is full." \
                 "Nothing was changed." >&2
             exit 1
@@ -56,6 +57,10 @@ if [ -f "$source_dir" ]; then
     unset key
     source_dir=$work
 fi
+[ -s "$source_dir/SHA256SUMS" ] || { echo "SHA256SUMS is missing or empty" >&2; exit 1; }
+grep -q '  postgres\.dump' "$source_dir/SHA256SUMS" || {
+    echo "SHA256SUMS does not list a postgres.dump file" >&2; exit 1
+}
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 ( cd "$source_dir" && sha256 -c SHA256SUMS --quiet ) || { echo "checksum verification failed" >&2; exit 1; }
 # And nothing that has no checksum would be restored.
@@ -83,20 +88,32 @@ stopped=1
 docker compose stop $APP_SERVICES backup >/dev/null 2>&1
 
 echo "[restore] database"
-# Everything is dropped first, also tables the backup doesn't know because it is older than the
-# last update (pg_restore --clean would fail on those). One transaction makes it all-or-nothing:
-# COMMIT is only sent once the whole backup has been read. Access rights are left out: `init`
-# sets them all, and the backup may name accounts that don't exist here.
-# An encrypted backup holds the dump in numbered parts.
-half=1  # also when stopped during the database: COMMIT may have been sent
+# Restore into a fresh staging database via pg_restore directly (never piping SQL through psql,
+# which would execute psql meta-commands from a tampered dump). If pg_restore fails, the staging
+# database is dropped and the real database is untouched. Once pg_restore succeeds, swap them.
+# Access rights are left out: `init` sets them all, and the backup may name accounts that don't
+# exist here. An encrypted backup holds the dump in numbered parts.
+half=1  # also when stopped during the database swap
 cat "$source_dir"/postgres.dump* | docker compose exec -T postgres bash -c '
-    set -o pipefail
-    {
-        echo "BEGIN; SET LOCAL client_min_messages = warning;"
-        echo "DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner;"
-        echo "GRANT USAGE ON SCHEMA public TO PUBLIC;"
-        pg_restore --no-owner --no-privileges --file - && echo "COMMIT;"
-    } | psql -X -q -o /dev/null -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' || {
+    set -euo pipefail
+    staging="${POSTGRES_DB}_restore_$$"
+    cleanup_staging() {
+        psql -X -q -U "$POSTGRES_USER" -d postgres -v staging="$staging" \
+            -c "DROP DATABASE IF EXISTS :\"staging\";" >/dev/null 2>&1 || true
+    }
+    trap cleanup_staging EXIT
+    psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+        -v staging="$staging" -v owner="$POSTGRES_USER" \
+        -c "DROP DATABASE IF EXISTS :\"staging\";" \
+        -c "CREATE DATABASE :\"staging\" TEMPLATE template0 OWNER :\"owner\";"
+    pg_restore --no-owner --no-privileges --exit-on-error --single-transaction \
+        -U "$POSTGRES_USER" -d "$staging"
+    psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+        -v target="$POSTGRES_DB" -v staging="$staging" \
+        -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'\''target'\'' AND pid <> pg_backend_pid();" \
+        -c "DROP DATABASE :\"target\";" \
+        -c "ALTER DATABASE :\"staging\" RENAME TO :\"target\";"
+    trap - EXIT' || {
         half=
         echo "the database can't be restored. Nothing was changed." >&2
         exit 1

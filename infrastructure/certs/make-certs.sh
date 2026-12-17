@@ -59,9 +59,13 @@ subjectAltName=DNS:$1,DNS:localhost,IP:127.0.0.1,IP:::1
 EXTENSIONS
         openssl x509 -req -in /tmp/request -CA /ca/ca.pem -CAkey /ca/ca.key -days "$SERVER_DAYS" \
             -extfile /tmp/extensions -out /tmp/public.crt 2>/dev/null
-        # If this is interrupted, the two don't belong together, and the next run starts again.
-        cp /tmp/private.key "$folder/private.key"
-        cp /tmp/public.crt "$folder/public.crt"
+        # Write beside the target and rename atomically so a server never sees a half-written file.
+        cp /tmp/private.key "$folder/private.key.new"
+        cp /tmp/public.crt "$folder/public.crt.new"
+        chgrp "$2" "$folder/private.key.new" "$folder/public.crt.new"
+        chmod 640 "$folder/private.key.new" "$folder/public.crt.new"
+        mv "$folder/private.key.new" "$folder/private.key"
+        mv "$folder/public.crt.new" "$folder/public.crt"
         echo "certs: new certificate for $1"
     fi
     chgrp "$2" "$folder" "$folder/private.key" "$folder/public.crt"

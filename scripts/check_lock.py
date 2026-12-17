@@ -14,8 +14,8 @@ from importlib.metadata import distributions
 from pathlib import Path
 
 CONSTRAINTS = Path(__file__).resolve().parents[1] / "constraints.txt"
-# The project itself and the packaging tools pip-compile leaves out.
-IGNORED = {"aurora", "pip", "setuptools", "wheel"}
+# The project itself and the packaging tools pip-compile leaves out (setuptools is pinned).
+IGNORED = {"aurora", "pip", "wheel"}
 
 
 def canonical(name: str) -> str:

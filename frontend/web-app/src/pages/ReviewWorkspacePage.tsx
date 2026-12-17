@@ -303,7 +303,7 @@ function ReviewWorkspace({ id }: { id: string }) {
                     )}
 
                     {r.fields.map((f) => (
-                        <FieldRow key={`${f.id}-${f.status}-${f.final_value}`} field={f} active={activeField === f.name} busy={!inReview || fieldAction.isPending}
+                        <FieldRow key={f.id} field={f} active={activeField === f.name} busy={!inReview || fieldAction.isPending}
                             evidence={beside ? null : evidence(f)} note={<KnownSupplier field={f} routing={r.run?.routing} />}
                             // Without the page beside it, the page is out of sight, and changing it there would move the fields.
                             onFocus={() => { setActiveField(f.name); if (beside && f.page_number && f.page_number !== page) setPage(f.page_number); }}
