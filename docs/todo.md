@@ -230,7 +230,7 @@ Details in the [threat model](security/threat-model.md).
 - [ ] Semantic search and RAG (a stretch goal in the spec; [ADR 0010](adr/README.md#index) is therefore not written).
 - [ ] Layout-aware extraction models, DVC.
 - [ ] **Let operators connect their own language model** ([plan](architecture/connected-model.md), 2026-12-14), off by default. It suggests values for missing fields, and a reviewer decides. At most 50 of the 87 missing values on the synthetic validation documents can be suggested. On hold (decided 2026-12-14); nothing is built.
-- [ ] Week 8 items from the [roadmap](07-roadmap.md): the [case study](case-study.md) is drafted (2026-12-12); the demo video isn't made.
+- [ ] Week 8 items from the [roadmap](07-roadmap.md): the [case study](case-study.md) is finished, its figures checked (2026-12-17); the demo video isn't made.
 
 ## Housekeeping
 

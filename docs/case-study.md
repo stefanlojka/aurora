@@ -1,6 +1,6 @@
 # Case study: document intake that knows when to ask
 
-**Status: draft.** Every figure comes from the [evaluation](evaluation/README.md) or an [ADR](adr/README.md). The scenario is fictional, and all documents are synthetic or openly licensed.
+Every figure comes from the [evaluation](evaluation/README.md), an [ADR](adr/README.md) or the [runbook](operations/runbook.md), and was checked against them on 2026-12-17. The scenario is fictional, and all documents are synthetic or openly licensed.
 
 ## In short
 
@@ -46,8 +46,8 @@ A document is stored, read (embedded text if there is any, otherwise OCR), class
 | Decision | Why | Cost |
 |---|---|---|
 | **One application, separate workers** ([ADR 0001](adr/0001-modular-monolith-and-workers.md)) | The business modules share one database and its transactions. OCR and inference are different: heavy, slow, and OCR parses untrusted files. | The API and the workers share a schema, so they are deployed together. |
-| **The database owns the job state, and is the queue** ([ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md), [ADR 0015](adr/0015-postgresql-job-queue.md)) | Work is queued in the same transaction that makes it ready, so nothing is lost between a commit and a message. A lease with an attempt number makes a dead or late worker harmless, and a reconciler recovers expired leases. Until 2026-12-15 Celery on Redis carried wake-up messages; PostgreSQL already did the rest, so they went. | We own a worker runner and a scheduler (378 lines) instead of Celery's pool and beat, and their tests are what proves them. |
-| **Simple models first** ([ADR 0005](adr/0005-classification-and-extraction-baselines.md)) | TF-IDF with logistic regression takes 1.2 ms, trains in CI and can be explained. Extraction rules know where each value came from. | Rules don't transfer to wording they don't know. They mostly leave those fields empty, and a person fills them in. |
+| **The database owns the job state, and is the queue** ([ADR 0002](adr/0002-asynchronous-processing-and-job-lifecycle.md), [ADR 0015](adr/0015-postgresql-job-queue.md)) | Work is queued in the same transaction that makes it ready, so nothing is lost between a commit and a message. A lease with an attempt number makes a dead or late worker harmless, and a reconciler recovers expired leases. Until 2026-12-15 Celery on Redis carried wake-up messages; PostgreSQL already did the rest, so they went. | We own a worker runner and a scheduler (under 400 lines) instead of Celery's pool and beat, and their tests are what proves them. |
+| **Simple models first** ([ADR 0005](adr/0005-classification-and-extraction-baselines.md)) | TF-IDF with logistic regression takes about 1.4 ms per document, trains in CI and can be explained. Extraction rules know where each value came from. | Rules don't transfer to wording they don't know. They mostly leave those fields empty, and a person fills them in. |
 | **Thresholds are measured, not chosen** ([ADR 0007](adr/0007-human-review-and-confidence-routing.md)) | The threshold is the lowest at which accepted validation documents reach 99% accuracy. It ships inside the model package. | It is only as good as the validation documents, which is where the next section starts. |
 | **Access is enforced in the queries** ([ADR 0008](adr/0008-authentication-and-document-authorization.md)) | Every list, search and fetch starts from the documents the user may see. A hidden document looks exactly like a missing one. | Local accounts only; single sign-on is left to an identity provider. |
 
@@ -55,7 +55,7 @@ A document is stored, read (embedded text if there is any, otherwise OCR), class
 
 **Accepted** below means that the predicted type's confidence reached the threshold, so the type isn't flagged.
 
-On 800 synthetic test documents, model 1.1.15, the one in production, gets every type right. That number says little on its own, because the documents and the model share an author. It also still flags 28.12% of them as uncertain, although their types were right. All of these have a layout the model hadn't seen, and none with a known layout is flagged for its type. That turned out to be worth keeping: in experiments on layouts the model hadn't seen, the type was right less than half the time.
+On 800 synthetic test documents, model 1.1.15, the one in production, gets every type right. That number says little on its own, because the documents and the model share an author. It also still flags 28.12% of them as uncertain, although their types were right. All of these have a layout the model hadn't seen, and none with a known layout is flagged for its type. That turned out to be worth keeping. With one layout left out of training, the same configuration recognised only 31 of 304 medical certificates, and it called a whole layout of applications medical certificates.
 
 Documents from other sources told more. On 3,002 test documents (contracts filed with the US SEC, invoices generated by other authors, US federal forms filled with synthetic values), **its classifier accepts none**. No wrong type gets through, and nothing is automated either. (Most of this was measured with 1.1.3, which has the same classifier and older extraction rules.) Each attempt to improve on that was tested the same way:
 
@@ -129,7 +129,7 @@ This is reasoning from the design; only the API has been measured under load.
 1. **People become the bottleneck first.** Every flagged document needs attention, so a better-calibrated confidence is worth more than a faster worker.
 2. **OCR is next.** It takes seconds per page where classification takes about a millisecond. More OCR workers can be started without a code change.
 3. **Then the database and storage.** They would need replication and a limit on old processing runs, which are currently kept for as long as their document.
-4. **The API** runs as one process on one core by default. A setting gives it more of both; with two each, it listed documents about 1.7 times as fast.
+4. **The API** runs as one process on one core by default. A setting gives it more of both; with two each, it listed documents about twice as fast (320 lists a second instead of about 150).
 
 OCR would be the first candidate for a service of its own, since it already has its own image, permissions and scaling. The rest shares transactions, and splitting it would buy little.
 
