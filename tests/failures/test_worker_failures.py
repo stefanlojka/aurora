@@ -7,6 +7,7 @@ recovery takes up to about 75 s plus the OCR itself. See docs/operations/failure
 
 from __future__ import annotations
 
+import re
 import time
 
 from tests.failures.stack import Stage, compose, scan, wait_until
@@ -56,8 +57,9 @@ def test_a_process_that_never_answers_is_killed(stack):
     """A stopped process can't react to the soft limit, like a hung native library.
 
     Without the second reading, which would double the time per page: on CI's machine the retry
-    then also ran out of the 20 s and the document failed."""
-    with stack.ocr_time_limit(20, AURORA_OCR_SECOND_LANGUAGE=""):
+    then also ran out of its 20 s and the document failed. The OCR stops 15 s before the stage's
+    limit (workers/ocr/tasks.py), so a limit of 35 s leaves it those 20 s."""
+    with stack.ocr_time_limit(35, AURORA_OCR_SECOND_LANGUAGE=""):
         document = stack.in_ocr(pages=6)
         pid = stack.signal_busy_child("SIGSTOP")
         stack.assert_hit(document)
@@ -89,7 +91,9 @@ def test_a_document_that_takes_too_long_fails_with_the_reason(stack):
         document = stack.in_ocr()
         failed = stack.finish(document, 90)
         assert failed["status"] == "FAILED"
-        assert "StageTimeLimit" in failed["failure_reason"]
+        # Whichever limit comes first: the OCR's own budget (here 1 s, the minimum), Tesseract's
+        # timeout within it, or the stage's soft limit.
+        assert re.search(r"time budget exceeded|tesseract timed out|StageTimeLimit", failed["failure_reason"])
         assert stack.ocr(document) == Stage("failed", 3)
     stack.reprocess(document)
     assert stack.finish(document, 90)["status"] == "IN_REVIEW"

@@ -51,8 +51,8 @@ For A, only "storage can't be reached" may wait. A missing file or a refused log
 | 1 | Child process killed during OCR | ready for review on attempt 2 |
 | 2 | Whole OCR worker killed, then started | ready for review on attempt 2 |
 | 3 | OCR worker frozen until its lease has passed, then woken | ready for review; the late result is discarded |
-| 4 | Child process frozen, with a 20 s limit | ready for review; the frozen process is killed |
-| 5 | Task limit too short | `FAILED` after 3 attempts with the reason; reprocessing works |
+| 4 | Child process frozen, with a 35 s limit (20 s for the OCR, which stops 15 s before the limit; 20 s until 2026-12-17) | ready for review; the frozen process is killed |
+| 5 | Task limit too short | `FAILED` after 3 attempts with the reason (the OCR's own time budget, Tesseract's timeout or the stage's limit, whichever comes first); reprocessing works |
 | 6 | Database down 30 s | ready for review; an upload meanwhile gets a 503 and leaves no document behind |
 | 7 | Queue down 30 s | ready for review; an upload meanwhile is accepted and processed |
 | 8 | Storage down 60 s (planned: 30 s) | ready for review after more than three attempts. An upload meanwhile gets a 503 and leaves no document behind |
