@@ -107,7 +107,7 @@ API_GRANTS: Grants = {
     "login_throttle": ("SELECT", "INSERT", "DELETE", "UPDATE (window_started_at, failures, locked_until)"),
     "documents": ("SELECT", "INSERT",
                   "UPDATE (status, document_type, failure_reason, current_run_id, filename, deleted_at, "
-                  "updated_at)"),
+                  "deletion_reason, updated_at)"),
     # SELECT is for the WHERE of the DELETE.
     "pending_uploads": ("SELECT", "INSERT", "DELETE"),
     # `routing` and `error` to remove a deleted document's texts from them.

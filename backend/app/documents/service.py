@@ -202,12 +202,14 @@ def read_original(
 
 
 def purge_document(
-    session: Session, storage: ObjectStorage, actor: Actor, document: Document, reason: str
+    session: Session, storage: ObjectStorage, actor: Actor, document: Document, reason: str,
+    *, by_retention: bool = False,
 ) -> dict[str, int]:
     """Delete the original and all derived artifacts; keep a tombstone and the audit trail.
 
     Derived database rows (pages with OCR text, predictions, fields) are removed
-    by the caller's module (workflows) before this is called.
+    by the caller's module (workflows) before this is called. The reason is kept on the
+    tombstone, where it can be cleared: the audit trail can't, and typed text can name a person.
     """
     # Delete derived artifacts before the immutable original so a failure on derived leaves the
     # original intact and the transaction rolls back cleanly.
@@ -220,6 +222,7 @@ def purge_document(
     document.deleted_at = utcnow()
     document.filename = "[deleted]"
     document.failure_reason = None
+    document.deletion_reason = reason
     audit.record(
         session,
         actor,
@@ -227,7 +230,7 @@ def purge_document(
         "document",
         document.id,
         details={
-            "reason": reason,
+            "by": "retention" if by_retention else "request",
             "objects_removed": removed_originals + removed_derived,
         },
     )

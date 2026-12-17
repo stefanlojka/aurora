@@ -47,10 +47,11 @@ def test_purge_deletes_only_expired_documents(client, auth, session, storage):
 
     session.expire_all()
     assert session.get(Document, uuid.UUID(old)).deleted_at is not None
+    assert session.get(Document, uuid.UUID(old)).deletion_reason == "retention policy (30 days)"
     assert session.get(Document, uuid.UUID(new)).deleted_at is None
     event = session.scalar(select(AuditEvent).where(AuditEvent.action == "document.deleted",
                                                     AuditEvent.resource_id == old))
-    assert event is not None and event.details["reason"] == "retention policy (30 days)"
+    assert event is not None and event.details["by"] == "retention"
     # Idempotent: a second run finds nothing.
     assert retention.purge_expired(get_session_factory(), storage, 30).expired == 0
 

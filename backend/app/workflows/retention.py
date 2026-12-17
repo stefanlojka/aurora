@@ -70,7 +70,8 @@ def delete_document(
 ) -> dict[str, int]:
     """Delete a document's originals, derived artifacts and personal data.
 
-    The audit trail is kept (it contains no document content); review decisions
+    The audit trail is kept and contains no document content: the reason is kept on the
+    document instead (`deletion_reason`), as typed text can name a person. Review decisions
     are retained for accountability but their values are redacted. Connected systems are
     told that the document's approved result is withdrawn, with `withdrawal` as the reason.
     """
@@ -101,7 +102,8 @@ def delete_document(
             # The reasons' messages can too: what a second reading found, for example. The
             # decision stays for the statistics.
             run.routing = {k: run.routing[k] for k in ROUTING_KEPT if k in run.routing}
-    removed = documents.purge_document(session, storage, actor, document, reason)
+    removed = documents.purge_document(session, storage, actor, document, reason,
+                                       by_retention=withdrawal == "retention")
     # After the slow work in the object storage: this makes other approvals wait.
     publishing.record_withdrawal(session, actor, document.id, withdrawal)
     session.commit()

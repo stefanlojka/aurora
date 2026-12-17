@@ -11,6 +11,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.audit.models import AuditEvent
+from app.documents.models import Document
 from app.workflows.models import ApprovedResult, ReviewDecision
 from app.workflows.validation import iban_is_valid
 from tests.integration.helpers import process, sample, upload
@@ -293,15 +294,19 @@ def test_audit_log_is_append_only(client, auth, session, users):
 def test_document_deletion_removes_content_but_keeps_audit(client, auth, invoice_in_review, session, storage):
     doc_id = invoice_in_review
     key = client.get(f"/api/v1/documents/{doc_id}", headers=auth("admin")).json()["document"]["sha256"]
-    r = client.post(f"/api/v1/documents/{doc_id}/delete", json={"reason": "data subject request"}, headers=auth("admin"))
+    reason = "request from Jane Doe"  # typed text can name a person
+    r = client.post(f"/api/v1/documents/{doc_id}/delete", json={"reason": reason}, headers=auth("admin"))
     assert r.status_code == 200, r.text
     assert client.get(f"/api/v1/documents/{doc_id}", headers=auth("admin")).status_code == 404
     assert not storage.exists(storage.buckets.originals, f"documents/{doc_id}/original/{key}")
     assert session.scalar(select(ApprovedResult)) is None
     deleted = session.scalar(select(AuditEvent).where(AuditEvent.action == "document.deleted",
                                                       AuditEvent.resource_id == str(uuid.UUID(doc_id))))
-    assert deleted is not None
-    assert deleted.details["reason"] == "data subject request"
+    assert deleted is not None and deleted.details["by"] == "request"
+    # The audit trail can't be changed, so the reason is kept where it can be cleared.
+    assert "Jane Doe" not in str(deleted.details)
+    session.expire_all()
+    assert session.get(Document, uuid.UUID(doc_id)).deletion_reason == reason
 
 
 def test_deleting_needs_a_reason_in_the_request_body(client, auth, invoice_in_review):

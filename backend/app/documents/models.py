@@ -52,6 +52,9 @@ class Document(TimestampMixin, Base):
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Kept here, not in the unchangeable audit trail, because the text an admin types can name a
+    # person: it can be cleared. The audit event says who deleted the document and when.
+    deletion_reason: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
         Index("ix_documents_status", "status"),
