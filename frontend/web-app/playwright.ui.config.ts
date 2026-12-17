@@ -19,10 +19,15 @@ export default defineConfig({
         trace: "retain-on-failure",
     },
     projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-    webServer: {
+    webServer: [{
         // The production build, in a folder of its own.
         command: `vite build --outDir node_modules/.ui-tests && vite preview --outDir node_modules/.ui-tests --port ${port} --strictPort`,
         url: `http://localhost:${port}`,
         stdout: "ignore",
-    },
+    }, {
+        // The published demo (demo.spec.ts).
+        command: `vite build -c vite.demo.config.ts --outDir ../node_modules/.demo-tests && vite preview -c vite.demo.config.ts --outDir ../node_modules/.demo-tests --port ${port + 1} --strictPort`,
+        url: `http://localhost:${port + 1}`,
+        stdout: "ignore",
+    }],
 });

@@ -78,7 +78,7 @@ jobs:
       - name: Indentation (4 spaces, no tabs) and whitespace
         run: |
           ec -disable-indent-size
-          ec frontend/web-app/src frontend/web-app/e2e frontend/web-app/tests/*.ts frontend/web-app/*.ts frontend/web-app/index.html scripts/*.sh infrastructure/docker
+          ec frontend/web-app/src frontend/web-app/demo/*.ts frontend/web-app/demo/*.tsx frontend/web-app/e2e frontend/web-app/tests/*.ts frontend/web-app/*.ts frontend/web-app/index.html scripts/*.sh infrastructure/docker
       - name: Migrations apply, roll back and have no drift
         env:
           AURORA_DATABASE_URL: ${{ env.AURORA_TEST_DATABASE_URL }}

@@ -1,0 +1,64 @@
+import { useState, useSyncExternalStore } from "react";
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, Paper, Typography } from "@mui/material";
+import { useNavigate } from "react-router";
+import { approvedResults, recordedOn } from "./install";
+
+const SOURCE = "https://github.com/stefanlojka/aurora";
+const MENU = 220; // the width of the app's menu
+
+/** Says what the demo is, and shows what another system would receive. */
+export function DemoBar() {
+    const navigate = useNavigate();
+    const [open, setOpen] = useState<"about" | "results" | null>("about");
+    const results = useSyncExternalStore(approvedResults.subscribe, approvedResults.get);
+    const close = () => setOpen(null);
+    return (
+        <>
+            <Paper square component="aside" aria-label="Demo" sx={{
+                position: { md: "sticky" }, bottom: 0, mt: "auto", ml: { md: `${MENU}px` }, px: 2, py: 1, zIndex: 1, bgcolor: "#fff8e6",
+                display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 2,
+            }}>
+                <Typography variant="body2" sx={{ flexGrow: 1 }}><b>Demo</b> with recorded results of nine made-up documents. What you enter stays in this tab.</Typography>
+                <Button size="small" onClick={() => setOpen("results")}>Approved results ({results.items.length})</Button>
+                <Button size="small" onClick={() => setOpen("about")}>About</Button>
+                <Button size="small" onClick={() => location.reload()}>Start over</Button>
+            </Paper>
+            <Dialog open={open === "about"} onClose={close} maxWidth="sm">
+                <DialogTitle>AURORA: documents in, checked data out</DialogTitle>
+                <DialogContent>
+                    <Typography gutterBottom>
+                        AURORA reads documents, recognises their type, extracts the values and checks them. What it isn't sure of goes to a person. Try it as a reviewer:
+                    </Typography>
+                    <Typography component="ol" sx={{ pl: 3, "& li": { mb: 0.5 } }}>
+                        <li>Open <b>invoice-invalid-iban.pdf</b>. Its IBAN fails the checksum, so it can't be approved.</li>
+                        <li>Correct the IBAN, for example to <code>SE45 5000 0000 0583 9825 7466</code>, or reject the field. Then approve.</li>
+                        <li>See your decisions under <b>History &amp; audit</b>, and what another system would receive under <b>Approved results</b>.</li>
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+                        The documents are synthetic. AURORA processed them on {recordedOn}; this page replays that recording and needs no server.
+                        So it can't take your own documents, and its search is simpler. The sign-in, the workers, the database and the monitoring aren't shown.
+                        The full system runs with Docker Compose: <Link href={SOURCE} target="_blank" rel="noopener">source and documentation</Link>.
+                    </Typography>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={close}>Look around</Button>
+                    <Button variant="contained" onClick={() => { close(); navigate("/review"); }}>Open the review queue</Button>
+                </DialogActions>
+            </Dialog>
+            <Dialog open={open === "results"} onClose={close} maxWidth="md" fullWidth>
+                <DialogTitle>What another system receives</DialogTitle>
+                <DialogContent>
+                    <Typography variant="body2" gutterBottom>
+                        {results.items.length
+                            ? <>The answer to <code>GET /api/v1/integration/v1/results</code>. Only approved documents are in it.</>
+                            : "Nothing yet: only approved documents are passed on. Approve one first."}
+                    </Typography>
+                    {results.items.length > 0 && (
+                        <Box component="pre" data-testid="approved-results" sx={{ fontSize: 12, bgcolor: "grey.50", p: 1, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(results, null, 2)}</Box>
+                    )}
+                </DialogContent>
+                <DialogActions><Button onClick={close}>Close</Button></DialogActions>
+            </Dialog>
+        </>
+    );
+}

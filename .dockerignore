@@ -12,6 +12,8 @@ artifacts
 var
 frontend/web-app/node_modules
 frontend/web-app/dist
+frontend/web-app/dist-demo
+frontend/web-app/demo
 frontend/web-app/test-results
 frontend/web-app/playwright-report
 docs

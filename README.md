@@ -103,6 +103,7 @@ make web-test  # browser tests of single screens against a simulated API; needs 
 make e2e       # Playwright against the running stack
 make failure-test       # kill workers and stop services on a separate, disposable stack; takes about 11 min
 make evaluation-check   # retrain and verify docs/evaluation is reproduced
+make demo-site          # build the static demo (recorded results of the samples) and show it on http://localhost:4175
 ```
 
 API with hot reload: `.venv/bin/uvicorn app.main:app --reload`. Web dev server: `cd frontend/web-app && npm run dev` (proxies `/api` to `:8000`).
@@ -113,7 +114,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs:
 - migrations (apply, drift check, downgrade)
 - all tests against real PostgreSQL, MinIO and Tesseract
 - model quality gates, plus a check that the documented evaluation is reproduced
-- frontend build, and its screens in a browser against a simulated API
+- frontend build, and its screens and the static demo in a browser against a simulated API
 - image builds with per-image import checks
 - the full compose stack with Playwright
 - failure tests: workers killed or frozen, and the database, queue and storage stopped, on a disposable stack
@@ -127,7 +128,7 @@ backend/app/        modular monolith: api, identity, documents, workflows, mlops
 workers/            runner and jobs: ocr, inference, maintenance (reconciler, retention)
 ml/                 independent ML library: preprocessing (OCR), classification, extraction,
                     datasets (synthetic generator), training, evaluation
-frontend/web-app/   React SPA + Playwright tests
+frontend/web-app/   React SPA + Playwright tests; demo/ is the static public demo (ADR 0016)
 infrastructure/     Dockerfiles, nginx, Prometheus rules, Grafana dashboards
 samples/            deterministic synthetic sample documents (scripts/generate_samples.py)
 docs/               specification, ADRs, architecture, operations, evaluation evidence

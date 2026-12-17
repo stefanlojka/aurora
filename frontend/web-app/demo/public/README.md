@@ -1,0 +1,20 @@
+---
+title: AURORA
+emoji: 📄
+colorFrom: blue
+colorTo: indigo
+sdk: static
+pinned: false
+license: mit
+short_description: Document AI with human review, on sample documents
+---
+
+# AURORA demo
+
+AURORA reads documents, recognises their type, extracts the values, checks them, and asks a person about anything it isn't sure of. Here you are that person: correct an invalid IBAN, approve the invoice, and see the audit trail and the data another system would receive.
+
+- **The documents are synthetic.** AURORA processed these nine samples once; this page replays the recorded results in AURORA's own web interface.
+- **There is no server.** You can't upload documents, and what you enter stays in your browser tab.
+- **Not shown:** the sign-in, the OCR and inference workers, the database and the monitoring. The search is simpler than AURORA's.
+
+The full system, its documentation and its measurements: [github.com/stefanlojka/aurora](https://github.com/stefanlojka/aurora). The licences of the packages in this page are in `LICENSES.md`.

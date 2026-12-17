@@ -16,6 +16,10 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
     - [x] The project's deployment runs the 3.14 images (moved 2026-12-15).
   - [x] **The build backend is pinned too** (2026-12-15): `setuptools` is in `constraints.txt`, and the project is always built under that lock, without which pip builds it with the newest setuptools of the day. A test checks both.
   - [x] **Every package is checked against its SHA-256** (2026-12-15): both locks hold the hashes, and `scripts/install.py` installs from them in the images, CI and `make install` ([ADR 0013](adr/0013-deployment-hardening-and-supply-chain.md)). The same packages as before in every image. One exception, for development only: `editorconfig-checker` downloads its program while it is built, and nothing checks that download.
+- [ ] **A public demo on Hugging Face** ([ADR 0016](adr/0016-public-demo-as-a-recording.md)): free, with the samples only.
+  - [x] Built and tried locally (2026-12-17): `make demo-site`.
+  - [ ] Published. Needs the project owner's Hugging Face account.
+  - [ ] Found on the way: the API lists a run's processing stages in no fixed order, so a document's page can show the inference before the OCR (two queries in `workflows/queries.py`).
 - [ ] **ML evidence can't support claims about real documents.**
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.

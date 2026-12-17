@@ -58,7 +58,7 @@ infra: ## Start only PostgreSQL and MinIO (for local development and tests)
 
 # Files whose indentation width is checked by editorconfig-checker (Python is checked by ruff,
 # which understands docstrings and continuation lines).
-INDENT_CHECKED := frontend/web-app/src frontend/web-app/e2e frontend/web-app/tests/*.ts frontend/web-app/*.ts \
+INDENT_CHECKED := frontend/web-app/src frontend/web-app/demo/*.ts frontend/web-app/demo/*.tsx frontend/web-app/e2e frontend/web-app/tests/*.ts frontend/web-app/*.ts \
 	frontend/web-app/index.html scripts/*.sh infrastructure/docker
 
 lint: ## Ruff, architecture boundaries, indentation (4 spaces, no tabs)
@@ -85,6 +85,16 @@ web-test: ## Browser tests of single screens against a simulated API (no stack n
 
 web-build: ## Typecheck and build the frontend
 	cd frontend/web-app && npm run build
+
+demo-record: ## Record the samples' results for the public demo, on a disposable second stack
+	@trap './scripts/check-stack.sh stop' EXIT; ./scripts/check-stack.sh start && \
+	./scripts/check-stack.sh script ca-certificate.sh && \
+	$(PY) artifacts/check-stack/scripts/demo_upload.py --base-url https://localhost:18443 && \
+	AURORA_DEMO_PASSWORD="$$(grep '^AURORA_DEMO_PASSWORD=' artifacts/check-stack/.env | tail -1 | cut -d= -f2-)" \
+	$(PY) scripts/record_demo.py --base-url https://localhost:18443 --ca artifacts/check-stack/artifacts/internal-ca.pem
+
+demo-site: ## Build the public demo into frontend/web-app/dist-demo and show it on http://localhost:4175
+	cd frontend/web-app && npm run build:demo && npx vite preview -c vite.demo.config.ts --port 4175 --strictPort
 
 # ---------------------------------------------------------------- ML
 samples: ## Regenerate the deterministic sample documents in samples/
@@ -163,4 +173,4 @@ fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/mode
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env up down reset ps logs demo backup backup-key install lock infra lint test failure-test e2e web-test web-build samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval external-vrdu-reserve-ocr external-vrdu-reserve-eval
+.PHONY: help env up down reset ps logs demo backup backup-key install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval external-vrdu-reserve-ocr external-vrdu-reserve-eval
