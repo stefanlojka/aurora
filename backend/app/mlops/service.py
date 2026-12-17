@@ -26,6 +26,29 @@ log = logging.getLogger(__name__)
 CLASSIFIER_NAME = "document-classifier"
 
 
+def record_metadata_hashes(session: Session, storage: ObjectStorage, actor: Actor) -> list[ModelVersion]:
+    """Record the SHA-256 of the stored metadata.json of every version that has none.
+
+    Versions registered before migration 0014 have no recorded hash, and a worker refuses to
+    load a model without one. The hash is taken of the file as it is stored now (trust on first
+    use), and each recording is audited. `scripts/bootstrap.sh` runs this at every `make up`.
+    """
+    missing = list(session.scalars(
+        select(ModelVersion).where(ModelVersion.metadata_sha256.is_(None)).order_by(ModelVersion.created_at)
+    ))
+    for mv in missing:
+        _record_metadata_hash(session, storage, actor, mv)
+    return missing
+
+
+def _record_metadata_hash(session: Session, storage: ObjectStorage, actor: Actor, mv: ModelVersion) -> None:
+    mv.metadata_sha256 = hashlib.sha256(storage.get(storage.buckets.models, mv.metadata_key)).hexdigest()
+    audit.record(
+        session, actor, "model.metadata_hash_recorded", "model_version", mv.id,
+        details={"name": mv.name, "version": mv.version, "metadata_sha256": mv.metadata_sha256},
+    )
+
+
 def list_versions(session: Session, name: str | None = None) -> list[ModelVersion]:
     stmt = select(ModelVersion).order_by(ModelVersion.created_at.desc())
     if name:
@@ -62,9 +85,9 @@ def register_package(
     name, version = metadata["name"], metadata["version"]
 
     def _check_existing(existing: ModelVersion) -> ModelVersion:
-        if existing.artifact_sha256 != digest or (
-            existing.metadata_sha256 is not None and existing.metadata_sha256 != metadata_digest
-        ):
+        if existing.metadata_sha256 is None:
+            _record_metadata_hash(session, storage, actor, existing)
+        if existing.artifact_sha256 != digest or existing.metadata_sha256 != metadata_digest:
             raise Conflict(f"{name}:{version} is already registered with different content")
         return existing
 

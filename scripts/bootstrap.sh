@@ -20,6 +20,9 @@ python -m app.cli ensure-db-roles
 echo "[bootstrap] preparing object storage"
 python -m app.cli init-storage
 
+echo "[bootstrap] recording the metadata hashes of models registered before migration 0014"
+python -m app.cli record-model-hashes
+
 echo "[bootstrap] seeding demo users"
 python -m app.cli seed-demo-users
 

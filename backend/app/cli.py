@@ -92,6 +92,16 @@ def model_status(args: argparse.Namespace) -> int:
         return 0
 
 
+def record_model_hashes(_args: argparse.Namespace) -> int:
+    from app.mlops import service as registry
+
+    with session_scope() as session:
+        recorded = registry.record_metadata_hashes(session, get_storage(), SYSTEM)
+        for mv in recorded:
+            print(f"recorded the metadata hash of {mv.name}:{mv.version}: {mv.metadata_sha256}")
+    return 0
+
+
 def register_model(args: argparse.Namespace) -> int:
     from app.mlops import service as registry
 
@@ -214,6 +224,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("model-status")
     p.add_argument("--name", default="document-classifier")
     p.set_defaults(fn=model_status)
+    sub.add_parser("record-model-hashes").set_defaults(fn=record_model_hashes)
     p = sub.add_parser("register-model")
     p.add_argument("package")
     p.add_argument("--promote", action="store_true")

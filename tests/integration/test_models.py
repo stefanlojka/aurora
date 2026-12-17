@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from app.audit.models import AuditEvent
 from app.audit.service import SYSTEM
+from app.core.errors import Conflict
 from app.documents.models import Document
 from app.mlops import service as registry
 from app.mlops.models import ModelVersion
@@ -153,6 +154,45 @@ def test_tampered_metadata_is_not_loaded(session, storage, versions):
     storage.put(storage.buckets.models, mv.metadata_key, b'{"environment": {}}', "application/json")
     with pytest.raises(ModelIntegrityError, match="metadata hash mismatch"):
         ModelCache().get(mv, storage)
+
+
+def test_a_version_registered_before_metadata_hashes_gets_one_and_only_then_loads(
+        session, storage, model_package, tmp_path, versions):
+    """Migration 0014 left older versions without a metadata hash: the worker refuses them until
+    `make up` records the hash of the stored file (app.cli record-model-hashes)."""
+    from workers.inference.engine import ModelCache, ModelIntegrityError
+
+    mv = versions["1.0.0"]
+    expected = mv.metadata_sha256
+    mv.metadata_sha256 = None
+    session.commit()
+    with pytest.raises(ModelIntegrityError, match="no metadata hash"):
+        ModelCache().get(mv, storage)
+
+    assert registry.record_metadata_hashes(session, storage, SYSTEM) == [mv]
+    session.commit()
+    assert mv.metadata_sha256 == expected
+    event = session.scalar(select(AuditEvent).where(AuditEvent.action == "model.metadata_hash_recorded"))
+    assert event.resource_id == str(mv.id) and event.details["metadata_sha256"] == expected
+    assert ModelCache().get(mv, storage).version == "1.0.0"
+    assert registry.record_metadata_hashes(session, storage, SYSTEM) == []
+
+
+def test_registering_again_records_a_missing_metadata_hash_and_refuses_other_metadata(
+        session, storage, model_package, tmp_path, versions):
+    mv = versions["1.1.0"]
+    expected = mv.metadata_sha256
+    mv.metadata_sha256 = None
+    session.commit()
+    package = tmp_path / "1.1.0"  # what the fixture registered
+    assert registry.register_package(session, storage, SYSTEM, package).metadata_sha256 == expected
+
+    mv.metadata_sha256 = None
+    session.commit()
+    meta = json.loads((package / "metadata.json").read_text())
+    (package / "metadata.json").write_text(json.dumps({**meta, "seed": -1}))
+    with pytest.raises(Conflict):
+        registry.register_package(session, storage, SYSTEM, package)
 
 
 def _with_environment(session, storage, model_package, tmp_path, version, environment):

@@ -86,12 +86,16 @@ class ModelCache:
                 raise ModelIntegrityError(
                     f"artifact hash mismatch for {mv.name}:{mv.version}; refusing to load"
                 )
-            if mv.metadata_sha256 is not None:
-                metadata_digest = hashlib.sha256(raw_metadata).hexdigest()
-                if metadata_digest != mv.metadata_sha256:
-                    raise ModelIntegrityError(
-                        f"metadata hash mismatch for {mv.name}:{mv.version}; refusing to load"
-                    )
+            # The metadata decides the environment check below, so it is verified like the model.
+            if mv.metadata_sha256 is None:
+                raise ModelIntegrityError(
+                    f"no metadata hash is recorded for {mv.name}:{mv.version}; refusing to load. "
+                    "`make up` records it (python -m app.cli record-model-hashes)"
+                )
+            if hashlib.sha256(raw_metadata).hexdigest() != mv.metadata_sha256:
+                raise ModelIntegrityError(
+                    f"metadata hash mismatch for {mv.name}:{mv.version}; refusing to load"
+                )
             try:
                 metadata = json.loads(raw_metadata)
             except ValueError as exc:
