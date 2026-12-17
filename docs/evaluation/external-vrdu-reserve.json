@@ -1,0 +1,461 @@
+{
+  "models": [
+    {
+      "model": {
+        "extractor_version": "rules-1.17.0",
+        "thresholds": {
+          "classification": 0.971,
+          "field": 0.475
+        },
+        "training_sources": [
+          "synthetic"
+        ],
+        "version": "1.1.15"
+      },
+      "results": {
+        "classification": {
+          "contract": {
+            "accuracy": 0.6316,
+            "accuracy_ci95": [
+              0.5192,
+              0.7312
+            ],
+            "auto_accepted": 0,
+            "auto_accepted_as": {},
+            "auto_accepted_correct": 0,
+            "auto_accepted_wrong": 0,
+            "confidence_quantiles": {
+              "10": 0.3591,
+              "50": 0.4705,
+              "90": 0.7483
+            },
+            "correct": 48,
+            "n": 76,
+            "predicted": {
+              "contract": 48,
+              "correspondence": 13,
+              "invoice": 15
+            },
+            "sent_to_review": 76,
+            "threshold": 0.971
+          },
+          "invoice": {
+            "accuracy": 0.8478,
+            "accuracy_ci95": [
+              0.7178,
+              0.9243
+            ],
+            "auto_accepted": 0,
+            "auto_accepted_as": {},
+            "auto_accepted_correct": 0,
+            "auto_accepted_wrong": 0,
+            "confidence_quantiles": {
+              "10": 0.4465,
+              "50": 0.6814,
+              "90": 0.8529
+            },
+            "correct": 39,
+            "n": 46,
+            "predicted": {
+              "correspondence": 7,
+              "invoice": 39
+            },
+            "sent_to_review": 46,
+            "threshold": 0.971
+          },
+          "order": {
+            "accuracy": 0.0,
+            "accuracy_ci95": [
+              0.0,
+              0.1611
+            ],
+            "auto_accepted": 0,
+            "auto_accepted_as": {},
+            "auto_accepted_correct": 0,
+            "auto_accepted_wrong": 0,
+            "confidence_quantiles": {
+              "10": 0.4884,
+              "50": 0.6038,
+              "90": 0.6756
+            },
+            "correct": 0,
+            "n": 20,
+            "predicted": {
+              "correspondence": 1,
+              "invoice": 19
+            },
+            "sent_to_review": 20,
+            "threshold": 0.971
+          },
+          "unclear": {
+            "accuracy": 0.0,
+            "accuracy_ci95": [
+              0.0,
+              0.0897
+            ],
+            "auto_accepted": 0,
+            "auto_accepted_as": {},
+            "auto_accepted_correct": 0,
+            "auto_accepted_wrong": 0,
+            "confidence_quantiles": {
+              "10": 0.345,
+              "50": 0.4873,
+              "90": 0.7242
+            },
+            "correct": 0,
+            "n": 39,
+            "predicted": {
+              "contract": 5,
+              "correspondence": 17,
+              "invoice": 17
+            },
+            "sent_to_review": 39,
+            "threshold": 0.971
+          }
+        },
+        "contract_fields": {
+          "contract_number": {
+            "correct": 73,
+            "correct_ci95": [
+              0.8903,
+              0.9865
+            ],
+            "correct_flagged": 0,
+            "correct_rate": 0.9605,
+            "correct_unflagged": 73,
+            "found_without_label": 0,
+            "in_text": 75,
+            "in_text_rate": 0.9868,
+            "labelled": 76,
+            "missing": 3,
+            "wrong_flagged": 0,
+            "wrong_unflagged": 0
+          },
+          "contract_value": {
+            "correct": 69,
+            "correct_ci95": [
+              0.8219,
+              0.9547
+            ],
+            "correct_flagged": 0,
+            "correct_rate": 0.9079,
+            "correct_unflagged": 69,
+            "found_without_label": 0,
+            "in_text": 75,
+            "in_text_rate": 0.9868,
+            "labelled": 76,
+            "missing": 7,
+            "wrong_flagged": 0,
+            "wrong_unflagged": 0
+          },
+          "end_date": {
+            "correct": 49,
+            "correct_ci95": [
+              0.8678,
+              0.9892
+            ],
+            "correct_flagged": 0,
+            "correct_rate": 0.9608,
+            "correct_unflagged": 49,
+            "found_without_label": 19,
+            "in_text": 50,
+            "in_text_rate": 0.9804,
+            "labelled": 51,
+            "missing": 2,
+            "wrong_flagged": 0,
+            "wrong_unflagged": 0
+          },
+          "start_date": {
+            "correct": 49,
+            "correct_ci95": [
+              0.8678,
+              0.9892
+            ],
+            "correct_flagged": 0,
+            "correct_rate": 0.9608,
+            "correct_unflagged": 49,
+            "found_without_label": 19,
+            "in_text": 49,
+            "in_text_rate": 0.9608,
+            "labelled": 51,
+            "missing": 2,
+            "wrong_flagged": 0,
+            "wrong_unflagged": 0
+          }
+        },
+        "invoice_checks": {
+          "invoice_date": {
+            "certainly_wrong": 1,
+            "certainly_wrong_unflagged": 0,
+            "found": 45,
+            "found_ci95": [
+              0.8866,
+              0.9962
+            ],
+            "found_flagged": 1,
+            "found_rate": 0.9783,
+            "invoices": 46,
+            "no_reference": 0,
+            "not_decided": 0,
+            "probably_right": 44
+          },
+          "invoice_number": {
+            "certainly_wrong": 0,
+            "certainly_wrong_unflagged": 0,
+            "found": 45,
+            "found_ci95": [
+              0.8866,
+              0.9962
+            ],
+            "found_flagged": 0,
+            "found_rate": 0.9783,
+            "invoices": 46,
+            "no_reference": 0,
+            "not_decided": 8,
+            "probably_right": 37
+          },
+          "vendor_name": {
+            "certainly_wrong": 0,
+            "certainly_wrong_unflagged": 0,
+            "found": 45,
+            "found_ci95": [
+              0.8866,
+              0.9962
+            ],
+            "found_flagged": 4,
+            "found_rate": 0.9783,
+            "invoices": 46,
+            "no_reference": 0,
+            "not_decided": 7,
+            "probably_right": 38
+          }
+        },
+        "invoice_number_check": {
+          "invoice_number_found": 45,
+          "invoices_with_an_order_number": 45,
+          "is_the_order_number": 0,
+          "is_the_order_number_unflagged": 0
+        }
+      }
+    },
+    {
+      "model": {
+        "extractor_version": "rules-1.3.0",
+        "thresholds": {
+          "classification": 0.967,
+          "field": 0.475
+        },
+        "training_sources": [
+          "synthetic",
+          "cuad",
+          "fatura"
+        ],
+        "version": "1.2.1"
+      },
+      "results": {
+        "classification": {
+          "contract": {
+            "accuracy": 0.7237,
+            "accuracy_ci95": [
+              0.6142,
+              0.8116
+            ],
+            "auto_accepted": 24,
+            "auto_accepted_as": {
+              "contract": 24
+            },
+            "auto_accepted_correct": 24,
+            "auto_accepted_wrong": 0,
+            "confidence_quantiles": {
+              "10": 0.5335,
+              "50": 0.8671,
+              "90": 0.9926
+            },
+            "correct": 55,
+            "n": 76,
+            "predicted": {
+              "contract": 55,
+              "invoice": 21
+            },
+            "sent_to_review": 52,
+            "threshold": 0.967
+          },
+          "invoice": {
+            "accuracy": 0.6957,
+            "accuracy_ci95": [
+              0.5519,
+              0.8092
+            ],
+            "auto_accepted": 0,
+            "auto_accepted_as": {},
+            "auto_accepted_correct": 0,
+            "auto_accepted_wrong": 0,
+            "confidence_quantiles": {
+              "10": 0.5649,
+              "50": 0.8288,
+              "90": 0.9034
+            },
+            "correct": 32,
+            "n": 46,
+            "predicted": {
+              "contract": 14,
+              "invoice": 32
+            },
+            "sent_to_review": 46,
+            "threshold": 0.967
+          },
+          "order": {
+            "accuracy": 0.0,
+            "accuracy_ci95": [
+              0.0,
+              0.1611
+            ],
+            "auto_accepted": 0,
+            "auto_accepted_as": {},
+            "auto_accepted_correct": 0,
+            "auto_accepted_wrong": 0,
+            "confidence_quantiles": {
+              "10": 0.7279,
+              "50": 0.7875,
+              "90": 0.8236
+            },
+            "correct": 0,
+            "n": 20,
+            "predicted": {
+              "contract": 1,
+              "invoice": 19
+            },
+            "sent_to_review": 20,
+            "threshold": 0.967
+          },
+          "unclear": {
+            "accuracy": 0.0,
+            "accuracy_ci95": [
+              0.0,
+              0.0897
+            ],
+            "auto_accepted": 0,
+            "auto_accepted_as": {},
+            "auto_accepted_correct": 0,
+            "auto_accepted_wrong": 0,
+            "confidence_quantiles": {
+              "10": 0.5476,
+              "50": 0.8199,
+              "90": 0.9198
+            },
+            "correct": 0,
+            "n": 39,
+            "predicted": {
+              "contract": 14,
+              "invoice": 25
+            },
+            "sent_to_review": 39,
+            "threshold": 0.967
+          }
+        }
+      }
+    }
+  ],
+  "source": {
+    "archive": "vrdu-04a4df7.zip",
+    "citation": "Wang, Zhou, Wei, Lee and Tata (2023). VRDU: A Benchmark for Visually-rich Document Understanding. KDD 2023. arXiv:2211.15421.",
+    "document_types": [
+      "contract",
+      "invoice"
+    ],
+    "homepage": "https://github.com/google-research-datasets/vrdu",
+    "license": "CC BY 4.0",
+    "license_evidence": "https://research.google/blog/advances-in-document-understanding/ (links to CC BY 4.0; the GitHub repository itself has no license file)",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "name": "vrdu",
+    "sha256": "6e0e21582113fb74765c4cd339e29d5dd5a36162c2e559e39e1e748918e91b8a",
+    "title": "VRDU: Visually Rich Document Understanding (ad-buy forms)",
+    "url": "https://github.com/google-research-datasets/vrdu/archive/04a4df7ac5cc694e51c48115c03fe428f0e240cc.zip"
+  },
+  "split": {
+    "description": "the documents outside VRDU's unseen-layout split, kept unread until now",
+    "manifest": {
+      "dropped_from_reserve": 1,
+      "dropped_from_test": 2,
+      "reserve": {
+        "excluded": {
+          "end_date:incomplete_or_unparsed": 21,
+          "end_date:no_annotation": 4,
+          "start_date:incomplete_or_unparsed": 21,
+          "start_date:no_annotation": 4
+        },
+        "gold": {
+          "contract_number": 76,
+          "contract_value": 76,
+          "end_date": 51,
+          "start_date": 51
+        },
+        "kinds": {
+          "contract": 76,
+          "invoice": 46,
+          "order": 20,
+          "unclear": 39
+        },
+        "n": 181,
+        "ocr": {
+          "engine": "tesseract 5.5.0",
+          "failed": 0,
+          "language": "eng+swe",
+          "pages": {
+            "ocr": 16,
+            "text_layer": 443
+          },
+          "psm": 3,
+          "reader": "ml.preprocessing.ocr.extract_pdf"
+        },
+        "sha256": "9698f8fa29a9f03962642eeafc9c742ab966b3ad96872e25c2e047080786d111"
+      },
+      "source": "vrdu",
+      "split": "DeepForm-unk_template-train_200-test_159-valid_100-SD_0.json"
+    },
+    "name": "reserve"
+  },
+  "verdict": {
+    "needs_a_decision": false,
+    "rules_hold": true,
+    "shares": {
+      "contract_number": {
+        "held": true,
+        "reference": 0.8333,
+        "reserve": 0.9605
+      },
+      "contract_value": {
+        "held": true,
+        "reference": 0.875,
+        "reserve": 0.9079
+      },
+      "end_date": {
+        "held": true,
+        "reference": 0.9688,
+        "reserve": 0.9608
+      },
+      "invoice_date": {
+        "held": true,
+        "reference": 0.9194,
+        "reserve": 0.9783
+      },
+      "invoice_number": {
+        "held": true,
+        "reference": 0.9194,
+        "reserve": 0.9783
+      },
+      "start_date": {
+        "held": true,
+        "reference": 1.0,
+        "reserve": 0.9608
+      },
+      "vendor_name": {
+        "held": true,
+        "reference": 0.9677,
+        "reserve": 0.9783
+      }
+    },
+    "values_certainly_wrong_unflagged": 0,
+    "wrong_types_auto_accepted": 0
+  }
+}
