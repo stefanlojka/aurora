@@ -8,3 +8,22 @@
 # The images have no setuptools of their own. Decided by the project owner on 2026-12-15;
 # review on 2027-03-15, or sooner when the base image ships a pip that lists a fixed version.
 CVE-2025-47273 exp:2027-03-15
+
+# Grafana 13.4.0 (aurora/grafana), the newest release on 2026-12-17: Go's standard library 1.27.3
+# and 1.27.4 and golang.org/x/net 0.63.0 in Grafana and its Prometheus plugin, the only Go programs
+# left in the image. They concern parsing HTTP headers and hostnames and an HTTPS proxy. Grafana
+# listens on 127.0.0.1 only, behind its own sign-in, and talks only to Prometheus and the mail
+# server; a fix needs a Grafana release. Decided by the project owner on 2026-12-17; review on
+# 2027-01-17, or sooner when Dependabot proposes a new Grafana.
+CVE-2026-97044 exp:2027-01-17
+CVE-2026-97047 exp:2027-01-17
+CVE-2026-97048 exp:2027-01-17
+CVE-2026-97049 exp:2027-01-17
+CVE-2026-97050 exp:2027-01-17
+CVE-2026-97053 exp:2027-01-17
+
+# busybox 1.37.0-r32 in Grafana's Alpine 3.24 (a crafted shell input overflows memory): the fix,
+# r33, wasn't in Alpine 3.24's packages on 2026-12-17, so the image's `apk upgrade` can't take it.
+# Only Grafana's entrypoint runs a shell, with no outside input. Decided by the project owner on
+# 2026-12-17; review on 2027-01-17.
+CVE-2026-38754 exp:2027-01-17

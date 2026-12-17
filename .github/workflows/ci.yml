@@ -176,6 +176,8 @@ jobs:
           docker build -f infrastructure/docker/web.Dockerfile -t aurora/web:ci .
           docker build -f infrastructure/docker/backup.Dockerfile -t aurora/backup:ci .
           docker build -f infrastructure/docker/mlflow.Dockerfile -t aurora/mlflow:ci .
+          docker build -f infrastructure/docker/postgres.Dockerfile -t aurora/postgres:ci .
+          docker build -f infrastructure/docker/grafana.Dockerfile -t aurora/grafana:ci .
       - name: Each image can import what it runs (catches missing per-image dependencies)
         run: |
           docker run --rm --entrypoint python aurora/api:ci -c "import app.main"
@@ -185,6 +187,8 @@ jobs:
           docker run --rm --entrypoint python aurora/backup:ci -c "import workers.backup.service"
           docker run --rm --entrypoint sh aurora/backup:ci -c "age --version && pg_dump --version"
           docker run --rm --entrypoint mlflow aurora/mlflow:ci --version
+          docker run --rm --entrypoint sh aurora/postgres:ci -c '[ "$(id -u)" = 70 ] && ! command -v gosu && postgres --version'
+          docker run --rm --entrypoint sh aurora/grafana:ci -c 'ls /usr/share/grafana/data/plugins-bundled | sort | tr "\n" " " | grep -qx "canvas prometheus "'
           docker run --rm --entrypoint tesseract aurora/worker-ocr:ci --version
           # The Tesseract and language data the OCR measurements were made with (ADR 0013).
           docker run --rm -v "$PWD/scripts:/check:ro" --entrypoint python aurora/worker-ocr:ci -I /check/check_ocr_engine.py
@@ -193,7 +197,7 @@ jobs:
       - name: Web serves HTTPS only (read-only, no capabilities)
         run: ./scripts/check-web-tls.sh aurora/web:ci
       - name: Scan custom images for fixable HIGH and CRITICAL vulnerabilities (Trivy, pinned by digest)
-        run: ./scripts/scan-images.sh aurora/api:ci aurora/worker-ocr:ci aurora/worker-inference:ci aurora/ops:ci aurora/web:ci aurora/backup:ci aurora/mlflow:ci
+        run: ./scripts/scan-images.sh aurora/api:ci aurora/worker-ocr:ci aurora/worker-inference:ci aurora/ops:ci aurora/web:ci aurora/backup:ci aurora/mlflow:ci aurora/postgres:ci aurora/grafana:ci
       # Third-party images are reported, not gating: their fixes come from upstream releases,
       # which a digest update in docker-compose.yml then takes in (Dependabot proposes them).
       - name: Scan third-party compose images (report only)

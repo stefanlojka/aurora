@@ -16,12 +16,30 @@ COMPOSE = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
 BACKEND = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"]["backend"]
 
 
+def _base(dockerfile: str) -> str:
+    (line,) = [x for x in (ROOT / "infrastructure/docker" / dockerfile).read_text().splitlines() if x.startswith("FROM ")]
+    return line.split()[1]
+
+
 @pytest.mark.parametrize("name", ["postgres", "minio"])
 def test_ci_starts_the_images_of_compose(name):
+    """PostgreSQL's own image only removes gosu and runs as its user, so CI starts its base."""
     runs = [step.get("run", "") for step in BACKEND["steps"]]
     started = [run for run in runs if f"docker run -d --name {name} " in run]
     assert len(started) == 1
-    assert COMPOSE[name]["image"] in started[0]
+    image = COMPOSE[name]["image"]
+    expected = _base(COMPOSE[name]["build"]["dockerfile"].rsplit("/", 1)[1]) if image.startswith("aurora/") else image
+    assert expected in started[0]
+
+
+def test_ci_builds_and_scans_every_image_that_compose_builds():
+    images = (yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"]["images"])
+    runs = "\n".join(step.get("run", "") for step in images["steps"])
+    built = {s["image"].split(":")[0] for s in COMPOSE.values() if "build" in s}
+    assert built
+    for image in built:
+        assert f"-t {image}:ci" in runs, image
+        assert f" {image}:ci" in next(r for r in runs.splitlines() if "scan-images.sh aurora/" in r), image
 
 
 def test_the_ocr_check_expects_the_language_data_the_ocr_evaluation_recorded():

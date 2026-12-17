@@ -289,6 +289,8 @@ flowchart TB
 | `aurora/backup` | python:3.14-slim + age, postgresql-client-17 | the folder's owner (`AURORA_BACKUP_USER`) | `.[backup]` |
 | `aurora/web` | nginx:1.30-alpine, own `nginx.conf` for a non-root user | nginx, uid 101 | static build; CSP and security headers; proxies only `/api/` |
 | `aurora/mlflow` | python:3.14-slim | uid 10001 | optional `--profile mlops` tracking server |
+| `aurora/postgres` | postgres:17-alpine, without `gosu` | postgres, uid 70 | starts as its user instead of root |
+| `aurora/grafana` | grafana/grafana:13.4.0, without the bundled plugins AURORA doesn't use | grafana, uid 472 | keeps the Prometheus data source and the canvas panel |
 
 Every base image, and every service image in `docker-compose.yml` and CI, is pinned by digest (`tag@sha256:…`).
 
