@@ -9,6 +9,7 @@ from ml.extraction.extractor import (
     DATE_ORDER_UNKNOWN,
     FIELDS,
     LIKELY_MISSED,
+    NAME_IMPLAUSIBLE,
     NUMBER_CUT_OFF,
     START_IS_AGREEMENT_DATE,
     RuleBasedExtractor,
@@ -1067,3 +1068,114 @@ def test_a_company_at_the_top_of_an_invoice(text, name, expected):
 def test_only_the_first_page_has_a_letterhead():
     assert not is_letterhead(["INVOICE", "Acme Inc"], "Acme Inc")
     assert not is_letterhead(["Acme Inc\nINVOICE", "Nordvik Bygg AB"], "Acme Inc")
+
+
+# --- rules-1.17.0: whom an invoice is paid to, under "Remit To" or "Payment To" ---------------
+
+
+def _line(text, x, y):
+    """The words of a line, 0.005 apart, as (word, x0, y0)."""
+    words = []
+    for word in text.split():
+        words.append((word, x, y))
+        x += 0.01 * len(word) + 0.005
+    return words
+
+
+REMIT_TO = _line("Remit To:", 0.1, 0.2)
+
+
+def _vendor(*pages, conf=None):
+    texts, boxes = zip(*pages, strict=True)
+    found = RuleBasedExtractor().extract("invoice", list(texts), [conf] * len(texts), page_boxes=list(boxes))
+    return next(e for e in found if e.name == "vendor_name")
+
+
+def test_the_company_under_remit_to_is_the_vendor():
+    text, boxes = _placed(*REMIT_TO, *_line("Nordvik Media Group Inc", 0.1, 0.215))
+    e = _vendor((text, boxes))
+    assert (e.value, e.confidence, e.review_hints) == ("Nordvik Media Group Inc", 0.85, ())
+    assert [text[a:b] for a, b in e.parts] == ["Nordvik", "Media", "Group", "Inc"]
+    assert _vendor((text, None)).value is None                         # the text alone isn't enough
+
+
+@pytest.mark.parametrize("label", ["Remit To", "Remit To:", "REMIT ADDRESS:", "Remittance Address", "Payment To:",
+                                   "PaymentTo:"])
+def test_every_payment_label_counts(label):
+    assert _vendor(_placed(*_line(label, 0.1, 0.2), *_line("Nordvik Media Group Inc", 0.1, 0.215))).value
+
+
+def test_the_name_may_stand_beside_the_label():
+    words = [*REMIT_TO, *_line("Nordvik Media Group Inc", 0.2, 0.2)]
+    assert _vendor(_placed(*words)).value == "Nordvik Media Group Inc"
+
+
+@pytest.mark.parametrize("sign", ["KQZX", "WQZX-TV12", "WQZX TV", "KQZX7"])
+def test_a_call_sign_is_the_vendor_with_less_confidence(sign):
+    e = _vendor(_placed(*REMIT_TO, *_line(sign, 0.1, 0.215)))
+    assert (e.value, e.confidence, e.review_hints) == (sign, 0.6, ())
+
+
+def test_the_scan_lowers_the_confidence_further():
+    e = _vendor(_placed(*REMIT_TO, *_line("KQZX", 0.1, 0.215)), conf=0.6)
+    assert e.confidence == 0.45                                         # below the field threshold
+
+
+def test_a_single_word_that_is_no_call_sign_is_questioned():
+    e = _vendor(_placed(*REMIT_TO, *_line("Nordvik", 0.1, 0.215)))
+    assert (e.value, e.confidence, e.review_hints) == ("Nordvik", 0.6, (NAME_IMPLAUSIBLE,))
+
+
+def test_the_company_beats_its_stations_call_sign():
+    words = [*REMIT_TO, *_line("Nordvik Broadcast Group Inc", 0.1, 0.215),
+             *_line("Payment To:", 0.5, 0.2), *_line("KQZX", 0.5, 0.215)]
+    assert _vendor(_placed(*words)).value == "Nordvik Broadcast Group Inc"
+
+
+def test_a_stamp_on_a_later_page_is_passed_over():
+    first = _placed(*REMIT_TO, *_line("KQZX", 0.1, 0.215))
+    later = _placed(*REMIT_TO, *_line("DUPLICATE", 0.1, 0.215), *_line("KQZX", 0.1, 0.23))
+    stamped = _placed(*REMIT_TO, *_line("DUPLICATE", 0.1, 0.215))
+    assert _vendor(first, later, stamped).value == "KQZX"
+
+
+def test_different_names_on_two_pages_give_none():
+    one, other = (_placed(*REMIT_TO, *_line(sign, 0.1, 0.215)) for sign in ("KQZX", "KQZl"))
+    assert _vendor(one, other).value is None
+
+
+@pytest.mark.parametrize("words", [
+    _line("Please send payment to the station", 0.1, 0.2) + _line("The station sends a receipt", 0.1, 0.215),
+    _line("remit to", 0.1, 0.2) + _line("Nordvik Media Group Inc", 0.1, 0.215),   # not a label
+    REMIT_TO + _line("Nordvik Media Group Inc", 0.4, 0.215),                      # another column
+    REMIT_TO + _line("Nordvik Media Group Inc", 0.1, 0.3),                        # far below
+    REMIT_TO + _line("PO Box 12345-6789", 0.1, 0.215),                            # an address
+    REMIT_TO + _line("Address", 0.1, 0.215),                                      # a label's word
+])
+def test_what_is_not_under_a_payment_label_is_no_vendor(words):
+    assert _vendor(_placed(*words)).value is None
+
+
+def test_the_name_ends_where_the_next_column_starts():
+    words = [*REMIT_TO, *_line("Nordvik Media Group Inc", 0.1, 0.215), *_line("Invoice Date 03/02/21", 0.355, 0.215)]
+    assert _vendor(_placed(*words)).value == "Nordvik Media Group Inc"
+
+
+def test_a_labelled_vendor_keeps_its_place():
+    text, boxes = _placed(*REMIT_TO, *_line("KQZX", 0.1, 0.215))
+    assert _vendor((text + "Vendor: Berg Media AB\n", boxes)).value == "Berg Media AB"
+
+
+def test_the_text_order_doesnt_make_the_payee_the_customer():
+    """A PDF's text may list "Billing Address:" right before the name under "Remit To"."""
+    text, boxes = _placed(("Billing", 0.6, 0.5), ("Address:", 0.66, 0.5), *REMIT_TO, *_line("KQZX", 0.1, 0.215))
+    assert "Billing\nAddress:\nRemit\nTo:\nKQZX" in text
+    e = _vendor((text, boxes))
+    assert (e.value, e.review_hints) == ("KQZX", ())
+
+
+def test_an_unlabelled_guess_gives_way_to_the_payee():
+    text, boxes = _placed(*REMIT_TO, *_line("KQZX", 0.1, 0.215))
+    guess = "Lindqvist Partners Media LLC\n"
+    guessed = _vendor((guess + text, [(s + len(guess), e + len(guess), b) for s, e, b in boxes]))
+    assert guessed.value == "KQZX"

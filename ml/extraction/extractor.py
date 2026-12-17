@@ -21,7 +21,15 @@ from ml.extraction import parsers as p
 from ml.extraction.opening import STRENGTH as OPENING_STRENGTH
 from ml.extraction.opening import find_agreement_date
 from ml.extraction.parties import find_labelled, find_parties
-from ml.extraction.positions import Boxes, contract_numbers, invoice_dates, invoice_numbers
+from ml.extraction.positions import (
+    SHORT_STRENGTH,
+    Boxes,
+    contract_numbers,
+    invoice_dates,
+    invoice_numbers,
+    is_call_sign,
+    payees,
+)
 
 # 1.1.0: IBANs split across lines and amounts inside ungrouped numbers (see docs/evaluation).
 # 1.2.0: contract parties come from the preamble only (ml/extraction/parties.py, ADR 0011).
@@ -70,7 +78,7 @@ from ml.extraction.positions import Boxes, contract_numbers, invoice_dates, invo
 # heading "APPLICATION" or an empty "Invoice number:" made the next word the number.
 # 1.16.0: where the text gives no invoice number or date, the one directly right of "Invoice #" or
 # "Invoice Date" on the page is taken. From VRDU's development invoices (ml/extraction/positions.py).
-EXTRACTOR_VERSION = "rules-1.16.0"
+EXTRACTOR_VERSION = "rules-1.17.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -730,6 +738,7 @@ class RuleBasedExtractor:
             results["currency"] = self._currency(pages, confs, total)
             if page_boxes:
                 self._placed_beside_invoice(pages, confs, page_boxes, results)
+                self._placed_payee(pages, confs, page_boxes, results)
         if doc_type == "contract":
             self._parties(pages, confs, results)
             if page_boxes and not results["contract_number"].value:
@@ -904,6 +913,40 @@ class RuleBasedExtractor:
             if value is not None:
                 confidence = round(v.strength * quality * _ocr_factor(confs[page_index]), 4)
                 results[name] = Extraction(name, v.raw, value, confidence, page_index + 1, v.start, v.end, hints)
+
+    def _placed_payee(
+        self, pages: list[str], confs: list[float | None], page_boxes: list[Boxes | None],
+        results: dict[str, Extraction]
+    ) -> None:
+        """vendor_name from the name under "Remit To" or "Payment To", where no label named the
+        vendor. A company's name beats its station's call sign beside it. A single word that is no
+        call sign is questioned. Different names give no
+        vendor: a person decides. The text's order isn't asked whether the name is the customer's:
+        it can put "Billing Address:" right before the name that stands under "Remit To"."""
+        vendor = results["vendor_name"]
+        if vendor.value and VENDOR_UNLABELLED not in vendor.review_hints:
+            return
+        placed = [(i, v) for i, (text, boxes) in enumerate(zip(pages, page_boxes, strict=True)) if boxes
+                  for v in payees(text, boxes)
+                  if not all(_LABEL_WORD.fullmatch(w) for w in re.findall(r"\w+", v.raw))]
+        names = [(i, v) for i, v in placed if v.strength != SHORT_STRENGTH] or placed
+        if not names:
+            return
+        if len({_name_key(v.raw) for _, v in names}) != 1:
+            results["vendor_name"] = Extraction("vendor_name", None, None, 0.0, None, None, None)
+            return
+        page_index, v = names[0]
+        value, quality = p.clean_name(v.raw)
+        if value is None:
+            return
+        hints: tuple[str, ...] = ()
+        if is_call_sign(value):
+            quality = 1.0  # a call sign may have a channel number
+        elif v.strength == SHORT_STRENGTH:
+            hints = (NAME_IMPLAUSIBLE,)
+        confidence = round(v.strength * quality * _ocr_factor(confs[page_index]), 4)
+        results["vendor_name"] = Extraction("vendor_name", v.raw, value, confidence, page_index + 1, v.start,
+                                            v.end, hints, parts=v.parts)
 
     def _period(
         self, pages: list[str], confs: list[float | None], results: dict[str, Extraction]

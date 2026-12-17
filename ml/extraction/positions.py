@@ -3,7 +3,7 @@
 A PDF's text can list a form's labels first and its values later, so a pattern on the text finds
 nothing after "Contract #". The word boxes the OCR worker stores show the value right beside it.
 Developed on VRDU's development documents only (ADR 0011, docs/evaluation/README.md, "Step 2" for
-contracts and "rules-1.16.0" for invoices).
+contracts, "rules-1.16.0" for invoices' numbers and dates, "rules-1.17.0" for whom they are paid to).
 """
 
 from __future__ import annotations
@@ -25,6 +25,8 @@ class Placed:
     start: int
     end: int
     strength: float
+    # The places of a value of several words.
+    parts: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,21 @@ _AFTER_CONTRACT = re.compile(r"\d{5,12}")
 # "1234567-2", "TV1234567"
 _INVOICE_NUMBER = re.compile(r"[A-Z]{0,4}\d{4,12}(?:-\d{1,3})?")
 _INVOICE_DATE = re.compile(SHORT_DATE_PATTERN)
+# "Remit To", "Remit Address", "Payment To:", also read as one word. A label starts with a
+# capital, and "Payment To" needs its colon: "... payment to the station" is a sentence.
+_PAYEE_LABELS = {("remit", "to"), ("remit", "address"), ("remittance", "address"), ("payment", "to:")}
+# Where the next column starts: another label, or the words of one.
+_NEXT_COLUMN = re.compile(r".*:|invoice|date|page|order|terms|due", re.IGNORECASE)
+# A stamp beside or under the label on later pages, not a name.
+_STAMP = re.compile(r"duplicate|copy|original|reprint|\W+", re.IGNORECASE)
+# A name starts with a letter. A postcode or a post box's number is an address, not a name.
+_PAYEE = re.compile(r"[A-Za-z](?!.*\d{4}).{1,59}")
+# A broadcaster's call sign and what may follow it: "KQZX", "WQZX-TV12", "WQZX TV", "KQZX7".
+_CALL_SIGN = re.compile(r"[KW][A-Z]{2,3}(?:[-_ ]?(?:TV|DT|LP|CD|MT)?\d{0,2})?")
+# A name under a payment label is the vendor's, but weaker than "Vendor:". A call sign or another
+# single word is weaker still: it names a station, not the company that sends the invoice, or it
+# is a name the scan cut or misread.
+PAYEE_STRENGTH, SHORT_STRENGTH = 0.85, 0.6
 
 
 def _same_line(a: Box, b: Box) -> bool:
@@ -85,6 +102,65 @@ def contract_numbers(text: str, boxes: Boxes) -> tuple[list[Placed], list[Placed
             if value and _AFTER_CONTRACT.fullmatch(value.text):
                 plain.append(Placed(value.text, value.start, value.end, 0.85))
     return numbered, plain
+
+
+def _run(first: _Word, words: list[_Word]) -> list[_Word]:
+    """A word and those that follow it closely on its line, up to the next column."""
+    run = [first]
+    while ((nxt := _right_of(run[-1], words, 0.02)) is not None and nxt not in run
+           and not _NEXT_COLUMN.fullmatch(nxt.text)):
+        run.append(nxt)
+    return run
+
+
+def _label(word: _Word, words: list[_Word]) -> _Word | None:
+    """The label's last word, if a payment label starts with this word."""
+    if not word.text[:1].isupper():
+        return None
+    first = word.text.lower()
+    if any(first.rstrip(":") == "".join(pair).rstrip(":") for pair in _PAYEE_LABELS):
+        return word
+    second = _right_of(word, words, _NEAR)
+    if second is None:
+        return None
+    text = second.text.lower()
+    pairs = {(first, text), (first, text.rstrip(":"))}
+    return second if pairs & _PAYEE_LABELS else None
+
+
+def is_call_sign(name: str) -> bool:
+    return bool(_CALL_SIGN.fullmatch(name))
+
+
+def is_short(name: str) -> bool:
+    """A call sign, or a single word: not a company's whole name."""
+    return is_call_sign(name) or " " not in name.strip()
+
+
+def payees(text: str, boxes: Boxes) -> list[Placed]:
+    """The name beside "Remit To", "Remit Address" or "Payment To", or on the line under it in the
+    same column. Stamps such as "DUPLICATE" are passed over."""
+    words = [_Word(text[s:e], s, e, box) for s, e, box in boxes]
+    placed = []
+    for word in words:
+        label = _label(word, words)
+        if label is None:
+            continue
+        height = word.box[3] - word.box[1]
+        beside = _right_of(label, words, _NEAR)
+        under = sorted((w for w in words if word.box[1] + 0.6 * height < w.box[1] < word.box[1] + 3.2 * height
+                        and abs(w.box[0] - word.box[0]) < 0.06), key=lambda w: (round(w.box[1], 3), w.box[0]))
+        for start in ([beside] if beside else []) + under:
+            run = _run(start, words)
+            if all(_STAMP.fullmatch(w.text) for w in run):
+                continue
+            raw = " ".join(w.text for w in run)
+            if _PAYEE.fullmatch(raw):
+                strength = SHORT_STRENGTH if is_short(raw) else PAYEE_STRENGTH
+                placed.append(Placed(raw, run[0].start, run[-1].end, strength,
+                                     tuple((w.start, w.end) for w in run)))
+            break
+    return placed
 
 
 def _beside_invoice(text: str, boxes: Boxes, label: str, value: re.Pattern[str]) -> list[Placed]:
