@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
-    Alert, AlertTitle, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, Paper,
+    Alert, AlertTitle, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, MenuItem, Paper,
     Tab, Tabs, TextField, Tooltip, Typography,
 } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
 import EditIcon from "@mui/icons-material/Edit";
 import CloseIcon from "@mui/icons-material/Close";
+import ZoomInIcon from "@mui/icons-material/ZoomIn";
+import ZoomOutIcon from "@mui/icons-material/ZoomOut";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, isNotFound } from "../api/client";
@@ -115,10 +117,26 @@ export function ReviewWorkspacePage() {
     return <ReviewWorkspace key={id} id={id} />; // another document starts afresh
 }
 
+const ZOOMS = [0.75, 1, 1.25, 1.5, 2, 2.5];
+
+/** Smaller, larger, and back to the pane's width. */
+function ZoomControls({ zoom, onChange }: { zoom: number; onChange: (zoom: number) => void }) {
+    const at = ZOOMS.indexOf(zoom);
+    return (
+        <Box role="group" aria-label="Zoom" sx={{ display: "flex", alignItems: "center", gap: 0.25, flexShrink: 0 }}>
+            <Tooltip title="Zoom out"><span><IconButton size="small" aria-label="zoom out" disabled={at <= 0} onClick={() => onChange(ZOOMS[at - 1])}><ZoomOutIcon fontSize="small" /></IconButton></span></Tooltip>
+            <Typography variant="body2" aria-live="polite" sx={{ width: "3.2em", textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{Math.round(zoom * 100)}%</Typography>
+            <Tooltip title="Zoom in"><span><IconButton size="small" aria-label="zoom in" disabled={at >= ZOOMS.length - 1} onClick={() => onChange(ZOOMS[at + 1])}><ZoomInIcon fontSize="small" /></IconButton></span></Tooltip>
+            <Button size="small" color="inherit" disabled={zoom === 1} onClick={() => onChange(1)} sx={{ ml: 0.5, minWidth: 0 }}>Fit width</Button>
+        </Box>
+    );
+}
+
 function ReviewWorkspace({ id }: { id: string }) {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [page, setPage] = useState(1);
+    const [zoom, setZoom] = useState(1);
     const [activeField, setActiveField] = useState<string | null>(null);
     const beside = useWide("lg");
     const viewer = useRef<HTMLDivElement>(null);
@@ -210,18 +228,28 @@ function ReviewWorkspace({ id }: { id: string }) {
             <ErrorAlert error={pages.error ?? types.error} />
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1.1fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
                 <Box ref={viewer} sx={{ position: { lg: "sticky" }, top: { lg: 24 }, scrollMarginTop: 72, order: { xs: 2, lg: 0 } }}>
-                    {pageList.length > 1 && (
-                        <Tabs value={page} onChange={(_, v) => setPage(v)} sx={{ mb: 1 }}>
-                            {pageList.map((p) => <Tab key={p.page_number} value={p.page_number} label={`Page ${p.page_number}`} />)}
-                        </Tabs>
-                    )}
-                    <Box sx={{ "& > *": { border: 1, borderColor: "divider", borderRadius: 1, boxShadow: "0 1px 3px rgba(16, 24, 40, 0.08)" } }}>
-                        {current?.has_image ? (
-                            <PageViewer documentId={id} page={page} highlights={highlights} reveal={cameFrom} />
-                        ) : (
-                            <Box component="pre" sx={{ whiteSpace: "pre-wrap", fontSize: 12, bgcolor: "white", p: 2, m: 0 }}>{current?.text}</Box>
-                        )}
-                    </Box>
+                    <Paper sx={{ overflow: "hidden" }}>
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1, pl: 2, pr: 1, minHeight: 48, borderBottom: 1, borderColor: "divider" }}>
+                            {pageList.length > 1 ? (
+                                <Tabs value={page} onChange={(_, v) => setPage(v)} variant="scrollable" sx={{ flexGrow: 1, minWidth: 0, minHeight: 48, "& .MuiTab-root": { minHeight: 48 } }}>
+                                    {pageList.map((p) => <Tab key={p.page_number} value={p.page_number} label={`Page ${p.page_number}`} />)}
+                                </Tabs>
+                            ) : (
+                                <Typography variant="body2" sx={{ flexGrow: 1, fontWeight: 600 }}>Page {page}</Typography>
+                            )}
+                            {current?.has_image && <ZoomControls zoom={zoom} onChange={setZoom} />}
+                        </Box>
+                        {/* Beside the fields, a zoomed page scrolls in its own frame; above them, with the window. */}
+                        <Box sx={{ bgcolor: "#e9ecf2", p: { xs: 1, md: 2 }, overflow: "auto", maxHeight: beside ? "calc(100vh - 200px)" : undefined }}>
+                            {current?.has_image ? (
+                                <Box sx={{ width: `${zoom * 100}%`, mx: "auto", boxShadow: "0 1px 3px rgba(16, 24, 40, 0.12), 0 4px 12px -4px rgba(16, 24, 40, 0.10)" }}>
+                                    <PageViewer documentId={id} page={page} highlights={highlights} reveal={cameFrom} />
+                                </Box>
+                            ) : (
+                                <Box component="pre" sx={{ whiteSpace: "pre-wrap", fontSize: 12, bgcolor: "white", p: 2, m: 0 }}>{current?.text}</Box>
+                            )}
+                        </Box>
+                    </Paper>
                     {current && <Typography variant="caption" color="textSecondary" component="div" sx={{ mt: 1 }}>
                         {current.method === "ocr" ? `OCR · mean word confidence ${((current.ocr_confidence ?? 0) * 100).toFixed(0)}%` : "Embedded PDF text layer"} ·
                         orange = flagged, blue = predicted, green = reviewed
