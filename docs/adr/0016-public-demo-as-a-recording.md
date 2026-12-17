@@ -1,6 +1,6 @@
 # ADR 0016: The public demo is a recording in static files
 
-- **Status:** accepted (2026-12-17); not published yet
+- **Status:** accepted and [published](https://huggingface.co/spaces/stefanlojka/aurora) (2026-12-17)
 - **Related:** [ADR 0007](0007-human-review-and-confidence-routing.md) (what a reviewer decides), [testing](../05-testing-quality.md#implementation-notes)
 
 ## Context
@@ -30,4 +30,5 @@ AURORA needs PostgreSQL, object storage, three workers and an API. On Hugging Fa
 - **A second copy of the review rules** has to be kept up. The shared cases cover the typed values and the validation rules. The other answers were compared with the real API once (2026-12-17), by making the same decisions on both; no automatic test repeats that comparison.
 - **Simplified:** the search only finds the typed letters, without other forms of a word. Events carry no request id.
 - **Left out:** the sign-in, administration, uploads, reprocessing, and everything behind the API.
+- **Publishing is done by hand:** `npm run build:demo` in `frontend/web-app`, then upload the contents of `dist-demo` to the Space.
 - After a new model or new extraction rules, the demo keeps showing the old, dated recording until somebody records and publishes again.
