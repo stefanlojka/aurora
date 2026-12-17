@@ -16,6 +16,17 @@ const test = base.extend<{ demo: Page }>({
     },
 });
 
+test("a click anywhere in a row of the queue or the document list opens the document", async ({ demo }) => {
+    await demo.setViewportSize({ width: 1440, height: 900 });
+    await demo.getByRole("button", { name: "Open the review queue" }).click();
+    await demo.getByTestId("review-queue").getByRole("row").filter({ hasText: "invoice-invalid-iban.pdf" }).getByText("99.3%").click();
+    await expect(demo.getByRole("heading", { name: "invoice-invalid-iban.pdf" })).toBeVisible();
+    await demo.getByRole("link", { name: "Documents" }).first().click();
+    await demo.getByTestId("documents-table").getByRole("row").filter({ hasText: "contract-service-agreement.pdf" }).getByRole("cell").nth(1).click();
+    await expect(demo.getByRole("heading", { name: "contract-service-agreement.pdf" })).toBeVisible();
+    await expect(demo).toHaveURL(/#\/documents\//);
+});
+
 test("the review queue and the document list fit their cards at every width, without scrolling sideways", async ({ demo }) => {
     await demo.getByRole("button", { name: "Open the review queue" }).click();
     for (const list of ["review-queue", "documents-table"]) {

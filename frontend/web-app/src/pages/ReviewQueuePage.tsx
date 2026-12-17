@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { ReviewQueue } from "../api/types";
-import { humanize, Confidence, DocumentCell, ErrorAlert, NOWRAP, PageTitle, ReasonChips, formatDate, useWide } from "../components/common";
+import { humanize, Confidence, DocumentCell, ErrorAlert, ROW_LINK, NOWRAP, PageTitle, ReasonChips, formatDate, useWide } from "../components/common";
 
 export function ReviewQueuePage() {
     // Below 1200 px each row is one cell, as on a phone, so that the list fits.
@@ -57,7 +57,7 @@ export function ReviewQueuePage() {
                                 )}
                             </Box>;
                             return (
-                                <TableRow key={item.document.id} hover>
+                                <TableRow key={item.document.id} hover {...ROW_LINK}>
                                     <TableCell>
                                         <DocumentCell compact={!wide} to={`/review/${item.document.id}`} filename={item.document.filename} details={[
                                             `${type ?? "no type yet"}${item.confidence === null ? "" : ` ${(item.confidence * 100).toFixed(1)}%`}`,

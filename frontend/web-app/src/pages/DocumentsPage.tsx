@@ -7,7 +7,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { Link as RouterLink } from "react-router";
 import { ApiError, api, errorMessage } from "../api/client";
 import type { DocumentList, SearchHit, SearchResults } from "../api/types";
-import { humanize, DocumentCell, ErrorAlert, PROCESSING, PageTitle, StatusChip, formatBytes, formatDate, useWide } from "../components/common";
+import { humanize, DocumentCell, ROW_LINK, ErrorAlert, PROCESSING, PageTitle, StatusChip, formatBytes, formatDate, useWide } from "../components/common";
 import { useAuth } from "../auth/AuthContext";
 
 const SNIPPET = { fontFamily: "monospace", fontSize: 12 };
@@ -163,7 +163,7 @@ export function DocumentsPage() {
                         <TableBody>
                             {search.length < 2 && <TableRow><TableCell colSpan={wide ? 3 : 1}>Type at least two characters.</TableCell></TableRow>}
                             {(found?.items ?? []).map((h) => (
-                                <TableRow key={`${h.document.id}-${h.page_number}`} hover>
+                                <TableRow key={`${h.document.id}-${h.page_number}`} hover {...ROW_LINK}>
                                     <TableCell>
                                         <DocumentCell to={`/documents/${h.document.id}`} filename={h.document.filename} details={h.page_number === null ? [] : [`page ${h.page_number}`]} />
                                         {!wide && <Box sx={{ mt: 0.5 }}><Matches hit={h} /></Box>}
@@ -194,7 +194,7 @@ export function DocumentsPage() {
                                     ? <>{humanize(d.predicted_type)} <Typography component="span" variant="caption" color="textDisabled">(predicted)</Typography></>
                                     : null);
                                 return (
-                                    <TableRow key={d.id} hover>
+                                    <TableRow key={d.id} hover {...ROW_LINK}>
                                         <TableCell>
                                             <DocumentCell compact={!wide} to={`/documents/${d.id}`} filename={d.filename} details={[
                                                 type ?? "no type yet", d.access_group, ...(d.page_count ? [`${d.page_count} ${d.page_count === 1 ? "page" : "pages"}`] : []),

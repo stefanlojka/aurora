@@ -1,5 +1,5 @@
 import { Alert, Box, Chip, CircularProgress, LinearProgress, Link, Tooltip, Typography, useMediaQuery, type ChipProps, type Theme } from "@mui/material";
-import { Component, useEffect, useState, type ReactNode } from "react";
+import { Component, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router";
 import { errorMessage } from "../api/client";
 import { MONO } from "../theme";
@@ -154,6 +154,22 @@ export function DocumentCell({ to, filename, details, compact = false }: { to: s
         </Box>
     );
 }
+
+/**
+ * Makes a whole row of a list open what its first link opens, so that a click anywhere in the row works. The link
+ * stays the one place a keyboard or a screen reader uses; a click on a control or one that selects text is left alone,
+ * and with Cmd, Ctrl or the middle button the page opens in a new tab, as from the link itself.
+ */
+function openRow(event: MouseEvent<HTMLElement>) {
+    if (event.button > 1 || (event.target as HTMLElement).closest("a, button, input, select, textarea, [role=button]")) return;
+    if (window.getSelection()?.toString()) return;
+    const link = event.currentTarget.querySelector<HTMLAnchorElement>("a[href]");
+    if (!link) return;
+    if (event.metaKey || event.ctrlKey || event.button === 1) window.open(link.href, "_blank", "noopener");
+    else link.click();
+}
+
+export const ROW_LINK = { onClick: openRow, onAuxClick: openRow, sx: { cursor: "pointer" } } as const;
 
 export function formatDate(iso: string | null | undefined): string {
     return iso ? new Date(iso).toLocaleString() : "–";
