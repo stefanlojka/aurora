@@ -122,6 +122,11 @@ external-vrdu-ocr: ## Read VRDU's development and test documents with the produc
 	$(OCR_RUN) \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py vrdu --split test --split train
 
+external-vrdu-reserve-ocr: ## Read VRDU's 182 reserve documents with the production OCR (worker-ocr image), only to measure them once (docs/evaluation/README.md, "VRDU's reserve")
+	$(COMPOSE) build worker-ocr
+	$(OCR_RUN) \
+		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py vrdu --split reserve
+
 external-forms: ## Fill the pinned US federal forms (downloaded by hand into data/external/forms) and read them with the production OCR (worker-ocr image)
 	$(PY) scripts/build_forms.py
 	$(COMPOSE) build worker-ocr
@@ -139,6 +144,9 @@ external-eval: ## Evaluate the 1.1.7 package on the test splits of CUAD, FATURA 
 external-vrdu-eval: ## Measure 1.1.4 on VRDU's test split and rewrite docs/evaluation/external-vrdu-1.1.4.*; run fetch-data and external-vrdu-ocr first, and keep the 1.1.4 package (it can't be rebuilt from the current code)
 	$(PY) scripts/evaluate_vrdu.py
 
+external-vrdu-reserve-eval: ## Measure 1.1.15 and 1.2.1's type on VRDU's reserve, once, and write docs/evaluation/external-vrdu-reserve.*; run external-vrdu-reserve-ocr first
+	$(PY) scripts/evaluate_vrdu.py --report external-vrdu-reserve
+
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.15 docs/evaluation/document-classifier-1.1.15.json
 	$(PY) scripts/measure_reviews.py artifacts/models/document-classifier/1.1.15 --check
@@ -155,4 +163,4 @@ fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/mode
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env up down reset ps logs demo backup backup-key install lock infra lint test failure-test e2e web-test web-build samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval
+.PHONY: help env up down reset ps logs demo backup backup-key install lock infra lint test failure-test e2e web-test web-build samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval external-vrdu-reserve-ocr external-vrdu-reserve-eval

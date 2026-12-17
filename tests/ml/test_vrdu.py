@@ -292,3 +292,180 @@ def test_development_results_never_reach_the_documentation(split, capsys):
 def test_the_test_split_is_never_measured_with_unreleased_rules(capsys):
     assert evaluate_vrdu.main(["--rules", "rules-9.9.9"]) == 2
     assert "released rules only" in capsys.readouterr().err
+
+
+# --- the reserve (docs/evaluation/README.md, "VRDU's reserve") ------------------------------
+
+
+def test_the_reserve_is_what_the_split_leaves_without_numbers_seen_elsewhere(tmp_path):
+    rows = ROWS | {"twin.pdf": (CONTRACT, _labels(contract_num=["900"]))}   # d.pdf's number
+    with zipfile.ZipFile(_archive(tmp_path, rows, **SPLIT)) as z:
+        assert vrdu.split_images(z, "reserve") == ["reserve.pdf"]
+        assert vrdu._split_names(z, vrdu._rows(z))["reserve_dropped"] == ["twin.pdf"]
+
+
+def test_the_reserve_loads_with_its_own_count_of_dropped_documents(tmp_path):
+    archive = _archive(tmp_path, ROWS, **SPLIT)
+    _cache(archive, ["reserve.pdf"])
+    vrdu.ocr_path(archive, "test").rename(vrdu.ocr_path(archive, "reserve"))
+    split = vrdu.load(archive, ("reserve",))
+    assert [d.doc_id for d in split.reserve] == [vrdu.doc_id("reserve.pdf")]
+    assert split.manifest["dropped_from_reserve"] == 0 and not split.test
+
+
+@pytest.mark.parametrize(("labels", "printed"), [
+    ({"property": ["KQZX-TV"], "advertiser": ["Friends of Lindqvist "]},
+     {"station": "KQZX-TV", "advertiser": "Friends of Lindqvist"}),
+    ({"property": ["KQZX", "KQZX-DT", "KQZX"], "advertiser": ["A", "B"]},
+     {"station": "KQZX\nKQZX-DT", "advertiser": "A\nB"}),       # every spelling, once
+    ({}, {}),
+])
+def test_invoices_keep_the_labelled_station_and_advertiser(labels, printed):
+    record = {"pages": [{"text": "x", "confidence": None, "words": [], "boxes": []}]}
+    doc = vrdu.to_document("e.pdf", {"ocr": {"text": "INVOICE\nInvoice # 1"},
+                                     "annotations": _labels(**labels)}, record)
+    assert {k: v for k, v in doc.printed.items() if k != "order_number"} == printed
+
+
+def _placed_doc(*words, printed=None, text_extra=""):
+    """An invoice whose page has these (word, x, y) at their places, 0.03 wide and 0.01 high."""
+    text, boxes = "", []
+    for word, x, y in words:
+        boxes.append((len(text), len(text) + len(word), (x, y, x + 0.03, y + 0.01)))
+        text += word + "\n"
+    doc = ExternalDocument("p", "vrdu", "invoice", [text + text_extra], {}, printed=printed or {})
+    doc.page_boxes = [boxes]
+    return doc
+
+
+MONTH = (("Invoice", 0.5, 0.1), ("Month", 0.535, 0.1), ("June", 0.6, 0.1), ("2020", 0.64, 0.1))
+
+
+@pytest.mark.parametrize(("words", "month"), [
+    (MONTH, "2020-06"),
+    ((("Invoice", 0.5, 0.1), ("Month:", 0.535, 0.1), ("Sept", 0.6, 0.1), ("2021", 0.64, 0.1)),
+     "2021-09"),
+    (MONTH[1:], None),                                                  # no Invoice before it
+    ((*MONTH[:2], ("June", 0.6, 0.12), ("2020", 0.64, 0.12)), None),    # not on its line
+    ((*MONTH[:2], ("Billing", 0.6, 0.1), ("Period", 0.64, 0.1)), None),  # no month
+    ((*MONTH[:2], ("June", 0.9, 0.1), ("2020", 0.94, 0.1)), None),       # too far right
+    ((*MONTH, *((w, x, y + 0.5) for w, x, y in MONTH[:2]), ("July", 0.6, 0.6), ("2020", 0.64, 0.6)),
+     None),                                                             # two months
+])
+def test_the_printed_invoice_month_is_read_beside_its_label(words, month):
+    assert vrdu_eval.printed_month(_placed_doc(*words)) == month
+
+
+@pytest.mark.parametrize(("name", "value", "printed", "month", "judged"), [
+    ("invoice_number", "12345", {"order_number": "12345"}, None, "certainly_wrong"),
+    ("invoice_number", "12345-1", {"order_number": "0012345"}, None, "probably_right"),
+    ("invoice_number", "998", {"order_number": "12345"}, None, "not_decided"),
+    ("invoice_number", "998", {}, None, None),
+    ("invoice_date", "2020-06-30", {}, "2020-06", "probably_right"),
+    ("invoice_date", "2020-07-01", {}, "2020-06", "certainly_wrong"),
+    ("invoice_date", "2020-07-01", {}, None, None),
+    ("vendor_name", "Friends of Lindqvist", {"advertiser": "FRIENDS OF LINDQVIST", "station": "KQZX"},
+     None, "certainly_wrong"),
+    ("vendor_name", "KQZX-TV 12", {"advertiser": "Friends of Lindqvist", "station": "KQZX"},
+     None, "probably_right"),
+    ("vendor_name", "Nordvik Media Group Inc", {"station": "KQZX"}, None, "not_decided"),
+    ("vendor_name", "Nordvik Media", {"station": "Nordvik Media Group Inc"}, None, "probably_right"),
+    ("vendor_name", "WQZX", {"station": "KQZX"}, None, "not_decided"),
+    ("vendor_name", "Metro KQZX", {"station": "KQZX-DT\nKQZX"}, None, "probably_right"),
+    ("vendor_name", "KQZX_MT", {"station": "Channel 5\nKQZX"}, None, "probably_right"),
+    ("vendor_name", "Kqzx Media", {"station": "KQZX"}, None, "not_decided"),   # not in capitals
+    ("vendor_name", "KQZX", {}, None, None),
+])
+def test_invoice_values_are_judged_by_the_documents_other_labels(name, value, printed, month, judged):
+    doc = ExternalDocument("j", "vrdu", "invoice", ["x"], {}, printed=printed)
+    assert vrdu_eval.judge(name, value, doc, month) == judged
+
+
+def test_invoice_checks_count_found_flagged_and_judged_values():
+    order = {"order_number": "77", "station": "KQZX", "advertiser": "Friends of Lindqvist"}
+    docs = [
+        _placed_doc(*MONTH, printed=order, text_extra=(
+            "0.1 invoice_number=77@0.9 invoice_date=2020-07-02@0.9 vendor_name=KQZX@0.6")),
+        _placed_doc(*MONTH, printed=order, text_extra=(
+            "0.1 invoice_number=77-1@0.9 invoice_date=2020-06-02@0.9 vendor_name=Friends@0.9")),
+        _placed_doc(printed={}, text_extra="0.1 nothing"),
+    ]
+    out = vrdu_eval.invoice_checks(docs, Extractor(), 0.5)   # it reads only words with "="
+    assert {k: out["invoice_number"][k] for k in ("invoices", "found", "certainly_wrong",
+                                                  "certainly_wrong_unflagged", "probably_right")
+            } == {"invoices": 3, "found": 2, "certainly_wrong": 1, "certainly_wrong_unflagged": 1,
+                  "probably_right": 1}
+    date = out["invoice_date"]
+    assert (date["probably_right"], date["certainly_wrong_unflagged"], date["no_reference"]) == (1, 1, 0)
+    vendor = out["vendor_name"]   # "Friends" is inside the advertiser's name
+    assert (vendor["probably_right"], vendor["certainly_wrong_unflagged"], vendor["not_decided"]) == (1, 1, 0)
+
+
+def _reserve_results(correct=0.8, found=0.9, wrong_contract=0, wrong_invoice=0):
+    fields = {f: {"correct_rate": correct, "wrong_unflagged": 0} for f in vrdu.FIELDS}
+    fields["contract_value"]["wrong_unflagged"] = wrong_contract
+    checks = {f: {"found_rate": found, "certainly_wrong_unflagged": 0}
+              for f in vrdu_eval.INVOICE_FIELDS}
+    checks["vendor_name"]["certainly_wrong_unflagged"] = wrong_invoice
+    return {"contract_fields": fields, "invoice_checks": checks}
+
+
+TEST_CORRECT = dict.fromkeys(vrdu.FIELDS, 0.95)
+
+
+@pytest.mark.parametrize(("results", "wrong_types", "hold", "decide"), [
+    (_reserve_results(correct=0.8, found=0.9), 0, True, False),      # exactly 15 points lower
+    (_reserve_results(correct=0.79), 0, False, False),
+    (_reserve_results(found=0.81), 0, False, False),                  # 0.968 - 0.15 > 0.81
+    (_reserve_results(wrong_contract=1, wrong_invoice=1), 0, True, True),
+    (_reserve_results(wrong_contract=1), 0, True, False),
+    (_reserve_results(), 1, True, True),
+])
+def test_the_reserve_conclusions_are_the_planned_ones(results, wrong_types, hold, decide):
+    out = vrdu_eval.reserve_verdict(results, TEST_CORRECT, wrong_types)
+    assert (out["rules_hold"], out["needs_a_decision"]) == (hold, decide)
+
+
+@pytest.mark.parametrize("args", [
+    ["--report", "external-vrdu-reserve", "--split", "test"],
+    ["--split", "reserve"],
+])
+def test_the_reserve_and_the_test_split_are_never_mixed(args, capsys):
+    assert evaluate_vrdu.main(args) == 2
+    assert "own report only" in capsys.readouterr().err
+
+
+def test_the_reserve_is_measured_once_and_with_released_rules(tmp_path, capsys):
+    reserve = ["--report", "external-vrdu-reserve"]
+    assert evaluate_vrdu.main([*reserve, "--split", "train"]) == 2
+    assert "don't go to docs/evaluation" in capsys.readouterr().err
+    assert evaluate_vrdu.main([*reserve, "--rules", "rules-9.9.9"]) == 2
+    assert "released rules only" in capsys.readouterr().err
+    (tmp_path / "external-vrdu-reserve.json").write_text("{}")
+    assert evaluate_vrdu.main([*reserve, "--out-dir", str(tmp_path)]) == 2
+    assert "measured once" in capsys.readouterr().err
+
+
+def test_the_reserve_report_states_its_conclusions():
+    docs = [_doc(1, "contract", "0.95 contract_number=900@0.9",
+                 fields={"contract_number": "900"}, printed={"contract_number": "900"}),
+            _doc(2, "invoice", "0.2 invoice_number=77@0.9", printed={"order_number": "77"})]
+    results = vrdu_eval.evaluate_reserve(docs, Classifier(), Extractor(), THRESHOLDS)
+    model = {"version": "1.1.15", "extractor_version": "rules-1.17.0",
+             "training_sources": ["synthetic"], "thresholds": THRESHOLDS}
+    ocr = {"reader": "r", "engine": "tesseract 0", "language": "eng", "pages": {}, "failed": 0}
+    report = {
+        "source": {"title": "VRDU", "homepage": "h", "license": "CC BY 4.0", "license_url": "l",
+                   "sha256": "0" * 64, "citation": "c"},
+        "split": {"name": "reserve", "description": "the reserve",
+                  "manifest": {"reserve": {"n": 2, "kinds": {"contract": 1, "invoice": 1},
+                                           "ocr": ocr}, "dropped_from_reserve": 3}},
+        "models": [{"model": model, "results": results},
+                   {"model": model | {"version": "1.2.1"},
+                    "results": vrdu_eval.classify_only(docs, Classifier(), THRESHOLDS)}],
+        "verdict": vrdu_eval.reserve_verdict(results, TEST_CORRECT, 0)}
+    text = vrdu_eval.render_reserve(report)
+    assert "3 dropped because they share a contract number" in text
+    assert "| `invoice_number` | 1 | 1 of 1" in text and "Measured for the type only" in text
+    assert "**The rules hold: no.**" in text   # nothing found on start dates and the rest
+    assert "Values certainly wrong and unflagged: **1**" in text and "**not needed**" in text

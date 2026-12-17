@@ -134,8 +134,9 @@ def run(source: str, archive: Path, split: str, workers: int,
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("source", choices=sorted([*SOURCES, *forms.FORM_SETS]))
-    parser.add_argument("--split", action="append", choices=forms.SPLITS,
-                        help="repeatable; default: test (validation: the form sets only)")
+    parser.add_argument("--split", action="append", choices=(*forms.SPLITS, "reserve"),
+                        help="repeatable; default: test (validation: the form sets only; "
+                             "reserve: VRDU only)")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--language", default=ocr.DEFAULT_LANGUAGE,
@@ -145,6 +146,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     from ml.datasets.sources import SOURCES as PINNED
 
+    if "reserve" in (args.split or []) and args.source != "vrdu":
+        parser.error("only VRDU has a reserve")
     if args.source in forms.FORM_SETS:
         for split in args.split or ["test"]:
             run_forms(args.source, args.data_dir, split, args.workers, args.language, args.out_dir)

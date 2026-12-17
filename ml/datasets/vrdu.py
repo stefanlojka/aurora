@@ -8,8 +8,9 @@ broadcast documents: VRDU"). The data is read straight from the verified archive
 **Split.** VRDU's own unseen-layout split: its training and validation documents are for
 development (read together, as "train"; rules are written on the training documents and checked
 on the validation ones), its test documents are the test split. Test documents that share a
-contract number with a development document are dropped. Documents the split doesn't cover are
-a reserve that nothing here reads.
+contract number with a development document are dropped. The 182 documents the split doesn't
+cover are the reserve, measured once by its own plan (docs/evaluation/README.md, "VRDU's
+reserve"); those that share a contract number with a development or test document are dropped.
 
 **Text.** The PDFs are read by AURORA's production PDF path (`scripts/ocr_external.py`). The
 OCR text that comes with VRDU is used for the type rule only.
@@ -17,7 +18,9 @@ OCR text that comes with VRDU is used for the type rule only.
 **Type.** VRDU doesn't label it: `document_kind` derives it from a heading.
 
 **Gold values** (contracts only) are VRDU's labels, parsed by code that shares nothing with
-the extractor. A label that isn't a complete date, amount or number is excluded and counted.
+the extractor. Invoices keep the labelled order number, station and advertiser, as printed, for
+the indirect checks of `ml/evaluation/vrdu_eval.py`. A label that isn't a complete date, amount or
+number is excluded and counted.
 """
 
 from __future__ import annotations
@@ -147,8 +150,12 @@ def _split_names(z: zipfile.ZipFile, rows: dict[str, dict]) -> dict[str, list[st
         raise ValueError(f"{len(missing)} of VRDU's documents have no annotations")
     seen = set().union(*(_number_keys(rows[n]) for n in dev))
     dropped = {n for n in test if _number_keys(rows[n]) & seen}
+    seen |= set().union(*(_number_keys(rows[n]) for n in test))
+    reserve = set(rows) - dev - test
+    held = {n for n in reserve if _number_keys(rows[n]) & seen}
     return {"train": sorted(dev), "validation": sorted(official["valid"]),
-            "test": sorted(test - dropped), "dropped": sorted(dropped)}
+            "test": sorted(test - dropped), "dropped": sorted(dropped),
+            "reserve": sorted(reserve - held), "reserve_dropped": sorted(held)}
 
 
 def split_images(z: zipfile.ZipFile, split: str) -> list[str]:
@@ -176,6 +183,12 @@ def to_document(name: str, row: dict, record: dict) -> ExternalDocument:
         numbers = {v for m in found.get("contract_num", []) if (v := gold_number(m))}
         if len(numbers) == 1:
             printed["order_number"] = numbers.pop()
+        # Whom the invoice is from and whom it is to, for the vendor check: every spelling
+        # labelled, one per line, as VRDU often labels a station twice in different forms.
+        for key, label in (("station", "property"), ("advertiser", "advertiser")):
+            names = {" ".join(m.split()): None for m in found.get(label, []) if m.strip()}
+            if names:
+                printed[key] = "\n".join(names)
     pages = record["pages"]
     return ExternalDocument(
         doc_id(name), "vrdu", kind,
@@ -240,6 +253,9 @@ def load(archive: Path, splits: tuple[str, ...] = ("test",)) -> ExternalSplit:
 
     manifest = {"source": "vrdu", "split": SPLIT_FILE.rsplit("/", 1)[1],
                 "dropped_from_test": len(names["dropped"]), **{s: summary(s) for s in loaded}}
+    if "reserve" in loaded:
+        manifest["dropped_from_reserve"] = len(names["reserve_dropped"])
     return ExternalSplit("vrdu", loaded["train"][0] if "train" in loaded else [],
                          loaded["test"][0] if "test" in loaded else [], manifest,
-                         loaded["validation"][0] if "validation" in loaded else [])
+                         loaded["validation"][0] if "validation" in loaded else [],
+                         loaded["reserve"][0] if "reserve" in loaded else [])
