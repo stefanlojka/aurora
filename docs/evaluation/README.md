@@ -1202,6 +1202,42 @@ What it's worth:
 - **Nothing else changed** on 6,968 training documents and scans, 800 FATURA invoices among them: no synthetic or FATURA invoice has these labels.
 - 1.1.15 passes every gate, with 1.1.14's classifier, thresholds, synthetic test numbers and [review load](review-load-1.1.15.md). No third-party test split was measured.
 
+## VRDU's reserve: the last real documents nothing was written on (pre-registered)
+
+**The plan was written on 2026-12-17, before any of the 182 documents was opened or read by AURORA.** Only their number was counted, by script.
+
+*Why.* Every rule for VRDU's layouts was written on its 300 development documents, and its test split has been looked at twice. The reserve is the only set of real documents that no rule, threshold or decision has seen. It answers one question: **do the rules for these forms, up to `rules-1.17.0`, hold on documents they weren't written on?** They can be measured once. After that, no untouched VRDU document is left.
+
+*Fixed now:*
+- **Documents.** The 182 of VRDU's 641 ad-buy forms that its unseen-layout split doesn't cover. Like the test split, documents that share a contract number with a development or test document are dropped, and their number is reported.
+- **Text and type.** As for the test split: the production reading path in the OCR worker's image, with word boxes, and the heading rule for the type. Documents of unclear type aren't scored.
+- **Model.** 1.1.15 (production, `rules-1.17.0`), and 1.2.1's classifier for the type only, in the same run. No training, no threshold or rule change before the measurement.
+- **Contracts:** `contract_number`, `start_date`, `end_date` and `contract_value` against VRDU's labels, scored by the code that scored the test split.
+- **Invoices.** VRDU labels no invoice number, date or vendor, so they are checked indirectly, by code that shares nothing with the extractor:
+
+  | Field | Certainly wrong | Probably right | Not decided |
+  |---|---|---|---|
+  | `invoice_number` | equal to the labelled order number | begins with it | anything else |
+  | `invoice_date` | outside the month printed beside `Invoice Month` | inside it | no month printed |
+  | `vendor_name` | the labelled advertiser | the labelled station (`property`), compared by call sign | anything else, such as the station's owner |
+
+  These checks are first run on the 62 development invoices and recorded here before the reserve is read. Only the checking code may be corrected then.
+- **Reported:** per field, found, certainly wrong with and without a flag, probably right and not decided, with 95% Wilson intervals; for each type, recognised, auto-accepted, and auto-accepted with a wrong type. Counts only: no value from a document is quoted.
+
+*What follows, fixed now:*
+- **The rules hold** if, for each contract field, the share correct is within 15 percentage points of the test split's second use, and, for invoice numbers, dates and vendors, the share found is within 15 points of the development invoices'. Otherwise the overview and the case study say that the rules fit the documents they were written on.
+- **Safety: the product owner decides** if 2 or more values are certainly wrong and unflagged, the same bar as for the test split, or if any document is auto-accepted with a wrong type. Until then, nothing changes in production.
+- **Nothing is fixed because of the reserve.** A rule changed after it can't be measured on VRDU again, and that would be stated with the change.
+
+*Limits, stated in advance.*
+- **Not unseen layouts.** The reserve lies outside VRDU's split, so it can share layouts with the development documents. It shows whether the rules hold on more of the same forms, not on new ones.
+- **Small.** If it resembles development, about 50 invoices and 70 contracts. No problem found among 50 would still allow a true rate of about 6%.
+- **One industry, one country, mostly one year**, as before.
+- **Invoice values are checked indirectly.** A number, date or vendor that is "not decided" may be right or wrong.
+- **Personal data.** The documents stay in the git-ignored `data/external/`, and nothing from them is committed or quoted.
+
+*Steps.* 1. This plan is committed. 2. The loader gets the reserve as a split, the evaluation script and the invoice checks are added and tested with invented documents, and the checks are run on the development invoices. 3. The reserve is read with the production OCR. 4. It is measured once, and the report and this README are updated with whatever comes out.
+
 ## Routing thresholds (selected on validation, reported on test)
 
 | | Selection rule | 1.1.1 value | Test result |
