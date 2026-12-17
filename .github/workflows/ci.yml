@@ -7,7 +7,7 @@ on:
     branches: [main]
   pull_request:
   # Weekly as well: images are rebuilt from the current base images and rescanned
-  # (scripts/scan-images.sh), so a newly published vulnerability fails CI without a push.
+  # (scripts/scan-images.sh), so a newly published vulnerability in them fails CI without a push.
   schedule:
     - cron: "0 5 * * 1"  # Mondays 05:00 UTC, with the dependency audit
   workflow_dispatch:
@@ -192,11 +192,17 @@ jobs:
           docker run --rm --entrypoint sh aurora/worker-ocr:ci -c "tesseract --list-langs | grep -x eng && tesseract --list-langs | grep -x swe && tesseract --list-langs | grep -x osd"
       - name: Web serves HTTPS only (read-only, no capabilities)
         run: ./scripts/check-web-tls.sh aurora/web:ci
-      - name: Scan custom and third-party images for fixable HIGH and CRITICAL vulnerabilities (Trivy, pinned by digest)
+      - name: Scan custom images for fixable HIGH and CRITICAL vulnerabilities (Trivy, pinned by digest)
+        run: ./scripts/scan-images.sh aurora/api:ci aurora/worker-ocr:ci aurora/worker-inference:ci aurora/ops:ci aurora/web:ci aurora/backup:ci aurora/mlflow:ci
+      # Third-party images are reported, not gating: their fixes come from upstream releases,
+      # which a digest update in docker-compose.yml then takes in (Dependabot proposes them).
+      - name: Scan third-party compose images (report only)
         run: |
           third_party=$(grep -E '^\s+image:\s+\S+@sha256:' docker-compose.yml | awk '{print $2}' | sort -u)
           for img in $third_party; do docker pull "$img"; done
-          ./scripts/scan-images.sh aurora/api:ci aurora/worker-ocr:ci aurora/worker-inference:ci aurora/ops:ci aurora/web:ci aurora/backup:ci aurora/mlflow:ci $third_party
+          if ! ./scripts/scan-images.sh $third_party; then
+            echo "::warning title=Third-party image findings::Fixable HIGH or CRITICAL findings in third-party images (see this step's log). They don't fail CI; take the next upstream digest."
+          fi
 
   e2e:
     name: End-to-end (docker compose stack + Playwright)
