@@ -4,7 +4,7 @@ AURORA is an AI document-processing and decision-support platform. It ingests do
 
 The focus is **operationalizing ML inside a secure, reliable, auditable workflow**: asynchronous workers with leases, retries and a dead-letter state; confidence-based human review; document-level authorization; an append-only audit log; a model registry with quality gates; and reproducible, measured evaluation. Each task uses the simplest method that works; there is no LLM in the loop.
 
-**Try it:** [demo on Hugging Face](https://huggingface.co/spaces/stefanlojka/aurora), with recorded results of nine synthetic documents; no installation or sign-in.
+**Try it:** [demo on Hugging Face](https://huggingface.co/spaces/stefanlojka/aurora) (or [full window](https://stefanlojka-aurora.static.hf.space)), with recorded results of nine synthetic documents; no installation or sign-in.
 
 **In brief:** what works, what was measured and what isn't shown, on one page: [overview](docs/overview.md).
 
