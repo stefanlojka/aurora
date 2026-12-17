@@ -97,23 +97,31 @@ half=1  # also when stopped during the database swap
 cat "$source_dir"/postgres.dump* | docker compose exec -T postgres bash -c '
     set -euo pipefail
     staging="${POSTGRES_DB}_restore_$$"
-    cleanup_staging() {
-        psql -X -q -U "$POSTGRES_USER" -d postgres -v staging="$staging" \
-            -c "DROP DATABASE IF EXISTS :\"staging\";" >/dev/null 2>&1 || true
+    old="${POSTGRES_DB}_old_$$"
+    # The SQL goes through stdin: psql fills in :"name" variables there, but not in -c.
+    sql() {
+        printf "SET client_min_messages = warning;\n%s\n" "$1" |
+            psql -X -q -o /dev/null -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+                -v target="$POSTGRES_DB" -v staging="$staging" -v old="$old" -v owner="$POSTGRES_USER"
     }
+    cleanup_staging() { sql "DROP DATABASE IF EXISTS :\"staging\";" >/dev/null 2>&1 || true; }
     trap cleanup_staging EXIT
-    psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
-        -v staging="$staging" -v owner="$POSTGRES_USER" \
-        -c "DROP DATABASE IF EXISTS :\"staging\";" \
-        -c "CREATE DATABASE :\"staging\" TEMPLATE template0 OWNER :\"owner\";"
+    sql "DROP DATABASE IF EXISTS :\"staging\";
+        CREATE DATABASE :\"staging\" TEMPLATE template0 OWNER :\"owner\";"
     pg_restore --no-owner --no-privileges --exit-on-error --single-transaction \
         -U "$POSTGRES_USER" -d "$staging"
-    psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
-        -v target="$POSTGRES_DB" -v staging="$staging" \
-        -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'\''target'\'' AND pid <> pg_backend_pid();" \
-        -c "DROP DATABASE :\"target\";" \
-        -c "ALTER DATABASE :\"staging\" RENAME TO :\"target\";"
-    trap - EXIT' || {
+    # The old database is renamed aside, not dropped, until the restored one has its name: if
+    # that rename fails, the old one gets its name back, so a failure never leaves neither.
+    sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+            WHERE datname = :'\''target'\'' AND pid <> pg_backend_pid();
+        ALTER DATABASE :\"target\" RENAME TO :\"old\";"
+    if ! sql "ALTER DATABASE :\"staging\" RENAME TO :\"target\";"; then
+        sql "ALTER DATABASE :\"old\" RENAME TO :\"target\";"
+        exit 1
+    fi
+    trap - EXIT
+    sql "DROP DATABASE :\"old\";" ||
+        echo "the replaced database \"$old\" could not be dropped; drop it by hand" >&2' || {
         half=
         echo "the database can't be restored. Nothing was changed." >&2
         exit 1
