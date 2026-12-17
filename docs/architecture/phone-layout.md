@@ -100,4 +100,4 @@ Step 1 alone already made the app usable for reading. Step 3 was the largest, an
 - **Reaching AURORA from a phone.** The web port only listens on this computer (`127.0.0.1`), on purpose. Opening it to a network needs a real certificate and a decision of its own ([HTTPS](../operations/runbook.md#https)).
 - **A test on a real phone,** because of the point above. The tests use Chromium with a phone's screen size and touch. Safari's engine would be an extra download for the tests.
 - **Taking a photo of a document with the phone.** Photos are harder to read than scans, and AURORA has no measurements for them.
-- **The Models table on a tablet,** which was a separate point on the to-do list. Done on 2026-12-15: below 1536 px the six metrics share one column, and the stage and dates stand under the version.
+- **The Models table on a tablet,** which was a separate point on the to-do list. Done on 2026-12-15: below 1536 px the six metrics share one column, and the stage and dates stand under the version. Since 2026-12-17 each metric has its own column at every width, and below 1536 px the thresholds, gates and buttons also stand under the version.
