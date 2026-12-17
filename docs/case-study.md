@@ -89,7 +89,9 @@ One possible answer was a model that also sees the page layout. The development 
 - **This was a second look.** The new rules exist because of the first result on the same test documents, which the report discloses. They cover one industry in one country.
 - **The layout-aware model wasn't built.** The plan allowed an experiment only if the rules got fewer than half of the contract numbers right. They got 40 of 48.
 
-The [evaluation](evaluation/README.md#model-114-the-test-splits) has the details.
+**A last check on unread documents.** VRDU's other 182 documents were kept aside, unread, while the rules for its contracts and invoices were written. Once the rules were done, a plan fixed what would count as the rules holding, and they were measured once. On the 76 contracts, 96% of contract numbers and 91% of values were right. On the 46 invoices, numbers, dates and vendors were found on 45. Nothing was certainly wrong without a flag. These documents can share layouts with the ones the rules were written on, so this shows that the rules weren't fitted to particular documents, not that they handle new layouts.
+
+The [evaluation](evaluation/README.md#model-114-the-test-splits) has the details, and [the reserve's result](evaluation/README.md#vrdus-reserve-result) the last check.
 
 ### The OCR settings
 

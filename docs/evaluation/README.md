@@ -10,6 +10,7 @@ Every number in this directory was **measured** by the training pipeline (`ml/tr
 | `external-fatura.md` / `.json` | The synthetic-only model (1.1.3) and its extractor on FATURA's 2,000 held-out-layout invoice images (third-party, CC BY 4.0), read by the production OCR: the same sections, plus how often the OCR text contains each printed value, and results per layout |
 | `external-vrdu.md` / `.json` | 1.1.3 and 1.2.1, each with its own extractor, on 157 real contracts, invoices and orders of US TV stations (third-party, CC BY 4.0): types recognised and auto-accepted, and contract fields, as [pre-registered](#real-broadcast-documents-vrdu-pre-registered) |
 | `external-vrdu-1.1.4.md` / `.json` | The second use of the same 157 documents: 1.1.4 with the contract rules written because of the first ([result](#model-114-the-test-splits)) |
+| `external-vrdu-reserve.md` / `.json` | 1.1.15 on VRDU's 181 reserve documents, measured once, and 1.2.1's type: contract fields against labels, invoice values checked indirectly ([result](#vrdus-reserve-result)) |
 | `external-cuad-1.1.4.md` / `.json` | 1.1.4 on CUAD's 102 test contracts: the same numbers as 1.1.3's |
 | `external-cuad-1.1.6.md`, `external-fatura-1.1.6.md` / `.json` | 1.1.6 on the test splits of CUAD and FATURA, with the [warnings about likely missed values](#warn-about-likely-misses-planned) |
 | `transformer-<model>.md` / `.json` | The [transformer comparison](#transformer-comparison-pre-registered): two fine-tuned models on 1.1.3's data and gates, written by `ml/training/train_transformer.py`. An experiment; not re-checked in CI |
@@ -1247,6 +1248,29 @@ What it's worth:
 Two corrections to the checking code came out of it, and none to the rules. VRDU often labels the station more than once, spelled differently, so every spelling is kept instead of none. A call sign counts wherever it stands in the name, since some vendors put a city first. Before them, 35 vendors matched the station. Where VRDU's annotators labelled a receivables company as the station, that company counts as the station, and a misread call sign that still contains the station's counts as matching it, though it is flagged. "Within 15 percentage points" means at most 15 points lower: a higher share isn't counted against the rules.
 
 *Steps.* 1. This plan is committed. 2. The loader gets the reserve as a split, the evaluation script and the invoice checks are added and tested with invented documents, and the checks are run on the development invoices. 3. The reserve is read with the production OCR. 4. It is measured once, and the report and this README are updated with whatever comes out.
+
+### VRDU's reserve: result
+
+Measured once, on 2026-12-17 ([full report](external-vrdu-reserve.md)). The reserve has 181 documents: 76 contracts, 46 invoices, 20 orders and 39 unclear. One more was dropped because it shares a contract number with a development or test document.
+
+| 1.1.15 (`rules-1.17.0`) | reference | reserve | wrong and unflagged |
+|---|---|---|---|
+| `contract_number` correct | 83% (test split) | 73 of 76 (96%) | 0 |
+| `start_date` correct | 100% (test split) | 49 of 51 (96%) | 0 |
+| `end_date` correct | 97% (test split) | 49 of 51 (96%) | 0 |
+| `contract_value` correct | 88% (test split) | 69 of 76 (91%) | 0 |
+| `invoice_number` found | 92% (development) | 45 of 46 (98%): 37 probably right, 8 not decided | 0 |
+| `invoice_date` found | 92% (development) | 45 of 46 (98%): 44 probably right, 1 certainly wrong and flagged | 0 |
+| `vendor_name` found | 97% (development) | 45 of 46 (98%): 38 the station, 7 not decided | 0 |
+
+What follows, as fixed beforehand:
+
+1. **The rules hold.** No share is more than 4 points below its reference, and most are above it. The rules for these forms weren't only fitted to the documents they were written on.
+2. **No decision is needed.** No value is certainly wrong without a flag, and no invoice or contract is auto-accepted with a wrong type. 1.1.15 auto-accepts none of the 181. 1.2.1 auto-accepts 24 contracts, all of them contracts.
+3. **No review is saved.** 1.1.15 is never sure of these documents' type, so each still goes to a person, who checks values instead of looking for them.
+4. **Nothing changes because of it**, and VRDU has no untouched document left.
+
+The reserve can share layouts with the development documents, so this shows the rules hold on more of the same forms, not on new ones. 1.1.15 calls 13 of the contracts and 7 of the invoices correspondence; none is accepted.
 
 ## Routing thresholds (selected on validation, reported on test)
 

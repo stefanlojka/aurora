@@ -20,14 +20,14 @@ The point of the project is the part around the model: deciding when a predictio
 | Does the classifier accept wrong types? | 0 wrong types accepted on 3,002 test documents from other sources. It accepts none of them at all, so nothing is automated there either. | [Case study](case-study.md#what-the-measurements-changed) |
 | Does it know when it's unsure? | On 800 synthetic test documents every type is right. It flags all 225 with a layout it never saw, and none of the 575 it knows. | [Evaluation](evaluation/README.md) |
 | How many reviews are unnecessary? | On 600 synthetic validation documents, 137 (22.8%) are flagged; on 46 of them nothing is wrong. 15 have an error and no flag. | [Review load](evaluation/review-load-1.1.15.md) |
-| Can the rules read real documents? | On real US TV-station contracts: 145 of 160 values right (0 before), 2 wrong without a flag. On real invoices of the same stations: numbers and dates found on 57 of 62, vendors on 60 of 62. | [VRDU](evaluation/README.md#model-114-the-test-splits), [invoices](evaluation/README.md#rules-1170-whom-an-invoice-is-paid-to-model-1115) |
+| Can the rules read real documents? | On real US TV-station contracts: 145 of 160 values right (0 before), 2 wrong without a flag. On 181 more of their documents, kept unread until the rules were done: 96% of contract numbers and 91% of values right, and invoice numbers, dates and vendors found on 45 of 46, with nothing certainly wrong without a flag. | [VRDU](evaluation/README.md#model-114-the-test-splits), [reserve](evaluation/README.md#vrdus-reserve-result) |
 | Were bigger models better? | Seven attempts were stopped by measurements, two fine-tuned transformers among them. Each accepted wrong types that the production model flags. | [Case study](case-study.md#what-the-measurements-changed) |
 | Did measuring the OCR help? | Two faulty settings found. The character error rate on good scans fell from 12.77% to 0.61%. | [ADR 0004](adr/0004-ocr-engine.md) |
 
 ## What isn't shown
 
 - **No real documents from the intended users.** Nothing shows how AURORA does on the documents of an actual office. On the real documents tried, everything goes to review, because the type is uncertain on unfamiliar layouts. That is safe, but it isn't automation yet.
-- **Extraction is rules.** They work on wording and layouts they were written for. Recent rules were written and measured on the same few dozen documents, so their gain may not carry over to other layouts.
+- **Extraction is rules.** They work on wording and layouts they were written for. The rules for the TV stations' forms held on 181 of their documents nothing was developed on, but those can share layouts with the documents the rules were written on. New layouts are another matter.
 - **Some wrong values carry no flag**, for example 13 party names on 102 contracts filed with the SEC.
 - **One host.** No replication, and backups stay on the same disk unless they are moved. Company sign-in hasn't been tried with a real provider.
 
