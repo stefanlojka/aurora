@@ -159,7 +159,7 @@ services:
     networks: [data, workers]
     logging: *logging
     security_opt: ["no-new-privileges:true"]
-    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-aurora}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -445,7 +445,7 @@ services:
     networks: [workers, monitoring]
     <<: *hardening
     logging: *logging
-    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     # auto-reload: `make up` doesn't restart a container when only a mounted file has changed, so
     # changed alert rules would never take effect.
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d",

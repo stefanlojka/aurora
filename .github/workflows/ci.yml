@@ -57,7 +57,7 @@ jobs:
         run: |
           docker run -d --name postgres -p 5432:5432 \
             -e POSTGRES_USER=aurora -e POSTGRES_PASSWORD=ci-only-password -e POSTGRES_DB=aurora_test \
-            postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+            postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
           # Over TCP: while it sets itself up, it answers on its socket only.
           for i in $(seq 1 60); do docker exec postgres pg_isready -h 127.0.0.1 -U aurora && exit 0; sleep 1; done
           docker logs postgres; exit 1
