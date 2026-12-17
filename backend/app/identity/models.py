@@ -4,7 +4,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -55,6 +55,8 @@ class EndedSession(Base):
     token_id: Mapped[str] = mapped_column(String(32), primary_key=True)  # the token's `jti`
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
+    __table_args__ = (Index("ix_ended_sessions_expires", "expires_at"),)
+
 
 class LoginThrottle(Base):
     """Failed sign-ins per account or client address, and the lock they caused.
@@ -69,6 +71,8 @@ class LoginThrottle(Base):
     window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     failures: Mapped[int] = mapped_column(Integer, nullable=False)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_login_throttle_window", "window_started_at"),)
 
 
 class ApiKey(TimestampMixin, Base):

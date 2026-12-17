@@ -83,6 +83,8 @@ class StageExecution(Base):
         Index("ix_stage_status_updated", "status", "updated_at"),
         Index("ix_stage_ready", "stage", "available_at",
               postgresql_where=text("status = 'pending' AND available_at IS NOT NULL")),
+        # Leases that ran out (processing.reconcile).
+        Index("ix_stage_running_locked", "locked_until", postgresql_where=text("status = 'running'")),
     )
 
 
@@ -141,6 +143,8 @@ class ClassificationPrediction(TimestampMixin, Base):
     threshold: Mapped[float] = mapped_column(Float, nullable=False)
     latency_ms: Mapped[float | None] = mapped_column(Float)
 
+    __table_args__ = (Index("ix_classification_predictions_document", "document_id"),)
+
 
 class ExtractedField(TimestampMixin, Base):
     __tablename__ = "extracted_fields"
@@ -171,7 +175,10 @@ class ExtractedField(TimestampMixin, Base):
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    __table_args__ = (UniqueConstraint("run_id", "name"),)
+    __table_args__ = (
+        UniqueConstraint("run_id", "name"),
+        Index("ix_extracted_fields_document", "document_id"),
+    )
 
 
 class ValidationResult(TimestampMixin, Base):
@@ -188,6 +195,8 @@ class ValidationResult(TimestampMixin, Base):
     severity: Mapped[str] = mapped_column(String(10), nullable=False)  # error|warning
     passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
+
+    __table_args__ = (Index("ix_validation_results_run", "run_id"),)
 
 
 class ReviewDecision(TimestampMixin, Base):
@@ -235,7 +244,13 @@ class ApprovedResult(TimestampMixin, Base):
     amount_total: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    __table_args__ = (Index("ix_approved_results_created", "created_at"),)
+    __table_args__ = (
+        Index("ix_approved_results_created", "created_at"),
+        Index("ix_approved_results_document", "document_id"),
+        # At most one result per document counts at a time.
+        Index("uq_approved_results_active_doc", "document_id", unique=True,
+              postgresql_where=text("superseded_at IS NULL")),
+    )
 
 
 class ResultChange(Base):
