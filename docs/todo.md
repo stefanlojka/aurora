@@ -19,7 +19,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
 - [x] **A public demo on Hugging Face** ([ADR 0016](adr/0016-public-demo-as-a-recording.md)): free, with the samples only.
   - [x] Built and tried locally (2026-12-17): `make demo-site`.
   - [x] [Published](https://huggingface.co/spaces/stefanlojka/aurora) as a free static Space (2026-12-17).
-- [ ] **Order of the processing stages:** the API lists a run's processing stages in no fixed order, so a document's page can show the inference before the OCR (two queries in `workflows/queries.py`).
+- [x] **Order of the processing stages** (2026-12-17): the API listed a run's processing stages in no fixed order, so a document's page could show the inference before the OCR. The document, its history and the failed runs now list them in the order they run; an integration test checks it.
 - [ ] **ML evidence can't support claims about real documents.**
   - The training data is synthetic, and the same author wrote the generator and the extraction rules.
   - The 1.0 macro-F1 mostly shows that templates were memorised.

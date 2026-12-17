@@ -45,15 +45,19 @@ from app.workflows.models import (
     ValidationResult,
 )
 
+# The stages in the order they run, so that a page never shows the inference before its OCR.
+STAGE_ORDER = (case({"ocr": 0, "inference": 1}, value=StageExecution.stage, else_=2), StageExecution.stage)
+
+
+def _stages(session: Session, run_id: uuid.UUID) -> list[StageExecution]:
+    stmt = select(StageExecution).where(StageExecution.run_id == run_id).order_by(*STAGE_ORDER)
+    return list(session.scalars(stmt))
+
 
 def document_detail(session: Session, principal: Principal, document_id: uuid.UUID) -> dict:
     document = access.get_document_for(session, principal, document_id, Permission.DOCUMENT_READ)
     run = session.get(ProcessingRun, document.current_run_id) if document.current_run_id else None
-    stages = (
-        list(session.scalars(select(StageExecution).where(StageExecution.run_id == run.id)))
-        if run
-        else []
-    )
+    stages = _stages(session, run.id) if run else []
     pred = (
         session.scalar(
             select(ClassificationPrediction).where(ClassificationPrediction.run_id == run.id)
@@ -149,7 +153,10 @@ def history(session: Session, principal: Principal, document_id: uuid.UUID) -> d
     )
     stages = list(
         session.scalars(
-            select(StageExecution).where(StageExecution.run_id.in_([r.id for r in runs]))
+            select(StageExecution)
+            .join(ProcessingRun, ProcessingRun.id == StageExecution.run_id)
+            .where(StageExecution.run_id.in_([r.id for r in runs]))
+            .order_by(ProcessingRun.run_number, *STAGE_ORDER)
         )
     ) if runs else []
     events = list(
@@ -359,7 +366,7 @@ def failed_runs(session: Session, principal: Principal, limit: int = 100) -> lis
     ).order_by(ProcessingRun.finished_at.desc().nullslast())
     out = []
     for doc, run in session.execute(stmt.limit(limit)):
-        stages = list(session.scalars(select(StageExecution).where(StageExecution.run_id == run.id)))
+        stages = _stages(session, run.id)
         out.append({"document": doc, "run": run, "stages": stages})
     return out
 

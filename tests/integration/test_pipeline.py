@@ -130,6 +130,20 @@ def test_audit_events_of_a_run_are_written_in_order(client, auth, session, produ
     ]
 
 
+def test_a_documents_stages_are_listed_in_the_order_they_run(client, auth, session, production_model):
+    r = upload(client, auth("finance"), "invoice-digital.pdf").json()
+    process(r["run_id"])
+    # Changing the OCR row last stores it after the inference: unsorted, the database then returns it second.
+    session.execute(update(StageExecution).where(
+        StageExecution.run_id == uuid.UUID(r["run_id"]), StageExecution.stage == "ocr").values(attempts=1))
+    session.commit()
+    doc_id = r["document"]["id"]
+    detail = client.get(f"/api/v1/documents/{doc_id}", headers=auth("finance")).json()
+    assert [s["stage"] for s in detail["stages"]] == ["ocr", "inference"]
+    history = client.get(f"/api/v1/documents/{doc_id}/history", headers=auth("finance")).json()
+    assert [s["stage"] for s in history["stages"][r["run_id"]]] == ["ocr", "inference"]
+
+
 @pytest.mark.ocr
 def test_scanned_image_goes_through_tesseract(client, auth, session, production_model, storage):
     r = upload(client, auth("reviewer"), "medical-certificate-scan.pdf", access_group="social-services").json()
