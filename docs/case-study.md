@@ -116,7 +116,7 @@ The [threat model](security/threat-model.md) lists the remaining risks.
 - **Extraction depends on known wording and layouts.** On 400 medical forms in unseen layouts it got no patient name right. None was wrong without a flag either, so a person has to enter them all.
 - **Some wrong values carry no flag.** Besides the two above, 13 party names on 102 contracts filed with the SEC are wrong without a warning. Only a person who compares them with the page will notice.
 - **One host.** There is no replication, so the latest backup is the recovery point.
-- **No alert reaches a person**, no single sign-on, no encryption at rest or between the services.
+- **Alerts reach a person only by email, once a mail server is set up**, and none comes if the host itself stops ([runbook](operations/runbook.md#alert-emails)). There is no single sign-on and no encryption at rest. Connections between the services have been encrypted since 2026-12-16 ([details](security/internal-tls.md)).
 
 The [runbook](operations/runbook.md#known-limitations) has the full list.
 
