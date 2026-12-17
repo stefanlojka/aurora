@@ -42,7 +42,7 @@ All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-13 lacks `AUROR
 
 **A five-minute tour**
 
-1. Sign in as the reviewer and open **Review**.
+1. Sign in as the reviewer and open **Review queue**. Every sample waits there, because by default a person approves each document; those without flags say "no flags: confirm and approve".
    - `invoice-invalid-iban.pdf` is flagged because its IBAN fails the checksum.
    - `contract-unseen-layout.pdf` is flagged because it uses an unseen layout, so classification confidence is low.
 2. Open a document. The page viewer highlights where each value was found.
@@ -51,7 +51,7 @@ All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-13 lacks `AUROR
    - Version 0.9.0 *failed* its quality gates and can't be promoted.
    - Version 1.1.15 is in production (1.1.1's classifier with extractor `rules-1.17.0`; OCR reads English and Swedish). Version 1.2.1, also trained on third-party data, is installed by hand: `make fetch-model` downloads the pinned pretrained package, then register it (see the runbook). It auto-accepts US government forms as contracts, where the production model sends them to review ([evaluation](docs/evaluation/README.md#third-party-data-medical-certificates-and-applications-slice-3)).
    - Each version links to its evaluation report.
-5. Create an API key for `erp-integration` under **Admin → Users**, then call:
+5. Create an API key for `erp-integration` under **Administration → Users & API keys** (**New API key**; it is shown once), then call:
    ```bash
    curl --cacert artifacts/internal-ca.pem -H "X-API-Key: <key>" https://localhost:8443/api/v1/integration/v1/results
    ```

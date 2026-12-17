@@ -93,7 +93,7 @@ class ApiKeyCreate(BaseModel):
 
 
 class ApiKeyInfo(ORM):
-    """A key without its secret part. `prefix` is how it begins after `aur_`."""
+    """A key without its secret part. `prefix` is how it begins after `ak_`."""
 
     id: uuid.UUID
     name: str
