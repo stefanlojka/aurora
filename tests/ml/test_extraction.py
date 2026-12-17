@@ -121,6 +121,31 @@ def test_only_a_norwegian_iban_has_15_characters():
     assert iban.value is None
 
 
+@pytest.mark.parametrize(("raw", "clean", "expected"), [
+    ("August 15; 2024", "August 15, 2024", "2024-08-15"),
+    ("Aug. 15. 2024", "Aug. 15, 2024", "2024-08-15"),
+    ("June 14.2026", "June 14,2026", "2026-06-14"),
+])
+def test_a_month_date_whose_comma_a_scan_damaged_is_read_less_certainly(raw, clean, expected):
+    assert parsers.DATE_RE.fullmatch(raw)
+    assert parsers.parse_date(raw) == (expected, parsers.DAMAGED_COMMA_QUALITY)
+    assert parsers.parse_date(clean)[1] > parsers.DAMAGED_COMMA_QUALITY
+
+
+@pytest.mark.parametrize("text", ["March 15. 1500.00", "May 3. 1066", "June 14. 20260"])
+def test_a_month_and_a_number_after_a_full_stop_is_not_a_date(text):
+    assert not parsers.DATE_RE.search(text)
+
+
+def test_a_sick_leave_end_date_whose_comma_a_scan_damaged_is_read():
+    """The old sample certificate scan, read by Tesseract."""
+    text = ("Patient: Nora Karlsson\nI certify that the patient has been examined and is unfit for work "
+            "from 2024-07-26 to August 15; 2024.\nPhysician: Dr. Linnea Bergman")
+    found = {e.name: e for e in RuleBasedExtractor().extract("medical_certificate", [text], [None])}
+    assert (found["incapacity_from"].value, found["incapacity_to"].value) == ("2024-07-26", "2024-08-15")
+    assert found["incapacity_to"].confidence < found["incapacity_from"].confidence
+
+
 @pytest.mark.parametrize("line", ["Total: - 500.00", "Total: ( 500.00 )"])
 def test_spaced_negative_or_bracketed_amounts_are_flagged_unclear(line):
     (total,) = [e for e in RuleBasedExtractor().extract("invoice", [line], [None]) if e.name == "total_amount"]
@@ -687,7 +712,7 @@ def test_a_label_without_a_fitting_value_close_behind_it_adds_no_hint(doc_type, 
     ("correspondence", "reference_number", "Our reference; REF49073\n", "Our reference"),
     # The value is.
     ("invoice", "due_date", "Due date: 20.06 2026\n", "Due date"),
-    ("invoice", "due_date", "Due date: June 14. 2026\n", "Due date"),
+    ("invoice", "due_date", "Due date: June 14: 2026\n", "Due date"),  # with a full stop, read since 1.19.0
     ("invoice", "due_date", "Payment due: Märch 5, 2023\n", "Payment due"),
     ("contract", "end_date", "It remains in force until 2025-03-3O.\n", "in force until"),
     ("contract", "end_date", "Valid from 2024-10-22 until 22:10 2025.\n", "until"),

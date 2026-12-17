@@ -84,7 +84,10 @@ from ml.extraction.positions import (
 # apart by spaces ("- 500.00", "( 500.00 )") gets the hint on unclear amounts; a total is compared
 # with the nearest subtotal above it, or the first below where there is none above; and patterns on
 # long lines can't slow down. On the training splits and synthetic validation, one more hint.
-EXTRACTOR_VERSION = "rules-1.18.0"
+# 1.19.0: a date with a month name whose comma a scan read as a semicolon or a full stop ("August
+# 15; 2024") is read, with a lower quality. On the development data, 64 dates on degraded scans
+# that were missing or wrong are now right.
+EXTRACTOR_VERSION = "rules-1.19.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"

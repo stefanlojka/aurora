@@ -25,6 +25,11 @@ _MONTH = rf"(?:{MONTH_ALT})\.?"
 
 # Part of a longer number or a reference ("INV-12-05-2024") isn't a date.
 DASHED_DATE = r"(?<![\w-])\d{1,2}-\d{1,2}-(?:19|20)\d{2}(?![\w-])"
+# "August 15; 2024": a scan read the comma as a semicolon or a full stop (on the generated
+# development scans, 57 of 573 such dates). Only with a year of this era, and not where an amount
+# follows ("March 15. 1500.00").
+DAMAGED_COMMA_QUALITY = 0.85
+DAMAGED_COMMA_DATE = rf"{_MONTH}\s+\d{{1,2}}[;.]\s*(?:19|20)\d{{2}}(?!\d|[.,]\d)"
 # "2024/07/2O" must not be read as 2 July.
 YEAR_FIRST_DATE = r"(?:19|20)\d{2}/\d{1,2}/\d{1,2}(?!/|[^\W_])"
 DATE_PATTERN = (
@@ -32,6 +37,7 @@ DATE_PATTERN = (
     rf"|\d{{1,2}}\s+{_MONTH}\s+\d{{4}}"
     rf"|\d{{1,2}}-{_MONTH}-\d{{4}}"
     rf"|{_MONTH}\s+\d{{1,2}},\s*\d{{4}}"
+    rf"|{DAMAGED_COMMA_DATE}"
     r"|\d{1,2}[./]\d{1,2}[./]\d{4}"
     rf"|{YEAR_FIRST_DATE}"
     rf"|{DASHED_DATE})"
@@ -95,6 +101,9 @@ def parse_date(raw: str, order: str | None = None) -> tuple[str | None, float]:
         m = re.fullmatch(rf"({MONTH_ALT})\s+(\d{{1,2}}),\s*(\d{{4}})", s)
         if m:
             return date(int(m[3]), MONTHS[m[1]], int(m[2])).isoformat(), 0.98
+        m = re.fullmatch(rf"({MONTH_ALT})\s+(\d{{1,2}})[;.]\s*(\d{{4}})", s)
+        if m:  # the comma damaged by the scan: certain enough to propose, not to pass unchecked
+            return date(int(m[3]), MONTHS[m[1]], int(m[2])).isoformat(), DAMAGED_COMMA_QUALITY
         m = _NUMERIC_DATE.fullmatch(s)
         if m:
             a, b, year = int(m[1]), int(m[2]), int(m[3])
