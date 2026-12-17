@@ -1,7 +1,7 @@
 import { Suspense, lazy, useState } from "react";
 import {
     Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Table, TableBody, TableCell,
-    TableContainer, TableHead, TableRow, Typography,
+    TableContainer, TableHead, TableRow, Typography, useMediaQuery,
 } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -101,7 +101,9 @@ function InProduction({ m }: { m: ModelVersion }) {
 
 export function ModelsPage() {
     const { can } = useAuth();
-    const wide = useWide("xl");
+    // Every detail in a column of its own only from 1680 px: at 1536 px the twelve columns just fitted with this
+    // Mac's fonts, and were 92 px too wide with the wider ones on Linux.
+    const wide = useMediaQuery("(min-width: 1680px)");
     // From 1200 px the actions have their own last column; below it they end the version line.
     const roomy = useWide("lg");
     const queryClient = useQueryClient();
@@ -158,7 +160,7 @@ export function ModelsPage() {
                         {wide ? (
                             <TableRow>
                                 <TableCell>Version</TableCell><TableCell>Stage</TableCell><TableCell>Gates</TableCell>
-                                {HEADLINE.map(([, label]) => <TableCell key={label} align="right">{label}</TableCell>)}
+                                {HEADLINE.map(([key, label]) => <TableCell key={key} align="right" title={label}>{SHORT[key]}</TableCell>)}
                                 <TableCell>Thresholds</TableCell><TableCell>Created / promoted</TableCell><TableCell />
                             </TableRow>
                         ) : (
@@ -178,7 +180,7 @@ export function ModelsPage() {
                                         <Typography variant="caption" sx={{ display: "block", overflowWrap: "anywhere" }} color="textSecondary">{m.dataset_version}</Typography>
                                     </TableCell>
                                 ) : (
-                                    // Below 1536 px the details stand under the version, so that each metric keeps its own column.
+                                    // Below 1680 px the details stand under the version, so that each metric keeps its own column.
                                     <TableCell sx={{ minWidth: 115 }}>
                                         <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.75 }}>
                                             <Box component="span" sx={{ fontWeight: 700, fontSize: "1.0625rem", mr: 0.5 }}>{m.version}</Box>
@@ -197,7 +199,7 @@ export function ModelsPage() {
                                 )}
                                 {wide && <TableCell><Chip size="small" label={m.stage.replace("_", " ")} color={STAGE_COLOR[m.stage] ?? "default"} /></TableCell>}
                                 {wide && (
-                                    <TableCell sx={{ minWidth: 140 }}>
+                                    <TableCell sx={{ minWidth: 120 }}>
                                         <Chip size="small" variant="outlined" color={m.quality_gates.passed ? "success" : "error"} label={m.quality_gates.passed ? "passed" : "failed"} />
                                         {gateTags(m)}
                                     </TableCell>

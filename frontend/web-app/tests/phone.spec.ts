@@ -301,11 +301,11 @@ test("the models fit a tablet held either way and a laptop, with every metric", 
     ]));
     await page.goto("/models");
     const row = page.getByTestId("models-table").getByRole("row").filter({ hasText: "1.1.7" });
-    for (const size of [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1535, height: 900 }, { width: 1536, height: 900 }]) {
+    for (const size of [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1536, height: 900 }, { width: 1679, height: 900 }, { width: 1680, height: 900 }]) {
         await page.setViewportSize(size);
-        // Each metric has its own column at every width; below 1536 px the other details stand under the version.
+        // Each metric has its own column at every width; below 1680 px the other details stand under the version.
         await expect(page.getByRole("columnheader", { name: "Macro F1" })).toBeVisible();
-        await expect(page.getByRole("columnheader", { name: size.width >= 1536 ? "Thresholds" : "Version" })).toBeVisible();
+        await expect(page.getByRole("columnheader", { name: size.width >= 1680 ? "Thresholds" : "Version" })).toBeVisible();
         for (const text of ["production", "0.987", "0.951", "0.912", "0.067", "0.358", "0.883", "type ≥ 0.6", "admin@aurora.example"]) {
             await expect(row, `at ${size.width} px`).toContainText(text);
         }
