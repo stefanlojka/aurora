@@ -31,7 +31,7 @@ The web UI was plain HTTP only. CI used actions pinned by tag, nothing proposed 
    | Network | Who | Why |
    |---|---|---|
    | `web` | web, api | the only way in; the API also reaches a company's sign-in provider through it |
-   | `data` | api, the one-shot jobs, PostgreSQL, MinIO | `internal`: no way out to the internet |
+   | `data` | api, the one-shot jobs, PostgreSQL, MinIO | not internal: Docker opens no published port for a container on internal networks only, and PostgreSQL and MinIO publish theirs on 127.0.0.1 for the tests and local tools |
    | `workers` | the three workers, backup, PostgreSQL, MinIO, Prometheus | `internal`: no way out to the internet |
    | `monitoring` | Prometheus, Grafana, api | Grafana sends the alert emails |
    | `mlops` | MLflow (optional) | |

@@ -121,8 +121,9 @@ x-storage-tls: &storage-tls
 # Grafana. Prometheus is there to read their metrics. tests/unit/test_compose_networks.py checks it.
 networks:
   web:         # the web server -> the API; the API -> a company's sign-in service
+  # Not internal: PostgreSQL and MinIO publish ports on 127.0.0.1 for the tests and the runbook's
+  # local tools, and Docker opens no published port for a container on internal networks only.
   data:        # the API and the one-shot jobs -> the database and the object storage
-    internal: true
   workers:     # the workers and the backup -> the database and the object storage
     internal: true
   monitoring:  # Prometheus -> the API; Grafana -> Prometheus and the mail server

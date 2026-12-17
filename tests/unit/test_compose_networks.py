@@ -48,3 +48,11 @@ def test_every_long_running_service_is_limited_watched_and_hardened():
         if service.get("restart") != "no":
             assert service["healthcheck"] and service["logging"], name
             assert service["deploy"]["resources"]["limits"]["memory"], name
+
+
+def test_the_database_and_the_storage_keep_a_network_whose_ports_can_be_published():
+    """Docker opens no published port for a container on internal networks only: PostgreSQL's and
+    MinIO's ports on 127.0.0.1 (tests, runbook) would silently stop answering."""
+    for name in ("postgres", "minio"):
+        assert SERVICES[name].get("ports"), name
+        assert not all((COMPOSE["networks"][n] or {}).get("internal") for n in SERVICES[name]["networks"]), name
