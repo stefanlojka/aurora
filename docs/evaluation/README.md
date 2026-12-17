@@ -1236,6 +1236,16 @@ What it's worth:
 - **Invoice values are checked indirectly.** A number, date or vendor that is "not decided" may be right or wrong.
 - **Personal data.** The documents stay in the git-ignored `data/external/`, and nothing from them is committed or quoted.
 
+*Added after the development run, before the reserve was read (2026-12-17).* The checks were run on the 62 development invoices with `rules-1.17.0` (`scripts/evaluate_vrdu.py --report external-vrdu-reserve --split train --out-dir <dir>`):
+
+| Field | found | probably right | certainly wrong | not decided | no reference |
+|---|---|---|---|---|---|
+| `invoice_number` | 57 | 50 | 0 | 5 | 2 |
+| `invoice_date` | 57 | 56 | 1 (flagged) | 0 | 0 |
+| `vendor_name` | 60 | 52 | 0 | 8, all the station's owner company | 0 |
+
+Two corrections to the checking code came out of it, and none to the rules. VRDU often labels the station more than once, spelled differently, so every spelling is kept instead of none. A call sign counts wherever it stands in the name, since some vendors put a city first. Before them, 35 vendors matched the station. Where VRDU's annotators labelled a receivables company as the station, that company counts as the station, and a misread call sign that still contains the station's counts as matching it, though it is flagged. "Within 15 percentage points" means at most 15 points lower: a higher share isn't counted against the rules.
+
 *Steps.* 1. This plan is committed. 2. The loader gets the reserve as a split, the evaluation script and the invoice checks are added and tested with invented documents, and the checks are run on the development invoices. 3. The reserve is read with the production OCR. 4. It is measured once, and the report and this README are updated with whatever comes out.
 
 ## Routing thresholds (selected on validation, reported on test)
