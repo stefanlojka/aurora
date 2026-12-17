@@ -78,7 +78,13 @@ from ml.extraction.positions import (
 # heading "APPLICATION" or an empty "Invoice number:" made the next word the number.
 # 1.16.0: where the text gives no invoice number or date, the one directly right of "Invoice #" or
 # "Invoice Date" on the page is taken. From VRDU's development invoices (ml/extraction/positions.py).
-EXTRACTOR_VERSION = "rules-1.17.0"
+# 1.17.0: where no label names an invoice's vendor, the name under "Remit To" or "Payment To" is
+# taken. From VRDU's development invoices.
+# 1.18.0: a Norwegian IBAN, the only kind with 15 characters, is read; a minus sign or bracket set
+# apart by spaces ("- 500.00", "( 500.00 )") gets the hint on unclear amounts; a total is compared
+# with the nearest subtotal above it, or the first below where there is none above; and patterns on
+# long lines can't slow down. On the training splits and synthetic validation, one more hint.
+EXTRACTOR_VERSION = "rules-1.18.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -582,9 +588,12 @@ def _checked_vendor(e: Extraction, pages: list[str]) -> Extraction:
     return e
 
 
-def _far_from_subtotal(total: str, text: str, before_pos: int | None = None) -> bool:
-    matches = list(_SUBTOTAL_RE.finditer(text[:before_pos] if before_pos is not None else text))
-    m = matches[-1] if matches else None
+def _far_from_subtotal(total: str, text: str, total_pos: int | None = None) -> bool:
+    matches = list(_SUBTOTAL_RE.finditer(text))
+    above = [m for m in matches if total_pos is not None and m.start() < total_pos]
+    # The nearest subtotal above the total. Without one, the first below it: a "total" above every
+    # subtotal is often no total at all, such as a word in an item's description.
+    m = above[-1] if above else (matches[0] if matches else None)
     subtotal = p.parse_amount(m.group("v"))[0] if m else None
     if not subtotal or float(subtotal) <= 0:
         return False

@@ -150,6 +150,10 @@ def normalize_iban(raw: str) -> tuple[str | None, float]:
     # ISO 13616: 2-letter country + 2 check digits + 11..30 BBAN chars (15..34 total).
     if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", iban):
         return None, 0.0
+    # Norway's are the only 15-character IBANs. Another country's is one cut short, for example
+    # by a character misread in a scan: "SE08 7489 8647 873) 4919 2028".
+    if len(iban) == 15 and not iban.startswith("NO"):
+        return None, 0.0
     digits = "".join(str(int(c, 36)) for c in iban[4:] + iban[:4])
     # An invalid checksum is still extracted faithfully; validation rules flag it.
     return iban, 1.0 if int(digits) % 97 == 1 else 0.85

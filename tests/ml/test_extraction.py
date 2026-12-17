@@ -113,6 +113,14 @@ def test_norwegian_15_char_iban_is_extracted():
     assert iban.value == "NO9386011117947"
 
 
+def test_only_a_norwegian_iban_has_15_characters():
+    """Another country's is one cut short by a misread character, as on a poor synthetic scan."""
+    assert parsers.normalize_iban("SE08 7489 8647 873")[0] is None
+    text = "Please pay to IBAN: SE08 7489 8647 873) 4919 2028\nPayment terms: 14 days net."
+    (iban,) = [e for e in RuleBasedExtractor().extract("invoice", [text], [None]) if e.name == "iban"]
+    assert iban.value is None
+
+
 @pytest.mark.parametrize("line", ["Total: - 500.00", "Total: ( 500.00 )"])
 def test_spaced_negative_or_bracketed_amounts_are_flagged_unclear(line):
     (total,) = [e for e in RuleBasedExtractor().extract("invoice", [line], [None]) if e.name == "total_amount"]
@@ -443,6 +451,7 @@ def test_a_symbol_alone_still_gives_the_currency():
     ("SUB_TOTAL : 1153.32 EUR\nDISCOUNT: 44.63\nTOTAL : 1147.85 EUR\n", False),
     ("SUB_TOTAL : 412.04 EUR\nTAX:VAT (6.01%): 24.78 EUR\nTOTAL : 436.82 EUR\n", False),
     ("TOTAL : 57.76 USD\n", False),                                   # no subtotal to compare
+    ("Total agreement be. 3.64\nSUB_TOTAL : 1028.31 EUR\n", True),  # a "total" above the subtotal
 ])
 def test_a_total_far_from_the_subtotal_is_flagged(text, flagged):
     hints = _invoice(text)["total_amount"].review_hints
