@@ -80,8 +80,8 @@ AUTO_APPROVE_GRANTS: Grants = {
 
 MAINTENANCE_GRANTS: Grants = {
     # Recovering stuck runs needs what the stages need. Deleting an expired document removes its
-    # content, blanks its name and redacts its routing and review decisions.
-    **_stage(documents=", filename, deleted_at", runs=", routing"),
+    # content, blanks its name, keeps the reason and redacts its routing and review decisions.
+    **_stage(documents=", filename, deleted_at, deletion_reason", runs=", routing"),
     "document_pages": ("SELECT", "DELETE"),
     "classification_predictions": ("SELECT", "DELETE"),
     "extracted_fields": ("SELECT", "DELETE"),
