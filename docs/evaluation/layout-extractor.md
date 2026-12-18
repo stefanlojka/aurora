@@ -75,3 +75,33 @@ The training forms were read again with word boxes in the worker image; the text
 - **Kept out of the features on purpose:** the size and font of the typed values. They would separate values from the printed form on these generated scans, but that is an artifact of the generator, and it would make the check look better than real forms would.
 
 **Conclusion.** Criterion 2 can't be met with this approach and this data, so the check on the validation families wasn't run, and they stay unused. Nothing is released. `ml/extraction/layout.py` isn't committed. The training forms' readings with word boxes stay in the git-ignored `data/external/forms/ocr-boxes/` for a next attempt.
+
+## Step 2: LiLT (plan pre-registered 2026-12-18)
+
+Written after step 1 stopped, before any LiLT code, download or training run. The validation families are still unused.
+
+**Why it might do better.** Step 1 failed because 19 forms in 10 families are too few to learn how forms name their fields from scratch. LiLT is a layout transformer, pretrained on millions of document pages. It reads each word with its box, so it already knows that `Date signed` and `Signature date` say similar things. Whether that is enough with this data is the question.
+
+**The model.** [`SCUT-DLVCLab/lilt-roberta-en-base`](https://huggingface.co/SCUT-DLVCLab/lilt-roberta-en-base), revision `96328faae824`, MIT licence, 523 MB. The forms are English. The multilingual checkpoints are twice the size, and Swedish documents have no word boxes here anyway.
+
+**The task.** Each OCR word gets a tag: the first or a later word of one of the step's 7 fields, or none (BIO tagging, as in LiLT's own form benchmarks).
+
+- *Labels* come from step 1's matching: the words of a candidate whose value equals the gold value are tagged. Values the extractor must not take (an employer's date, a date of birth) stay untagged.
+- *Input:* one page at a time, 512 tokens with an overlap of 128, the boxes scaled to 0–1000.
+- *Output:* for each field, the span with the highest mean probability, read with the same date and name rules as step 1. Its score is that probability.
+- *Training:* fixed before the first run and not tuned on held-out families: AdamW, learning rate 5e-5, batch 8, 4 epochs, seed 42, on this Mac's GPU (MPS).
+
+**How it runs, if released:** as step 1's fallback, only for a field the rules leave empty, on a page with word boxes, with the hint `layout_learned`.
+
+**Development (training forms only).** The 10 training families, sorted by name, form 5 fixed pairs. Each pair is held out once, so every development number comes from families the model hadn't seen.
+
+- *First, time one epoch.* If one fold takes more than 2 hours, the run stops and the time is recorded.
+- *The threshold* is chosen on these held-out predictions, then fixed.
+- *Gate to the check:* at that threshold, LiLT alone on the held-out families gets at least 20% of the 1,840 scored values right (368) and at most 1% wrong (18). It's the check's criterion moved to development. If it's not met, the check isn't run and the validation families stay unused.
+- *Criterion 3 of step 1* is measured here too: as a fallback behind the rules, at most 1% more wrong and unflagged values.
+
+**The check, once:** the validation families, read with word boxes in the worker image only then. The criterion is step 1's, items 1 to 4, against `rules-1.20.0`, the current rules, which have the same values as `rules-1.19.0`.
+
+**If it passes,** it isn't released yet: that needs a decision first. PyTorch and the model would add about 1 GB to the inference worker image, which today has no PyTorch. The image size and the time per page on the CPU are measured and reported for that decision, and an ADR records it. The test forms are measured once only after a release.
+
+**Where it runs.** Development uses its own git-ignored environment (`.venv-layout`), so the project's dependencies and lock files don't change.
