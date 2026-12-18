@@ -238,7 +238,7 @@ Details in the [threat model](security/threat-model.md).
 
 ## Not built
 
-- [ ] Semantic search and RAG (a stretch goal in the spec; [ADR 0010](adr/README.md#index) is therefore not written).
+- [ ] **Semantic search** (a stretch goal in the spec; [plan](architecture/semantic-search.md) and [ADR 0010](adr/0010-semantic-search.md) proposed 2026-12-18, nothing built). Passages of each page as vectors from a small multilingual model, in PostgreSQL with `pgvector`, with the access filter inside the query; shown after today's results. Its criterion is pre-registered on CUAD's real contracts and the synthetic documents. Decided 2026-12-18: the API turns the typed text into a vector, and the 8-bit model is taken if it passes. No RAG: it needs a language model, which is on hold.
 - [ ] DVC.
 - [ ] **Layout-aware extraction** (discussed and tried 2026-12-18; steps 1 to 3 stopped in development). It would address the US rules on unseen layouts (above), in steps:
   1. [x] **A light learned extractor with scikit-learn: tried and stopped in development (2026-12-18)** ([result](evaluation/layout-extractor.md#development-2026-12-18-stopped-before-the-check)). On forms it hadn't seen, its wrong values outnumbered the right ones at every threshold, and were just as confident. The validation families weren't used. What was planned:

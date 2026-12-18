@@ -40,10 +40,10 @@ them for decisions with meaningful long-term consequences.
 | [0007](0007-human-review-and-confidence-routing.md) | Review routing by validated thresholds, validation rules and extractor hints | accepted |
 | [0008](0008-authentication-and-document-authorization.md) | Local authentication, role permissions and document access groups | accepted |
 | [0009](0009-self-hosted-inference.md) | Self-hosted in-process inference behind a stable worker contract | accepted |
+| [0010](0010-semantic-search.md) | Semantic search with a self-hosted embedding model, inside the access check; no RAG | proposed (2026-12-18); nothing built |
 | [0011](0011-external-data-sources.md) | Third-party data: pinned, verified, never committed; frozen splits; "wrong and unflagged" as the safety metric | accepted; CUAD, FATURA, US federal forms and VRDU implemented; no usable source for correspondence |
 | [0012](0012-embedding-novelty-guard.md) | A novelty guard in a text-embedding space in front of the classifier (1.2.2) | rejected: failed its pre-registered first stage (2026-12-11) |
 | [0013](0013-deployment-hardening-and-supply-chain.md) | Least privilege per container and per-service database/storage accounts, mandatory HTTPS & internal TLS, actions pinned by SHA, Trivy and Dependabot | accepted |
 | [0014](0014-scheduled-retention-and-maintenance-worker.md) | Daily retention purge on a separate maintenance worker that may only list and delete stored files | accepted; partly replaced by 0015 |
 | [0015](0015-postgresql-job-queue.md) | PostgreSQL as the job queue and the maintenance timetable, without Celery and Redis | accepted (2026-12-15) |
 | [0016](0016-public-demo-as-a-recording.md) | The public demo: the web app as static files, with recorded results of the samples | accepted and [published](https://huggingface.co/spaces/stefanlojka/aurora) (2026-12-17) |
-| 0010 | Search/RAG authorization and citation | not written: RAG is not implemented; full-text search authorization is covered by 0003 and 0008 |
