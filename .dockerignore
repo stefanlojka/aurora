@@ -1,6 +1,7 @@
 .git
 .venv
 .venv-layout
+.venv-search
 .env
 .env.*
 !.env.example

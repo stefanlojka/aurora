@@ -1,6 +1,6 @@
 # ADR 0010: Semantic search with a self-hosted embedding model, inside the access check
 
-- **Status:** proposed (2026-12-18); nothing is built. Its two open decisions were made by the project owner the same day.
+- **Status:** proposed (2026-12-18); stopped after slice 1 the same day, nothing is built into the application. Its two open decisions were made by the project owner the same day. The measurement met the usefulness criterion but not the quiet one on the contracts ([result](../architecture/semantic-search.md#check-2026-12-18-stopped-after-slice-1)); a disclosed second attempt failed the same way ([result](../architecture/semantic-search.md#second-attempt-result-2026-12-18-stopped)).
 - **Related:** [plan and pre-registered measurement](../architecture/semantic-search.md), [full-text search](../architecture/search.md), [ADR 0003](0003-postgresql-and-object-storage.md), [ADR 0008](0008-authentication-and-document-authorization.md), [ADR 0009](0009-self-hosted-inference.md), [ADR 0011](0011-external-data-sources.md)
 
 ## Context

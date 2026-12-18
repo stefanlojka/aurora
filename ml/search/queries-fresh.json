@@ -1,0 +1,25 @@
+{
+  "about": "Second attempt (docs/architecture/semantic-search.md): 20 further questions that nothing in either collection answers, written on 2026-12-18 before the second attempt ran anything, in the style of the first 20 (everyday subjects, 10 English, 10 Swedish). They decide criterion 2 at the check; the first 20 set the floor in development.",
+  "unanswerable_fresh": [
+    {"id": "fresh-01", "language": "en", "query": "how to make sourdough bread at home", "relevant": null},
+    {"id": "fresh-02", "language": "en", "query": "best time of year to see the northern lights", "relevant": null},
+    {"id": "fresh-03", "language": "en", "query": "how to tune a guitar by ear", "relevant": null},
+    {"id": "fresh-04", "language": "en", "query": "why do cats purr", "relevant": null},
+    {"id": "fresh-05", "language": "en", "query": "how to get rid of aphids on roses", "relevant": null},
+    {"id": "fresh-06", "language": "en", "query": "offside rule in ice hockey", "relevant": null},
+    {"id": "fresh-07", "language": "en", "query": "how to paint a watercolour sunset", "relevant": null},
+    {"id": "fresh-08", "language": "en", "query": "how long to boil an egg for a soft yolk", "relevant": null},
+    {"id": "fresh-09", "language": "en", "query": "tips for running a first marathon", "relevant": null},
+    {"id": "fresh-10", "language": "en", "query": "how to tell edible mushrooms from poisonous ones", "relevant": null},
+    {"id": "fresh-11", "language": "sv", "query": "hur man bakar kanelbullar", "relevant": null},
+    {"id": "fresh-12", "language": "sv", "query": "när flyttfåglarna flyger söderut", "relevant": null},
+    {"id": "fresh-13", "language": "sv", "query": "lära sig simma som vuxen", "relevant": null},
+    {"id": "fresh-14", "language": "sv", "query": "regler för kubb", "relevant": null},
+    {"id": "fresh-15", "language": "sv", "query": "hur man beskär ett äppelträd", "relevant": null},
+    {"id": "fresh-16", "language": "sv", "query": "vad äter igelkottar", "relevant": null},
+    {"id": "fresh-17", "language": "sv", "query": "hur man gör lingonsylt", "relevant": null},
+    {"id": "fresh-18", "language": "sv", "query": "hur man knyter en slips", "relevant": null},
+    {"id": "fresh-19", "language": "sv", "query": "varför är himlen blå", "relevant": null},
+    {"id": "fresh-20", "language": "sv", "query": "träna inför Vasaloppet", "relevant": null}
+  ]
+}

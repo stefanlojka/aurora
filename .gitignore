@@ -3,6 +3,7 @@
 !.env.example
 .venv/
 .venv-layout/
+.venv-search/
 __pycache__/
 *.pyc
 .pytest_cache/

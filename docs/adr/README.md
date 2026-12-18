@@ -40,7 +40,7 @@ them for decisions with meaningful long-term consequences.
 | [0007](0007-human-review-and-confidence-routing.md) | Review routing by validated thresholds, validation rules and extractor hints | accepted |
 | [0008](0008-authentication-and-document-authorization.md) | Local authentication, role permissions and document access groups | accepted |
 | [0009](0009-self-hosted-inference.md) | Self-hosted in-process inference behind a stable worker contract | accepted |
-| [0010](0010-semantic-search.md) | Semantic search with a self-hosted embedding model, inside the access check; no RAG | proposed (2026-12-18); nothing built |
+| [0010](0010-semantic-search.md) | Semantic search with a self-hosted embedding model, inside the access check; no RAG | proposed (2026-12-18); stopped after slice 1, nothing built |
 | [0011](0011-external-data-sources.md) | Third-party data: pinned, verified, never committed; frozen splits; "wrong and unflagged" as the safety metric | accepted; CUAD, FATURA, US federal forms and VRDU implemented; no usable source for correspondence |
 | [0012](0012-embedding-novelty-guard.md) | A novelty guard in a text-embedding space in front of the classifier (1.2.2) | rejected: failed its pre-registered first stage (2026-12-11) |
 | [0013](0013-deployment-hardening-and-supply-chain.md) | Least privilege per container and per-service database/storage accounts, mandatory HTTPS & internal TLS, actions pinned by SHA, Trivy and Dependabot | accepted |

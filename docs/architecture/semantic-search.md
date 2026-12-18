@@ -1,6 +1,6 @@
 # Plan: semantic search
 
-**Status: proposed (2026-12-18). Nothing is built.** The two open decisions were made by the project owner on 2026-12-18 ([below](#decisions)). The decision record is [ADR 0010](../adr/0010-semantic-search.md).
+**Status: stopped after slice 1 (2026-12-18). Nothing is built into the application.** [The check](#check-2026-12-18-stopped-after-slice-1) met the usefulness criterion in both collections but not the quiet one on the contracts: 5 of the 20 unanswerable queries showed a result there, where at most 2 may. [A second attempt](#second-attempt-result-2026-12-18-stopped), with vectors that don't depend on their batch and a stricter floor, failed the same way: 4 of 20 new unanswerable queries. The two open decisions were made by the project owner on 2026-12-18 ([below](#decisions)). The decision record is [ADR 0010](../adr/0010-semantic-search.md).
 
 ## Goal
 
@@ -75,6 +75,115 @@ Writing the queries is the weak point: I write them, and I know the documents. T
 4. **Fast enough:** a search over 20,000 synthetic documents takes at most 500 ms on this Mac, with the stack running.
 
 If 1 or 2 fails, nothing is merged into the application, and the result is recorded here.
+
+### Amendment (2026-12-18, before any download or query)
+
+Written while preparing slice 1, after the plan was committed and before any model was downloaded or any query run.
+
+- **The synthetic documents are all in English.** Their names and places are Swedish, but the text isn't. So the 15 Swedish queries test a Swedish search over English documents, not Swedish documents.
+- **The queries** are in [`ml/search/queries.json`](../../ml/search/queries.json) (SHA-256 `ff2fb9c7948be6ef56039327b09f8927e9a45f700faa868a0ad8363024d370a2`). They are short, as typed into a search box, and avoid the words of the clause's or the field's name.
+  - *CUAD:* 40 queries on 31 of its 41 clause kinds. Left out: the document's name, parties and dates, which aren't about meaning; the four kinds that at least half the contracts have (governing law, anti-assignment, cap on liability, license grant), for which almost any result would count as right; and the exceptions to non-compete clauses, which can't be asked for without naming them. The nine kinds with most contracts among the rest have two queries each.
+  - *Synthetic:* per language, one query for each of the five document types and ten for a field value: the service applied for, or a letter's subject.
+  - *Unanswerable:* 10 in English, 10 in Swedish, about cooking, gardening, hobbies and travel.
+- **How CUAD's training contracts are divided:** sorted by `doc_id` as `ml/datasets/cuad.py` returns them, shuffled with `random.Random(42)`; the first 204 are for development, the other 204 for the check.
+- **What a result is:** a document. Its passages are ranked by their best similarity to the query, and a document counts once, at its best passage.
+
+### How development chooses (amendment, 2026-12-18, before the first run)
+
+The models were downloaded and checked against their pinned SHA-256 before this was written; no query had run. MiniLM reads at most 128 tokens, about 80 words, so 200-word passages would be cut short for it.
+
+- *Settings tried,* each with the full-size and the 8-bit file: e5 with passages of 200 words (overlap 40) and of 80 words (overlap 16); MiniLM with 80 words (overlap 16). Six in all.
+- *The floor of a setting:* the lowest similarity at which at most 1 of the 20 unanswerable queries has a result, in each of the two development collections. Where the two collections give different values, the higher one.
+- *Its score:* of the 70 answerable queries, those with a relevant document among the first 10 semantic results at or above the floor.
+- *The choice:* the full-size setting with the highest score; at a tie, the one that computes a page faster. Then its 8-bit file, if that scores at most 2 queries lower.
+- Today's search is measured on the development collections too, for information. It decides nothing there.
+
+### Development result and the check's setup (2026-12-18, before the check)
+
+Six settings on CUAD's 204 development contracts and the 600 synthetic validation documents. A score counts answerable queries with a relevant document among the first 10 semantic results at or above the setting's floor (CUAD 40, synthetic 30). "Together" is what the user would see: today's results first, then the semantic ones it didn't find, cut at 10. Unanswerable: queries of the 20 with a result, per collection.
+
+| Setting | File | Score | CUAD | Synthetic | Floor | Unanswerable with a result | Together, CUAD / synthetic | Compute (synthetic) |
+|---|---|---|---|---|---|---|---|---|
+| e5, 200 words | full | 50 | 37 | 13 | 0.8348 | 1 / 0 | 36 / 13 | 24.8 ms/page |
+| e5, 200 words | 8-bit | 45 | 35 | 10 | 0.8415 | 1 / 0 | 34 / 10 | 7.1 ms/page |
+| e5, 80 words | full | 52 | 38 | 14 | 0.8330 | 1 / 0 | 37 / 14 | 18.1 ms/page |
+| **e5, 80 words** | **8-bit** | **52** | **39** | **13** | **0.8349** | **1 / 0** | **38 / 13** | **9.3 ms/page** |
+| MiniLM, 80 words | full | 44 | 35 | 9 | 0.4989 | 1 / 0 | 36 / 9 | 15.5 ms/page |
+| MiniLM, 80 words | 8-bit | 37 | 32 | 5 | 0.5282 | 1 / 0 | 33 / 5 | 7.4 ms/page |
+
+Today's search alone: 19 of 40 on CUAD and 0 of 30 on the synthetic documents; none of the unanswerable queries finds anything. A query must have all its words on a page, and the synthetic queries are paraphrases or Swedish while the documents are English, so it finds none of them. That favours semantic search on the synthetic collection by how the queries are written; CUAD is the harder test.
+
+**Chosen by the rule:** e5 at 80 words is the best full-size setting (52), and its 8-bit file scores the same, so the check uses **e5, 80 words (overlap 16), the 8-bit file, floor 0.83486694** (shown as 0.8349 in the table).
+
+**How today's search is run** (`scripts/search_baseline.py`): the application's own `search()` as a reader of a group holding only that collection, in a separate database (`aurora_semantic_eval_test`) migrated to head. Pages and file names are stored; the extracted fields aren't, so a query can't match a field value. The file names are the documents' ids, which no query contains.
+
+**Criterion 4 in slice 1:** it asks for the search with the stack running, which needs pgvector, and that only arrives in slice 2. Slice 1 records a stand-in: the synthetic check documents' passage vectors repeated up to 20,000 documents and searched exactly in memory (query vector, every passage, best per document). The real search is measured against criterion 4 in slice 3. Criteria 1 and 2 decide slice 1, as written above.
+
+### Check (2026-12-18): stopped after slice 1
+
+Run once, with the chosen setting (e5, 80 words, the 8-bit file, floor 0.83486694), on CUAD's 204 check contracts and the 800 synthetic test documents, after today's search had been run on them. A first start with the floor rounded to 0.8349 was stopped while it was still computing the contracts' vectors: it had scored nothing and written nothing, and it was started again with the exact value.
+
+| | CUAD (40 answerable) | Synthetic (30 answerable) |
+|---|---|---|
+| Today's search alone | 23 | 0 |
+| Semantic search alone | 37 | 13 (English 8 of 15, Swedish 5 of 15) |
+| Both together, as shown | 38 | 13 |
+| Points gained (criterion 1: at least 25) | 37.5, **met** | 43.3, **met** |
+| Unanswerable queries with no result (criterion 2: at least 18 of 20) | 15, **not met** | 20, met |
+
+- **Criterion 1 is met** in both collections; on the synthetic one partly by how the queries are written (above).
+- **Criterion 2 is not met** on the contracts. The five unanswerable queries above the floor were English how-to questions (green tea, a snowman, chess, a bicycle tyre, tulip bulbs), between 0.8353 and 0.8477. The best unrelated matches and the relevant ones lie close together with this model (development's floor was 0.8349), so a floor set on one half of the contracts doesn't hold on the other.
+- **Criterion 3** was not tested: it belongs to the API (slice 3). **Criterion 4's stand-in:** an exact in-memory search over 20,000 documents (22,500 passages) took 7.4 ms median and 8.5 ms at most, query vector included; a vector is 1,536 bytes as 32-bit floats, 1.12 passages per synthetic document. Computing the vectors took 7.2 ms per synthetic page and 1.4 s per contract (about 130 passages each).
+
+### Second attempt (amendment, 2026-12-18, after the first check and before anything of the second ran)
+
+**Why.** The project owner suspected the test itself. Measured afterwards on development data only: the 8-bit files' vectors depend on the other passages in their batch (the file scales its numbers per batch). The same 1,500 contract passages, computed in two different batch mixes, moved their similarity to a query by 0.0019 at the median, 0.0073 at the 99th percentile and 0.0134 at most; the full-size file's didn't move. The five unanswerable queries above the check's floor were above it by 0.0004, 0.0006, 0.0031, 0.0038 and 0.0128, so the verdict depended on how passages happened to be batched. The floor also had no margin: it sat just above the second-highest of 20 scores. The first check's result above stays as it was.
+
+**What changes; everything else is as written above:**
+
+1. **Vectors that don't depend on their batch:** the 8-bit files compute one passage at a time; the full-size files keep batches of 32, which don't change their results. A test checks both.
+2. **The floor:** just above the **highest** of the first 20 unanswerable queries' best scores, in each development collection (so none of them has a result there); where the two differ, the higher. Not the second-highest any more.
+3. **Development again:** all six settings, with the same score and the same choice rule.
+4. **The check:**
+   - On the same collections as the first check (CUAD's 204 check contracts, the 800 synthetic test documents). **This reuses them:** their aggregate results and the five unanswerable queries that showed a result there are known.
+   - Criterion 1 as before. **Criterion 2 is judged on 20 new unanswerable queries**, in `ml/search/queries-fresh.json` (SHA-256 `b04e5bacea9680b09897cef49f325f987d2838c6e06f16d1809d1e9836610ff3`). They were written before any part of the second attempt ran, in the first 20's style (everyday subjects, 10 English, 10 Swedish), without steering around the subjects that failed. At least 18 of the 20 must show no semantic result in each collection. The first 20 are reported too, but decide nothing at the check.
+   - Today's search is run again on the check collections for the new queries.
+5. **Files:** the second attempt's vectors and results go to `data/search-eval/attempt-2/`; the first attempt's stay where they are. The script reproduces either attempt (`--attempt 1|2`).
+
+A third attempt on these collections would not be credible: if this one fails, semantic search stays stopped until there is new check data.
+
+### Second attempt: result (2026-12-18), stopped
+
+**Development**, with the 8-bit files one passage at a time and the floor above the highest of the first 20 unanswerable queries (none of them has a result in development, in any setting):
+
+| Setting | File | Score | CUAD | Synthetic | Floor | Together, CUAD / synthetic | Compute (synthetic) |
+|---|---|---|---|---|---|---|---|
+| e5, 200 words | full | 47 | 35 | 12 | 0.8383 | 34 / 12 | 22.3 ms/page |
+| e5, 200 words | 8-bit | 43 | 34 | 9 | 0.8441 | 33 / 9 | 10.4 ms/page |
+| e5, 80 words | full | 49 | 37 | 12 | 0.8386 | 36 / 12 | 23.8 ms/page |
+| **e5, 80 words** | **8-bit** | **51** | **39** | **12** | **0.8386** | **38 / 12** | **11.5 ms/page** |
+| MiniLM, 80 words | full | 19 | 18 | 1 | 0.6119 | 24 / 1 | 19.9 ms/page |
+| MiniLM, 80 words | 8-bit | 17 | 16 | 1 | 0.6316 | 24 / 1 | 13.1 ms/page |
+
+Chosen by the rule: e5, 80 words, the 8-bit file, floor 0.83858532. A warning sign that decided nothing: on the development contracts, 3 of the 20 new unanswerable queries already had a result with it.
+
+**Check**, run once with that setting:
+
+| | CUAD (40 answerable) | Synthetic (30 answerable) |
+|---|---|---|
+| Today's search alone | 23 | 0 |
+| Semantic search alone | 37 | 11 (English 7 of 15, Swedish 4 of 15) |
+| Both together, as shown | 39 | 11 |
+| Points gained (criterion 1: at least 25) | 40.0, **met** | 36.7, **met** |
+| New unanswerable queries with no semantic result (criterion 2: at least 18 of 20) | 16, **not met** | 20, met |
+| The first 20 unanswerable queries, for information | 17 of 20 | 20 of 20 |
+
+- **Criterion 2 is not met** on the contracts again. The four new queries above the floor were "how long to boil an egg for a soft yolk" (0.8668), "tips for running a first marathon" (0.8551), "how to tell edible mushrooms from poisonous ones" (0.8485) and "why do cats purr" (0.8388). The vectors no longer depend on their batch, and three of the four are 0.01 to 0.03 above the floor, more than the batch effect ever was. So this is the model, not the measurement: with e5-small, an everyday question and a long contract's closest passage score as similar as a real match does, and a fixed floor can't separate them.
+- **Criterion 4's stand-in:** 8.8 ms median and 11.7 ms at most over 20,000 documents. Computing the vectors one passage at a time took 13.1 ms per synthetic page and 2.3 s per contract.
+
+**Stopped, as committed above:** semantic search stays stopped until there is new check data. A next attempt would also need a different way to decide what is too weak to show, for example a score relative to the query's own results, or a model that separates unrelated text more clearly; MiniLM did, but found far less.
+
+By the plan, nothing is merged into the application. The measurement code stays in the repository (`ml/search/`, `scripts/evaluate_semantic_search.py`, `scripts/search_baseline.py`), with the model outside it. The check halves have now been used: a next attempt (for example a floor relative to each query's own scores, or another model) needs new check data or must say that it reuses these.
 
 ## Delivery, in slices
 

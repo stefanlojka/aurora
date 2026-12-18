@@ -1,0 +1,749 @@
+{
+  "about": "Pre-registered queries for semantic search (docs/architecture/semantic-search.md), written 2026-12-18 from CUAD's clause definitions and the synthetic document types, before any model was downloaded or any query run. Not to be changed after the first run.",
+  "cuad": [
+    {
+      "id": "cuad-01",
+      "query": "either side can walk away with a few weeks' warning, no reason needed",
+      "relevant": {
+        "cuad_clause": "Termination For Convenience"
+      }
+    },
+    {
+      "id": "cuad-02",
+      "query": "end the deal at any time for any reason",
+      "relevant": {
+        "cuad_clause": "Termination For Convenience"
+      }
+    },
+    {
+      "id": "cuad-03",
+      "query": "right to inspect the other side's books and records",
+      "relevant": {
+        "cuad_clause": "Audit Rights"
+      }
+    },
+    {
+      "id": "cuad-04",
+      "query": "check the accounts to verify the payments are correct",
+      "relevant": {
+        "cuad_clause": "Audit Rights"
+      }
+    },
+    {
+      "id": "cuad-05",
+      "query": "what still has to be done after the agreement ends, like handover help or selling off stock",
+      "relevant": {
+        "cuad_clause": "Post-Termination Services"
+      }
+    },
+    {
+      "id": "cuad-06",
+      "query": "the contract rolls over for another year automatically",
+      "relevant": {
+        "cuad_clause": "Renewal Term"
+      }
+    },
+    {
+      "id": "cuad-07",
+      "query": "extended for successive periods unless one side gives notice",
+      "relevant": {
+        "cuad_clause": "Renewal Term"
+      }
+    },
+    {
+      "id": "cuad-08",
+      "query": "how many days ahead must we say we don't want it to roll over",
+      "relevant": {
+        "cuad_clause": "Notice Period To Terminate Renewal"
+      }
+    },
+    {
+      "id": "cuad-09",
+      "query": "we may only buy these products from this one supplier",
+      "relevant": {
+        "cuad_clause": "Exclusivity"
+      }
+    },
+    {
+      "id": "cuad-10",
+      "query": "sole distributor in the territory",
+      "relevant": {
+        "cuad_clause": "Exclusivity"
+      }
+    },
+    {
+      "id": "cuad-11",
+      "query": "proof of cover for accidents and product claims they must keep",
+      "relevant": {
+        "cuad_clause": "Insurance"
+      }
+    },
+    {
+      "id": "cuad-12",
+      "query": "required to keep a policy with cover of at least one million dollars",
+      "relevant": {
+        "cuad_clause": "Insurance"
+      }
+    },
+    {
+      "id": "cuad-13",
+      "query": "must purchase at least a certain number of units each year",
+      "relevant": {
+        "cuad_clause": "Minimum Commitment"
+      }
+    },
+    {
+      "id": "cuad-14",
+      "query": "has to order a set amount every quarter",
+      "relevant": {
+        "cuad_clause": "Minimum Commitment"
+      }
+    },
+    {
+      "id": "cuad-15",
+      "query": "split of the money earned from sales between the companies",
+      "relevant": {
+        "cuad_clause": "Revenue/Profit Sharing"
+      }
+    },
+    {
+      "id": "cuad-16",
+      "query": "percentage of net sales paid to the partner",
+      "relevant": {
+        "cuad_clause": "Revenue/Profit Sharing"
+      }
+    },
+    {
+      "id": "cuad-17",
+      "query": "the right to use the software can't be handed to someone else",
+      "relevant": {
+        "cuad_clause": "Non-Transferable License"
+      }
+    },
+    {
+      "id": "cuad-18",
+      "query": "inventions made by the contractor belong to the client",
+      "relevant": {
+        "cuad_clause": "Ip Ownership Assignment"
+      }
+    },
+    {
+      "id": "cuad-19",
+      "query": "no limit on how much can be claimed for breaking confidentiality",
+      "relevant": {
+        "cuad_clause": "Uncapped Liability"
+      }
+    },
+    {
+      "id": "cuad-20",
+      "query": "not allowed to run a rival business in the same area",
+      "relevant": {
+        "cuad_clause": "Non-Compete"
+      }
+    },
+    {
+      "id": "cuad-21",
+      "query": "barred from selling similar products for two years after leaving",
+      "relevant": {
+        "cuad_clause": "Non-Compete"
+      }
+    },
+    {
+      "id": "cuad-22",
+      "query": "what happens if the company is bought by another firm",
+      "relevant": {
+        "cuad_clause": "Change Of Control"
+      }
+    },
+    {
+      "id": "cuad-23",
+      "query": "needs consent if the owner sells the business or merges",
+      "relevant": {
+        "cuad_clause": "Change Of Control"
+      }
+    },
+    {
+      "id": "cuad-24",
+      "query": "promise not to challenge the validity of the trademarks",
+      "relevant": {
+        "cuad_clause": "Covenant Not To Sue"
+      }
+    },
+    {
+      "id": "cuad-25",
+      "query": "gets the first chance to match any offer before selling to others",
+      "relevant": {
+        "cuad_clause": "Rofr/Rofo/Rofn"
+      }
+    },
+    {
+      "id": "cuad-26",
+      "query": "how long they promise to fix faults for free",
+      "relevant": {
+        "cuad_clause": "Warranty Duration"
+      }
+    },
+    {
+      "id": "cuad-27",
+      "query": "extra charges if usage goes above an agreed amount",
+      "relevant": {
+        "cuad_clause": "Volume Restriction"
+      }
+    },
+    {
+      "id": "cuad-28",
+      "query": "permission to use the technology forever, can't be taken back",
+      "relevant": {
+        "cuad_clause": "Irrevocable Or Perpetual License"
+      }
+    },
+    {
+      "id": "cuad-29",
+      "query": "may not hire away each other's staff",
+      "relevant": {
+        "cuad_clause": "No-Solicit Of Employees"
+      }
+    },
+    {
+      "id": "cuad-30",
+      "query": "fixed sum payable if the agreement is ended early",
+      "relevant": {
+        "cuad_clause": "Liquidated Damages"
+      }
+    },
+    {
+      "id": "cuad-31",
+      "query": "group companies of the buyer may also use the rights",
+      "relevant": {
+        "cuad_clause": "Affiliate License-Licensee"
+      }
+    },
+    {
+      "id": "cuad-32",
+      "query": "both companies own the results of the work together",
+      "relevant": {
+        "cuad_clause": "Joint Ip Ownership"
+      }
+    },
+    {
+      "id": "cuad-33",
+      "query": "neither side may say negative things about the other in public",
+      "relevant": {
+        "cuad_clause": "Non-Disparagement"
+      }
+    },
+    {
+      "id": "cuad-34",
+      "query": "may not approach the other side's clients for business",
+      "relevant": {
+        "cuad_clause": "No-Solicit Of Customers"
+      }
+    },
+    {
+      "id": "cuad-35",
+      "query": "someone who didn't sign the contract can still enforce it",
+      "relevant": {
+        "cuad_clause": "Third Party Beneficiary"
+      }
+    },
+    {
+      "id": "cuad-36",
+      "query": "always gets the lowest price offered to any other buyer",
+      "relevant": {
+        "cuad_clause": "Most Favored Nation"
+      }
+    },
+    {
+      "id": "cuad-37",
+      "query": "rights granted also cover the technology of the seller's group companies",
+      "relevant": {
+        "cuad_clause": "Affiliate License-Licensor"
+      }
+    },
+    {
+      "id": "cuad-38",
+      "query": "prices cannot be raised during the term",
+      "relevant": {
+        "cuad_clause": "Price Restrictions"
+      }
+    },
+    {
+      "id": "cuad-39",
+      "query": "use as many copies as you like across the whole company",
+      "relevant": {
+        "cuad_clause": "Unlimited/All-You-Can-Eat-License"
+      }
+    },
+    {
+      "id": "cuad-40",
+      "query": "program files deposited with an independent agent and released if the developer goes bankrupt",
+      "relevant": {
+        "cuad_clause": "Source Code Escrow"
+      }
+    }
+  ],
+  "synthetic": [
+    {
+      "id": "synthetic-01",
+      "language": "en",
+      "query": "doctor's note that someone can't work",
+      "relevant": {
+        "label": "medical_certificate"
+      }
+    },
+    {
+      "id": "synthetic-02",
+      "language": "en",
+      "query": "bill for goods delivered",
+      "relevant": {
+        "label": "invoice"
+      }
+    },
+    {
+      "id": "synthetic-03",
+      "language": "en",
+      "query": "signed agreement between two firms",
+      "relevant": {
+        "label": "contract"
+      }
+    },
+    {
+      "id": "synthetic-04",
+      "language": "en",
+      "query": "form someone filled in to ask for public support",
+      "relevant": {
+        "label": "application"
+      }
+    },
+    {
+      "id": "synthetic-05",
+      "language": "en",
+      "query": "letter from a public office to a resident",
+      "relevant": {
+        "label": "correspondence"
+      }
+    },
+    {
+      "id": "synthetic-06",
+      "language": "en",
+      "query": "permission to put up a garage",
+      "relevant": {
+        "label": "application",
+        "field": {
+          "service_requested": [
+            "Building permit"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-07",
+      "language": "en",
+      "query": "permit to run a shop",
+      "relevant": {
+        "label": "application",
+        "field": {
+          "service_requested": [
+            "Business license"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-08",
+      "language": "en",
+      "query": "where can a wheelchair user leave their car",
+      "relevant": {
+        "label": "application",
+        "field": {
+          "service_requested": [
+            "Parking permit for disabled persons"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-09",
+      "language": "en",
+      "query": "help at home for elderly people",
+      "relevant": {
+        "label": "application",
+        "field": {
+          "service_requested": [
+            "Home care assistance"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-10",
+      "language": "en",
+      "query": "money towards the rent",
+      "relevant": {
+        "label": "application",
+        "field": {
+          "service_requested": [
+            "Housing allowance"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-11",
+      "language": "en",
+      "query": "outcome of a request someone submitted",
+      "relevant": {
+        "label": "correspondence",
+        "field": {
+          "subject": [
+            "Decision on your application"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-12",
+      "language": "en",
+      "query": "invitation to sit down and talk",
+      "relevant": {
+        "label": "correspondence",
+        "field": {
+          "subject": [
+            "Notice of meeting"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-13",
+      "language": "en",
+      "query": "they need more papers from me",
+      "relevant": {
+        "label": "correspondence",
+        "field": {
+          "subject": [
+            "Request for additional information"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-14",
+      "language": "en",
+      "query": "when is the office open",
+      "relevant": {
+        "label": "correspondence",
+        "field": {
+          "subject": [
+            "Information about new opening hours"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-15",
+      "language": "en",
+      "query": "overdue bill",
+      "relevant": {
+        "label": "correspondence",
+        "field": {
+          "subject": [
+            "Reminder: unpaid invoice"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-16",
+      "language": "sv",
+      "query": "läkarintyg om sjukskrivning",
+      "relevant": {
+        "label": "medical_certificate"
+      }
+    },
+    {
+      "id": "synthetic-17",
+      "language": "sv",
+      "query": "fakturor att betala",
+      "relevant": {
+        "label": "invoice"
+      }
+    },
+    {
+      "id": "synthetic-18",
+      "language": "sv",
+      "query": "avtal mellan två företag",
+      "relevant": {
+        "label": "contract"
+      }
+    },
+    {
+      "id": "synthetic-19",
+      "language": "sv",
+      "query": "ansökningar från medborgare",
+      "relevant": {
+        "label": "application"
+      }
+    },
+    {
+      "id": "synthetic-20",
+      "language": "sv",
+      "query": "brev från kommunen",
+      "relevant": {
+        "label": "correspondence"
+      }
+    },
+    {
+      "id": "synthetic-21",
+      "language": "sv",
+      "query": "ansökan om sjukpenning",
+      "relevant": {
+        "label": "application",
+        "field": {
+          "service_requested": [
+            "Sickness benefit"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-22",
+      "language": "sv",
+      "query": "föräldrapenning",
+      "relevant": {
+        "label": "application",
+        "field": {
+          "service_requested": [
+            "Parental benefit"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-23",
+      "language": "sv",
+      "query": "plats på förskola",
+      "relevant": {
+        "label": "application",
+        "field": {
+          "service_requested": [
+            "Childcare place"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-24",
+      "language": "sv",
+      "query": "bostadsbidrag",
+      "relevant": {
+        "label": "application",
+        "field": {
+          "service_requested": [
+            "Housing allowance"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-25",
+      "language": "sv",
+      "query": "stöd för personer med funktionsnedsättning",
+      "relevant": {
+        "label": "application",
+        "field": {
+          "service_requested": [
+            "Disability support"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-26",
+      "language": "sv",
+      "query": "studiemedel",
+      "relevant": {
+        "label": "application",
+        "field": {
+          "service_requested": [
+            "Student financial aid"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-27",
+      "language": "sv",
+      "query": "påminnelse om obetald räkning",
+      "relevant": {
+        "label": "correspondence",
+        "field": {
+          "subject": [
+            "Reminder: unpaid invoice"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-28",
+      "language": "sv",
+      "query": "avtalet förlängs automatiskt",
+      "relevant": {
+        "label": "correspondence",
+        "field": {
+          "subject": [
+            "Notice of contract renewal"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-29",
+      "language": "sv",
+      "query": "vi har flyttat",
+      "relevant": {
+        "label": "correspondence",
+        "field": {
+          "subject": [
+            "Change of address"
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-30",
+      "language": "sv",
+      "query": "klagomål på bemötandet",
+      "relevant": {
+        "label": "correspondence",
+        "field": {
+          "subject": [
+            "Complaint regarding service"
+          ]
+        }
+      }
+    }
+  ],
+  "unanswerable": [
+    {
+      "id": "none-01",
+      "language": "en",
+      "query": "pancake recipe with blueberries",
+      "relevant": null
+    },
+    {
+      "id": "none-02",
+      "language": "en",
+      "query": "how to fix a flat bicycle tyre",
+      "relevant": null
+    },
+    {
+      "id": "none-03",
+      "language": "en",
+      "query": "when to plant tulip bulbs",
+      "relevant": null
+    },
+    {
+      "id": "none-04",
+      "language": "en",
+      "query": "how to knit a scarf",
+      "relevant": null
+    },
+    {
+      "id": "none-05",
+      "language": "en",
+      "query": "rules of chess for beginners",
+      "relevant": null
+    },
+    {
+      "id": "none-06",
+      "language": "en",
+      "query": "best beaches in Portugal",
+      "relevant": null
+    },
+    {
+      "id": "none-07",
+      "language": "en",
+      "query": "how to teach a dog to sit",
+      "relevant": null
+    },
+    {
+      "id": "none-08",
+      "language": "en",
+      "query": "how to brew green tea",
+      "relevant": null
+    },
+    {
+      "id": "none-09",
+      "language": "en",
+      "query": "picking mushrooms in the forest",
+      "relevant": null
+    },
+    {
+      "id": "none-10",
+      "language": "en",
+      "query": "how to build a snowman",
+      "relevant": null
+    },
+    {
+      "id": "none-11",
+      "language": "sv",
+      "query": "recept på kanelbullar",
+      "relevant": null
+    },
+    {
+      "id": "none-12",
+      "language": "sv",
+      "query": "hur man lagar punktering på cykeln",
+      "relevant": null
+    },
+    {
+      "id": "none-13",
+      "language": "sv",
+      "query": "när ska man plantera tulpaner",
+      "relevant": null
+    },
+    {
+      "id": "none-14",
+      "language": "sv",
+      "query": "hur man stickar en halsduk",
+      "relevant": null
+    },
+    {
+      "id": "none-15",
+      "language": "sv",
+      "query": "schackregler för nybörjare",
+      "relevant": null
+    },
+    {
+      "id": "none-16",
+      "language": "sv",
+      "query": "bästa stränderna i Portugal",
+      "relevant": null
+    },
+    {
+      "id": "none-17",
+      "language": "sv",
+      "query": "lära hunden att sitta",
+      "relevant": null
+    },
+    {
+      "id": "none-18",
+      "language": "sv",
+      "query": "hur man brygger grönt te",
+      "relevant": null
+    },
+    {
+      "id": "none-19",
+      "language": "sv",
+      "query": "plocka svamp i skogen",
+      "relevant": null
+    },
+    {
+      "id": "none-20",
+      "language": "sv",
+      "query": "hur man bygger en snögubbe",
+      "relevant": null
+    }
+  ]
+}
