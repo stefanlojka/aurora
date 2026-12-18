@@ -67,7 +67,8 @@ def build(documents: int, seed: int, workers: int, *, sweeps: bool, comparison: 
             "psm": ocr.DEFAULT_PSM,
             "preprocessing": "grayscale and EXIF orientation (no contrast stretching); images "
                              "under 1600 px also read upscaled by a whole factor, noisy ones also "
-                             "through a 3 x 3 median filter, keeping the more confident reading",
+                             "through a 3 x 3 median filter, keeping the more confident reading; "
+                             "pages tilted by 2 degrees or more read straightened",
             "pillow": PIL.__version__,
             "python": platform.python_version(),
             "font": E.font_fingerprint(font, font_file),

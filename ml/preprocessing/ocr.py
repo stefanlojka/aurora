@@ -6,6 +6,7 @@ Strategy (ADR 0004):
    Tesseract, keeping per-word boxes and confidences.
 3. Pages scanned upside down or sideways are turned upright, also when the scanner's own text
    layer is the noise its software read from the turned page.
+4. Pages tilted by MIN_TILT degrees or more are read straightened.
 
 For both paths we produce page text plus a token list with character offsets and
 normalized bounding boxes, so extracted fields can be traced back to a region
@@ -26,6 +27,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 
 from PIL import Image, ImageFilter, ImageOps
@@ -79,6 +81,9 @@ class Page:
     turned: int = 0
     denoised: bool = False  # read through a noise filter; the preview shows the page without it
     second: SecondReading | None = None
+    # Degrees counterclockwise the tilted page was straightened by before it was turned (see
+    # MIN_TILT). The preview and the boxes show it straightened, and so somewhat larger.
+    straightened: float = 0.0
 
     def to_artifact(self) -> dict:
         out = {
@@ -88,6 +93,7 @@ class Page:
             "height": self.height,
             "confidence": self.confidence,
             "turned": self.turned,
+            "straightened": self.straightened,
             "denoised": self.denoised,
             "text": self.text,
             "tokens": [
@@ -219,6 +225,76 @@ def _denoised(image: Image.Image) -> Image.Image:
     return image.filter(ImageFilter.MedianFilter(3))
 
 
+# Tesseract reads a page tilted by 2 degrees almost as well as a straight one, and one tilted by 3
+# or 5 degrees badly (5% and 15% of the characters wrong) without being less confident, so its
+# confidence can't choose between the readings. A page tilted by at least MIN_TILT is read
+# straightened instead (docs/evaluation/straightened-pages.md). On blurred, low-resolution
+# development pages tilted by 1.5 degrees, straightening cost more than it gained.
+MIN_TILT = 2.0
+MAX_TILT = 10.0  # tilts are looked for up to this many degrees either way
+# The page is reduced to this long side for estimating its tilt: rows of print stay apart, and
+# about 50 turns of it take a fraction of a second.
+_TILT_SIDE = 1000
+# Ink and paper must differ by this many gray levels, or there is nothing to go by.
+_TILT_CONTRAST = 30
+# A tilt counts only if its rows are this much sharper than the page's as it is.
+TILT_GAIN = 2.0
+
+
+def _percentile(histogram: list[int], share: float) -> int:
+    target, seen = share * sum(histogram), 0
+    for level, count in enumerate(histogram):
+        seen += count
+        if seen >= target:
+            return level
+    return len(histogram) - 1
+
+
+def tilt_angle(image: Image.Image) -> float:
+    """The degrees to turn a grayscale page counterclockwise (PIL's sense) so that its rows of print
+    lie straight, to 0.1 degrees. 0.0 where that is unclear: too little ink, or rows hardly
+    sharper turned than as they are (noise, a photo)."""
+    angle, gain = _tilt(image)
+    return angle if gain >= TILT_GAIN else 0.0
+
+
+def _tilt(image: Image.Image) -> tuple[float, float]:
+    """The best turn and how much sharper its rows are than the page's as it is.
+
+    Each candidate turn of the page's ink is summed row by row. Rows of print and the white rows
+    between them differ most when the page is straight."""
+    small = image.copy()
+    small.thumbnail((_TILT_SIDE, _TILT_SIDE))
+    histogram = small.histogram()
+    # The darkest 0.1%: on a sparse page, ink covers less than 1% (as with the contrast stretch).
+    dark, paper = _percentile(histogram, 0.001), _percentile(histogram, 0.5)
+    if paper - dark < _TILT_CONTRAST:
+        return 0.0, 1.0
+    cut = (dark + paper) / 2
+    ink = small.point(lambda v: 255 if v < cut else 0)
+    seen: dict[int, float] = {}
+
+    def sharpness(tenths: int) -> float:
+        if tenths not in seen:
+            turned = ink.rotate(tenths / 10, resample=Image.Resampling.BILINEAR, expand=True)
+            rows = turned.resize((1, turned.height), Image.Resampling.BOX).tobytes()
+            seen[tenths] = sum((b - a) ** 2 for a, b in pairwise(rows))
+        return seen[tenths]
+
+    limit = round(MAX_TILT * 10)
+    best = max(range(-limit, limit + 1, 5), key=lambda t: (sharpness(t), -abs(t)))
+    best = max(range(best - 4, best + 5), key=lambda t: (sharpness(t), -abs(t)))
+    return best / 10, sharpness(best) / sharpness(0) if sharpness(0) else 1.0
+
+
+def _straightened(image: Image.Image, angle: float) -> Image.Image:
+    """The page turned by `angle` degrees counterclockwise, the corners it gains filled with the
+    page's own paper."""
+    paper = _percentile(image.convert("L").histogram(), 0.5)
+    fill = paper if image.mode == "L" else (paper,) * len(image.getbands())
+    return image.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=fill)
+
+
 def _upscaled(image: Image.Image, factor: int) -> Image.Image:
     return image.resize((image.width * factor, image.height * factor), Image.Resampling.LANCZOS)
 
@@ -234,6 +310,7 @@ class Reading:
     scale: int = 1  # the whole factor the image was enlarged by before reading
     denoised: bool = False  # read through the noise filter (see NOISY)
     second: SecondReading | None = None
+    straightened: float = 0.0  # degrees the page was straightened by before anything else (MIN_TILT)
 
 
 # A page read with a mean word confidence under TURN_BELOW is read again upside down, and that
@@ -287,9 +364,11 @@ def read_image(
 
 def _second_reading(image: Image.Image, reading: Reading, language: str, timeout: int,
                     psm: int, deadline: float | None = None) -> SecondReading:
-    """Filtered, turned and enlarged as the kept reading was, so the places match. A failure is recorded,
-    not raised: the first reading is complete without it."""
+    """Straightened, filtered, turned and enlarged as the kept reading was, so the places match. A
+    failure is recorded, not raised: the first reading is complete without it."""
     prepared = _preprocess(image)
+    if reading.straightened:
+        prepared = _straightened(prepared, reading.straightened)
     if reading.denoised:
         prepared = _denoised(prepared)
     if reading.turned:
@@ -320,6 +399,21 @@ def _read_image(
     prepared = (preprocess or _preprocess)(image)
     if preprocess is not None:
         return read(prepared)
+    angle = tilt_angle(prepared)
+    if abs(angle) < MIN_TILT:
+        return _read_prepared(read, prepared)
+    straight = _read_prepared(read, _straightened(prepared, angle))
+    straight.straightened = angle
+    if straight.text and (straight.confidence or 0.0) >= DENOISED_ALONE:
+        return straight
+    # Unsure: the page as it is decides. As with the noise filter, a page that gave no text keeps
+    # a straightened reading only if it is confident, so an unreadable page still fails.
+    reading = _read_prepared(read, prepared)
+    return straight if straight.text and reading.text else reading
+
+
+def _read_prepared(read: Callable[[Image.Image], Reading], prepared: Image.Image) -> Reading:
+    """A grayscale page's reading: enlarged if small, filtered if noisy, turned if upside down."""
     reading = _read_scaled(read, prepared)
     denoised = False
     if noise_level(prepared) >= NOISY:
@@ -630,11 +724,13 @@ PDFIUM_LOCK = threading.RLock()
 
 
 def _page(number: int, image: Image.Image, reading: Reading, method: str, preview: bool) -> Page:
+    if reading.straightened:
+        image = _straightened(image, reading.straightened)
     if reading.turned:
         image = image.transpose(_TURN[reading.turned])
     return Page(number, reading.text, method, image.width, image.height, reading.tokens,
                 reading.confidence, _render_png(image) if preview else None, reading.turned,
-                reading.denoised, reading.second)
+                reading.denoised, reading.second, reading.straightened)
 
 
 def _render_dpi(page, dpi: int, max_pixels: int) -> float:
