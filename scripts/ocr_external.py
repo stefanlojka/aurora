@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.datasets import fatura, forms, vrdu  # noqa: E402
+from ml.datasets import fatura, forms, layout_forms, vrdu  # noqa: E402
 from ml.preprocessing import ocr  # noqa: E402
 from scripts.fetch_datasets import sha256_of  # noqa: E402
 
@@ -77,7 +77,7 @@ def read_pdf(item: tuple[str, bytes]) -> dict:
 
 def run_forms(name: str, data_dir: Path, split: str, workers: int,
               language: str = ocr.DEFAULT_LANGUAGE, out_dir: Path | None = None) -> Path:
-    form_set = forms.FORM_SETS[name]
+    form_set = layout_forms.ALL_SETS[name]
     items = forms.documents(form_set, split, data_dir)
     gold = forms.gold_path(data_dir, name, split)
     header = {
@@ -133,7 +133,7 @@ def run(source: str, archive: Path, split: str, workers: int,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("source", choices=sorted([*SOURCES, *forms.FORM_SETS]))
+    parser.add_argument("source", choices=sorted([*SOURCES, *layout_forms.ALL_SETS]))
     parser.add_argument("--split", action="append", choices=(*forms.SPLITS, "reserve"),
                         help="repeatable; default: test (validation: the form sets only; "
                              "reserve: VRDU only)")
@@ -148,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if "reserve" in (args.split or []) and args.source != "vrdu":
         parser.error("only VRDU has a reserve")
-    if args.source in forms.FORM_SETS:
+    if args.source in layout_forms.ALL_SETS:
         for split in args.split or ["test"]:
             run_forms(args.source, args.data_dir, split, args.workers, args.language, args.out_dir)
         return 0

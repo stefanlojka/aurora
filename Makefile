@@ -151,6 +151,14 @@ external-forms: ## Fill the pinned US federal forms (downloaded by hand into dat
 			--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py $$set --split test --split train --split validation || exit 1; \
 	done
 
+layout-forms: ## Fill the 11 forms that are training data for a layout-aware extractor only (docs/evaluation/layout-extractor.md, step 3; downloaded by hand into data/external/forms) and read them with the production OCR (worker-ocr image)
+	$(PY) scripts/build_forms.py us-medical-forms-layout us-application-forms-layout
+	$(COMPOSE) build worker-ocr
+	for set in us-medical-forms-layout us-application-forms-layout; do \
+		$(OCR_RUN) \
+			--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py $$set --split train || exit 1; \
+	done
+
 external-eval: ## Evaluate the 1.1.7 package on the test splits of CUAD, FATURA and the filled forms and write docs/evaluation/external-*-1.1.7.*; run fetch-data, external-ocr, external-forms and train first
 	$(PY) scripts/evaluate_external.py cuad
 	$(PY) scripts/evaluate_external.py fatura
@@ -179,4 +187,4 @@ fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/mode
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms external-eval external-vrdu-eval external-vrdu-reserve-ocr external-vrdu-reserve-eval
+.PHONY: help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms layout-forms external-eval external-vrdu-eval external-vrdu-reserve-ocr external-vrdu-reserve-eval

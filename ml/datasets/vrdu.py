@@ -28,6 +28,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import random
 import re
 import zipfile
 from collections import Counter
@@ -259,3 +260,78 @@ def load(archive: Path, splits: tuple[str, ...] = ("test",)) -> ExternalSplit:
                          loaded["test"][0] if "test" in loaded else [], manifest,
                          loaded["validation"][0] if "validation" in loaded else [],
                          loaded["reserve"][0] if "reserve" in loaded else [])
+
+
+# --- registration forms: training data for a layout-aware extractor only ----------------
+#
+# docs/evaluation/layout-extractor.md, step 3 (pre-registered 2026-12-18): a fixed sample of
+# VRDU's registration forms (filings under the Foreign Agents Registration Act, in 3 layouts)
+# is training data for a layout-aware extractor, read with VRDU's own OCR and word boxes. Its
+# six fields are tags of their own and are never scored. The forms carry real people's names
+# from public filings, so nothing read from them is committed or quoted.
+
+REGISTRATION = "vrdu-04a4df7ac5cc694e51c48115c03fe428f0e240cc/registration-form/"
+REGISTRATION_DATASET = REGISTRATION + "main/dataset.jsonl.gz"
+REGISTRATION_LAYOUTS = ("Amendment", "Dissemination_Report", "Short-Form")
+REGISTRATION_FIELDS = ("file_date", "foreign_principle_name", "registrant_name",
+                       "registration_num", "signer_name", "signer_title")
+REGISTRATION_SAMPLE = 100  # per layout
+REGISTRATION_SEED = 42
+
+
+def registration_layouts(z: zipfile.ZipFile) -> dict[str, list[str]]:
+    """Layout -> its documents, from VRDU's few-shot split files (one file per layout lists all
+    of that layout's documents across its training, validation and test lists)."""
+    out = {}
+    for layout in REGISTRATION_LAYOUTS:
+        prefix = f"{REGISTRATION}few_shot-splits/FARA-lv1-single_{layout}-train_200-"
+        files = sorted(n for n in z.namelist() if n.startswith(prefix) and n.endswith("SD_0.json"))
+        if len(files) != 1:
+            raise ValueError(f"VRDU has {len(files)} split files for the {layout} layout")
+        split = json.loads(z.read(files[0]))
+        out[layout] = sorted({*split["train"], *split["valid"], *split["test"]})
+    if sum(map(len, out.values())) != len(set().union(*out.values())):
+        raise ValueError("a VRDU registration form is listed under two layouts")
+    return out
+
+
+def registration_sample(z: zipfile.ZipFile) -> list[str]:
+    """The fixed sample: REGISTRATION_SAMPLE documents per layout, drawn with REGISTRATION_SEED."""
+    rng = random.Random(REGISTRATION_SEED)
+    return [name for layout, names in registration_layouts(z).items()
+            for name in rng.sample(names, REGISTRATION_SAMPLE)]
+
+
+def registration_pages(row: dict) -> list[dict]:
+    """One entry per page: VRDU's words, their boxes (0-1000, as layout models take them) and
+    each word's field (None for none). A word is a field's if its text lies inside a labelled
+    mention of that field."""
+    spans = [(s, e, name) for name, mentions in row["annotations"] if name in REGISTRATION_FIELDS
+             for m in mentions for s, e in m[2]]
+    pages = []
+    for page in row["ocr"]["pages"]:
+        words, boxes, tags = [], [], []
+        for token in page["tokens"]:
+            text = token["text"].strip()
+            if not text:
+                continue
+            segments = token["segments"] or [(0, 0)]
+            start, end = min(s for s, _ in segments), max(e for _, e in segments)
+            inside = [n for s, e, n in spans if s <= start and end <= e]
+            _, x0, y0, x1, y1 = token["bbox"]
+            words.append(text)
+            boxes.append(tuple(min(1000, max(0, round(c * 1000))) for c in (x0, y0, x1, y1)))
+            tags.append(inside[0] if len(set(inside)) == 1 else None)
+        pages.append({"words": words, "boxes": boxes, "tags": tags})
+    return pages
+
+
+def registration_documents(archive: Path) -> list[tuple[str, list[dict]]]:
+    """(document id, pages) of the sample, read from the verified archive."""
+    with zipfile.ZipFile(archive) as z:
+        rows = {r["filename"]: r
+                for r in map(json.loads, gzip.decompress(z.read(REGISTRATION_DATASET)).splitlines())}
+        names = registration_sample(z)
+    if missing := [n for n in names if n not in rows]:
+        raise ValueError(f"{len(missing)} sampled VRDU registration forms have no annotations")
+    return [(doc_id(n), registration_pages(rows[n])) for n in names]

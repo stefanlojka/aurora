@@ -183,3 +183,9 @@ Written after step 2 stopped, before any of the new forms was filled, read or tr
 **The check, once,** as planned in step 2: the validation families, against step 1's criterion with `rules-1.20.0`. If the gate isn't met, the check isn't run, and the validation families stay unused.
 
 **Affected files:** a module and script for the new forms next to `ml/datasets/forms.py` (fill code and pins), `ml/datasets/sources.py` (the registration forms), [ADR 0011](../adr/0011-external-data-sources.md), this document and the todo. The training and scoring scripts stay outside the repository, as in step 2.
+
+**Filling done (2026-12-18).** `ml/datasets/layout_forms.py` holds the 11 forms, pinned, in two sets kept out of `forms.FORM_SETS`, so the document classifier and model releases can't take them; `make layout-forms` fills and reads them. The registration sample is drawn in `ml/datasets/vrdu.py`, since it comes from the archive that is already pinned, so `ml/datasets/sources.py` is unchanged. Choices made while filling, before any reading or training:
+
+- Dates are written as each form asks: YYYYMMDD on DD 689, DD 2293 and DD 2642, YYMMDD on DD 2697, mm/dd/yyyy elsewhere. Names are written "Last, First" where the label asks for it.
+- Values left out, each with its reason: DD 689's medical officer only signs, so it has no physician's name; neither DoD medical form gives a period of incapacity; court case numbers are docket numbers, not application numbers.
+- CG-719B's boxes named for the e-mail address and the alternate phone number sit under each other's labels, so each value goes in the box under its label.

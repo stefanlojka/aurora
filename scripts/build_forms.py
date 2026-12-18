@@ -2,6 +2,10 @@
 
     python scripts/build_forms.py                 # every form set, every split
     python scripts/build_forms.py us-medical-forms --split test
+    python scripts/build_forms.py us-medical-forms-layout us-application-forms-layout
+
+The layout sets (ml/datasets/layout_forms.py: training data for a layout-aware extractor
+only) are built only when named.
 
 The blank forms are downloaded by hand into data/external/forms/ (the agencies' sites refuse
 scripted downloads); a missing file or one that doesn't match its pin in
@@ -20,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.datasets import forms  # noqa: E402
+from ml.datasets import forms, layout_forms  # noqa: E402
 
 
 class FormMismatch(RuntimeError):
@@ -50,20 +54,22 @@ def blanks(form_set: forms.FormSet, data_dir: Path) -> dict[str, bytes]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("sets", nargs="*", choices=[[], *sorted(forms.FORM_SETS)],
-                        help="default: all")
+    parser.add_argument("sets", nargs="*", choices=[[], *sorted(layout_forms.ALL_SETS)],
+                        help="default: every scored set (not the layout sets)")
     parser.add_argument("--split", action="append", choices=forms.SPLITS,
                         help="repeatable; default: all")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     args = parser.parse_args(argv)
     for name in args.sets or sorted(forms.FORM_SETS):
-        form_set = forms.FORM_SETS[name]
+        form_set = layout_forms.ALL_SETS[name]
         try:
             verified = blanks(form_set, args.data_dir)
         except FormMismatch as exc:
             print(exc, file=sys.stderr)
             return 2
         for split in args.split or forms.SPLITS:
+            if not form_set.split_forms(split):
+                continue
             path = forms.build(form_set, split, args.data_dir, verified)
             n = len(form_set.split_forms(split)) * forms.INSTANCES[split]
             print(f"{name} {split}: {n} filled forms -> {path.parent}")
