@@ -80,7 +80,7 @@ packages = [
   "app", "app.core", "app.api", "app.api.routers", "app.identity", "app.documents",
   "app.workflows", "app.workflows.processing", "app.audit", "app.mlops",
   "ml", "ml.datasets", "ml.preprocessing", "ml.classification", "ml.extraction",
-  "ml.evaluation", "ml.training",
+  "ml.evaluation", "ml.search", "ml.training",
   "workers", "workers.ocr", "workers.inference", "workers.maintenance", "workers.backup",
 ]
 
