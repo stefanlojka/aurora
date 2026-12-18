@@ -91,6 +91,11 @@ REVIEW_HINT_MESSAGES = {
         "This is the date the agreement was made; check that the contract also starts on that day"
     ),
     "number_cut_off": "More digits follow this number on the page; check that it is complete",
+    "word_misread": (
+        "A word here isn't in the dictionary but would be with a letter read differently; check it "
+        "against the page"
+    ),
+    "digit_misread": "The number ends in a letter that looks like a digit; check the number",
 }
 
 # The extractor's hint for an empty optional field whose label is printed with a value after it

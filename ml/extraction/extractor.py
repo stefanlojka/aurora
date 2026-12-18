@@ -16,7 +16,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from ml.extraction import missed, readings
+from ml.extraction import missed, readings, spelling
 from ml.extraction import parsers as p
 from ml.extraction.opening import STRENGTH as OPENING_STRENGTH
 from ml.extraction.opening import find_agreement_date
@@ -87,7 +87,13 @@ from ml.extraction.positions import (
 # 1.19.0: a date with a month name whose comma a scan read as a semicolon or a full stop ("August
 # 15; 2024") is read, with a lower quality. On the development data, 64 dates on degraded scans
 # that were missing or wrong are now right.
-EXTRACTOR_VERSION = "rules-1.19.0"
+# 1.20.0: review hints for scans with misread letters (docs/evaluation/misread-words.md): a word
+# in a name, a company or a subject that the OCR's dictionary only knows with a letter read
+# differently; an amount with a digit-like letter right behind it ("139 0S7,40" read as 139);
+# a number that ends in a digit-like letter ("REF1200O"); and the hint on an empty
+# optional field also for a damaged year ("2O24"), a damaged subject label ("Subjcct:") and a
+# damaged IBAN ("5E80 9528 ..."). Values and confidences are 1.19.0's.
+EXTRACTOR_VERSION = "rules-1.20.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -516,6 +522,20 @@ SECOND_READING_KINDS = {"name"}
 # fits behind none of the numbers that were read right (docs/evaluation/README.md).
 NUMBER_CUT_OFF = "number_cut_off"
 _MORE_DIGITS = re.compile(r"[.:,]\d|[ \t]{1,2}\d{1,6}(?:-\d+)?(?![\d.,/:]\d)(?!\w)")
+# A digit misread as a letter stops an amount early: "SEK 139 0S7,40" is read as 139, "1l4174.38"
+# as 1. Behind the amount comes a run of digits and digit-like letters with at least one of each.
+_MORE_MISREAD_DIGITS = re.compile(
+    r"[ \t]?[.,]?(?=[\dOoIlSB]*[OoIlSB])(?=[\dOoIlSB.,]*\d)[\dOoIlSB][\dOoIlSB.,]*(?![^\W\d_])")
+# A word in a name, a company or a subject that the OCR's dictionary knows only with a letter
+# read differently: "Lakeside County Adrninistrative Board" (ml/extraction/spelling.py).
+WORD_MISREAD = "word_misread"
+WORD_MISREAD_KINDS = {"name", "org", "text"}
+# A letter that looks like a digit at the end of a long run of digits: "REF1200O", "INV-2024-3668l".
+# Between two digits ("INV5S8636856") the validation rules already warn (number_characters), so
+# that isn't repeated here. On the training splits' real invoice and contract numbers it is behind
+# none of the 753 that were read right.
+DIGIT_MISREAD = "digit_misread"
+_LETTER_ENDS_DIGITS = re.compile(r"(?<=\d{3})[OoSlI]$")
 _SUBTOTAL_RE = re.compile(rf"\bsub[ _-]?total\s*[:.]?\s*(?P<v>{p.MONEY_PATTERN})", re.IGNORECASE)
 _CODE = r"\b(?:SEK|EUR|USD|GBP|NOK|DKK|CHF)\b"
 _SYMBOL = r"€|\$|£"
@@ -765,6 +785,15 @@ class RuleBasedExtractor:
             if (fdef.kind == "reference" and e.value and e.page_number and e.span_end is not None
                     and _MORE_DIGITS.match(pages[e.page_number - 1], e.span_end)):
                 e.review_hints = (*e.review_hints, NUMBER_CUT_OFF)
+            if (fdef.kind == "money" and e.value and e.page_number and e.span_end is not None
+                    and NUMBER_CUT_OFF not in e.review_hints
+                    and _MORE_MISREAD_DIGITS.match(pages[e.page_number - 1], e.span_end)):
+                e.review_hints = (*e.review_hints, NUMBER_CUT_OFF)
+            if (fdef.kind == "reference" and e.value
+                    and _LETTER_ENDS_DIGITS.search(e.raw_value or e.value)):
+                e.review_hints = (*e.review_hints, DIGIT_MISREAD)
+            if fdef.kind in WORD_MISREAD_KINDS and e.value and spelling.misread_word(e.value):
+                e.review_hints = (*e.review_hints, WORD_MISREAD)
         if page_words:
             kinds = {f.name: f.kind for f in FIELDS.get(doc_type, ())}
             for e in results.values():

@@ -84,6 +84,10 @@ packages = [
   "workers", "workers.ocr", "workers.inference", "workers.maintenance", "workers.backup",
 ]
 
+[tool.setuptools.package-data]
+# The OCR's word list for the misread-word hint (rules-1.20.0) and its licence notice.
+"ml.extraction" = ["dictionary/words.txt.gz", "dictionary/NOTICE"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # The failure tests kill services: only `make failure-test` runs them, on a stack of their own.

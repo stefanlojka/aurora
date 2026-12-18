@@ -10,7 +10,8 @@ docs/evaluation/README.md, "Warn about likely misses".
 
 `find_damaged` does the same where the scan damaged the label or the value, so that no rule could
 read them: "Payment. due: 2026-05-03", "Due date: June 14. 2026", "Our refcrence: REF/2026/0712"
-(docs/evaluation/README.md, "rules-1.12.0").
+(docs/evaluation/README.md, "rules-1.12.0"); since rules-1.20.0 also "June 10, 2O23",
+"Subjcct: Change of address" and "IBAN: 5E80 9528 1899 ..." (docs/evaluation/misread-words.md).
 """
 
 from __future__ import annotations
@@ -93,6 +94,8 @@ _DAMAGED_LABELS = {
     "contract_value": ("contract value", "total contract value", "contract price", "contract amount",
                        "grand total", "total consideration", "total value", "agreement value"),
     "reference_number": ("our reference", "reference", "reference number"),
+    "subject": ("subject",),
+    "iban": ("iban",),
 }
 DAMAGED_FIELDS = frozenset(_DAMAGED_LABELS)
 # What text recognition makes of a letter. Any other letter means another word: "and date" isn't
@@ -104,7 +107,7 @@ _MISREAD = {
 }
 _DIGIT = r"[\dOoIlSB]"
 _GAP = r"(?:[ \t]{0,2}[.,:;/\-'’][ \t]{0,2}|[ \t])"
-_YEAR = r"(?:19|20)\d{2}"
+_YEAR = r"(?:[1l]9|2[0Oo])[\dOoIlSB]{2}"
 _WORD = r"[^\W\d_]{3,9}"
 # "20.06 2026", "2025-03-3O", "14 June. 2026", "Apni 8, 2023"
 _DAMAGED_DATE = re.compile(
@@ -114,8 +117,15 @@ _DAMAGED_DATE = re.compile(
 _DAMAGED_REFERENCE = re.compile(
     r"[A-Z]{2,5}(?:[ \t]{0,2}[/\-.,][ \t]{0,2}|[ \t])?\d[\dA-Z/\-. ]{3,}")
 _REFERENCE = re.compile(r"\b(?=[A-Z0-9/\-]*\d)[A-Z]{2,5}[/\-]?[A-Z0-9][A-Z0-9/\-]{3,}")
+# "5E80 9528 1899 9798", "SEB2 3855 0487 1324 94183193"
+_DAMAGED_IBAN = re.compile(r"[A-Z5][A-Z0-9][\dOoIlSB]{2}(?:[ \t]?[\dA-Z]{4}){3,7}")
+# A subject is any words: the label is what was damaged.
+_SUBJECT = re.compile(r"[^\W\d_][^\n]{2,}")
 _DAMAGED_VALUES = {"due_date": _DAMAGED_DATE, "end_date": _DAMAGED_DATE,
-                   "reference_number": _DAMAGED_REFERENCE}
+                   "reference_number": _DAMAGED_REFERENCE, "iban": _DAMAGED_IBAN, "subject": _SUBJECT}
+# Labels only with a colon or the like behind them: "subject to the terms" and "quoting the
+# reference above" aren't labels.
+_PUNCTUATED = frozenset({"reference_number", "subject"})
 _BEHIND_LABEL = re.compile(r"[ \t:;.,!'’|_\-]{0,5}")
 
 
@@ -146,13 +156,14 @@ def find_damaged(name: str, pages: Sequence[str],
 def _value_behind(name: str, label: str, text: str, m: re.Match[str]) -> re.Match[str] | None:
     behind = _BEHIND_LABEL.match(text, m.end())
     assert behind is not None  # it can match nothing at all
-    # "quoting the reference above" isn't a label.
-    if name == "reference_number" and not re.search(r"[:;.,!]", behind[0]):
+    if name in _PUNCTUATED and not re.search(r"[:;.,!]", behind[0]):
         return None
     if name in _DAMAGED_VALUES and (value := _DAMAGED_VALUES[name].match(text, behind.end())):
         return value
     if label == "until" or " ".join(m[0].lower().split()) == label:
         return None  # nothing is damaged: find_label has looked already
+    if name not in _VALUES and name != "reference_number":
+        return None  # a subject or an IBAN is only one with the value right behind its label
     value = (_REFERENCE if name == "reference_number" else _VALUES[name]).search(
         text, m.end(), m.end() + MAX_DISTANCE)
     return value if value and not _BLANK_LINE.search(text, m.end(), value.start()) else None

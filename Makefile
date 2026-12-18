@@ -101,7 +101,7 @@ samples: ## Regenerate the deterministic sample documents in samples/
 	$(PY) scripts/generate_samples.py
 
 train: ## Train + evaluate the release model configuration (synthetic data only) into artifacts/models
-	$(PY) -m ml.training.train_classifier --version 1.1.17 --template-set v2 --out artifacts/models
+	$(PY) -m ml.training.train_classifier --version 1.1.18 --template-set v2 --out artifacts/models
 
 train-external: ## Train + evaluate model 1.2.1 on synthetic data plus CUAD's and FATURA's training splits; run fetch-data and external-ocr first
 	$(PY) -m ml.training.train_classifier --version 1.2.1 --template-set v2 --external cuad,fatura --out artifacts/models
@@ -126,6 +126,12 @@ external-ocr: ## Read FATURA's test images and training sample with the producti
 	$(COMPOSE) build worker-ocr
 	$(OCR_RUN) \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py fatura --split test --split train
+
+word-list: ## Rebuild ml/extraction/dictionary/words.txt.gz from the OCR's pinned English and Swedish dictionaries (worker-ocr image)
+	$(COMPOSE) build worker-ocr
+	docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges:true \
+		-v "$(CURDIR)/scripts:/src/scripts:ro" -v "$(CURDIR)/ml/extraction/dictionary:/out" -w /src \
+		--entrypoint python aurora/worker-ocr:local -I scripts/build_word_list.py --out /out/words.txt.gz
 
 external-vrdu-ocr: ## Read VRDU's development and test documents with the production OCR (worker-ocr image); run fetch-data first
 	$(COMPOSE) build worker-ocr
@@ -158,11 +164,11 @@ external-vrdu-reserve-eval: ## Measure 1.1.15 and 1.2.1's type on VRDU's reserve
 	$(PY) scripts/evaluate_vrdu.py --report external-vrdu-reserve
 
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
-	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.17 docs/evaluation/document-classifier-1.1.17.json
-	$(PY) scripts/measure_reviews.py artifacts/models/document-classifier/1.1.17 --check
+	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.18 docs/evaluation/document-classifier-1.1.18.json
+	$(PY) scripts/measure_reviews.py artifacts/models/document-classifier/1.1.18 --check
 
-review-load: ## Measure which documents are flagged for review and why, and rewrite docs/evaluation/review-load-1.1.17.*; run train first
-	$(PY) scripts/measure_reviews.py artifacts/models/document-classifier/1.1.17
+review-load: ## Measure which documents are flagged for review and why, and rewrite docs/evaluation/review-load-1.1.18.*; run train first
+	$(PY) scripts/measure_reviews.py artifacts/models/document-classifier/1.1.18
 
 model-release: ## Build the release archive of the third-party-trained package into artifacts/releases (after evaluation-check-external)
 	$(PY) scripts/build_model_release.py artifacts/models/document-classifier/1.2.1
@@ -173,4 +179,4 @@ fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/mode
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr external-vrdu-ocr external-forms external-eval external-vrdu-eval external-vrdu-reserve-ocr external-vrdu-reserve-eval
+.PHONY: help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms external-eval external-vrdu-eval external-vrdu-reserve-ocr external-vrdu-reserve-eval

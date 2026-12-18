@@ -1,0 +1,12 @@
+words.txt.gz is derived from the English and Swedish language data of Tesseract
+(tessdata_fast, https://github.com/tesseract-ocr/tessdata_fast), as packaged by Debian
+(tesseract-ocr-eng and tesseract-ocr-swe 1:4.1.0-2).
+
+Copyright 1988-1995 Hewlett Packard Company
+Copyright 2006-2022 Google Inc.
+
+Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0
+
+Changes: the dictionaries' words were unpacked with Tesseract's own tools, words containing
+anything but letters were dropped, and the rest were case-folded, sorted and gzipped
+(scripts/build_word_list.py).
