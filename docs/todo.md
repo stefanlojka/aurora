@@ -76,7 +76,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
       - [x] Gate every model trained on third-party data on the external sources it wasn't trained on (`unseen_source_gates`: no auto-accepted wrong type). 1.2.1 fails it on both form sets.
       - [x] The registry re-checks a package's recorded gate results against the current `quality_gates.json` before promotion and rollback (2026-12-11, [ADR 0006](adr/0006-model-registry-and-reproducible-evaluation.md)). A gate with no recorded result fails. The pretrained 1.2.1 still registers, but can't be promoted: it has no results for the unseen-source and layout gates. Refusals are audited with the gates file's SHA-256.
       - [x] **Extractor `rules-1.4.0` released as model 1.1.2** (2026-12-11; [evaluation README](evaluation/README.md#rules-140-us-forms-model-112)): US names and dates from the forms' training splits; a document's own date order, with `date_order_unknown` when it shows none; names that stop at form words; review hints `name_implausible` and `name_role_unclear`. On the 900 test forms, measured once: names and dates wrong and unflagged 274 (of 700, `rules-1.3.0`) → 3; 67 values correct. The synthetic test split was measured twice (disclosed).
-      - [ ] The US rules barely transfer to unseen layouts: on the validation families only physician names are found (16 of 120), on the test forms 67 of 2,100 scored values. A layout-aware or learned extractor would be the next step ([ADR 0005](adr/0005-classification-and-extraction-baselines.md)).
+      - [ ] The US rules barely transfer to unseen layouts: on the validation families only physician names are found (16 of 120), on the test forms 67 of 2,100 scored values. A layout-aware or learned extractor would be the next step ([ADR 0005](adr/0005-classification-and-extraction-baselines.md)); the plan is under [Not built](#not-built).
       - [x] **OCR reads English and Swedish, extractor `rules-1.5.0` released as model 1.1.3** (2026-12-11; [ADR 0004](adr/0004-ocr-engine.md), [evaluation README](evaluation/README.md#rules-150-english-and-swedish-ocr-model-113)). On the training forms, names wrong only in a diacritic 93 → 72 and other unflagged wrong names 28 → 5; correct names 747 → 910. The test splits, read again and measured once: FATURA's wrong unflagged totals 0 → 12 and invoice numbers 9 → 17; the US test forms' physician names 46 → 50 correct.
       - [ ] Diacritics still lost: mostly a capital `Ö` read as `O` (72 names on the training forms, unflagged). And the Swedish model misreads some English invoice numbers (`/` as `I`). A better OCR model or engine would be needed.
       - [x] Dates in separate boxes on CMS-484, CMS-847, VA 21-2680, CMS-40B and SBA-5C are read since `rules-1.9.0` (2026-12-14). W-7's applicant name was tried and left out ([result](evaluation/date-formats.md#result-2026-12-14-2)).
@@ -236,7 +236,22 @@ Details in the [threat model](security/threat-model.md).
 ## Not built
 
 - [ ] Semantic search and RAG (a stretch goal in the spec; [ADR 0010](adr/README.md#index) is therefore not written).
-- [ ] Layout-aware extraction models, DVC.
+- [ ] DVC.
+- [ ] **Layout-aware extraction** (discussed 2026-12-18, nothing built). It would address the US rules on unseen layouts (above), in two steps:
+  1. **A light learned extractor with scikit-learn.**
+     - Each OCR word gets features: its text pattern, its position on the page, and the nearest label word with its direction and distance (for example "right of `Invoice no.`").
+     - A gradient-boosted classifier picks the value for each field.
+     - It needs no new runtime dependency and keeps the worker image small. It should generalize better than hand-written rules, but less than a pretrained model.
+     - Estimate: about a day.
+  2. **[LiLT](https://huggingface.co/docs/transformers/model_doc/lilt) (MIT licence), only if step 1 fails its criterion.**
+     - A pretrained layout transformer that reads words with their boxes. With a multilingual text backbone it can handle Swedish.
+     - It brings PyTorch into the inference worker image.
+     - Estimate: 1½–3 days, or about a day to a documented negative result. Training time is the unknown, so time one training epoch on the M1 Pro first.
+  - **Shared first step: labels for the words.** The training data gives the values (synthetic documents, the forms' training splits, FATURA and VRDU training), not which OCR words hold them. Matching values to words with their boxes is about 3–5 hours, and step 2 reuses it.
+  - **Rules for both steps:** write the plan and criterion before training, and measure the test splits once ([ADR 0011](adr/0011-external-data-sources.md)).
+  - **Looked at and not chosen:**
+    - LayoutLMv3 and LayoutXLM: their licences don't allow commercial use.
+    - Docling: it is a document converter for search and language models. Its field extraction is a beta API that runs vision-language models, so it falls under the hold on language models.
 - [ ] **Let operators connect their own language model** ([plan](architecture/connected-model.md), 2026-12-14), off by default. It suggests values for missing fields, and a reviewer decides. At most 50 of the 87 missing values on the synthetic validation documents can be suggested. On hold (decided 2026-12-14); nothing is built.
 - [ ] Week 8 items from the [roadmap](07-roadmap.md): the [case study](case-study.md) is finished, its figures checked (2026-12-17); the demo video isn't made.
 
