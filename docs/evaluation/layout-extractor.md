@@ -105,3 +105,48 @@ Written after step 1 stopped, before any LiLT code, download or training run. Th
 **If it passes,** it isn't released yet: that needs a decision first. PyTorch and the model would add about 1 GB to the inference worker image, which today has no PyTorch. The image size and the time per page on the CPU are measured and reported for that decision, and an ADR records it. The test forms are measured once only after a release.
 
 **Where it runs.** Development uses its own git-ignored environment (`.venv-layout`), so the project's dependencies and lock files don't change.
+
+## Step 2, development (2026-12-18): the time limit
+
+One fold was timed before any training run finished, so no held-out prediction exists and nothing was scored.
+
+- **The data:** the first fold trains on 3,920 pages, which make 6,705 chunks of 512 tokens, or 3,356 steps over 4 epochs.
+- **The pace on this Mac (M1 Pro, 16 GB, PyTorch 2.16 on the GPU):**
+  - 4.2 seconds per step with nothing else running, so about 1 hour per epoch and 4 hours per fold.
+  - 43.7 seconds per step with the Docker VM running, which takes 8 GB; the Mac then swaps.
+- **The plan's limit is 2 hours per fold,** so the run stopped, as pre-registered.
+
+**Amended the same day, before any result** (decided by the product owner): training runs in half precision on the GPU (automatic mixed precision, with loss scaling). Nothing else changes: the model, data, labels, learning rate, epochs, folds, gate and criterion are as planned.
+
+- **Why this is fair:** only the pace had been measured; no held-out prediction existed.
+- **The pace:** 1.4 seconds per step, so about 80 minutes for the largest fold, under the 2-hour limit. The Docker VM is stopped while training runs.
+- **Second change, also before any result** (decided by the product owner): about 62% of the training pages hold no field, and they made a full run about 7 hours. Training now keeps every page with a field and a fixed 20% sample of the others (seed 42), so a run takes about 3¾ hours. The held-out documents are still read in full, every page.
+  - **The risk:** the model sees fewer pages without a field, so it may find values on such pages more readily. Leaving them out completely was rejected for that reason.
+  - **No result was seen:** the full run was stopped after about 10 minutes of its first fold, before any prediction.
+
+## Step 2, development (2026-12-18): stopped before the check
+
+The five folds ran with the amendments above: 54, 44, 44, 45 and 47 minutes, 1.5 to 1.8 seconds per step. Every number below comes from the two families each fold held out. The validation families weren't read.
+
+**LiLT alone, on the 1,840 scored values:**
+
+| Threshold | Right | Wrong |
+|---|---|---|
+| 0.5 | 367 | 235 |
+| 0.7 | 299 | 196 |
+| 0.8 | 255 | 148 |
+| 0.9 | 212 | 106 |
+| 0.95 | 171 | 38 |
+| 0.98 | 123 | 8 |
+| 0.99 | 60 | 3 |
+
+The gate needs 368 right and at most 18 wrong at one threshold. No threshold meets both: where it is safe enough (0.98), it gets 7% right; where it gets close to 20% (0.5), 13% are wrong. The gate isn't met, so the check isn't run, and the validation families stay unused.
+
+- **It's safer than step 1, but finds too little.** It proposes a value for only 621 of the 1,840, and for none of the 640 fields a document leaves empty. Step 1's best model had 387 wrong at 0.98; LiLT has 8.
+- **By field:** applicant names do best (62 right and none wrong at 0.98, 179 right and 25 wrong at 0.5). Issue dates fail completely: none of 400 right, and all 42 it proposes are wrong. Of those, 40 are OF-178's, the same wrong place on every copy, as in step 1.
+- **Families where it finds nothing right at 0.98:** DOL WHD FMLA, Education, OPM retirement and VA VBA, 1,080 of the 1,840 values.
+- **The 8 wrong at 0.98:** 4 patient names on VA-21-2680 and 4 physician names on CMS-847 and OF-178, each with a score of 0.98 to 0.99.
+- **Criterion 3, as a fallback behind the rules:** at 0.98 it adds 11 right and none wrong (at 0.9: 21 right, 7 wrong). The rules alone get 1,570 of the 1,840 right on these forms, so there is little left for a fallback here; the validation families are where the rules find almost nothing.
+- **The likely reason is the same as in step 1.** Pretraining helps it stay silent when unsure, but 10 families are still too few to learn which label holds which field on a new form.
+
+**Conclusion.** Nothing is released. The training and scoring scripts and `.venv-layout` aren't committed, and the 4 hours of training ran on this Mac only. Both steps point at the data rather than the model: a next attempt would need more form families with labelled values.

@@ -240,13 +240,13 @@ Details in the [threat model](security/threat-model.md).
 
 - [ ] Semantic search and RAG (a stretch goal in the spec; [ADR 0010](adr/README.md#index) is therefore not written).
 - [ ] DVC.
-- [ ] **Layout-aware extraction** (discussed 2026-12-18). It would address the US rules on unseen layouts (above), in two steps:
+- [x] **Layout-aware extraction** (discussed and tried 2026-12-18, both steps stopped in development). It would address the US rules on unseen layouts (above), in two steps:
   1. [x] **A light learned extractor with scikit-learn: tried and stopped in development (2026-12-18)** ([result](evaluation/layout-extractor.md#development-2026-12-18-stopped-before-the-check)). On forms it hadn't seen, its wrong values outnumbered the right ones at every threshold, and were just as confident. The validation families weren't used. What was planned:
      - Each OCR word gets features: its text pattern, its position on the page, and the nearest label word with its direction and distance (for example "right of `Invoice no.`").
      - A gradient-boosted classifier picks the value for each field.
      - It needs no new runtime dependency and keeps the worker image small. It should generalize better than hand-written rules, but less than a pretrained model.
      - Estimate: about a day.
-  2. [ ] **[LiLT](https://huggingface.co/docs/transformers/model_doc/lilt) (MIT licence)**, next, because step 1 failed.
+  2. [x] **[LiLT](https://huggingface.co/docs/transformers/model_doc/lilt) (MIT licence): tried and stopped in development (2026-12-18)** ([result](evaluation/layout-extractor.md#step-2-development-2026-12-18-stopped-before-the-check)). On forms it hadn't seen it was safe but found too little: 123 of 1,840 values right and 8 wrong at the safe threshold, against 368 needed. The validation families weren't used. What was planned:
      - A pretrained layout transformer that reads words with their boxes. With a multilingual text backbone it can handle Swedish.
      - It brings PyTorch into the inference worker image.
      - Estimate: 1½–3 days, or about a day to a documented negative result. Training time is the unknown, so time one training epoch on the M1 Pro first.
