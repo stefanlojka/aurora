@@ -189,3 +189,60 @@ Written after step 2 stopped, before any of the new forms was filled, read or tr
 - Dates are written as each form asks: YYYYMMDD on DD 689, DD 2293 and DD 2642, YYMMDD on DD 2697, mm/dd/yyyy elsewhere. Names are written "Last, First" where the label asks for it.
 - Values left out, each with its reason: DD 689's medical officer only signs, so it has no physician's name; neither DoD medical form gives a period of incapacity; court case numbers are docket numbers, not application numbers.
 - CG-719B's boxes named for the e-mail address and the alternate phone number sit under each other's labels, so each value goes in the box under its label.
+
+## Step 3a: the light extractor with the new forms (plan pre-registered 2026-12-18)
+
+Added after the new forms were filled, before any of them was read with the OCR or trained on. It asks step 3's question of step 1's model, which trains in minutes on the CPU and would add no runtime dependency, before LiLT is trained again.
+
+- *Model:* step 1's best design, unchanged: gradient boosting with the kinds of label word, the same features and settings.
+- *Folds:* step 1's 10, each leaving one original family out. The 11 new forms are in every fold's training data. The scored values are the same 1,840, the fallback alone.
+- *Not used:* VRDU's registration forms. Their fields aren't AURORA's, and this model only chooses among the dates and names of AURORA's fields. Dates written YYYYMMDD or YYMMDD aren't read by the date parser, so they aren't candidates.
+- *Gate:* LiLT's. At one threshold, at least 368 of the 1,840 values right and at most 18 wrong. Criterion 3 is unchanged.
+
+If the gate is met, LiLT's step 3 still runs in development, and the product owner chooses which of the two goes to the single check on the validation families. If it isn't, the result is recorded here and LiLT's step 3 follows as planned.
+
+## Step 3a, development (2026-12-18): stopped before the check
+
+The 11 new forms were read with word boxes in the worker image (440 documents, 1,040 pages, none failed). Step 1's script was first run again unchanged, and it gave step 1's numbers exactly. Then the same model was trained with the new forms in every fold. The fallback alone, on the 1,840 scored values:
+
+| Score ≥ | Step 1: right / wrong | With the new forms: right / wrong |
+|---|---|---|
+| 0.5 | 346 / 556 | 346 / 482 |
+| 0.7 | 334 / 507 | 260 / 390 |
+| 0.9 | 287 / 453 | 217 / 309 |
+| 0.95 | 263 / 409 | 187 / 255 |
+| 0.98 | 190 / 387 | 178 / 247 |
+| 0.99 | 183 / 301 | 152 / 164 |
+
+- **The gate isn't met.** At no threshold are there at least 368 right and at most 18 wrong. The best is far from it.
+- **The new forms take away wrong values, but not the systematic ones.** At 0.98, the wrong values fall from 387 to 247: on the OPM retirement forms from 50 to 0, SBA from 41 to 0, Education from 13 to 0, and the DOL FMLA certifications from 276 to 237. But 237 of the 247 are still on the three DOL FMLA certifications: the same wrong patient name, physician name or issue date on every copy of a form.
+- **The right values move between fields.** At 0.98, application dates go from 32 to 70 and physician names from 0 to 34, while applicant names fall from 115 to 32.
+- **Where the rules are empty on the training forms**, the fallback adds 15 right and 6 wrong values at 0.9 (step 1: 34 right, 40 wrong).
+- **Candidates:** the new forms' names are candidates on 32 to 40 of their 40 copies. Their YYYYMMDD and YYMMDD dates are never candidates, as planned.
+
+**Conclusion.** Six more families make this model's errors fewer but not rare, so the check on the validation families wasn't run, and they stay unused. Nothing is released. LiLT's step 3 follows as planned. Its training data is prepared: 858 of the 920 values on the new forms were found in their OCR text and tagged, and VRDU's 300 registration forms add 607 pages.
+
+## Step 3b: one LiLT fold first (amendment, pre-registered 2026-12-18)
+
+Added after step 3a's result and before any LiLT training with the new data. Step 3a found that the new forms take away the light model's wrong values without adding right ones, and LiLT's problem in step 2 was the right values: 123 at 0.98, where the gate needs 368. So one fold runs first, and the other four run only if it shows the new data helps LiLT find values.
+
+- *The fold:* fold 1, which holds out DOL WHD FMLA and Education (440 of the 1,840 scored values). In step 2 it was LiLT's weakest: 0 right and 0 wrong at 0.98, 14 right and 7 wrong at 0.9. It was chosen from step 2's results per fold, which are development results; the validation families stay unread.
+- *Settings:* step 3's, unchanged.
+- *Continue to the other four folds only if:* at one threshold, fold 1 gets at least 44 of its 440 values right (10%) with at most 4 wrong (1%). That is half the gate's share of right values and its full share of wrong ones. A fold that misses it would leave the other four folds needing more than step 2 gave them in all.
+- *If it doesn't:* step 3 stops, the result is recorded here, and the other folds aren't run.
+
+## Step 3b, development (2026-12-18): stopped after one fold
+
+Fold 1 trained on 2,913 pages, 1,340 of them new (the 20% sample of pages without a field applies to the new pages too), in 79 minutes at about 2 seconds per step. It was scored on its 440 values.
+
+| Threshold | Step 2: right / wrong | Step 3: right / wrong |
+|---|---|---|
+| 0.5 | 75 / 69 | 37 / 40 |
+| 0.9 | 14 / 7 | 33 / 3 |
+| 0.98 | 0 / 0 | 33 / 3 |
+
+- **The rule isn't met.** The best is 33 right and 3 wrong (from 0.9 to 0.99), where at least 44 right with at most 4 wrong was needed.
+- **The new data helped, on one form.** All 33 right values are applicant names on Education's ED-TPD, up from 10 at 0.9, with 3 wrong instead of 5. On the three DOL certifications (360 of the fold's 440 values) LiLT proposes nothing at 0.9: no patient names, physician names or issue dates.
+- **As a fallback behind the rules** it adds nothing on this fold; the rules get 377 of the 440 right.
+
+**Conclusion.** Step 3 stops here, as pre-registered: the other four folds aren't run, the validation families stay unused, and nothing is released. With the light model (step 3a) and LiLT, more form families made the models more careful and a little better on forms like those they gained, but not able to find the medical fields on a form family they haven't seen. `.venv-layout` and the scripts stay out of git.

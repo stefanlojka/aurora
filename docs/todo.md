@@ -240,7 +240,7 @@ Details in the [threat model](security/threat-model.md).
 
 - [ ] Semantic search and RAG (a stretch goal in the spec; [ADR 0010](adr/README.md#index) is therefore not written).
 - [ ] DVC.
-- [ ] **Layout-aware extraction** (discussed and tried 2026-12-18; steps 1 and 2 stopped in development, step 3 planned). It would address the US rules on unseen layouts (above), in steps:
+- [ ] **Layout-aware extraction** (discussed and tried 2026-12-18; steps 1 to 3 stopped in development). It would address the US rules on unseen layouts (above), in steps:
   1. [x] **A light learned extractor with scikit-learn: tried and stopped in development (2026-12-18)** ([result](evaluation/layout-extractor.md#development-2026-12-18-stopped-before-the-check)). On forms it hadn't seen, its wrong values outnumbered the right ones at every threshold, and were just as confident. The validation families weren't used. What was planned:
      - Each OCR word gets features: its text pattern, its position on the page, and the nearest label word with its direction and distance (for example "right of `Invoice no.`").
      - A gradient-boosted classifier picks the value for each field.
@@ -250,7 +250,7 @@ Details in the [threat model](security/threat-model.md).
      - A pretrained layout transformer that reads words with their boxes. With a multilingual text backbone it can handle Swedish.
      - It brings PyTorch into the inference worker image.
      - Estimate: 1½–3 days, or about a day to a documented negative result. Training time is the unknown, so time one training epoch on the M1 Pro first.
-  3. [ ] **More form families for LiLT** (planned 2026-12-18, [plan](evaluation/layout-extractor.md#step-3-more-form-families-for-lilt-plan-pre-registered-2026-12-18)). Both steps stopped because 10 families are too few. Adds 11 public-domain US forms in 6 new families and 300 of VRDU's registration forms as training data only; the gate is step 2's.
+  3. [x] **More form families for both models: tried and stopped in development (2026-12-18)** ([plan](evaluation/layout-extractor.md#step-3-more-form-families-for-lilt-plan-pre-registered-2026-12-18), [light model](evaluation/layout-extractor.md#step-3a-development-2026-12-18-stopped-before-the-check), [LiLT](evaluation/layout-extractor.md#step-3b-development-2026-12-18-stopped-after-one-fold)). 11 public-domain US forms in 6 new families and 300 of VRDU's registration forms were added as training data. The light model's wrong values fell from 387 to 247 at 0.98, still far from the gate. LiLT ran one fold first: 33 right and 3 wrong of 440 values, against 44 and 4 needed to go on, all on one form, and nothing on the DOL certifications. The validation families weren't used. A next attempt would need far more form families with labelled values, or a different approach.
   - **Shared first step: labels for the words.** The training data gives the values (synthetic documents, the forms' training splits, FATURA and VRDU training), not which OCR words hold them. Matching values to words with their boxes is about 3–5 hours, and step 2 reuses it.
   - **Rules for both steps:** write the plan and criterion before training, and measure the test splits once ([ADR 0011](adr/0011-external-data-sources.md)).
   - **Looked at and not chosen:**
