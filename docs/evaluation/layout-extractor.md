@@ -150,3 +150,36 @@ The gate needs 368 right and at most 18 wrong at one threshold. No threshold mee
 - **The likely reason is the same as in step 1.** Pretraining helps it stay silent when unsure, but 10 families are still too few to learn which label holds which field on a new form.
 
 **Conclusion.** Nothing is released. The training and scoring scripts and `.venv-layout` aren't committed, and the 4 hours of training ran on this Mac only. Both steps point at the data rather than the model: a next attempt would need more form families with labelled values.
+
+## Step 3: more form families for LiLT (plan pre-registered 2026-12-18)
+
+Written after step 2 stopped, before any of the new forms was filled, read or trained on. The validation families are still unused.
+
+**Why.** Both steps stopped for the same reason: 10 families are too few to learn which label holds which field on a form not seen before. Step 3 changes only the data. The model, labels, settings and gate are step 2's (with its amendments), so the result answers one question: do more families help?
+
+**New training data.** None of it is scored in development, and none of it goes into the document classifier's training data or a model release.
+
+- *Blank US federal forms, filled with synthetic values* the way the existing forms are (`ml/datasets/forms.py`: 40 copies each, values the extractor must not take included). All are from agencies in no other split, and their text has no copyright, licence or trademark notice (checked 2026-12-18; the word "license" appears only in questions about professional and driver's licences). Downloaded by hand in Chrome on 2026-12-18 and pinned by SHA-256 before use. Six families, 11 forms:
+
+  | Family | Forms | Type |
+  |---|---|---|
+  | US Courts, district | AO 239, AO 240, CJA 23 | Application |
+  | US Courts, bankruptcy | Official Forms 103A, 103B | Application |
+  | DoD, medical | DD 689 (sick slip), DD 2697 (medical assessment) | Medical certificate |
+  | DoD, claims | DD 2293, DD 2642 | Application |
+  | Peace Corps | Medical officer application | Application |
+  | Coast Guard | CG-719B | Application |
+
+  - Fields are filled where the form has an unambiguous place for them, as before. A field a form lacks is left out.
+  - Looked at and not used: DD 2808, DD 2656 and DD 2860 (their fields exist only in an XFA layer that pdfium can't read); RRB SI-7 (no form fields); the Coast Guard's CG-719K (now only an online application); a Peace Corps reimbursement form made for a private insurer.
+- *VRDU's registration forms* (CC BY 4.0, already in the pinned archive): real filings under the Foreign Agents Registration Act in 3 layouts, with values labelled by people. A fixed sample of 300 (100 per layout, seed 42), read with VRDU's own OCR and word boxes. Their six fields are trained as tags of their own and never scored. They contain real people's names from public filings, so they stay git-ignored, and nothing from them is committed or quoted (decided by the product owner).
+
+**Development.** The same 5 folds of the 10 original families, holding out the same pairs. The new families are in the training data of every fold. So the scored values are the same 1,840 as in step 2, and the numbers compare directly.
+
+- *Reading:* the new forms are read with word boxes in the worker image, as the training forms were. This needs the Docker VM, which is stopped while training runs.
+- *Training:* as in step 2: half precision, every page with a field plus a fixed 20% of the others (seed 42), 4 epochs, learning rate 5e-5, batch 8. The time limit is 3 hours per fold, since there is more data.
+- *Gate to the check:* unchanged. At one threshold chosen on these predictions, LiLT alone gets at least 368 of the 1,840 values right and at most 18 wrong. Criterion 3 is also unchanged.
+
+**The check, once,** as planned in step 2: the validation families, against step 1's criterion with `rules-1.20.0`. If the gate isn't met, the check isn't run, and the validation families stay unused.
+
+**Affected files:** a module and script for the new forms next to `ml/datasets/forms.py` (fill code and pins), `ml/datasets/sources.py` (the registration forms), [ADR 0011](../adr/0011-external-data-sources.md), this document and the todo. The training and scoring scripts stay outside the repository, as in step 2.
