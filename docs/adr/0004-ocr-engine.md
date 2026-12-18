@@ -1,6 +1,6 @@
 # ADR 0004: Text layer first, Tesseract as the OCR engine
 
-- **Status:** accepted (2026-12-09); revised the same day after the first OCR measurement, which found two defects in the original image handling (see Evidence); revised on 2026-12-11 to read English and Swedish, on 2026-12-13 to turn pages scanned upside down or sideways, and on 2026-12-16 to filter noisy pages. The comparison with PaddleOCR asked for in the specification **has not been run**.
+- **Status:** accepted (2026-12-09); revised the same day after the first OCR measurement, which found two defects in the original image handling (see Evidence); revised on 2026-12-11 to read English and Swedish, on 2026-12-13 to turn pages scanned upside down or sideways, and on 2026-12-16 to filter noisy pages. The comparison with PaddleOCR asked for in the specification was started on 2026-12-17 and **stopped on 2026-12-18 before any accuracy was measured**: Tesseract stays ([reasons](../evaluation/ocr-engines.md#stopped-2026-12-18-tesseract-stays)).
 
 ## Context
 
@@ -19,7 +19,7 @@ Inputs are born-digital PDFs (with an embedded text layer), scanned PDFs and ima
 
 | Option | Why not (now) |
 |---|---|
-| PaddleOCR | Often more accurate on complex layouts. But it needs PaddlePaddle (a large dependency and image), and its CPU latency is higher. **No measured comparison was made** on these documents. |
+| PaddleOCR | Often more accurate on complex layouts. But it needs PaddlePaddle (a large dependency and image) and has no wheel for Linux on ARM. On an Apple M1 Pro it took 48 seconds per page on one core and 3 to 4 GB of memory (2026-12-18). Its accuracy on these documents **was not measured**: the [comparison](../evaluation/ocr-engines.md) was stopped first. |
 | docTR, EasyOCR (PyTorch) | Same trade-off: a heavy runtime for an unmeasured gain |
 | Cloud OCR (Textract, Azure Document Intelligence) | Sends personal and medical documents to a third party; excluded by the self-hosting stance ([ADR 0009](0009-self-hosted-inference.md)) |
 | Always OCR (ignore text layers) | Slower and strictly less accurate for born-digital PDFs |
@@ -90,6 +90,6 @@ Inputs are born-digital PDFs (with an embedded text layer), scanned PDFs and ima
 
 - Born-digital documents, most of the demo, have essentially perfect text. Scans depend on Tesseract; the Evidence section says what was measured. Low OCR confidence lowers field confidence, and invalid values fail validation, so words that are recognized wrongly tend to reach review. Text that Tesseract does not recognize at all, and dropped diacritics, do not lower the confidence. A warning for skipped text was measured and not built (see Evidence).
 - **Not measured:**
-  - A Tesseract-versus-PaddleOCR comparison. The harness takes any OCR function, but PaddleOCR is not installed.
+  - A Tesseract-versus-PaddleOCR comparison of accuracy. Its plan was written and it was stopped on 2026-12-18, for the [reasons given there](../evaluation/ocr-engines.md#stopped-2026-12-18-tesseract-stays). The time to look again is when AURORA has to read handwriting, phone photos or complex tables, or when ONNX Runtime makes PaddleOCR cheap to run.
   - Accuracy on real scans. CLAUDE.md forbids real personal data, so this needs a licensed public document set.
 - Production reads with English and Swedish data. Names with `å`, `ä` and `ö` are read more often, and English invoice numbers somewhat worse (see Evidence). Development machines need Swedish data as well, for the OCR tests and `make ocr-eval` (Debian: `tesseract-ocr-swe`; Homebrew: `tesseract-lang`).

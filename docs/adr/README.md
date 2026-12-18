@@ -34,7 +34,7 @@ them for decisions with meaningful long-term consequences.
 | [0001](0001-modular-monolith-and-workers.md) | Modular monolith with separately deployable OCR and inference workers | accepted |
 | [0002](0002-asynchronous-processing-and-job-lifecycle.md) | Asynchronous processing with database-owned job state, leases, fencing and a reconciler | accepted; partly replaced by 0015 |
 | [0003](0003-postgresql-and-object-storage.md) | PostgreSQL (including full-text search) plus S3-compatible object storage | accepted |
-| [0004](0004-ocr-engine.md) | Text layer first, Tesseract for scans | accepted; PaddleOCR comparison not yet measured |
+| [0004](0004-ocr-engine.md) | Text layer first, Tesseract for scans | accepted; PaddleOCR comparison stopped before measuring accuracy (2026-12-18) |
 | [0005](0005-classification-and-extraction-baselines.md) | Calibrated TF-IDF + logistic regression, rule-based extraction, no LLM | accepted; two transformers compared, not adopted (2026-12-12) |
 | [0006](0006-model-registry-and-reproducible-evaluation.md) | Database-backed registry, code-generated datasets, CI-checked evaluation | accepted |
 | [0007](0007-human-review-and-confidence-routing.md) | Review routing by validated thresholds, validation rules and extractor hints | accepted |

@@ -170,7 +170,7 @@ The diagrams are maintained in [architecture/diagrams.md](architecture/diagrams.
   | Frontend | React 19, TypeScript, Vite, MUI, TanStack Query | served by nginx (unprivileged) |
   | Backend | Python 3.14, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic | |
   | ML | scikit-learn; rule-based extraction | **PyTorch and Hugging Face are not used in the running system**: two transformers were compared offline and not adopted ([ADR 0005](adr/0005-classification-and-extraction-baselines.md)) |
-  | OCR | PDFium text layer, then Tesseract 5 | **the PaddleOCR comparison has not been run** ([ADR 0004](adr/0004-ocr-engine.md)) |
+  | OCR | PDFium text layer, then Tesseract 5 | **PaddleOCR was not adopted**: its comparison was stopped before accuracy was measured ([ADR 0004](adr/0004-ocr-engine.md), [reasons](evaluation/ocr-engines.md#stopped-2026-12-18-tesseract-stays)) |
   | Database | PostgreSQL 17, including full-text search | |
   | Object storage | MinIO (Chainguard build, digest-pinned) via the S3 API | [ADR 0003](adr/0003-postgresql-and-object-storage.md) |
   | Queue | **PostgreSQL, not a Redis-backed queue** (a deviation from §5): the stage table, taken with `SKIP LOCKED`, woken by `LISTEN`/`NOTIFY`. Celery on Redis 8 until 2026-12-15 | [ADR 0015](adr/0015-postgresql-job-queue.md): the database already held every job's state, so Redis only carried wake-up messages, at the cost of two services, six secrets and a gap between commit and message |
