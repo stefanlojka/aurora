@@ -4,7 +4,12 @@ from datetime import date
 import pytest
 
 from app.workflows.contracts import ClassificationOutput, FieldOutput
-from app.workflows.processing.routing import day_first_fits, day_first_is_certain, route
+from app.workflows.processing.routing import (
+    day_first_fits,
+    day_first_fits_usual_terms,
+    day_first_is_certain,
+    route,
+)
 
 LATER = date(2026, 12, 1)  # both readings of every date here are in the past
 
@@ -110,6 +115,36 @@ def test_dates_that_fit_but_are_impossible_settle_nothing():
     assert not day_first_fits("invoice", invoice("2025-08-02", "2025-09-16", False), date(2025, 3, 1), 45)
 
 
+@pytest.mark.parametrize(("issued", "issued_unclear", "due", "due_unclear", "days", "fits", "why"), [
+    ("2023-08-02", True, "2023-09-01", False, None, True, "02/08/2023, due 1 September: 30 days, or 205"),
+    ("2023-03-09", False, "2023-04-08", True, None, True, "due 08.04.2023: 30 days, or 148"),
+    ("2026-04-03", True, "2026-05-03", True, None, True, "03.04 and 03/05: 30 days, or 2"),
+    ("2025-11-07", True, "2025-12-07", False, 30, False, "the invoice states its terms: the other rule decides"),
+    ("2025-11-07", True, "2025-12-09", False, None, False, "32 days is no usual term"),
+    ("2026-04-04", True, "2026-05-04", False, None, False, "the same day in both orders"),
+    ("2026-02-01", True, "2026-03-03", False, None, False, "01.02.2026: 30 days, or 60, both usual"),
+    ("2025-11-07", False, "2025-12-07", False, None, False, "no unclear date"),
+    ("2025-11-07", True, None, False, None, False, "no due date"),
+])
+def test_a_usual_payment_term_can_confirm_the_order(issued, issued_unclear, due, due_unclear, days, fits, why):
+    fields = [field("invoice_date", issued, issued_unclear), field("due_date", due, due_unclear)]
+    assert day_first_fits_usual_terms("invoice", fields, LATER, days) is fits, why
+
+
+def test_american_invoices_with_a_usual_term_keep_their_warning():
+    """11/07/2025 for 7 November, due 2025-12-07: read day first it is 11 July, 149 days before."""
+    fields = [field("invoice_date", "2025-07-11"), field("due_date", "2025-12-07", False)]
+    assert not day_first_fits_usual_terms("invoice", fields, LATER, None)
+
+
+def test_usual_terms_are_only_for_invoices_and_possible_dates():
+    contract = [field("start_date", "2023-08-02"), field("end_date", "2023-09-01", False)]
+    assert not day_first_fits_usual_terms("contract", contract, LATER, None)
+    # Day first, the invoice would be dated after it arrived.
+    fields = [field("invoice_date", "2023-08-02"), field("due_date", "2023-09-01", False)]
+    assert not day_first_fits_usual_terms("invoice", fields, date(2023, 3, 1), None)
+
+
 def test_only_this_warning_goes_and_the_routing_says_so():
     cls = ClassificationOutput(label="correspondence", confidence=0.99, probabilities={}, model_name="m",
                                model_version="1", threshold=0.9)
@@ -129,5 +164,9 @@ def test_only_this_warning_goes_and_the_routing_says_so():
     assert not fitting.review_required
     assert fitting.as_dict()["dates_settled_by_terms"] == ["letter_date"]
     assert fitting.as_dict()["dates_settled_by_elimination"] == []
+    usual = routed(day_first_fits_usual_terms=True)
+    assert not usual.review_required
+    assert usual.as_dict()["dates_settled_by_usual_terms"] == ["letter_date"]
+    assert usual.as_dict()["dates_settled_by_terms"] == []
     date_field.review_hints.append("ocr_low_confidence")
     assert "low confidence" in routed(only_day_first_is_possible=True).field_reasons["letter_date"][0]["message"]

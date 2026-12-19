@@ -2,19 +2,19 @@
 
 Written by `scripts/measure_reviews.py`. It runs the 600 synthetic **validation** documents (`synthetic-1.1.0-s42-ac3c4a39eb`) through the inference worker's code (extractor `rules-1.20.0`), the validation rules (`2026.3`) and the routing. No test split is read. What the numbers mean for the next steps is in the [plan](unnecessary-reviews.md).
 
-**148 of 600 documents (24.7%) are flagged for review. On 47 of them nothing was wrong. 4 documents have an error and no flag.**
+**142 of 600 documents (23.7%) are flagged for review. On 41 of them nothing was wrong. 4 documents have an error and no flag.**
 
 ## Flagged, and right or wrong
 
 | Documents | Total | Flagged, nothing wrong | Flagged, something wrong | Not flagged, nothing wrong | Not flagged, something wrong |
 |---|---|---|---|---|---|
-| All documents | 600 | 47 | 101 | 448 | 4 |
-| Clean | 448 | 42 | 0 | 406 | 0 |
+| All documents | 600 | 41 | 101 | 454 | 4 |
+| Clean | 448 | 36 | 0 | 412 | 0 |
 | With simulated OCR noise | 152 | 5 | 101 | 42 | 4 |
-| All, received 3 days after their date | 600 | 32 | 101 | 463 | 4 |
-| All, received 30 days after their date | 600 | 32 | 101 | 463 | 4 |
-| All, received 90 days after their date | 600 | 38 | 101 | 457 | 4 |
-| All, with `AURORA_DATE_ORDER=day-first` | 600 | 8 | 101 | 487 | 4 |
+| All, received 3 days after their date | 600 | 26 | 101 | 469 | 4 |
+| All, received 30 days after their date | 600 | 26 | 101 | 469 | 4 |
+| All, received 90 days after their date | 600 | 32 | 101 | 463 | 4 |
+| All, with `AURORA_DATE_ORDER=day-first` | 600 | 7 | 101 | 488 | 4 |
 
 "Something wrong" means a wrong document type, or a field whose value is wrong, missing or found although the document has none.
 
@@ -26,7 +26,7 @@ The last row is what the setting would change on these documents, which are all 
 
 | Reasons on the document | Documents |
 |---|---|
-| `date_order_unknown` | 45 |
+| `date_order_unknown` | 39 |
 | `number_cut_off` | 1 |
 | `validation_error` | 1 |
 
@@ -38,7 +38,7 @@ A document can have several. The last two columns count the flagged fields thems
 |---|---|---|---|---|
 | `validation_error` | 1 | 63 | 1 | 77 |
 | `field_missing` | 0 | 57 | 0 | 69 |
-| `date_order_unknown` | 45 | 7 | 55 | 0 |
+| `date_order_unknown` | 39 | 6 | 47 | 0 |
 | `word_misread` | 0 | 25 | 0 | 28 |
 | `field_likely_missed` | 0 | 24 | 0 | 26 |
 | `validation_warning` | 0 | 15 | 0 | 16 |

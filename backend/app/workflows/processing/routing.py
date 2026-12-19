@@ -29,6 +29,9 @@ class Routing:
     dates_settled_by_elimination: list[str] = field(default_factory=list)
     # Dates left unflagged because only day first fits the document's terms (day_first_fits).
     dates_settled_by_terms: list[str] = field(default_factory=list)
+    # Dates left unflagged because only day first gives a usual payment term, on an invoice that
+    # states none (day_first_fits_usual_terms).
+    dates_settled_by_usual_terms: list[str] = field(default_factory=list)
     # The vendor was left unflagged because the name stands at the top of the document.
     vendor_settled_by_letterhead: bool = False
     # The approved invoices because of which the vendor was left unflagged; 0 if that isn't why.
@@ -45,6 +48,7 @@ class Routing:
             "dates_settled_by_setting": self.dates_settled_by_setting,
             "dates_settled_by_elimination": self.dates_settled_by_elimination,
             "dates_settled_by_terms": self.dates_settled_by_terms,
+            "dates_settled_by_usual_terms": self.dates_settled_by_usual_terms,
             "vendor_settled_by_letterhead": self.vendor_settled_by_letterhead,
             "known_supplier_invoices": self.known_supplier_invoices,
         }
@@ -182,6 +186,32 @@ def day_first_fits(label: str, fields: list[FieldOutput], received: date, paymen
     return fits(day_first) and not fits(month_first) and not _is_impossible(label, day_first, received)
 
 
+# Payment terms in common use, in days. Fixed on 2026-12-19, before it was measured which of them
+# the documents here use.
+USUAL_PAYMENT_DAYS = frozenset({7, 10, 14, 15, 20, 21, 28, 30, 45, 60, 90})
+
+
+def day_first_fits_usual_terms(label: str, fields: list[FieldOutput], received: date,
+                               payment_days: int | None) -> bool:
+    """Whether an invoice that states no terms is due a usual number of days after its date day first,
+    but not month first: 02/08/2023, due 2023-09-01, is 30 days day first and 205 month first.
+
+    Weaker than `day_first_fits`, so it is recorded apart from it. An invoice that states its terms is
+    left to that rule alone."""
+    if label != "invoice" or payment_days is not None:
+        return False
+
+    def usual(values: dict[str, str | None]) -> bool:
+        start, end = (validation.parse_date(values.get(name)) for name in ("invoice_date", "due_date"))
+        return start is not None and end is not None and (end - start).days in USUAL_PAYMENT_DAYS
+
+    if not any(DATE_ORDER_UNKNOWN in f.review_hints
+               for f in fields if f.name in ("invoice_date", "due_date")):
+        return False
+    day_first, month_first = _read_both_ways(fields)
+    return usual(day_first) and not usual(month_first) and not _is_impossible(label, day_first, received)
+
+
 def route(
     classification: ClassificationOutput,
     fields: list[FieldOutput],
@@ -192,6 +222,7 @@ def route(
     dates_are_day_first: bool = False,
     only_day_first_is_possible: bool = False,
     day_first_fits_terms: bool = False,
+    day_first_fits_usual_terms: bool = False,
     vendor_in_letterhead: bool = False,
     supplier_approvals: int = 0,
     ocr_checks_skipped: bool = False,
@@ -200,6 +231,7 @@ def route(
     document shows nothing else. The extractor reads them day first already.
     `only_day_first_is_possible`: they need none either, because of `day_first_is_certain`.
     `day_first_fits_terms`: nor then, because of `day_first_fits`.
+    `day_first_fits_usual_terms`: nor then, because of `day_first_fits_usual_terms`.
     `vendor_in_letterhead`: a vendor without a label needs none, because the name stands at the top
     and no approved invoice of this name has another IBAN.
     `supplier_approvals`: the earlier invoices with this vendor and IBAN that people approved."""
@@ -252,6 +284,9 @@ def route(
                 continue
             if hint == DATE_ORDER_UNKNOWN and day_first_fits_terms:
                 routing.dates_settled_by_terms.append(spec.name)
+                continue
+            if hint == DATE_ORDER_UNKNOWN and day_first_fits_usual_terms:
+                routing.dates_settled_by_usual_terms.append(spec.name)
                 continue
             if hint == VENDOR_UNLABELLED and supplier_approvals >= KNOWN_SUPPLIER_INVOICES:
                 routing.known_supplier_invoices = supplier_approvals

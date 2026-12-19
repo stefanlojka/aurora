@@ -1,6 +1,6 @@
 # Fewer unnecessary reviews (planned)
 
-**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Step 3 is built. Step 4 is measured. Steps 5 and 6 were added and built on 2026-12-16, and so was a warning for [errors nobody was warned about](#the-other-side-errors-nobody-is-warned-about-built-2026-12-16). Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
+**Status:** planned on 2026-12-14. Step 1 is done. Step 2 was stopped by its own first check, and a setting for the operator was built in its place. Step 3 is built. Step 4 is measured. Steps 5 and 6 were added and built on 2026-12-16, step 7 on 2026-12-19, and so was a warning for [errors nobody was warned about](#the-other-side-errors-nobody-is-warned-about-built-2026-12-16). Recalibrating the classifier was named as the next improvement in several places. The measurements below show that it's the wrong remedy, so this plan replaces it.
 
 A review is *unnecessary* here when a document is flagged although its type and every field are right. By default a person approves every document anyway (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH=false`). What can be saved is confirming flagged fields that are right, not opening the document.
 
@@ -180,6 +180,30 @@ The two middle columns come from a simulation, the others from the finished code
 - An invoice with the *customer's* address at the top and no label beside it would lose its warning, if the sender isn't found on a line of its own. None of the documents here look like that.
 - A third rule was measured and not built: an unclear date that equals a clear one elsewhere on the page. It would have saved 6 more reviews, but on three of the American copies it removed a right warning.
 - Allowing step 5's rule on documents that write `March 4, 2026` was also left out: it would have saved 2 reviews and removed the warning on 4 VRDU documents.
+
+### Step 7: a usual payment term on invoices that state none (built 2026-12-19)
+
+With model 1.1.18, 47 validation documents were still flagged although nothing was wrong, 45 of them only for an unclear date. They were looked at one by one. Most have a single unclear date and nothing to compare it with. Six are invoices without written payment terms whose due date is 30 days after the invoice date read day first, and months away read month first: `02/08/2023`, due `2023-09-01`, is 30 days or 205.
+
+**The rule.** No `date_order_unknown` warning on an invoice that states no terms, when day first it is due a usual number of days after its date and month first it isn't. The usual terms were fixed before anything was measured: 7, 10, 14, 15, 20, 21, 28, 30, 45, 60 and 90 days. The day-first reading must break no date rule, and an invoice that states its terms is left to step 6. This is weaker than terms the invoice states, so the routing record lists these dates apart, as `dates_settled_by_usual_terms`. No value changes, so no new model version.
+
+**Measured** with model 1.1.18 ([report](review-load-1.1.18.md)); the rule was first simulated, then measured with the finished code, with the same numbers:
+
+| | Before | After |
+|---|---|---|
+| Validation (600): flagged, nothing wrong | 47 | **41** |
+| Validation: the same, received 30 days after their date | 32 | 26 |
+| Validation: not flagged, something wrong | 4 | 4 |
+| Training (1,800): flagged, nothing wrong | 165 | **136** |
+| Training: not flagged, something wrong | 7 | 7 |
+
+**The risk**, measured as in step 6: on the 99 invoices with an unclear date among the synthetic documents rewritten with American dates, where every unclear date is read wrongly, the rule removed no warning. On the third-party training and validation splits, the one invoice with an unclear date (VRDU) kept its warning.
+
+**Limits:**
+
+- The six documents it helps all have 30-day terms and the same synthetic invoice layout, so the gain on real invoices isn't known.
+- An American invoice whose due date happens to be a usual term from the wrong reading, and not from the right one, would lose its warning. None of the American copies here do.
+- Most of the 39 validation documents still flagged only for an unclear date have no other date to compare with. Only the operator's setting, the day of arrival or a person can settle those.
 
 ## The other side: errors nobody is warned about (built 2026-12-16)
 

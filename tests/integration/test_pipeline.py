@@ -589,6 +589,43 @@ def test_a_date_that_can_only_be_day_first_needs_no_review(
     assert event.details["dates_settled_by_elimination"] == settled
 
 
+@pytest.mark.parametrize(("due", "settled"), [
+    ("08/04/2024", True),  # 30 days day first; month first 4 August, 148 days
+    ("09/04/2024", False),  # 31 days is no usual term
+])
+def test_an_invoice_due_after_a_usual_term_needs_no_review_of_its_date(
+        client, auth, production_model, session, due, settled):
+    pdf = io.BytesIO()
+    page = canvas.Canvas(pdf)
+    lines = ("Supplier: Nordvik Facility Services GmbH",
+             "Bill to: Regional Social Insurance Office (Demo), Parkgatan 66, 211 70 Västerholm",
+             "Invoice No. F9504083", "Date: 2024-03-09", f"Payment due: {due}",
+             "Services rendered during February according to framework agreement.",
+             "Amount to pay: SEK 51686.00",
+             "Thank you for your business. Questions about this invoice can be sent to our accounts team.")
+    for i, line in enumerate(lines):
+        page.drawString(40, 780 - 22 * i, line)
+    page.save()
+    r = upload(client, auth("finance"), "invoice.pdf", "finance", pdf.getvalue())
+    assert r.status_code == 202, r.text
+    doc_id, run_id = r.json()["document"]["id"], r.json()["run_id"]
+    session.get(Document, uuid.UUID(doc_id)).created_at = datetime(2024, 3, 12, tzinfo=UTC)
+    session.commit()
+    process(run_id)
+
+    results = client.get(f"/api/v1/documents/{doc_id}/results", headers=auth("finance")).json()
+    assert results["prediction"]["label"] == "invoice"
+    field = next(f for f in results["fields"] if f["name"] == "due_date")
+    assert any("month-first" in r["message"] for r in field["review_reasons"]) is not settled
+    expected = ["due_date"] if settled else []
+    session.expire_all()
+    routing = session.get(ProcessingRun, uuid.UUID(run_id)).routing
+    assert routing["dates_settled_by_usual_terms"] == expected
+    assert routing["dates_settled_by_terms"] == routing["dates_settled_by_elimination"] == []
+    event = session.scalar(select(AuditEvent).where(AuditEvent.action == "routing.decided"))
+    assert event.details["dates_settled_by_usual_terms"] == expected
+
+
 def test_a_number_and_a_name_that_look_misread_are_questioned_but_can_be_approved(
         client, auth, production_model):
     pdf = io.BytesIO()

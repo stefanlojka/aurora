@@ -28,6 +28,7 @@ from app.workflows.processing.routing import (
     VENDOR_UNLABELLED,
     Routing,
     day_first_fits,
+    day_first_fits_usual_terms,
     day_first_is_certain,
     route,
 )
@@ -119,6 +120,8 @@ def complete_inference(
         only_day_first_is_possible=not output.shows_month_first
         and day_first_is_certain(cls.label, output.fields, document.created_at.date()),
         day_first_fits_terms=day_first_fits(
+            cls.label, output.fields, document.created_at.date(), output.payment_days),
+        day_first_fits_usual_terms=day_first_fits_usual_terms(
             cls.label, output.fields, document.created_at.date(), output.payment_days),
         vendor_in_letterhead=output.vendor_in_letterhead
         and not _known_with_another_iban(session, document, output),
@@ -270,6 +273,7 @@ def _record_decision(
             "dates_settled_by_setting": sorted(routing.dates_settled_by_setting),
             "dates_settled_by_elimination": sorted(routing.dates_settled_by_elimination),
             "dates_settled_by_terms": sorted(routing.dates_settled_by_terms),
+            "dates_settled_by_usual_terms": sorted(routing.dates_settled_by_usual_terms),
             "vendor_settled_by_letterhead": routing.vendor_settled_by_letterhead,
             "known_supplier_invoices": routing.known_supplier_invoices,
         },

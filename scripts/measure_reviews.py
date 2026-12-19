@@ -31,6 +31,7 @@ from app.workflows.processing.routing import (  # noqa: E402
     REVIEW_HINT_MESSAGES,
     Routing,
     day_first_fits,
+    day_first_fits_usual_terms,
     day_first_is_certain,
     route,
 )
@@ -126,6 +127,8 @@ def judge(model: LoadedModel, document: SyntheticDocument, date_order: str = "un
                     only_day_first_is_possible=not output.shows_month_first
                     and day_first_is_certain(label, output.fields, arrival(document, delay)),
                     day_first_fits_terms=day_first_fits(
+                        label, output.fields, arrival(document, delay), output.payment_days),
+                    day_first_fits_usual_terms=day_first_fits_usual_terms(
                         label, output.fields, arrival(document, delay), output.payment_days),
                     # Without approved invoices, no supplier is known by another IBAN.
                     vendor_in_letterhead=output.vendor_in_letterhead)
