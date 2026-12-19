@@ -246,3 +246,34 @@ Fold 1 trained on 2,913 pages, 1,340 of them new (the 20% sample of pages withou
 - **As a fallback behind the rules** it adds nothing on this fold; the rules get 377 of the 440 right.
 
 **Conclusion.** Step 3 stops here, as pre-registered: the other four folds aren't run, the validation families stay unused, and nothing is released. With the light model (step 3a) and LiLT, more form families made the models more careful and a little better on forms like those they gained, but not able to find the medical fields on a form family they haven't seen. `.venv-layout` and the scripts stay out of git.
+
+## Step 4: a learning curve, how many form families (plan pre-registered 2026-12-19)
+
+Written after step 3 stopped, before any of this was run. The validation families are still unused. It answers the product owner's question of how much more data the extractor would need. Steps 1 to 3 suggest the number of form families matters, not the number of copies, but they measured only two points (10 and 16 families).
+
+**The question.** Does the light model (step 3a) still get better with each family added at 16 families, or has it levelled off? If it still gets better, the curve suggests roughly how many families would be needed. If it has levelled off, more families of this kind won't help, and a different approach would be needed.
+
+**Data and model.** Step 3a's, unchanged: the 10 original families and the 6 new ones (16 families, 1,200 documents), the readings with word boxes already on disk, and the same model, features and settings. No new data, download or reading, and no Docker. VRDU's registration forms aren't used, as in step 3a.
+
+**Folds.** Step 1's 10, each scoring one original family it didn't train on, so the scored values are the same 1,840 as in steps 1 and 3a (the fallback alone, every scored field).
+
+- *Training sizes:* each fold trains on k of the 15 other families, for k = 3, 6, 9, 12 and 15.
+- *Which families:* for k below 15, 3 random draws per fold (seeds 0, 1 and 2), the same draws for every field. k = 15 is step 3a itself and has one draw; it must reproduce step 3a's numbers before anything else is read.
+- *Kept the same at every k:* the scored family, the features, the model settings and the thresholds.
+
+**Measures, for each k** (averaged over the draws, with the lowest and highest draw):
+
+1. **Average precision:** the 1,840 best candidates ranked by score; a right value counts as a hit. One number that needs no threshold.
+2. **Right and wrong values at 0.9 and 0.98**, as in the tables above.
+3. **The gate:** whether one threshold gives at least 368 right with at most 18 wrong.
+
+**Reading the curve, fixed now.** The answer is "still getting better" only if both hold:
+
+- Average precision rises from k = 12 to k = 15 by more than the spread between draws at k = 12.
+- Wrong values at 0.98 fall from k = 12 to k = 15.
+
+Then a straight line is fitted to average precision against the logarithm of k (k = 6 to 15), and its estimate of where the gate's 1% error rate would be reached is reported, with the warning that it extrapolates beyond 15 families. Otherwise the answer is "levelled off", and no estimate is made.
+
+**Limits.** The 6 new families are other agencies' forms and partly other kinds (court and claims applications), so they aren't a random sample of the families the extractor would meet. Families have different numbers of forms and scored values. The curve is about this model on these forms; it says nothing about LiLT or the document classifier.
+
+**Nothing is released, and nothing goes into the repository but this document and the todo.** The script stays in the scratchpad, like steps 1 to 3. Estimated time: about 3 hours on this Mac's CPU.
