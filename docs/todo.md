@@ -40,6 +40,7 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
     - [x] The project's deployment runs 1.1.15, with rules 1.17.0 (2026-12-17).
     - [x] Warn about misread letters on noisy scans: `rules-1.20.0`, model 1.1.18 (2026-12-18, [result](evaluation/misread-words.md#result-2026-12-18-passes)). 15 fall to 4, and one more document is flagged where nothing is wrong. The 4 left are words the noise ran together and a line it dropped.
     - [x] The project's deployment runs 1.1.17, with rules 1.19.0 (since 2026-12-17) ([how](operations/runbook.md#model-operations)).
+    - [x] The project's deployment runs 1.1.18, with rules 1.20.0 (since 2026-12-19).
   - [ ] **Learn from approved documents, and catch misread names** ([plan](evaluation/approved-documents-and-names.md)):
     - [x] Part A (2026-12-14): names are kept out of the words of a model trained on approved documents, and its report shows whether the training helped. With 20 documents of a new layout, 9.5% still go to review (8.5% without the name filter).
     - [x] Part B, step 1 (2026-12-14, **passes**): reading a page again with Swedish only shows 56 of 62 misread names and warns on 1 of 584 right ones ([result](evaluation/approved-documents-and-names.md#result-of-step-1-2026-12-14)).

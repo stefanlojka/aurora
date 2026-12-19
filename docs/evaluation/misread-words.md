@@ -88,4 +88,4 @@ Measured once on synthetic validation, model 1.1.18 against 1.1.17 ([review load
 
 **Changed after the measurement, disclosed:** `digit_misread` fired on 7 validation documents, but on each of them the validation rule `number_characters` already warned about the same number: it flags a letter between two digits, case-insensitive. So a reviewer saw the same thing twice. The hint now covers only what that rule misses, a digit-like letter at the end of the number (`REF1200O`). This can't change which documents are flagged, and the review load measured again is the same: 148, 47 and 4. No document of validation has a number that ends this way, so the narrowed hint isn't confirmed there; on the training splits' real numbers it questions none of the 753 that were read right.
 
-No third-party test split was measured. 1.1.18 is the bootstrap's production model; the project's deployment still runs 1.1.17 until it is switched ([how](../operations/runbook.md#model-operations)).
+No third-party test split was measured. 1.1.18 is the bootstrap's production model; the project's deployment was switched to it on 2026-12-19 ([how](../operations/runbook.md#model-operations)).
