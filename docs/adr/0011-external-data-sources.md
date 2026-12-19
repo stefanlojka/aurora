@@ -1,6 +1,6 @@
 # ADR 0011: Third-party data for training and evaluation
 
-- **Status:** accepted (2026-12-09). Slice 1 (CUAD contracts) and slice 2 (FATURA invoices, 2026-12-10) are implemented, slice 4 (training on both, model 1.2.1, 2026-12-10) and slice 3 (filled US federal forms for medical certificates and applications, 2026-12-10, evaluation only), and slice 5 (real contracts and invoices from VRDU, 2026-12-12, evaluation only).
+- **Status:** accepted (2026-12-09). Slice 1 (CUAD contracts) and slice 2 (FATURA invoices, 2026-12-10) are implemented, slice 4 (training on both, model 1.2.1, 2026-12-10) and slice 3 (filled US federal forms for medical certificates and applications, 2026-12-10, evaluation only), and slice 5 (real contracts and invoices from VRDU, 2026-12-12, evaluation only). Real invoices from DocILE, under non-commercial terms, planned 2026-12-19 ([plan](../evaluation/external-docile.md)).
 - **Evidence:** [external-cuad.md](../evaluation/external-cuad.md), [external-fatura.md](../evaluation/external-fatura.md), [external-us-medical-forms.md](../evaluation/external-us-medical-forms.md), [external-us-application-forms.md](../evaluation/external-us-application-forms.md) (first measurement: [external-dol-medical.md](../evaluation/external-dol-medical.md), [external-ssa-applications.md](../evaluation/external-ssa-applications.md))
 
 ## Context
@@ -9,7 +9,7 @@ All model evidence so far comes from `ml/datasets/synthetic.py`. The same author
 
 Constraints:
 
-- The license must allow training as well as evaluation, and the repository is private now but may not stay so.
+- The license must allow training as well as evaluation, and the repository is private now but may not stay so. Since 2026-12-19, non-commercial and research-only terms are accepted too (the product owner's decision, to get real documents). A model trained on such data is not published: not as a GitHub release, not in the Hugging Face demo. The pretrained 1.2.1 contains CC BY data only.
 - No real personal or medical data (CLAUDE.md). Anonymising real medical certificates or applications was considered and set aside: it needs a source that may share them, a legal basis under GDPR (health data is a special category), and pseudonymised data would still be personal data.
 - Third-party data is not committed to git.
 
@@ -25,7 +25,8 @@ Constraints:
    | Contract, invoice | [VRDU](https://github.com/google-research-datasets/vrdu) ad-buy forms: 641 real contracts, invoices and orders of US TV stations, fields labelled by people | CC BY 4.0 (linked from Google's [announcement](https://research.google/blog/advances-in-document-understanding/); the repository has no license file) | pinned and downloaded 2026-12-12; [pre-registered and measured once](../evaluation/README.md#real-broadcast-documents-vrdu-pre-registered), evaluation only |
    | Medical certificate, application (layout experiment only) | Eleven more US federal blank forms filled with synthetic values, from agencies in no other split: the US Courts (AO 239, AO 240, CJA 23, Official Forms 103A and 103B), the Department of Defense (DD 689, DD 2697, DD 2293, DD 2642), the Peace Corps (medical officer application) and the Coast Guard (CG-719B). Each form's text was checked for a copyright, license or trademark notice; none has one. Downloaded by hand in Chrome on 2026-12-18 | public domain (per form) | planned 2026-12-18 ([plan](../evaluation/layout-extractor.md#step-3-more-form-families-for-lilt-plan-pre-registered-2026-12-18)): training data for the layout-aware extractor only, not for the classifier or a model release |
    | (layout experiment only) | [VRDU](https://github.com/google-research-datasets/vrdu) registration forms, from the archive already pinned: real filings under the Foreign Agents Registration Act in 3 layouts, fields labelled by people. A fixed sample of 300 | CC BY 4.0 (as above) | planned 2026-12-18 ([plan](../evaluation/layout-extractor.md#step-3-more-form-families-for-lilt-plan-pre-registered-2026-12-18)): training only, never scored. They hold real people's names from public filings; used by the product owner's decision, git-ignored, nothing committed or quoted |
-   | Correspondence | none found with usable terms | – | synthetic only |
+   | Invoice | [DocILE](https://github.com/rossumai/docile): 6,680 real invoice-like documents in 1,152 layouts, from the UCSF Industry Documents Library and US broadcasters' public files, fields labelled by people | non-commercial use only (terms on docile.rossum.ai, confirmed by the product owner 2026-12-19); access by token on request | planned 2026-12-19 ([plan](../evaluation/external-docile.md)): evaluation first, training decided afterwards. Real people's names in the UCSF part: git-ignored, nothing committed or quoted |
+   | Correspondence | Swedish authorities' consultation responses on regeringen.se, and optionally the SEC's letters to companies on EDGAR: real official letters | no copyright in Swedish authorities' statements (Copyright Act 1960:729, section 9); sec.gov content may be copied with the SEC cited. Both allow publishing a model | planned 2026-12-19 ([plan](../evaluation/external-letters.md)); until then synthetic only |
 
 2. **Pinned, verified, never committed.** `ml/datasets/sources.py` records each source's immutable URL (a commit or a versioned record, never a branch), its SHA-256, license, where the license statement was read and the citation. `scripts/fetch_datasets.py` (`make fetch-data`) downloads into the git-ignored `data/external/` and keeps a file only if its checksum matches.
 
@@ -46,10 +47,10 @@ Constraints:
 
 | Option | Why not |
 |---|---|
-| [DocILE](https://github.com/rossumai/docile) (business documents, mostly invoices) | The code is MIT, but no license is stated for the dataset, and access is by request "for research purposes". |
+| [DocILE](https://github.com/rossumai/docile) (business documents, mostly invoices) | The code is MIT, but no license is stated for the dataset, and access is by request "for research purposes". Reconsidered 2026-12-19, when non-commercial terms were accepted: now planned (above). |
 | [RVL-CDIP](https://huggingface.co/datasets/aharley/rvl_cdip) (400,000 scans, 16 classes) | Terms could not be confirmed (`license: other`), and the documents come from tobacco-industry litigation and contain real people's data. |
-| RealKIE | CC BY-NC 4.0: non-commercial only. |
-| [RIMES](https://zenodo.org/records/10812725) (handwritten letters), [Inv3D](https://radar.kit.edu/radar/en/dataset/GPweoqzKRRZGOAEE) (invoices) | CC BY-NC 4.0 and CC BY-NC-SA 4.0: non-commercial only. |
+| RealKIE | CC BY-NC 4.0: non-commercial only. Allowed since 2026-12-19, not chosen yet. |
+| [RIMES](https://zenodo.org/records/10812725) (handwritten letters), [Inv3D](https://radar.kit.edu/radar/en/dataset/GPweoqzKRRZGOAEE) (invoices) | CC BY-NC 4.0 and CC BY-NC-SA 4.0: non-commercial only. Allowed since 2026-12-19, not chosen yet. |
 | [MIDD](https://zenodo.org/records/5113009) (invoices) | CC BY 4.0, but four layouts and labelled text without page images. |
 | Anonymised real medical certificates and applications | See Context. Can be revisited if a data owner provides documents with a legal basis and sign-off. |
 

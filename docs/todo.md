@@ -25,6 +25,8 @@ Collected after the OCR worker moved to the prefork pool. The details behind eac
   - The 1.0 macro-F1 mostly shows that templates were memorised.
   - On unseen layouts, `contract_value`, `due_date` and `reference_number` score F1 0.0.
   - Version 1.1.18 (like 1.0.0 and 1.1.0 to 1.1.17) sends 28% of the synthetic test documents to review because of their type, although all types were right. All of them have a layout the model never saw. Recalibrating isn't the remedy ([why](evaluation/unnecessary-reviews.md#why-not-recalibrate)).
+  - [ ] **Real invoices from DocILE** ([plan](evaluation/external-docile.md), 2026-12-19): 500 real invoice-like documents in many layouts as a test split, measured once with today's AURORA; training decided afterwards. Waits for the product owner to request access and download the labelled part.
+  - [ ] **Real letters from authorities** ([plan](evaluation/external-letters.md), 2026-12-19): Swedish authorities' consultation responses, without copyright, so a model trained on them could be published. The first real data for correspondence.
   - [ ] **Fewer unnecessary reviews** ([plan](evaluation/unnecessary-reviews.md)): on 41 of 600 synthetic validation documents, nothing is wrong and a person is asked anyway (127 until 2026-12-16, 47 until 2026-12-19).
     - [x] Step 1: measure every reason for a review ([report](evaluation/review-load-1.1.6.md), checked in CI).
     - [x] Step 2: dates with full stops are day first. **Not built:** a training contract writes `04.18.2018`, so full stops prove nothing ([result](evaluation/unnecessary-reviews.md#step-2-dates-with-full-stops-are-day-first-stopped-2026-12-14-not-built)).
