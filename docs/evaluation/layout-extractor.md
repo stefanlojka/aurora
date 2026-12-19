@@ -277,3 +277,30 @@ Then a straight line is fitted to average precision against the logarithm of k (
 **Limits.** The 6 new families are other agencies' forms and partly other kinds (court and claims applications), so they aren't a random sample of the families the extractor would meet. Families have different numbers of forms and scored values. The curve is about this model on these forms; it says nothing about LiLT or the document classifier.
 
 **Nothing is released, and nothing goes into the repository but this document and the todo.** The script stays in the scratchpad, like steps 1 to 3. Estimated time: about 3 hours on this Mac's CPU.
+
+## Step 4, development (2026-12-19): the curve is nearly flat
+
+The run with all 15 families reproduced step 3a's predictions exactly. Then 12 runs with fewer families followed (3 draws each for k = 3, 6, 9 and 12). The 13 runs took 1 hour 45 minutes. Every number comes from the families each fold didn't train on, out of the same 1,840 scored values. The validation families weren't read.
+
+| Families (k) | Average precision: mean (lowest–highest draw) | At 0.98: right / wrong (per draw) | Most right with at most 18 wrong |
+|---|---|---|---|
+| 3 | 0.072 (0.025–0.136) | 30/249, 70/52, 106/15 | 0, 11, 123 |
+| 6 | 0.132 (0.105–0.154) | 36/184, 117/319, 161/373 | 4, 0, 0 |
+| 9 | 0.153 (0.118–0.197) | 81/182, 170/285, 215/356 | 24, 0, 133 |
+| 12 | 0.130 (0.124–0.139) | 149/322, 80/302, 150/283 | 0, 0, 0 |
+| 15 | 0.158 (one draw) | 178/247 | 0 |
+
+Average precision here: the best candidate for each scored value, ranked by score, with the precision at each right value summed and divided by 1,840.
+
+**The fixed reading says "still getting better", but only just.** From k = 12 to 15, average precision rises by 0.028, more than the spread between draws at k = 12 (0.016), and wrong values at 0.98 fall from 302 (mean) to 247. Both conditions hold. But the rise comes after a dip: k = 9 was higher than k = 12. From k = 6 on, the curve is nearly flat, and which families are drawn matters more than how many.
+
+**The estimate, as planned, and what it rests on.** A straight line in the logarithm of k, fitted from k = 6 to 15:
+
+- on every draw: average precision = 0.118 + 0.010 ln k, which explains 2% of the variation;
+- on the means per k: 0.103 + 0.017 ln k, which explains 23%.
+
+The plan didn't say which average precision the gate corresponds to; this was chosen after seeing the results. The gate (368 right with at most 18 wrong) can't be met below an average precision of about 0.19, since its 368 right values alone would contribute that much. That bound is necessary, not sufficient: one draw at k = 9 reached 0.197 and still found only 133 right values with at most 18 wrong. The lines reach 0.19 at about 150 families (means) or about 1,300 (every draw). Both extrapolate far beyond the 15 families measured.
+
+**Where the right and the wrong values are.** The errors are the same as in step 3a: at 0.98 with 15 families, 237 of the 247 wrong values are on the DOL FMLA certifications. The draws that look safe are quiet rather than right. The best at k = 3 (106 right, 15 wrong at 0.98) finds values on only five families, and none on the DOL, VA or SSA forms.
+
+**Conclusion.** For this model, more form families of the kind available here aren't a practical way to the gate. By the optimistic fit, it would need about ten times as many families as there are, for a bound the gate needs but that doesn't guarantee it. Nothing is released, and the script and its results stay in the scratchpad.
