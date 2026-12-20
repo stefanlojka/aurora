@@ -1,6 +1,6 @@
 # Plan: real letters from authorities (publishable)
 
-**Status: planned (2026-12-19); the letters were chosen, split and fetched the same day ([below](#fetched-2026-12-19)). Phase 1 step 1 (type and sender) was built on 2026-12-20 with its design fixed [below](#step-1-type-sender-and-pages-fixed-2026-12-20) before any letter was read, and measured once the same day: 13.5% recognised, none auto-accepted, no sender found ([result](#step-1-result-measured-once-on-2026-12-20)). Step 2 (hand-labelled date, reference number and subject) was measured once the same day ([result](#step-2-result-measured-once-on-2026-12-20)). Phase 2 is [planned](#phase-2-swedish-rules-and-training-planned-2026-12-20-not-started); its step 1, Swedish letter rules, failed its check on 2026-12-20 and wasn't shipped ([result](#check-2026-12-20-fails)); a second attempt without subject rules passed a check on 50 other letters the same day ([result](#second-check-2026-12-20-passes)), and model 1.1.19 with it was measured once on the 349 test letters ([result](#test-2026-12-20-model-1119)). On the product owner's decision it is the release model since 2026-12-20; the project's deployment was upgraded to it the same day.** The plan was written before any letter was fetched, so the sources, the splits and the measures were fixed first. Asked for by the product owner on 2026-12-19: data that may also be used for a model that is published.
+**Status: planned (2026-12-19); the letters were chosen, split and fetched the same day ([below](#fetched-2026-12-19)). Phase 1 step 1 (type and sender) was built on 2026-12-20 with its design fixed [below](#step-1-type-sender-and-pages-fixed-2026-12-20) before any letter was read, and measured once the same day: 13.5% recognised, none auto-accepted, no sender found ([result](#step-1-result-measured-once-on-2026-12-20)). Step 2 (hand-labelled date, reference number and subject) was measured once the same day ([result](#step-2-result-measured-once-on-2026-12-20)). Phase 2 is [planned](#phase-2-swedish-rules-and-training-planned-2026-12-20-not-started); its step 1, Swedish letter rules, failed its check on 2026-12-20 and wasn't shipped ([result](#check-2026-12-20-fails)); a second attempt without subject rules passed a check on 50 other letters the same day ([result](#second-check-2026-12-20-passes)), and model 1.1.19 with it was measured once on the 349 test letters ([result](#test-2026-12-20-model-1119)). On the product owner's decision it is the release model since 2026-12-20; the project's deployment was upgraded to it the same day. Step 2, the Swedish shortcut probe, was built the same day ([below](#built-2026-12-20)) and isn't measured yet.** The plan was written before any letter was fetched, so the sources, the splits and the measures were fixed first. Asked for by the product owner on 2026-12-19: data that may also be used for a model that is published.
 
 ## Why
 
@@ -230,6 +230,23 @@ Model 1.1.19 is built by the release training run (`train_classifier --version 1
 - 200 synthetic Swedish documents of the four other types (invoice, contract, application, medical certificate; 50 each, in 2 layouts per type), written by this project for this check only and never trained on. They are written before step 3's model exists, and they aren't changed after it is measured.
 - **Gate:** the trained model auto-accepts none of them as a wrong type. They need not be recognised; English training can't teach a Swedish invoice.
 - **Limit:** the same author writes the probe, the rules and the generator. The probe can show a language shortcut; it can't show that none exists for real Swedish documents.
+
+#### Built (2026-12-20)
+
+Built before any model was trained on the letters, and not measured on any model.
+
+- **Documents** (`ml/datasets/swedish_probe.py`): 25 per layout, drawn with a fixed seed, all fictional, without OCR noise (the letters are mostly born-digital). One layout per type is a company's; the other comes from or goes to a public body and uses its words, since those are what a model trained on authorities' letters is most likely to take for a letter:
+
+  | Type | Company's layout | Public body's layout |
+  |---|---|---|
+  | invoice | a supplier's invoice (*Faktura*, *Förfallodatum*, *Bankgiro*) | a municipal committee's fee invoice with a *Dnr* and how to appeal the decision |
+  | contract | a consultancy agreement between two companies | a county administrative board's framework agreement after public procurement, with a *Dnr* |
+  | application | a building permit application to a municipal committee | a housing adaptation grant application to a municipality, with a *Diarienummer* |
+  | medical certificate | a doctor's certificate for sick pay | a hospital clinic's statement of care and absence |
+
+- **Pinned:** the SHA-256 of all 200 documents is in the code. A probe that differs isn't measured, and the gate fails.
+- **Gate** (`swedish_probe_gates` in `ml/training/quality_gates.json`): `swedish_probe_auto_accepted_wrong` ≤ 0, for a model trained on the letters. The training run measures it at the model's threshold and reports it per type; the model registry requires it before promoting such a model.
+- **Never trained on:** no dataset module reads the probe, and a test checks that no split holds its layouts.
 
 ### Step 3: training model 1.6.0 (synthetic data and the training letters)
 

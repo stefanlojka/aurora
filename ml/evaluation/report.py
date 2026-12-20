@@ -192,6 +192,29 @@ def _left_out_families(meta: dict) -> list[str]:
     ]
 
 
+def _swedish_probe(meta: dict) -> list[str]:
+    result = meta.get("swedish_probe")
+    if not result:
+        return []
+    if not result.get("measured"):
+        return ["", "### Swedish shortcut probe", "", f"Not measured: {result.get('reason')}"]
+    rows = [[label, x["n"], round(x["accuracy"] * x["n"]),
+             ", ".join(f"{k}: {v}" for k, v in x["predicted"].items()), x["auto_accepted"],
+             x["auto_accepted_wrong"]]
+            for label, x in result["by_type"].items()]
+    return [
+        "",
+        "### Swedish shortcut probe",
+        "",
+        "200 synthetic Swedish documents of the four types that aren't letters, never trained "
+        "on (`ml/datasets/swedish_probe.py`). They need not be recognised, but a wrong type "
+        "must not be auto-accepted (`swedish_probe_gates`).",
+        "",
+        _table(["type", "n", "correct", "predicted", "auto-accepted", "auto-accepted and wrong"],
+               rows),
+    ]
+
+
 def render_report(meta: dict, ev: dict, gates: dict) -> str:
     cls = ev["classification"]
     cal = ev["calibration"]
@@ -236,6 +259,7 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         *_unseen_source_tests(meta),
         *_left_out_layouts(meta),
         *_left_out_families(meta),
+        *_swedish_probe(meta),
         "",
         "## Classification (test split)",
         "",

@@ -41,7 +41,8 @@ def required_gates(spec: dict, sources: list[str], recorded: set[str]) -> list[d
     applies them (`ml/training/train_classifier.py`), plus any other gate of the file that
     the package recorded (e.g. the left-out-layout gate of a synthetic-only model)."""
     gates = list(spec["gates"])
-    optional = list(spec.get("layout_gates", [])) + list(spec.get("family_gates", []))
+    optional = (list(spec.get("layout_gates", [])) + list(spec.get("family_gates", []))
+                + list(spec.get("swedish_probe_gates", [])))
     if sources:
         gates += [{**g, "name": f"{s}_{g['name']}"} for s in sources for g in spec["source_gates"]]
         gates += [{**g, "name": f"{s}_{g['name']}"}
@@ -50,6 +51,8 @@ def required_gates(spec: dict, sources: list[str], recorded: set[str]) -> list[d
         gates += list(spec["layout_gates"])
         if set(sources) & set(spec["form_sources"]):
             gates += list(spec["family_gates"])
+        if set(sources) & set(spec.get("swedish_probe_sources", [])):
+            gates += list(spec["swedish_probe_gates"])
     names = {g["name"] for g in gates}
     gates += [g for g in optional if g["name"] in recorded and g["name"] not in names]
     return gates

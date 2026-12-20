@@ -10,12 +10,14 @@ SPEC, DIGEST = gates.load_spec(Path("ml/training/quality_gates.json"))
 SYNTHETIC = "synthetic-1.1.0-s42-ac3c4a39eb"
 CUAD_FATURA = f"{SYNTHETIC}+cuad+fatura-5c7d255252"
 FORMS = f"{SYNTHETIC}+cuad+fatura+us-medical-forms+us-application-forms-cc40004956"
+LETTERS = f"{SYNTHETIC}+letters-0123456789"
 
 
 def recorded(names, passed=True, **actuals) -> dict:
     """Recorded results that meet every gate, as training writes them, with `actuals` changed."""
-    every = [*SPEC["gates"], *SPEC["layout_gates"], *SPEC["family_gates"]] + [
-        {**g, "name": f"{s}_{g['name']}"} for s in SPEC["external_test_sources"]
+    every = [*SPEC["gates"], *SPEC["layout_gates"], *SPEC["family_gates"],
+             *SPEC["swedish_probe_gates"]] + [
+        {**g, "name": f"{s}_{g['name']}"} for s in [*SPEC["external_test_sources"], "letters"]
         for g in (*SPEC["source_gates"], *SPEC["unseen_source_gates"])]
     spec = {g["name"]: g for g in every}
     results = []
@@ -92,3 +94,20 @@ def test_a_value_that_is_not_a_number_fails(actual):
     rec = recorded(BASE)
     rec["results"][0]["actual"] = actual
     assert gates.recheck(rec, SYNTHETIC, SPEC, DIGEST)["failed"] == [BASE[0]]
+
+
+def test_a_model_trained_on_the_letters_also_needs_the_swedish_probe():
+    names = [*BASE, "letters_test_accuracy", "letters_test_auto_accepted_wrong",
+             "left_out_layouts_auto_accepted_wrong"]
+    names += [f"{s}_test_auto_accepted_wrong" for s in SPEC["external_test_sources"]]
+    probe = "swedish_probe_auto_accepted_wrong"
+    assert gates.recheck(recorded([*names, probe]), LETTERS, SPEC, DIGEST)["passed"]
+    assert gates.recheck(recorded(names), LETTERS, SPEC, DIGEST)["failed"] == [probe]
+    status = gates.recheck(recorded([*names, probe], swedish_probe_auto_accepted_wrong=1),
+                           LETTERS, SPEC, DIGEST)
+    assert status["failed"] == [probe]
+
+
+def test_a_model_not_trained_on_the_letters_doesnt_need_the_probe():
+    status = gates.recheck(recorded(BASE), SYNTHETIC, SPEC, DIGEST)
+    assert "swedish_probe_auto_accepted_wrong" not in {r["name"] for r in status["results"]}

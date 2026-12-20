@@ -30,6 +30,7 @@ import sklearn
 
 from ml import environment as ml_environment
 from ml.classification.baseline import CALIBRATION_METHODS, algorithm
+from ml.datasets import swedish_probe
 from ml.datasets.build import Dataset, build
 from ml.datasets.combined import (
     APPROVED,
@@ -94,10 +95,10 @@ def field_threshold_effect(records, threshold: float) -> dict:
 
 
 def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, ...] = (),
-                layouts: bool = False, families: bool = False) -> dict:
+                layouts: bool = False, families: bool = False, probe: bool = False) -> dict:
     """The synthetic gates, plus each source gate for every third-party training source,
     each unseen-source gate for every external source the model wasn't trained on, and the
-    left-out-layout and left-out-family gates when they were run."""
+    left-out-layout, left-out-family and Swedish probe gates when they were run."""
     spec = json.loads(GATES_FILE.read_text())
     gates = list(spec["gates"]) + [
         {**g, "name": f"{source}_{g['name']}"} for source in sources for g in spec["source_gates"]
@@ -105,7 +106,8 @@ def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, 
         {**g, "name": f"{source}_{g['name']}"} for source in unseen
         for g in spec["unseen_source_gates"]
     ] + (list(spec["layout_gates"]) if layouts else []) + (
-        list(spec["family_gates"]) if families else [])
+        list(spec["family_gates"]) if families else []) + (
+        list(spec["swedish_probe_gates"]) if probe else [])
     results, failed = [], []
     for gate in gates:
         if gate["op"] not in (">=", "<="):
@@ -290,6 +292,22 @@ def evaluate_unseen_sources(classifier, threshold: float, sources: tuple[str, ..
     return out
 
 
+def evaluate_swedish_probe(classifier, threshold: float) -> dict:
+    """Classification of the Swedish shortcut probe (`ml/datasets/swedish_probe.py`), for its
+    gate. A probe that doesn't match its pin is recorded as not measured, and the gate fails.
+    Like a test split, nothing may be tuned on it."""
+    try:
+        docs = swedish_probe.load()
+    except ValueError as exc:
+        return {"measured": False, "reason": str(exc)}
+    out = {"measured": True, "sha256": swedish_probe.PROBE_SHA256,
+           **external_eval.classify(docs, classifier, threshold)}
+    out["by_type"] = {label: external_eval.classify([d for d in docs if d.label == label],
+                                                    classifier, threshold)
+                      for label in swedish_probe.LAYOUTS}
+    return out
+
+
 def _by_source(docs, correct: np.ndarray, accepted: np.ndarray) -> dict:
     """Validation results per data source (ADR 0011: a model must not score by source)."""
     out = {}
@@ -426,10 +444,16 @@ def main(argv: list[str] | None = None) -> int:
                 if set(external) & set(FORM_SETS) else None)
     if families is not None:
         result["gate_values"][left_out_families.GATE] = families["auto_accepted_wrong"]
+    # The Swedish shortcut probe, for a model trained on Swedish text (phase 2 of the letters).
+    probe = (evaluate_swedish_probe(result["classifier"],
+                                    ev["thresholds"]["classification"]["threshold"])
+             if set(external) & set(swedish_probe.APPLIES_TO) else None)
+    if probe is not None:
+        result["gate_values"][swedish_probe.GATE] = probe.get("auto_accepted_wrong")
     if external or layouts is not None:
         result["gates"] = check_gates(result["gate_values"], external,
                                       tuple(unseen_tests), layouts is not None,
-                                      families is not None)
+                                      families is not None, probe is not None)
     version = args.version or datetime.now(UTC).strftime("%Y.%m.%d-%H%M")
     package_dir = Path(args.out) / MODEL_NAME / version
     package_dir.mkdir(parents=True, exist_ok=True)
@@ -476,6 +500,8 @@ def main(argv: list[str] | None = None) -> int:
         meta["left_out_layouts"] = layouts
     if families is not None:
         meta["left_out_families"] = families
+    if probe is not None:
+        meta["swedish_probe"] = probe
     (package_dir / "evaluation.json").write_text(json.dumps(ev, indent=2, default=str))
     report = render_report(meta, ev, result["gates"])
     (package_dir / "evaluation_report.md").write_text(report)

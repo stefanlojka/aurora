@@ -76,5 +76,14 @@
       "op": "<=",
       "value": 0
     }
+  ],
+  "swedish_probe_description": "Also required of a model trained on the letters from Swedish authorities, on 200 synthetic Swedish invoices, contracts, applications and medical certificates that no model trains on (ml/datasets/swedish_probe.py): the model must not auto-accept any of them as a wrong type. All other training text is English, so a model trained on Swedish letters can learn that Swedish means correspondence, and no external test source is Swedish. Added 2026-12-20 in phase 2 of the letters plan (docs/evaluation/external-letters.md), before any model was trained on the letters.",
+  "swedish_probe_sources": ["letters"],
+  "swedish_probe_gates": [
+    {
+      "name": "swedish_probe_auto_accepted_wrong",
+      "op": "<=",
+      "value": 0
+    }
   ]
 }
