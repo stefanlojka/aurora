@@ -1,6 +1,6 @@
 # Plan: real letters from authorities (publishable)
 
-**Status: planned (2026-12-19). Nothing has been downloaded or read.** Written before any letter was fetched, so the sources, the splits and the measures are fixed first. Asked for by the product owner on 2026-12-19: data that may also be used for a model that is published.
+**Status: planned (2026-12-19); the letters were chosen, split and fetched the same day ([below](#fetched-2026-12-19)). No letter has been read or measured.** The plan was written before any letter was fetched, so the sources, the splits and the measures were fixed first. Asked for by the product owner on 2026-12-19: data that may also be used for a model that is published.
 
 ## Why
 
@@ -27,6 +27,16 @@ Correspondence is the one type with no real data at all ([ADR 0011](../adr/0011-
 - **Swedish:** consultations published 2021 to 2025. From each consultation page: the names of the responding organisations and the links to their PDFs. A PDF is fetched only if its sender is on the register, and at most 5 letters per authority, drawn with `random.Random(43)`, so that no single authority dominates.
 - **SEC (if allowed):** 300 `UPLOAD` letters from 2025, drawn from EDGAR's quarterly form index with `random.Random(43)`.
 - Every PDF is pinned by SHA-256 in a manifest with its URL, sender and consultation; the PDFs stay in the git-ignored `data/external/letters/` until the publishing question below is settled.
+
+### Fetched (2026-12-19)
+
+`make fetch-letters` (`scripts/fetch_letters.py`, choices in `ml/datasets/letters.py`):
+
+- **The register:** SCB's register of state authorities (myndighetsregistret.scb.se), five groups: state administrative authorities, authorities under the Riksdag, public enterprises, the AP funds, and the courts with the National Courts Administration. 341 authorities. Swedish missions abroad are left out.
+- **The consultations:** regeringen.se's sitemap lists 1,659 consultations published 2021 to 2025 (it holds 3,228 consultation pages of the 3,374 the site lists, so a few may be missing). 30 have no responses. The others list 74,806 responses.
+- **The choice:** a sender counts as an authority when its name, as regeringen.se writes it, equals a name on the register, ignoring case, dashes and spacing. 1,442 responses from 307 authorities (271 of them with 5 letters, the rest fewer). Authorities whose name is written differently, or that were renamed or closed, are missed.
+- **The split:** 77 authorities held out, 350 letters for the test split; 230 authorities, 1,092 letters for development and training. Written to `manifest.json` with each letter's URL and split before any PDF was fetched; the PDFs are pinned there by SHA-256.
+- **The PDFs:** all 1,442 fetched, none failed (373 MB). Two are byte-identical to another: in each pair one authority sent the same letter to two consultations, both in the same split. Each counts once (1,440 distinct letters: 1,091 for training, 349 for the test). One connection reset stopped the first run; the second resumed from the kept files.
 
 ## Splits, fixed now
 

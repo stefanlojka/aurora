@@ -117,6 +117,9 @@ fetch-data: ## Download and verify the pinned third-party datasets into data/ext
 	$(PY) scripts/fetch_datasets.py fatura
 	$(PY) scripts/fetch_datasets.py vrdu
 
+fetch-letters: ## Fetch Swedish authorities' consultation responses from regeringen.se into data/external/letters (git-ignored; about an hour at 1 request a second, resumes)
+	$(PY) -I scripts/fetch_letters.py
+
 # Reads files from third parties: without a network, and with nothing of the project but the code.
 OCR_RUN = docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges:true \
 	-v "$(CURDIR)/ml:/src/ml:ro" -v "$(CURDIR)/scripts:/src/scripts:ro" \
