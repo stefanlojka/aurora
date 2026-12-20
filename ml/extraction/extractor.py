@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 
 from ml.extraction import missed, readings, spelling
 from ml.extraction import parsers as p
+from ml.extraction.authorities import first_authority
 from ml.extraction.opening import STRENGTH as OPENING_STRENGTH
 from ml.extraction.opening import find_agreement_date
 from ml.extraction.parties import find_labelled, find_parties
@@ -93,7 +94,14 @@ from ml.extraction.positions import (
 # a number that ends in a digit-like letter ("REF1200O"); and the hint on an empty
 # optional field also for a damaged year ("2O24"), a damaged subject label ("Subjcct:") and a
 # damaged IBAN ("5E80 9528 ..."). Values and confidences are 1.19.0's.
-EXTRACTOR_VERSION = "rules-1.20.0"
+# 1.21.0: letters from Swedish authorities, from the development sample of the training letters
+# only (docs/evaluation/external-letters.md): Swedish month names; the date by "Datum" and the
+# letterhead's other places for it; the sender's own reference by "Dnr", "Diarienummer" and the
+# like, not the recipient's ("Er beteckning") or one in the Government Offices' format, nor a
+# placeholder date ("2021-04-XX"); a sender proposed for review from the names of Swedish public
+# bodies (ml/extraction/authorities.py). Subjects are read as in 1.20.0. This is a second attempt:
+# the first, with subject rules, failed its check.
+EXTRACTOR_VERSION = "rules-1.21.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -147,6 +155,39 @@ ORG = r"[A-ZÅÄÖÉÜ][\w'’\-.&,()]*(?: [\w'’\-.&,()]+){0,8}"
 # A number has a digit. Without one, the word behind an empty label is taken for the number
 # ("Invoice number:" with "Supplier: ..." under it).
 REF = r"(?=[A-Z\-/]{0,29}\d)[A-Z0-9][A-Z0-9\-/]{3,29}"
+# Letters from Swedish authorities (ADR 0011: from the training letters' development sample only).
+# The sender's own labels for its reference: "Dnr", "Diarienummer", "Vårt dnr", "Ärendenummer".
+# The recipient's ("Er beteckning", "Ert dnr") come with "er"/"ert" before them and are not taken.
+_SV_OWN_REF = (r"(?:vårt[ \t]+|vår[ \t]+)?(?:dnr|diarienr|diarienummer(?:/beteckning)?|ärendenummer|"
+               r"ärende[ \t]?nr|ärendebeteckning|beteckning|reg\.?[ \t]?nr|ärende)(?:/ref\.?[ \t]?no\.?)?")
+_SV_NOT_THEIRS = r"(?<![\w(])(?<!er )(?<!ert )"
+# A page number printed beside a label: "Ärendenummer 1 (1)"
+_SV_PAGE = r"(?:[ \t]+\d+[ \t]?\(\d+\))?"
+# A reference in the Government Offices' format ("Ju2021/01481", "N2021/02620"): in a reply to them
+# that is theirs, quoted in the letter, not the sender's own.
+_SV_GOV_REF = r"(?-i:[A-ZÅÄÖ][a-zåäö]{0,2})\d{4}/\d{3,5}(?![\w/\-–])"
+# A Swedish reference: digits somewhere, letters, digits and . - / : or an en dash inside, maybe a short
+# prefix of capitals before a space ("IAF 2021/2", "KS 2024/112"); never a date alone, nor one
+# with placeholders for the day ("2021-04-XX").
+SV_REF = (r"(?!\d{4}-\d{2}-(?:\d{2}|[Xx]{2})(?![\w/]))(?:(?-i:(?!DNR\b)[A-ZÅÄÖ]{1,8})[ \t])?"
+          r"(?=[\w.\-–/:]*\d)\w[\w.\-–/:]*[\w/](?![\-–/]|[.:]\w|\w)")
+_SV_REF_CONTEXT = (
+    rf"{_SV_NOT_THEIRS}(?:"
+    # "Dnr 2024/78-4", "Diarienummer: 2024/78", "Dnr Npof: 1.4-23/0098"
+    rf"{_SV_OWN_REF}(?:[ \t]+(?-i:[A-ZÅÄÖ][A-Za-zåäöÅÄÖ]{{1,9}})[ \t]*:)?[ \t]*[:.]?[ \t]*"
+    # the label, then the reference on the next line
+    rf"|{_SV_OWN_REF}{_SV_PAGE}[ \t]*:?[ \t]*\n[ \t]*"
+    # a row "Datum  Dnr" with the date, then the reference, on the next line
+    rf"|datum(?:/date)?[ \t]+{_SV_OWN_REF}[^\n]*\n[ \t]*{D}[ \t|│]+"
+    # a row "Dnr  Datum": the reference first
+    rf"|{_SV_OWN_REF}[ \t]+(?:dokument)?datum[^\n]*\n[ \t]*"
+    # "Er ref:  Diarienummer:" with theirs, then ours, on the next line
+    rf"|er(?:t)?[ \t]+(?:ref|referens|dnr|beteckning)[.:]?[ \t]+{_SV_OWN_REF}[^\n]*\n[ \t]*\S+[ \t]+"
+    # unlabelled, beside the date at the start of a line: "2021-04-09  IAF 2021/2"
+    rf"|(?<![^\n])[ \t]*\d{{4}}-\d{{2}}-\d{{2}}[ \t|│]+(?=[^\n]*\d)(?=\S+(?:[ \t]\S+)?[ \t]*(?![^\n]))"
+    r")")
+# "Datum", "Vårt datum", "Dokumentdatum", not the recipient's "Ert datum".
+_SV_DATE_LABEL = r"(?<!\w)(?<!ert )(?<!er )(?:vårt[ \t]|dokument)?datum(?:/date)?"
 # An American amount with cents: "1,540.00"
 _CENTS = r"(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?![\d,.]\d)"
 # Legal forms that end a company name: Nordic, German, UK and US.
@@ -222,6 +263,11 @@ def R(pattern: str, strength: float, flags: int = re.IGNORECASE, review_hint: st
     """A rule's value is the group "v", or the groups "first" and "last" (separate boxes)."""
     return Rule(pattern, strength, flags=flags, review_hint=review_hint, reorder=reorder)
 
+
+# The first name of a Swedish public body in a letter (ml/extraction/authorities.py): below every
+# field threshold, so a person always checks it. On the development letters it was another body
+# the letter mentions in 10 of 81.
+AUTHORITY_STRENGTH = 0.45
 
 # Review hints this extractor sets (messages in backend/app/workflows/processing/routing.py).
 # "Employee name:" on an FMLA certification is the patient only when the employee is.
@@ -467,9 +513,34 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
     "correspondence": (
         FieldDef("reference_number", "reference", (
             R(rf"(?:our reference|reference|our ref\.?|ref\.? no\.?)\s*:\s*(?P<v>{REF})", 0.96),
+            # The Swedish labels in one pattern, so the first on the page wins.
+            R(rf"{_SV_REF_CONTEXT}(?!{_SV_GOV_REF})(?P<v>{SV_REF})", 0.95),
+            # Only a reference in the Government Offices' format: perhaps the recipient's.
+            R(rf"{_SV_REF_CONTEXT}(?P<v>{SV_REF})", 0.45),
         )),
         FieldDef("letter_date", "date", (
             R(rf"^[^\S\n]*date\s*[:.]\s*(?P<v>{D})", 0.95, re.IGNORECASE | re.MULTILINE),
+            R(r"^[^\S\n]*sent\s*:[^\n]*?(?P<v>" + D + ")", 0.93, re.IGNORECASE | re.MULTILINE),
+            # "Datum: 2024-05-27", "Vårt datum 2024-05-27"
+            R(rf"{_SV_DATE_LABEL}[ \t]*[:.]?[ \t]*(?P<v>{D})", 0.95),
+            # "Ert datum ... Datum" in a row of labels: our date is the second one on the next line
+            R(rf"(?<!\w)ert[ \t]+datum\b[^\n]*?(?<!ert )(?<!\w)datum\b[^\n]*\n[^\n]*?{D}[^\n]*?(?P<v>{D})", 0.94),
+            # A row of labels with "Datum" in it, the date on the next line
+            R(rf"^(?:(?!(?:dokument)?datum)[^\n]){{0,50}}{_SV_DATE_LABEL}\b[^\n]{{0,50}}\n[^\n]{{0,40}}?"
+              rf"(?P<v>{D})", 0.93, re.IGNORECASE | re.MULTILINE),
+            # The date with a reference label after it on its line: "2024-05-27  Dnr 2024/78"
+            R(rf"(?P<v>{D})[ \t]+(?:{_SV_OWN_REF})\b", 0.92),
+            # The date at the start of a line with a reference after it: "2021-04-09  IAF 2021/2",
+            # "2022-02-21 FRA beteckning"
+            R(r"^[ \t]*(?P<v>\d{4}-\d{2}-\d{2})[ \t|│]+(?=[^\n]*\d|[^\n]*\bbeteckning\b)", 0.9,
+              re.IGNORECASE | re.MULTILINE),
+            # A place and the date: "Stockholm 2024-05-27", "Lund den 3 maj 2023"
+            R(rf"^[ \t]*(?:\d{{3}}[ \t]?\d{{2}}[ \t]+)?(?-i:[A-ZÅÄÖ][a-zåäö]+)(?:,|[ \t]den)?[ \t]+"
+              rf"(?P<v>{D})[ \t]*$", 0.9, re.IGNORECASE | re.MULTILINE),
+            # A document type in capitals, maybe the page number, then the date: "REMISSVAR 2024-05-27",
+            # "YTTRANDE 1 (7) 2023-10-30"
+            R(rf"(?<!\w)(?-i:[A-ZÅÄÖ]{{4,}}(?:[ \t]+[A-ZÅÄÖ]{{2,}})*){_SV_PAGE}[ \t]+"
+              r"(?P<v>\d{4}-\d{2}-\d{2})(?![\w-])", 0.88),
             R(rf"^[^\S\n]*(?P<v>{D})[^\S\n]*$", 0.85, re.IGNORECASE | re.MULTILINE),
         )),
         FieldDef("sender", "org", (
@@ -522,6 +593,9 @@ SECOND_READING_KINDS = {"name"}
 # fits behind none of the numbers that were read right (docs/evaluation/README.md).
 NUMBER_CUT_OFF = "number_cut_off"
 _MORE_DIGITS = re.compile(r"[.:,]\d|[ \t]{1,2}\d{1,6}(?:-\d+)?(?![\d.,/:]\d)(?!\w)")
+# In a letter, a line of only a few digits right under the reference: its end, wrapped
+# ("0054/TGG" over "2025").
+_DIGITS_LINE_BELOW = re.compile(r"[ \t]*\n[ \t]*\d{1,6}[ \t]*(?:\n|$)")
 # A digit misread as a letter stops an amount early: "SEK 139 0S7,40" is read as 139, "1l4174.38"
 # as 1. Behind the amount comes a run of digits and digit-like letters with at least one of each.
 _MORE_MISREAD_DIGITS = re.compile(
@@ -772,6 +846,14 @@ class RuleBasedExtractor:
             if page_boxes:
                 self._placed_beside_invoice(pages, confs, page_boxes, results)
                 self._placed_payee(pages, confs, page_boxes, results)
+        if doc_type == "correspondence" and pages and not results["sender"].value:
+            found = first_authority(pages[0])
+            if found:
+                value, quality = p.clean_name(found.value)
+                if value:
+                    confidence = round(AUTHORITY_STRENGTH * quality * _ocr_factor(confs[0]), 4)
+                    results["sender"] = Extraction("sender", pages[0][found.start:found.end], value,
+                                                   confidence, 1, found.start, found.end)
         if doc_type == "contract":
             self._parties(pages, confs, results)
             if page_boxes and not results["contract_number"].value:
@@ -783,7 +865,9 @@ class RuleBasedExtractor:
         for fdef in FIELDS.get(doc_type, ()):
             e = results[fdef.name]
             if (fdef.kind == "reference" and e.value and e.page_number and e.span_end is not None
-                    and _MORE_DIGITS.match(pages[e.page_number - 1], e.span_end)):
+                    and (_MORE_DIGITS.match(pages[e.page_number - 1], e.span_end)
+                         or (doc_type == "correspondence"
+                             and _DIGITS_LINE_BELOW.match(pages[e.page_number - 1], e.span_end)))):
                 e.review_hints = (*e.review_hints, NUMBER_CUT_OFF)
             if (fdef.kind == "money" and e.value and e.page_number and e.span_end is not None
                     and NUMBER_CUT_OFF not in e.review_hints

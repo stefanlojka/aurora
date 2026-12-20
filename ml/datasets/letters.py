@@ -154,6 +154,13 @@ GOLD_DIR = "gold"
 # Hand labels of the test letters (docs/evaluation/external-letters.md, step 2).
 GOLD_FIELDS = ("letter_date", "reference_number", "subject")
 LABELLER = "the AI assistant that wrote the extraction rules, 2026-12-20"
+# Phase 2, step 1: training letters labelled by hand for developing and checking Swedish rules,
+# one per sender, drawn before any training letter was read.
+SAMPLE_SEED = 44
+SAMPLES = {"development": 100, "check": 50}
+# The first check failed; a second attempt is checked on letters from 50 other training senders.
+SECOND_CHECK_SEED = 45
+SECOND_CHECK = 50
 SOURCE = Source(
     name="letters",
     title="Swedish authorities' consultation responses (regeringen.se)",
@@ -232,6 +239,42 @@ def split_letters(data_dir: Path, split: str) -> tuple[list[dict], int]:
         seen.add(letter["sha256"])
         chosen.append(letter)
     return chosen, duplicates
+
+
+def label_samples(data_dir: Path) -> dict[str, list[dict]]:
+    """The training letters to label by hand: one letter from each of 150 training senders.
+
+    The first 100 drawn are for developing rules, the other 50 for checking them once.
+    """
+    letters, _ = split_letters(data_dir, "train")
+    by_sender: dict[str, list[dict]] = {}
+    for letter in letters:
+        by_sender.setdefault(letter["sender"], []).append(letter)
+    rng = random.Random(SAMPLE_SEED)
+    senders = rng.sample(sorted(by_sender), sum(SAMPLES.values()))
+    drawn = [rng.choice(by_sender[s]) for s in senders]
+    out, start = {}, 0
+    for name, n in SAMPLES.items():
+        out[name] = drawn[start:start + n]
+        start += n
+    return out
+
+
+def second_check_sample(data_dir: Path) -> list[dict]:
+    """A fresh check sample for a second attempt, after the first check was used up.
+
+    One letter from each of 50 training senders that label_samples() didn't draw, drawn
+    before any of their letters was read.
+    """
+    used = {x["sender"] for drawn in label_samples(data_dir).values() for x in drawn}
+    letters, _ = split_letters(data_dir, "train")
+    by_sender: dict[str, list[dict]] = {}
+    for letter in letters:
+        if letter["sender"] not in used:
+            by_sender.setdefault(letter["sender"], []).append(letter)
+    rng = random.Random(SECOND_CHECK_SEED)
+    senders = rng.sample(sorted(by_sender), SECOND_CHECK)
+    return [rng.choice(by_sender[s]) for s in senders]
 
 
 def doc_name(letter: dict) -> str:

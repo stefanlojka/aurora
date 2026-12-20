@@ -4,7 +4,7 @@
     python scripts/evaluate_external.py cuad
     python scripts/evaluate_external.py fatura      # after `make external-ocr`
     python scripts/evaluate_external.py us-medical-forms # after `make external-forms`
-    python scripts/evaluate_external.py letters --model-dir <1.1.18>  # make external-letters-eval
+    python scripts/evaluate_external.py letters --model-dir <1.1.19>  # make external-letters-eval
 
 Writes docs/evaluation/external-<source>-<version>.json and .md from the test split (the files
 without a version are 1.1.3's, the last model before versions were added to the name). For rule

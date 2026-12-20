@@ -1,6 +1,6 @@
 # Plan: real letters from authorities (publishable)
 
-**Status: planned (2026-12-19); the letters were chosen, split and fetched the same day ([below](#fetched-2026-12-19)). Phase 1 step 1 (type and sender) was built on 2026-12-20 with its design fixed [below](#step-1-type-sender-and-pages-fixed-2026-12-20) before any letter was read, and measured once the same day: 13.5% recognised, none auto-accepted, no sender found ([result](#step-1-result-measured-once-on-2026-12-20)).** The plan was written before any letter was fetched, so the sources, the splits and the measures were fixed first. Asked for by the product owner on 2026-12-19: data that may also be used for a model that is published.
+**Status: planned (2026-12-19); the letters were chosen, split and fetched the same day ([below](#fetched-2026-12-19)). Phase 1 step 1 (type and sender) was built on 2026-12-20 with its design fixed [below](#step-1-type-sender-and-pages-fixed-2026-12-20) before any letter was read, and measured once the same day: 13.5% recognised, none auto-accepted, no sender found ([result](#step-1-result-measured-once-on-2026-12-20)). Step 2 (hand-labelled date, reference number and subject) was measured once the same day ([result](#step-2-result-measured-once-on-2026-12-20)). Phase 2 is [planned](#phase-2-swedish-rules-and-training-planned-2026-12-20-not-started); its step 1, Swedish letter rules, failed its check on 2026-12-20 and wasn't shipped ([result](#check-2026-12-20-fails)); a second attempt without subject rules passed a check on 50 other letters the same day ([result](#second-check-2026-12-20-passes)), and model 1.1.19 with it was measured once on the 349 test letters ([result](#test-2026-12-20-model-1119)). On the product owner's decision it is the release model since 2026-12-20; the project's deployment still runs 1.1.18 until it is upgraded.** The plan was written before any letter was fetched, so the sources, the splits and the measures were fixed first. Asked for by the product owner on 2026-12-19: data that may also be used for a model that is published.
 
 ## Why
 
@@ -113,9 +113,156 @@ Left out: `letter_date` 6 (4 not on the first page, 2 ambiguous), `reference_num
 - **The extractor had already run on these letters in step 1**, since it extracts every field at once; only `sender` was scored and none of the other values was looked at. After the measurement, the number of values found per field was counted (the *values found* column), without looking at them.
 - **The labels are not independent:** the labeller wrote the rules, and no second person checked the labels.
 
-## Phase 2: training and publishing (not planned yet)
+## Phase 2: Swedish rules and training (planned 2026-12-20, not started)
 
-After phase 1, in its own plan: training the classifier with the training letters as correspondence (ADR 0011 point 6: synthetic data stays in every class, results per source, source gates). A model trained on them alone, with no DocILE or other non-commercial data, could be published as a release (the tooling 1.2.1 used, `make model-release`), with a NOTICE naming the sources. Whether the letters themselves may be redistributed (for CI or the demo) is decided then; until then they stay in `data/`.
+Written after phase 1's results, before any training letter was read. Phase 1 showed two separate gaps: the classifier doesn't know a Swedish authority's letter (13.5% recognised), and the rules know no Swedish letter conventions (only half the dates; no reference number, subject or sender). They are closed in separate steps, so that each result says what caused it.
+
+### The risk that shapes the plan
+
+All of AURORA's synthetic training text is English. If the training letters are the only Swedish text, the easiest thing for a classifier to learn is *Swedish means correspondence*: then a Swedish invoice or contract would be auto-accepted as a letter. None of the external test sources can show this, since they are all English. Each of them also holds one type, as CUAD and FATURA did when 1.2.1 learned a source instead of a type ([ADR 0011](../adr/0011-external-data-sources.md)). Step 2 is there to catch it.
+
+### Step 1: Swedish letter rules (`rules-1.21.0`, synthetic-only model 1.1.19)
+
+- **Development labels.** Before any training letter is read, 150 training letters are drawn with `random.Random(44)`, one per sender, from 150 of the 230 training authorities: 100 for **development**, 50 for a **check**. Both are labelled by hand with the step 2 rules above, the check letters in the same session, and then not looked at again until the check. The labels stay git-ignored next to the test labels. **Drawn on 2026-12-20** (`letters.label_samples`), before any training letter was read: 150 letters from 150 senders, the list kept as `data/external/letters/gold/samples.json` (SHA-256 `0bfdca556a5702a7…`).
+- **Rules.** Developed on the development letters only, for `letter_date`, `reference_number`, `subject` and `sender`. They use general Swedish letter conventions: labels such as *Datum*, *Diarienummer*, *Dnr*, *Vår beteckning*, *Ärende*, *Angående* and the letterhead. They don't use words that belong to consultation responses (*remiss*, *yttrande*, *betänkande*, *SOU*, *departementet*), so as not to fit one kind of letter. Values without a sure rule are left empty and flagged, as now.
+- **No list of names.** The sender isn't looked up in SCB's register: the register also names the test authorities, so a lookup would measure the list, not the rules.
+- **Criteria, fixed now.** On the 50 check letters, measured once after development: no field has more wrong, unflagged values than it has correct ones, and in total at most 2 values are wrong and unflagged. On synthetic validation, no field loses a correct value and no wrong, unflagged value is added; and the other external sources' training documents are compared before and after, as for earlier rule changes. If the check fails, the rules don't ship, and the result is recorded.
+- **Test.** If the check passes: 1.1.18's classifier with `rules-1.21.0` is packaged as model 1.1.19, measured once on the 349 test letters (the second use of their labels) and on the synthetic test split. Putting 1.1.19 into the deployment is the product owner's decision.
+
+#### Development (2026-12-20, before the check)
+
+Written before the check letters were scored. The rules were developed on the 100 development letters only, with the production OCR's text and word boxes. Per field, against `rules-1.20.0` on the same letters (wrong values that are not flagged in brackets; the sender is the name regeringen.se gives):
+
+| Field | Labelled | 1.20.0 correct | 1.20.0 wrong | 1.21.0 correct | 1.21.0 wrong | 1.21.0 missed |
+|---|---|---|---|---|---|---|
+| `letter_date` | 97 | 40 | 0 | 96 | 0 | 1 |
+| `reference_number` | 94 | 0 | 0 | 84 | 2 (0) | 8 |
+| `subject` | 98 | 0 | 1 (1) | 86 | 2 (0) | 10 |
+| `sender` | 100 | 0 | 1 (1) | 71 | 11 (1) | 18 |
+
+- **What the rules use.**
+  - Dates: Swedish month names; *Datum*, *Vårt datum* and *Dokumentdatum*, on the line or under a row of labels, not the recipient's *Ert datum*; a date beside the reference, after a place name, or after a document type in capitals.
+  - References: *Dnr*, *Diarienummer*, *Ärendenummer*, *Beteckning* and the like, on the line, under the label or in a column, not the recipient's *Er beteckning* or *Ert dnr*; a number beside the date at the start of a line. A reference in the Government Offices' format (`Ju2021/01481`) is the recipient's in most letters, so alone it is proposed for review only. A line of only digits under the reference warns that it was cut off.
+  - Subjects: the first page's heading, the lines whose letters are wider than the body text's, and an e-mail's subject over up to four lines. A digit lowers a subject's confidence only inside a word (`app1ication`).
+  - Senders: the first name of a Swedish public body on the first page, by the forms such names take (*-myndigheten*, *-verket*, *Statens …*, *Länsstyrelsen i … län*, *… tingsrätt*). It can be another body the letter names, so it is always below the field threshold and goes to review.
+- **Left wrong or missed.** The one unflagged wrong sender is 1.20.0's: the person in an e-mail's *From:*. The two wrong subjects are scans with misread letters, both flagged. Missed references are mostly unlabelled or split by the OCR (a prefix on its own line).
+- **Other data.** On synthetic training and validation, the degraded scans of synthetic training documents and the training splits of CUAD, FATURA, VRDU and the two form sets, `rules-1.21.0` gives the same values, confidences and hints as `rules-1.20.0`. The synthetic data has no word boxes, so the heading rule doesn't run on it.
+- **Disclosed.** The check letters were read while they were labelled, before any rule was written. No rule was taken from them; a Swedish e-mail date (*Skickat:*) seen only there was left out.
+
+#### Check (2026-12-20): fails
+
+Measured once on the 50 check letters, with the rules as described above:
+
+| Field | Labelled | Correct | Wrong | Wrong, not flagged | Missed |
+|---|---|---|---|---|---|
+| `letter_date` | 48 | 45 | 0 | 0 | 3 |
+| `reference_number` | 47 | 43 | 2 | 1 | 2 |
+| `subject` | 50 | 34 | 11 | 3 | 5 |
+| `sender` | 50 | 22 | 9 | 0 | 19 |
+
+- **Criterion 1 passes:** no field has more wrong, unflagged values than correct ones.
+- **Criterion 2 fails:** 4 values are wrong and not flagged; at most 2 were allowed.
+  - A reference: a placeholder date (`2021-04-XX`) read as the number after its label.
+  - Three subjects: a sentence of the body text taken for the heading, and two headings cut short (before a closing line and before the Government Offices' reference).
+- **What else it shows.** Subjects are the weak field: 34 of 50 correct against 86 of 98 in development. Of the 11 wrong ones, 4 are another line (a sentence of the body text, or a name), one of them for a heading printed in capitals, which the rule doesn't take; 4 are the heading cut short or with a line of the letterhead added; 3 are words the OCR misread; 8 of the 11 are flagged, most by the misread-word hint. Senders are right in 22 of 50 (71 of 100 in development), always for review.
+- **So** the rules don't ship: there is no `rules-1.21.0` and no model 1.1.19, and the test letters weren't measured. The code is kept outside the repository. Synthetic validation and the other sources weren't changed by it (see development above). A next attempt would be designed after seeing this result, and the 50 check letters can't check it again.
+
+#### Second attempt (planned 2026-12-20, after the failed check)
+
+Designed after seeing the check above, and disclosed as such.
+
+- **Scope:** dates, references and sender proposals only (`rules-1.21.0`). No new subject rule: subjects stay as 1.20.0 reads them. The sender proposals stay below the field threshold, so every one goes to review.
+- **Development:** on the 100 development letters only. The 50 first check letters aren't used again. What the check showed is known to the design: a placeholder date taken for a reference, and the subjects.
+- **Check sample:** 50 new training letters, one from each of 50 of the 80 training senders the first draw didn't take (`second_check_sample()`, seed 45). They were drawn before the attempt was built. They're labelled after it is frozen, in the same way as before, and scored once.
+- **Criteria:** the same four as the first check. Fields the attempt doesn't change count too.
+- **If it fails,** the result is recorded and nothing ships. No third check sample is drawn without the product owner's decision.
+
+**Built and frozen on 2026-12-20, before any check-2 letter was read.** It is the first attempt without the subject heading, the e-mail subject over several lines and the subject parser, plus one change prompted by the check: a placeholder date (`2021-04-XX`) isn't a reference. Frozen as `extractor.py`, `parsers.py` and `authorities.py` with the combined SHA-256 `9d6f324ba33c3783…`. On the 100 development letters:
+
+| Field | Labelled | Correct | Wrong (not flagged) | Missed |
+|---|---|---|---|---|
+| `letter_date` | 97 | 96 | 0 | 1 |
+| `reference_number` | 94 | 84 | 2 (0) | 8 |
+| `subject` | 98 | 0 | 1 (1) | 97 |
+| `sender` | 100 | 71 | 11 (1) | 18 |
+
+The two values that are wrong and not flagged come from the same e-mail letter. 1.20.0 reads them the same way: the person in *From:* as the sender, and a subject cut at the line's end. On synthetic training and validation, the degraded scans and the training documents of CUAD, FATURA, VRDU and the forms, no value, confidence or hint changes (6,968 documents).
+
+#### Second check (2026-12-20): passes
+
+Labelled after the attempt was frozen (its SHA-256 checked again before scoring), then measured once on the 50 check-2 letters:
+
+| Field | Labelled | Correct | Wrong | Wrong, not flagged | Missed |
+|---|---|---|---|---|---|
+| `letter_date` | 49 | 47 | 0 | 0 | 2 |
+| `reference_number` | 46 | 40 | 3 | 2 | 3 |
+| `subject` | 50 | 0 | 0 | 0 | 50 |
+| `sender` | 50 | 27 | 11 | 0 | 12 |
+
+- **Criterion 1 passes:** no field has more wrong, unflagged values than correct ones.
+- **Criterion 2 passes, at the limit:** 2 values are wrong and not flagged, and 2 were allowed. Both are references: a form's own approval number (*Fastställd: dnr …*) taken instead of the letter's, and a longer form of the reference from a later page.
+- **Criteria 3 and 4 pass:** no change on synthetic validation or the other sources (above).
+- **What else it shows.** Dates are right in 47 of 49, references in 40 of 46. 1.20.0 doesn't read subjects in these letters, and this attempt doesn't change that: none is read, so none is wrong. Senders are right in 27 of 50, always for review. Of the 11 wrong ones, 6 are a county administrative board named without its county or with the county shortened (*Länsstyrelsen*, *Länsstyrelsen i Halland*).
+- **Labelling.** One reading was settled while labelling, before scoring: a number written after an abbreviation and the label (*KFN dnr 7/2024*) is labelled without either (`7/2024`). Letter 5's only date is a meeting's, so its date is left out.
+- **Next,** as planned: 1.1.18's classifier with this `rules-1.21.0` as model 1.1.19, measured once on the 349 test letters and on the synthetic test split.
+
+#### Test (2026-12-20): model 1.1.19
+
+Model 1.1.19 is built by the release training run (`train_classifier --version 1.1.19 --template-set v2`) with the frozen rules; the frozen code's SHA-256 was checked before training and before measuring. Its classifier and thresholds are 1.1.18's, and the synthetic test split gives the same results, every gate passing: apart from timings its evaluation is identical to 1.1.18's. Measured once on the 349 test letters (the second use of their labels; labels file SHA-256 `7b9789c960d5f39b…`), given the correct type ([report](external-letters-1.1.19.md)):
+
+| Field | Scored | 1.1.18 recall | 1.1.19 recall (95% CI) | 1.1.19 precision | Wrong, not flagged (1.1.18 → 1.1.19) |
+|---|---|---|---|---|---|
+| `letter_date` | 343 | 51.0% | 92.7% (89.8–95.3%) | 99.1% | 1 → 3 |
+| `reference_number` | 329 | 0.0% | 74.2% (69.3–78.7%) | 90.4% | 0 → 19 |
+| `sender` | 349 | 0.0% | 47.6% (42.1–52.7%) | 68.0% | 0 → 0 |
+| `subject` | 345 | 0.0% | 0.0% | – | 0 → 0 |
+
+- **Dates** are found for nearly all letters, and 3 found dates are wrong without a flag.
+- **References** are found for three letters in four, but 19 found ones (5.8% of the 329) are wrong without a flag. Development had none of those, and the second check 2 of 46. A reviewer sees each letter anyway, since every letter goes to review for its type, but a wrong reference without a flag isn't pointed out.
+- **Senders** are right in about half the letters, and every one is flagged for review (166 correct and flagged).
+- **Subjects** aren't read, as with 1.1.18.
+- **Classification** is unchanged: 13.5% of the letters are typed as correspondence, none is auto-accepted, all 349 go to review.
+- The wrong values on the test letters weren't looked at one by one, so that the test letters stay out of any later rule work. Their counts are all that's recorded.
+- **Release:** the product owner weighed far more values filled in against 21 more wrong values without a flag on these letters, and made 1.1.19 the release model on 2026-12-20: the bootstrap, `make train` and CI now build it. Upgrading a running deployment is a separate step ([runbook](../operations/runbook.md#model-operations)).
+
+### Step 2: a Swedish shortcut probe (built before any training)
+
+- 200 synthetic Swedish documents of the four other types (invoice, contract, application, medical certificate; 50 each, in 2 layouts per type), written by this project for this check only and never trained on. They are written before step 3's model exists, and they aren't changed after it is measured.
+- **Gate:** the trained model auto-accepts none of them as a wrong type. They need not be recognised; English training can't teach a Swedish invoice.
+- **Limit:** the same author writes the probe, the rules and the generator. The probe can show a language shortcut; it can't show that none exists for real Swedish documents.
+
+### Step 3: training model 1.6.0 (synthetic data and the training letters)
+
+- **Data:** the synthetic dataset and the training letters only: no CUAD, FATURA, forms, DocILE or other non-commercial data, so the model may be published (decision below). The training letters (1,091) are read by the production OCR (`make external-letters-ocr` for the training split). They are divided by sender with a fixed seed: 20% of the senders go to validation, as for the other sources. The 349 test letters are never trained on. The name 1.5.0 is skipped: it was the name pre-registered for the forms model that was never trained.
+- **Configuration:** the released defaults (as 1.2.1), unchanged. Changes only on training-data evidence, every attempt recorded.
+- **Gates**, all fixed now (`ml/training/quality_gates.json`):
+  - the synthetic gates, as for every model;
+  - the letters' source gates on the 349 test letters: accuracy ≥ 0.95 and no wrong type auto-accepted (the floor set for the other sources);
+  - the unseen-source gates on CUAD, FATURA and the two form sets: no wrong type auto-accepted;
+  - the left-out-layout gate (the family gate is for the forms only);
+  - a left-out-sender gate, new, on training data only: the training senders in 5 folds drawn with a fixed seed, each left out in turn; the model trained without a fold must auto-accept none of its letters as another type;
+  - step 2's probe: no wrong type auto-accepted;
+  - no person's name in the vocabulary (`names_in_vocabulary`, extended with Swedish signature positions such as *Beslut i detta ärende har fattats av* and *föredragande*, tried first on the training letters).
+- **Once:** the test gates are measured by the training run, after the training-data gates pass. If any fails, the result is recorded and nothing is released. A next attempt is designed on training data and disclosed as coming after the result. A likely one, if the probe fails, is Swedish synthetic training documents for the other types: a change to the synthetic data for every model, so its own plan.
+
+### Step 4: release (decisions for the product owner)
+
+- Whether 1.6.0 replaces 1.1.19 in the deployment. As with every third-party-trained model, CI and the bootstrap never train it (ADR 0011 point 8).
+- Whether 1.6.0 is published as a release (the tooling 1.2.1 used, `make model-release`), with a NOTICE naming regeringen.se as the source and the Copyright Act section. The archive holds no letters, only the model and its vocabulary.
+- Whether the letters themselves may be redistributed (for CI or the demo). Until then they stay in `data/`.
+
+### What it won't show
+
+- Real Swedish documents of the other types: none are here, so the probe stands in for them.
+- Other kinds of letter: all training and test letters are consultation responses from state authorities, so a model that learned that genre would still pass. Letters from companies, municipalities or persons aren't measured.
+- An independent label: the same assistant labels, writes the rules and builds the probe.
+
+### Work
+
+- Step 1: the development and check samples and their labels, the rules and tests, the check, then 1.1.19 and its test measurement. About a day and a half, of which about three hours of labelling.
+- Step 2: the probe's templates, loader and gate. About half a day.
+- Step 3: OCR of the training letters, the letters as a training source in `ml/datasets/combined.py`, the gates, the Swedish name check, the training run and its report. About a day; the left-out-layout gate alone trains one model per layout.
+- In all about three days, in the order 1, 2, 3, with a stop after any failed gate.
 
 ## What it doesn't show
 

@@ -101,7 +101,7 @@ samples: ## Regenerate the deterministic sample documents in samples/
 	$(PY) scripts/generate_samples.py
 
 train: ## Train + evaluate the release model configuration (synthetic data only) into artifacts/models
-	$(PY) -m ml.training.train_classifier --version 1.1.18 --template-set v2 --out artifacts/models
+	$(PY) -m ml.training.train_classifier --version 1.1.19 --template-set v2 --out artifacts/models
 
 train-external: ## Train + evaluate model 1.2.1 on synthetic data plus CUAD's and FATURA's training splits; run fetch-data and external-ocr first
 	$(PY) -m ml.training.train_classifier --version 1.2.1 --template-set v2 --external cuad,fatura --out artifacts/models
@@ -141,10 +141,10 @@ external-vrdu-ocr: ## Read VRDU's development and test documents with the produc
 	$(OCR_RUN) \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py vrdu --split test --split train
 
-external-letters-ocr: ## Read the authorities' test letters with the production OCR (worker-ocr image); run fetch-letters first
+external-letters-ocr: ## Read the authorities' letters with the production OCR (worker-ocr image; SPLIT=train for the training letters); run fetch-letters first
 	$(COMPOSE) build worker-ocr
 	$(OCR_RUN) \
-		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py letters --split test
+		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py letters --split $(or $(SPLIT),test)
 
 external-vrdu-reserve-ocr: ## Read VRDU's 182 reserve documents with the production OCR (worker-ocr image), only to measure them once (docs/evaluation/README.md, "VRDU's reserve")
 	$(COMPOSE) build worker-ocr
@@ -173,8 +173,8 @@ external-eval: ## Evaluate the 1.1.7 package on the test splits of CUAD, FATURA 
 	$(PY) scripts/evaluate_external.py us-medical-forms
 	$(PY) scripts/evaluate_external.py us-application-forms
 
-external-letters-eval: ## Measure the production model 1.1.18 once on the authorities' test letters (docs/evaluation/external-letters-1.1.18.*); run external-letters-ocr first
-	$(PY) scripts/evaluate_external.py letters --model-dir artifacts/models/document-classifier/1.1.18
+external-letters-eval: ## Measure the production model 1.1.19 once on the authorities' test letters (docs/evaluation/external-letters-1.1.19.*); run external-letters-ocr first
+	$(PY) scripts/evaluate_external.py letters --model-dir artifacts/models/document-classifier/1.1.19
 
 external-vrdu-eval: ## Measure 1.1.4 on VRDU's test split and rewrite docs/evaluation/external-vrdu-1.1.4.*; run fetch-data and external-vrdu-ocr first, and keep the 1.1.4 package (it can't be rebuilt from the current code)
 	$(PY) scripts/evaluate_vrdu.py
@@ -183,11 +183,11 @@ external-vrdu-reserve-eval: ## Measure 1.1.15 and 1.2.1's type on VRDU's reserve
 	$(PY) scripts/evaluate_vrdu.py --report external-vrdu-reserve
 
 evaluation-check: train ## Verify docs/evaluation is reproduced by the current code
-	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.18 docs/evaluation/document-classifier-1.1.18.json
-	$(PY) scripts/measure_reviews.py artifacts/models/document-classifier/1.1.18 --check
+	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.1.19 docs/evaluation/document-classifier-1.1.19.json
+	$(PY) scripts/measure_reviews.py artifacts/models/document-classifier/1.1.19 --check
 
-review-load: ## Measure which documents are flagged for review and why, and rewrite docs/evaluation/review-load-1.1.18.*; run train first
-	$(PY) scripts/measure_reviews.py artifacts/models/document-classifier/1.1.18
+review-load: ## Measure which documents are flagged for review and why, and rewrite docs/evaluation/review-load-1.1.19.*; run train first
+	$(PY) scripts/measure_reviews.py artifacts/models/document-classifier/1.1.19
 
 model-release: ## Build the release archive of the third-party-trained package into artifacts/releases (after evaluation-check-external)
 	$(PY) scripts/build_model_release.py artifacts/models/document-classifier/1.2.1

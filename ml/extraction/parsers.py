@@ -19,6 +19,10 @@ MONTHS = {
 }
 # Three-letter abbreviations ("14-Apr-2022", "Apr 14, 2022"), and "Sept".
 MONTHS |= {m[:3]: n for m, n in MONTHS.items()} | {"sept": 9}
+# Swedish month names ("27 maj 2024", "3 okt. 2023"): letters from Swedish authorities (ADR 0011).
+MONTHS |= {m: i + 1 for i, m in enumerate(
+    ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september",
+     "oktober", "november", "december"])} | {"okt": 10}
 # Longest first, so "september" isn't matched as "sep" followed by "tember".
 MONTH_ALT = "|".join(sorted(MONTHS, key=len, reverse=True))
 _MONTH = rf"(?:{MONTH_ALT})\.?"

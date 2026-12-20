@@ -129,6 +129,38 @@ def test_each_file_counts_once_in_manifest_order(tmp_path):
     assert duplicates == 1
 
 
+def test_label_samples_take_one_training_letter_per_sender_the_same_way_each_time(tmp_path,
+                                                                                 monkeypatch):
+    root = tmp_path / "letters"
+    root.mkdir()
+    letters = [_letter(f"Myndighet {i}", "train", f"%PDF {i}-{j}".encode(), f"{i}-{j}")
+               for i in range(8) for j in range(3)]
+    letters.append(_letter("Testverket", "test", b"%PDF t", "t"))
+    (root / "manifest.json").write_text(json.dumps({"test_senders": 1, "letters": letters}))
+    monkeypatch.setattr(L, "SAMPLES", {"development": 4, "check": 2})
+    first = L.label_samples(tmp_path)
+    assert first == L.label_samples(tmp_path)
+    assert [len(v) for v in first.values()] == [4, 2]
+    drawn = first["development"] + first["check"]
+    assert len({x["sender"] for x in drawn}) == 6
+    assert all(x["split"] == "train" for x in drawn)
+
+
+def test_the_second_check_sample_takes_senders_the_first_draw_left(tmp_path, monkeypatch):
+    root = tmp_path / "letters"
+    root.mkdir()
+    letters = [_letter(f"Myndighet {i}", "train", f"%PDF {i}-{j}".encode(), f"{i}-{j}")
+               for i in range(10) for j in range(2)]
+    (root / "manifest.json").write_text(json.dumps({"test_senders": 0, "letters": letters}))
+    monkeypatch.setattr(L, "SAMPLES", {"development": 4, "check": 2})
+    monkeypatch.setattr(L, "SECOND_CHECK", 3)
+    first = {x["sender"] for v in L.label_samples(tmp_path).values() for x in v}
+    second = L.second_check_sample(tmp_path)
+    assert second == L.second_check_sample(tmp_path)
+    assert len({x["sender"] for x in second}) == 3
+    assert not first & {x["sender"] for x in second}
+
+
 def test_a_file_that_is_not_the_pinned_one_is_refused(tmp_path):
     data = _data(tmp_path)
     (data / "letters" / "pdf" / "b.pdf").write_bytes(b"%PDF changed")
