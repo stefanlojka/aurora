@@ -40,10 +40,7 @@ class ModelRelease:
         return f"https://github.com/{REPOSITORY}/releases/download/{self.tag}/{self.asset}"
 
 
-RELEASES: dict[str, ModelRelease] = {
-    "1.2.1": ModelRelease(
-        "document-classifier", "1.2.1",
-        sha256="20d6179295fdefd6369c363d0be328d3d3d1a10499d27c35313c458d2af2167a",
-        model_sha256="2f848248bf92ac60431fc0b444fe1a0464465f9466b51e1b3597640e2b619f4b",
-    ),
-}
+# Empty since 2026-12-20: 1.2.1 was pinned here, but its release never reached the public
+# repository, and it was removed rather than uploaded (ADR 0006). The tooling stays for a model
+# trained only on data that may be published.
+RELEASES: dict[str, ModelRelease] = {}

@@ -70,9 +70,14 @@ def unpack(release: ModelRelease, archive: bytes, out_dir: Path) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("version", choices=sorted(RELEASES))
+    parser.add_argument("version", nargs="?", choices=sorted(RELEASES) or None)
     parser.add_argument("--out", type=Path, default=ROOT / "artifacts" / "models")
     args = parser.parse_args(argv)
+    if not RELEASES:
+        print("no pretrained package is published (ADR 0006); train one with make train-external")
+        return 1
+    if args.version is None:
+        parser.error(f"name a version: {', '.join(sorted(RELEASES))}")
     release = RELEASES[args.version]
     try:
         target = unpack(release, download(release), args.out)

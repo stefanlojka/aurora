@@ -30,7 +30,6 @@ from ml.classification.embedding_guard import VARIANTS, WEIGHTS_SHA256, Embedder
 from ml.datasets import forms
 from ml.datasets.build import build
 from ml.datasets.combined import combine, source_of
-from ml.releases import RELEASES
 
 DATASET_121 = "synthetic-1.1.0-s42-ac3c4a39eb+cuad+fatura-5c7d255252"
 STAGES = {"training": "train", "validation": "validation"}
@@ -68,11 +67,16 @@ class CachedEmbedder:
         partial.replace(self.path)
 
 
+# model.joblib of the 1.2.1 build whose evidence is in docs/evaluation/ (it was pinned in
+# ml/releases.py until its release was removed on 2026-12-20).
+MODEL_1_2_1_SHA256 = "2f848248bf92ac60431fc0b444fe1a0464465f9466b51e1b3597640e2b619f4b"
+
+
 def load_model(model_dir: Path, meta: dict):
-    """The released 1.2.1, checked before it is unpickled (a pickle can run any code)."""
+    """The 1.2.1 whose evidence is published, checked before it is unpickled (a pickle can run any code)."""
     model = model_dir / "model.joblib"
-    if hashlib.sha256(model.read_bytes()).hexdigest() != RELEASES["1.2.1"].model_sha256:
-        raise SystemExit(f"{model} is not the released 1.2.1")
+    if hashlib.sha256(model.read_bytes()).hexdigest() != MODEL_1_2_1_SHA256:
+        raise SystemExit(f"{model} is not the 1.2.1 whose evidence is published")
     if problems := environment.mismatches(meta.get("environment", {})):
         raise SystemExit(f"{model} needs other library versions: {'; '.join(problems)}")
     return joblib.load(model)

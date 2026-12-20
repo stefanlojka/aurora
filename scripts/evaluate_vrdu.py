@@ -146,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     missing = [str(p) for p in (archive, *(MODEL_ROOT / v / "model.joblib" for v in models))
                if not p.exists()]
     if missing:
-        print(f"missing: {', '.join(missing)} (make fetch-data, train, fetch-model)",
+        print(f"missing: {', '.join(missing)} (make fetch-data, train, train-external)",
               file=sys.stderr)
         return 2
     split = vrdu.load(archive, ("test",) if args.split == "test" else ("train",))
@@ -180,7 +180,7 @@ def main_reserve(args) -> int:
     archive = args.data_dir / "vrdu" / SOURCES["vrdu"].archive
     needed = (archive, *(MODEL_ROOT / v / "model.joblib" for v in (RESERVE_MODEL, *RESERVE_TYPES)))
     if missing := [str(p) for p in needed if not p.exists()]:
-        print(f"missing: {', '.join(missing)} (make fetch-data, train, fetch-model)",
+        print(f"missing: {', '.join(missing)} (make fetch-data, train, train-external)",
               file=sys.stderr)
         return 2
     split = vrdu.load(archive, ("reserve",) if args.split == "reserve" else ("train",))

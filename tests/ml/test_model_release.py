@@ -93,3 +93,9 @@ def test_a_model_trained_on_approved_documents_is_never_packed(tmp_path, capsys)
     out = tmp_path / "out"
     assert build_model_release.main([str(pkg), "--out", str(out)]) == 1
     assert "approved documents" in capsys.readouterr().out and not out.exists()
+
+
+def test_with_nothing_published_fetching_says_so(monkeypatch, capsys):
+    monkeypatch.setattr(fetch_model, "RELEASES", {})
+    assert fetch_model.main([]) == 1
+    assert "no pretrained package is published" in capsys.readouterr().out

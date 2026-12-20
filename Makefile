@@ -184,8 +184,8 @@ review-load: ## Measure which documents are flagged for review and why, and rewr
 model-release: ## Build the release archive of the third-party-trained package into artifacts/releases (after evaluation-check-external)
 	$(PY) scripts/build_model_release.py artifacts/models/document-classifier/1.2.1
 
-fetch-model: ## Download the pinned pretrained 1.2.1 package into artifacts/models and print the register command
-	$(PY) scripts/fetch_model.py 1.2.1
+fetch-model: ## Download a pinned pretrained package into artifacts/models (none is published since 2026-12-20, see ADR 0006)
+	$(PY) scripts/fetch_model.py $(VERSION)
 
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json

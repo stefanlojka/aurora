@@ -61,9 +61,9 @@ def test_the_experiment_never_offers_the_test_split():
     assert "test" not in novelty_guard.STAGES.values()
 
 
-def test_only_the_released_model_is_unpickled(tmp_path):
+def test_only_the_1_2_1_with_published_evidence_is_unpickled(tmp_path):
     (tmp_path / "model.joblib").write_bytes(b"another model")
-    with pytest.raises(SystemExit, match="not the released"):
+    with pytest.raises(SystemExit, match=r"not the 1\.2\.1 whose evidence is published"):
         novelty_guard.load_model(tmp_path, {})
 
 
