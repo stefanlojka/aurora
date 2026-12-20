@@ -3,6 +3,7 @@
     make external-ocr                                    # in the worker-ocr image
     python scripts/ocr_external.py fatura --split test   # with the local Tesseract
     python scripts/ocr_external.py us-medical-forms           # filled forms (scripts/build_forms.py)
+    python scripts/ocr_external.py letters                    # authorities' letters (make fetch-letters)
 
 `make external-ocr` runs this in the OCR worker's image, so the text comes from the same
 Tesseract build, language data and code path (`ml.preprocessing.ocr.extract_image`) as
@@ -27,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.datasets import fatura, forms, layout_forms, vrdu  # noqa: E402
+from ml.datasets import fatura, forms, layout_forms, letters, vrdu  # noqa: E402
 from ml.preprocessing import ocr  # noqa: E402
 from scripts.fetch_datasets import sha256_of  # noqa: E402
 
@@ -102,6 +103,31 @@ def run_forms(name: str, data_dir: Path, split: str, workers: int,
     return out
 
 
+def run_letters(data_dir: Path, split: str, workers: int,
+                language: str = ocr.DEFAULT_LANGUAGE, out_dir: Path | None = None) -> Path:
+    items = letters.documents(data_dir, split)
+    header = {
+        "kind": "header", "source": "letters", "split": split, "documents": len(items),
+        "manifest_sha256": letters.manifest(data_dir)[1], "engine": ocr.tesseract_version(),
+        "language": language, "language_data": ocr.language_data(language),
+        "psm": ocr.DEFAULT_PSM, "reader": PDF_READER,
+    }
+    out = out_dir / f"letters-{split}.jsonl" if out_dir else letters.ocr_path(data_dir, split)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(workers, initializer=_init, initargs=(language,)) as pool:
+        records = list(pool.map(read_pdf, items, chunksize=2))
+    with tempfile.NamedTemporaryFile("w", dir=out.parent, delete=False, suffix=".part") as tmp:
+        tmp.write(json.dumps(header, sort_keys=True) + "\n")
+        for r in records:
+            tmp.write(json.dumps(r, sort_keys=True) + "\n")
+    Path(tmp.name).replace(out)
+    failed = sum("error" in r for r in records)
+    pages = sum(len(r["pages"]) for r in records)
+    print(f"letters {split}: {len(records)} documents ({pages} pages) read by "
+          f"{header['engine']}, {failed} failed -> {out}")
+    return out
+
+
 def run(source: str, archive: Path, split: str, workers: int,
         language: str = ocr.DEFAULT_LANGUAGE, out_dir: Path | None = None) -> Path:
     module = SOURCES[source]
@@ -133,10 +159,10 @@ def run(source: str, archive: Path, split: str, workers: int,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("source", choices=sorted([*SOURCES, *layout_forms.ALL_SETS]))
+    parser.add_argument("source", choices=sorted([*SOURCES, *layout_forms.ALL_SETS, "letters"]))
     parser.add_argument("--split", action="append", choices=(*forms.SPLITS, "reserve"),
                         help="repeatable; default: test (validation: the form sets only; "
-                             "reserve: VRDU only)")
+                             "reserve: VRDU only; letters: train and test)")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--language", default=ocr.DEFAULT_LANGUAGE,
@@ -148,6 +174,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if "reserve" in (args.split or []) and args.source != "vrdu":
         parser.error("only VRDU has a reserve")
+    if args.source == "letters":
+        if set(args.split or []) - set(letters.SPLITS):
+            parser.error("the letters have a train and a test split only")
+        for split in args.split or ["test"]:
+            run_letters(args.data_dir, split, args.workers, args.language, args.out_dir)
+        return 0
     if args.source in layout_forms.ALL_SETS:
         for split in args.split or ["test"]:
             run_forms(args.source, args.data_dir, split, args.workers, args.language, args.out_dir)

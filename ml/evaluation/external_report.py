@@ -94,30 +94,76 @@ TEXT = {
             "for European documents (day-first dates).",
         ],
     },
+    "letters": {
+        "fields_heading": "Correspondence fields",
+        "pin": "letters",
+        "group": "sender",
+        "unscored_intro": "The type is known from the source, and the sender is the "
+                          "organisation's name as regeringen.se's link to the letter gives it "
+                          "(`ml/datasets/letters.py`). The letter's date, reference number and "
+                          "subject were labelled by hand from the first page (rules in "
+                          "`docs/evaluation/external-letters.md`, step 2). A field the first "
+                          "page doesn't show, or shows ambiguously, is left out, never guessed:",
+        "unscored_note": "Values are matched exactly, ignoring case and surrounding spaces: an "
+                         "abbreviated sender, a reference without its prefix or a subject cut "
+                         "short counts as wrong.",
+        "limits": [
+            "Consultation responses from Swedish state authorities only, in Swedish: not letters "
+            "from companies or private persons, not handwriting, and one kind of letter (a "
+            "formal answer to a ministry).",
+            "77 senders, up to 5 letters each, all sharing their sender's layout: the intervals "
+            "marked *by sender* resample whole senders and are the ones to read. The "
+            "per-document intervals are too narrow.",
+            "The sender's name is regeringen.se's, not necessarily the name printed on the "
+            "letter.",
+            "One labeller, and not an independent one: the AI assistant that wrote the "
+            "extraction rules labelled the test letters, reading them for that only, before any "
+            "of the extractor's values for these fields was looked at. No second labeller "
+            "checked the labels.",
+        ],
+    },
 }
 
 
 def _ocr(split: dict) -> list[str]:
-    ocr = split.get("manifest", {}).get(split.get("name", "test"), {}).get("ocr")
+    summary = split.get("manifest", {}).get(split.get("name", "test"), {})
+    ocr = summary.get("ocr")
     if not ocr:
         return []
-    return [f"- **Text:** read from the images by `{ocr['reader']}` with {ocr['engine']} "
-            f"(language `{ocr['language']}`, page segmentation mode {ocr['psm']}), in the OCR "
-            "worker's image: what production would read (`make external-ocr`)."]
+    lines = [f"- **Text:** read from the images by `{ocr['reader']}` with {ocr['engine']} "
+             f"(language `{ocr['language']}`, page segmentation mode {ocr['psm']}), in the OCR "
+             "worker's image: what production would read (`make external-ocr`)."]
+    if pages := summary.get("pages"):
+        total = sum(pages.values())
+        lines.append(f"- **Pages:** {total}: {pages.get('text_layer', 0)} read from the PDF's "
+                     f"text layer, {pages.get('ocr', 0)} by Tesseract. "
+                     f"{summary.get('failed', 0)} documents could not be read.")
+    return lines
 
 
-def _by_group(groups: dict) -> list[str]:
+def _hand_labels(split: dict) -> list[str]:
+    summary = split.get("manifest", {}).get(split.get("name", "test"), {})
+    labels = summary.get("hand_labels")
+    if not labels:
+        return []
+    counts = ", ".join(f"`{k}` {v}" for k, v in labels["gold"].items())
+    return [f"- **Hand labels:** by {labels['labeller']}; file SHA-256 "
+            f"`{labels['sha256'][:16]}…`, kept out of git with the letters. Labelled values: "
+            f"{counts}."]
+
+
+def _by_group(groups: dict, group: str = "layout") -> list[str]:
     if not groups:
         return []
     fields = sorted({f for g in groups.values() for f in g["fields_correct"]})
     lines = [
         "",
-        "## Results per layout",
+        f"## Results per {group}",
         "",
         "Documents classified correctly, auto-accepted, and correct values out of the "
-        "documents with a gold value for each field (– when the layout doesn't print it).",
+        f"documents with a gold value for each field (– when the {group} has none).",
         "",
-        _row(["layout", "docs", "classified correctly", "auto-accepted",
+        _row([group, "docs", "classified correctly", "auto-accepted",
               *[f"`{f}`" for f in fields]]),
         _row(["---"] * (4 + len(fields))),
     ]
@@ -157,10 +203,13 @@ def render(report: dict) -> str:
         "the source's training split only (ADR 0011).",
         f"- **Data:** {split['description']}: {split['n']} documents.",
         *_ocr(split),
+        *_hand_labels(split),
         f"- **Source:** [{src['title']}]({src['homepage']}), {src['license']} "
         f"([license]({src['license_url']})). "
         + (f"Each blank form is pinned by SHA-256 in `ml/datasets/forms.py` (digest of the pins "
            f"`{src['sha256'][:16]}…`)." if text.get("pin") == "forms"
+           else "Each letter is pinned by SHA-256 in the manifest written by `make fetch-letters` "
+           f"(manifest SHA-256 `{src['sha256'][:16]}…`)." if text.get("pin") == "letters"
            else f"Archive SHA-256 `{src['sha256'][:16]}…`."),
         f"- **{'Forms' if text.get('pin') == 'forms' else 'Citation'}:** {src['citation']}",
         "",
@@ -249,8 +298,38 @@ def render(report: dict) -> str:
     if any("docs_with_gold" in f for f in ext["fields"].values()):
         lines += _parties(ext, syn)
     lines += _likely_missed(res.get("likely_missed", {}), split["n"])
-    lines += _by_group(res.get("by_group", {}))
+    lines += _group_intervals(res.get("group_intervals"), cls, text.get("group", "layout"))
+    lines += _by_group(res.get("by_group", {}), text.get("group", "layout"))
     return _tail(lines, split, text)
+
+
+def _group_intervals(gi: dict | None, cls: dict, group: str) -> list[str]:
+    if not gi:
+        return []
+    wrong = cls["auto_accepted_wrong"]
+    lines = [
+        "",
+        f"## Intervals by {group}",
+        "",
+        f"95% intervals that resample whole {group}s ({gi['groups']} of them), since documents "
+        f"from one {group} share a layout. Read these rather than the per-document intervals "
+        "above.",
+        "",
+        _row(["", "value", f"95% CI by {group}"]),
+        _row(["---", "---", "---"]),
+        _row(["accuracy", _pct(cls["accuracy"]), _ci(gi["accuracy_ci95"])]),
+        _row(["auto-accepted", f"{cls['auto_accepted']} of {cls['n']}",
+              _ci(gi["auto_accepted_ci95"])]),
+        _row(["auto-accepted and wrong", f"{wrong} of {cls['n']}",
+              _ci(gi["auto_accepted_wrong_ci95"])]),
+        *[_row([f"`{name}` found correctly", "", _ci(f["recall_ci95"])])
+          for name, f in gi["fields"].items()],
+    ]
+    if wrong == 0 and gi.get("zero_upper_95") is not None:
+        lines += ["", f"No document was auto-accepted as the wrong type. A count of 0 has no "
+                  f"bootstrap interval; counting each {group} once, the rate is below "
+                  f"{_pct(gi['zero_upper_95'])} with 95% confidence (a rough bound)."]
+    return lines
 
 
 def _likely_missed(fields: dict, documents: int) -> list[str]:

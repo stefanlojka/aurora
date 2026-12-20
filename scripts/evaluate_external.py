@@ -4,6 +4,7 @@
     python scripts/evaluate_external.py cuad
     python scripts/evaluate_external.py fatura      # after `make external-ocr`
     python scripts/evaluate_external.py us-medical-forms # after `make external-forms`
+    python scripts/evaluate_external.py letters --model-dir <1.1.18>  # make external-letters-eval
 
 Writes docs/evaluation/external-<source>-<version>.json and .md from the test split (the files
 without a version are 1.1.3's, the last model before versions were added to the name). For rule
@@ -24,7 +25,7 @@ import joblib
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.datasets import cuad, fatura, forms  # noqa: E402
+from ml.datasets import cuad, fatura, forms, letters  # noqa: E402
 from ml.datasets.sources import SOURCES  # noqa: E402
 from ml.evaluation import external_eval, external_report  # noqa: E402
 from ml.extraction.extractor import EXTRACTOR_VERSION, RuleBasedExtractor  # noqa: E402
@@ -76,6 +77,20 @@ LOADERS = {
         }
         for name, fs in forms.FORM_SETS.items()
     },
+    "letters": {
+        "source": letters.source,  # needs the data: the manifest's SHA-256 pins every letter
+        "load": lambda data_dir, split: letters.load(data_dir, (split,)),
+        "description": {
+            "test": "the letters of the held-out authorities (a quarter of them, drawn by name "
+                    "before any letter was fetched), each file once, read by the production OCR",
+            "train": "the letters of the other authorities, each file once, read by the "
+                     "production OCR",
+        },
+        # The last three are hand-labelled on the test letters only.
+        "fields": ("sender", *letters.GOLD_FIELDS),
+        "party_fields": (),
+        "group_intervals": True,
+    },
 }
 DEFAULT_MODEL = ROOT / "artifacts" / "models" / "document-classifier" / "1.1.7"
 
@@ -117,6 +132,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         split = cfg["load"](args.data_dir, args.split)
+        if callable(source):
+            source = source(args.data_dir)
     except FileNotFoundError as exc:
         print(exc, file=sys.stderr)
         return 2
@@ -125,7 +142,8 @@ def main(argv: list[str] | None = None) -> int:
     meta = json.loads((args.model_dir / "metadata.json").read_text())
     classifier = joblib.load(args.model_dir / "model.joblib")
     results = external_eval.evaluate(docs, classifier, RuleBasedExtractor(),
-                                     meta["thresholds"], cfg["fields"], cfg["party_fields"])
+                                     meta["thresholds"], cfg["fields"], cfg["party_fields"],
+                                     cfg.get("group_intervals", False))
     label = docs[0].label
     report = {
         "source": asdict(source),

@@ -216,8 +216,58 @@ def by_group(docs: Sequence[ExternalDocument], classifier, extractor: RuleBasedE
     return out
 
 
+def _group_ci(hits: Sequence[bool], groups: Sequence[str], *, n: int = 2000,
+              seed: int = 0) -> list[float] | None:
+    """95% interval of the share of hits, resampling whole groups (all of a sender's letters
+    together): documents from one sender share a layout, so they aren't independent."""
+    if not hits:
+        return None
+    names = sorted(set(groups))
+    k = np.array([sum(h for h, g in zip(hits, groups, strict=True) if g == name) for name in names],
+                 dtype=float)
+    m = np.array([sum(1 for g in groups if g == name) for name in names], dtype=float)
+    idx = np.random.default_rng(seed).integers(0, len(names), (n, len(names)))
+    ratio = k[idx].sum(axis=1) / m[idx].sum(axis=1)
+    lo, hi = np.percentile(ratio, [2.5, 97.5])
+    return [round(float(lo), 4), round(float(hi), 4)]
+
+
+def by_group_intervals(docs: Sequence[ExternalDocument], classifier,
+                       extractor: RuleBasedExtractor, thresholds: dict,
+                       fields: Sequence[str]) -> dict:
+    """The main figures with intervals that resample groups instead of documents.
+
+    A count of 0 gives a bootstrap interval of 0 to 0, which says nothing; for it,
+    `zero_upper_95` is the one-sided 95% bound on the rate if the groups were independent
+    draws with one document each: 1 - 0.05^(1/groups). It is a rough bound, not a measured one.
+    """
+    proba = classifier.predict_proba([d.text for d in docs])
+    labels = classifier.labels
+    groups = [d.group for d in docs]
+    right = [labels[int(p.argmax())] == d.label for p, d in zip(proba, docs, strict=True)]
+    accepted = [bool(p.max() >= thresholds["classification"]) for p in proba]
+    wrong_accepted = [a and not r for a, r in zip(accepted, right, strict=True)]
+    found = _found(docs, extractor)
+    n_groups = len(set(groups))
+    out = {
+        "groups": n_groups,
+        "accuracy_ci95": _group_ci(right, groups),
+        "auto_accepted_ci95": _group_ci(accepted, groups),
+        "auto_accepted_wrong_ci95": _group_ci(wrong_accepted, groups),
+        "zero_upper_95": round(1 - 0.05 ** (1 / n_groups), 4) if n_groups else None,
+        "fields": {},
+    }
+    for name in fields:
+        idx = [i for i, d in enumerate(docs) if name in d.fields]
+        hits = [bool(found[i].get(name) and found[i][name].value
+                     and M._eq(docs[i].fields[name], found[i][name].value)) for i in idx]
+        out["fields"][name] = {"recall_ci95": _group_ci(hits, [groups[i] for i in idx])}
+    return out
+
+
 def evaluate(docs: Sequence[ExternalDocument], classifier, extractor: RuleBasedExtractor,
-             thresholds: dict, fields: Sequence[str], party_fields: Sequence[str] = ()) -> dict:
+             thresholds: dict, fields: Sequence[str], party_fields: Sequence[str] = (),
+             group_intervals: bool = False) -> dict:
     out = {
         "classification": classify(docs, classifier, thresholds["classification"]),
         "extraction_given_type": extract(docs, extractor, thresholds["field"], fields,
@@ -226,4 +276,7 @@ def evaluate(docs: Sequence[ExternalDocument], classifier, extractor: RuleBasedE
     }
     if all(d.group for d in docs):
         out["by_group"] = by_group(docs, classifier, extractor, thresholds, fields)
+        if group_intervals:
+            out["group_intervals"] = by_group_intervals(docs, classifier, extractor, thresholds,
+                                                        fields)
     return out

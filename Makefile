@@ -141,6 +141,11 @@ external-vrdu-ocr: ## Read VRDU's development and test documents with the produc
 	$(OCR_RUN) \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py vrdu --split test --split train
 
+external-letters-ocr: ## Read the authorities' test letters with the production OCR (worker-ocr image); run fetch-letters first
+	$(COMPOSE) build worker-ocr
+	$(OCR_RUN) \
+		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py letters --split test
+
 external-vrdu-reserve-ocr: ## Read VRDU's 182 reserve documents with the production OCR (worker-ocr image), only to measure them once (docs/evaluation/README.md, "VRDU's reserve")
 	$(COMPOSE) build worker-ocr
 	$(OCR_RUN) \
@@ -168,6 +173,9 @@ external-eval: ## Evaluate the 1.1.7 package on the test splits of CUAD, FATURA 
 	$(PY) scripts/evaluate_external.py us-medical-forms
 	$(PY) scripts/evaluate_external.py us-application-forms
 
+external-letters-eval: ## Measure the production model 1.1.18 once on the authorities' test letters (docs/evaluation/external-letters-1.1.18.*); run external-letters-ocr first
+	$(PY) scripts/evaluate_external.py letters --model-dir artifacts/models/document-classifier/1.1.18
+
 external-vrdu-eval: ## Measure 1.1.4 on VRDU's test split and rewrite docs/evaluation/external-vrdu-1.1.4.*; run fetch-data and external-vrdu-ocr first, and keep the 1.1.4 package (it can't be rebuilt from the current code)
 	$(PY) scripts/evaluate_vrdu.py
 
@@ -190,4 +198,4 @@ fetch-model: ## Download a pinned pretrained package into artifacts/models (none
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms layout-forms external-eval external-vrdu-eval external-vrdu-reserve-ocr external-vrdu-reserve-eval
+.PHONY: help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms layout-forms external-eval external-letters-ocr external-letters-eval external-vrdu-eval external-vrdu-reserve-ocr external-vrdu-reserve-eval
