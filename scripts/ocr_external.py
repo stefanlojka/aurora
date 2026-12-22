@@ -31,11 +31,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.datasets import docile, fatura, forms, layout_forms, letters, vrdu  # noqa: E402
+from ml.datasets import docile, fatura, forms, layout_forms, letters, sroie, vrdu  # noqa: E402
 from ml.preprocessing import ocr  # noqa: E402
 from scripts.fetch_datasets import sha256_of  # noqa: E402
 
-SOURCES = {"fatura": fatura, "vrdu": vrdu}
+SOURCES = {"fatura": fatura, "sroie": sroie, "vrdu": vrdu}
 PDF_SOURCES = {"vrdu"}
 REGISTRATION = "vrdu-registration"
 # The OCR worker's defaults (app/core/config.py), for DocILE, which is read just as an upload is:
@@ -250,10 +250,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("source", choices=sorted([*SOURCES, *layout_forms.ALL_SETS, "letters", "docile",
                                                   REGISTRATION]))
-    parser.add_argument("--split", action="append", choices=(*forms.SPLITS, "reserve", "trial"),
+    parser.add_argument("--split", action="append", choices=(*forms.SPLITS,
+                                                          "reserve", "trial", "development", "check"),
                         help="repeatable; default: test (validation: the form sets only; "
-                             "reserve: VRDU only; letters: train and test; docile: test, "
-                             "or trial, a few training documents)")
+                             "reserve: VRDU only; letters: train and test; docile: test "
+                             "or trial, a few training documents; sroie: development or check)")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--language", default=ocr.DEFAULT_LANGUAGE,
@@ -271,8 +272,11 @@ def main(argv: list[str] | None = None) -> int:
         for split in args.split or ["test"]:
             run_docile(args.data_dir, split, args.workers, args.language, args.out_dir)
         return 0
-    if "trial" in (args.split or []):
-        parser.error("only DocILE has a trial")
+    if args.source == "sroie":
+        if not args.split or set(args.split) - set(sroie.SPLITS):
+            parser.error("SROIE's receipts need --split development or check")
+    elif {"trial", "development", "check"} & set(args.split or []):
+        parser.error("only DocILE has a trial, and only SROIE a development and a check half")
     if args.source == REGISTRATION:
         if args.split:
             parser.error("the registration forms have one fixed sample and no splits")

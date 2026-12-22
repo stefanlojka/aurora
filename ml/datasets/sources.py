@@ -77,6 +77,21 @@ SOURCES: dict[str, Source] = {
                  "Document Understanding. KDD 2023. arXiv:2211.15421.",
         document_types=("contract", "invoice"),
     ),
+    "sroie": Source(
+        name="sroie",
+        title="SROIE: scanned receipts (the 626 training receipts)",
+        # Single files in the organizers' Google Drive folder, packed into one archive by hand.
+        url="by hand from https://rrc.cvc.uab.es/?ch=13&com=downloads",
+        sha256="b479188d52ee15b7564840e09c40ae5fa35d97b2e909e7ebe00c32f225646f20",
+        archive="sroie-train.zip",
+        license="CC BY 4.0",
+        license_url="https://creativecommons.org/licenses/by/4.0/",
+        license_evidence="https://rrc.cvc.uab.es/?ch=13&com=downloads (read 2026-12-22)",
+        homepage="https://rrc.cvc.uab.es/?ch=13",
+        citation="Huang, Chen, He, Bai, Karatzas, Lu and Jawahar (2019). ICDAR2019 Competition on "
+                 "Scanned Receipt OCR and Information Extraction. ICDAR 2019. arXiv:2103.10213.",
+        document_types=("invoice",),
+    ),
     "docile": Source(
         name="docile",
         title="DocILE: Document Information Localization and Extraction (labelled part)",
