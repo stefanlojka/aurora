@@ -18,7 +18,7 @@ Only the labelled part is used (`annotated-trainval`, which holds train and vali
 
 **Personal data.** Many UCSF documents name real people (employees, signatories, customers). As with VRDU's registration forms: the files stay in the git-ignored `data/external/docile/`, and nothing read from them is committed or quoted. Reports give counts only. Error audits record a category, never a value.
 
-**Licence.** Non-commercial use only. The terms are on `docile.rossum.ai`, which couldn't be read from here; the product owner read them and confirmed this on 2026-12-19. They are covered by that day's decision to accept non-commercial data, and are recorded in `ml/datasets/sources.py` when the archive arrives. A model trained on DocILE is not published: no GitHub release, no Hugging Face demo.
+**Licence.** Non-commercial research purposes only. The terms are in the access form on `docile.rossum.ai`. In our words: the documents aren't passed on or opened to third parties, nobody in them is identified again, the GDPR is followed, and the data is deleted when the permission ends, which Rossum can withdraw. The terms don't mention software, rules, models or results. The product owner confirmed the non-commercial use on 2026-12-19, under that day's decision to accept such data; the full terms were read on 2026-12-22. A model trained on DocILE is not published: no GitHub release, no Hugging Face demo.
 
 ## Getting it
 

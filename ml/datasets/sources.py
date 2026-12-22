@@ -99,10 +99,11 @@ SOURCES: dict[str, Source] = {
         url="by request from docile.rossum.ai",
         sha256="59e0a4211fa190f44159435a65038a9a3505b94a95527bfe5d1a100d2c5026fc",
         archive="annotated-trainval.zip",
-        license="Non-commercial use only (DocILE's terms); not redistributed, and no model "
-                "trained on it is published",
+        license="Non-commercial research only (DocILE's access form): no redistribution, no access "
+                "for third parties, no re-identification, deletion when the permission ends; no "
+                "model trained on it is published",
         license_url="https://docile.rossum.ai/",
-        license_evidence="https://docile.rossum.ai/ (read by the product owner, 2026-12-19)",
+        license_evidence="the access form on https://docile.rossum.ai/ (read 2026-12-22)",
         homepage="https://github.com/rossumai/docile",
         citation="Šimsa, Šulc, Uřičář, Patel, Hamdi, Kocián, Skalický, Matas, Doucet, Coustaty and "
                  "Karatzas (2023). DocILE Benchmark for Document Information Localization and "

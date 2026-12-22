@@ -150,4 +150,4 @@ The measured results are summarized here; details are in [evaluation](docs/evalu
 
 ## License
 
-[MIT](LICENSE). The datasets used for training and evaluation aren't part of this repository and keep their own licenses, listed in [ADR 0011](docs/adr/0011-external-data-sources.md). A release archive of a model trained on third-party data contains a `NOTICE.md` crediting the datasets it was trained on.
+[MIT](LICENSE), except the word list in `ml/extraction/dictionary/`: it is derived from Tesseract's language data and stays under the Apache License 2.0 ([notice](ml/extraction/dictionary/NOTICE)). The datasets used for training and evaluation aren't part of this repository and keep their own licenses, listed in [ADR 0011](docs/adr/0011-external-data-sources.md). A release archive of a model trained on third-party data contains a `NOTICE.md` crediting the datasets it was trained on.

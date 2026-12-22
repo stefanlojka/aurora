@@ -157,4 +157,4 @@ Each criterion is covered by automated tests that run in CI. "Browser" means `fr
 | Processing failures | Retried with growing pauses, then shown as failed with the reason; can be reprocessed | `test_pipeline.py`, `test_outages.py`, and the [failure tests](operations/failure-tests.md) |
 | Low-confidence predictions | Sent to review with the reason | `test_review_and_integration.py` |
 
-**What this doesn't show.** The criteria say that the workflow works, not that the predictions are right on an organisation's own documents. The models are measured on synthetic and openly licensed documents only ([evaluation](evaluation/README.md)). No load test has been run, and AURORA hasn't been used by a real organisation.
+**What this doesn't show.** The criteria say that the workflow works, not that the predictions are right on an organisation's own documents. The models are measured on synthetic documents and third-party datasets only ([evaluation](evaluation/README.md)). No load test has been run, and AURORA hasn't been used by a real organisation.

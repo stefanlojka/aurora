@@ -86,7 +86,7 @@ packages = [
 
 [tool.setuptools.package-data]
 # The OCR's word list for the misread-word hint (rules-1.20.0) and its licence notice.
-"ml.extraction" = ["dictionary/words.txt.gz", "dictionary/NOTICE"]
+"ml.extraction" = ["dictionary/words.txt.gz", "dictionary/NOTICE", "dictionary/LICENSE-APACHE-2.0"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

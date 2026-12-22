@@ -2,7 +2,7 @@
 
 AURORA reads incoming documents, recognises their type, extracts their fields and checks them. It asks a person whenever it isn't sure, and passes only approved data on to other systems. Every value can be traced to its page, the model version that found it and the person who approved it.
 
-The point of the project is the part around the model: deciding when a prediction may be trusted, keeping work safe when something fails, and proving afterwards who decided what. The models are deliberately simple. All numbers below were measured; the data is synthetic or openly licensed.
+The point of the project is the part around the model: deciding when a prediction may be trusted, keeping work safe when something fails, and proving afterwards who decided what. The models are deliberately simple. All numbers below were measured; the data is synthetic or openly licensed, except DocILE's invoices, which may be used for non-commercial research only.
 
 ## What works today
 

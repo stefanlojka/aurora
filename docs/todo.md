@@ -185,7 +185,7 @@ Details in the [threat model](security/threat-model.md).
 - [x] **Container images are scanned** (2026-12-11): Trivy, pinned by digest, on every push; fails on fixable HIGH/CRITICAL in the custom images. Third-party compose images are scanned too, as a warning only (2026-12-17); their remaining findings wait for upstream releases ([ADR 0013](adr/0013-deployment-hardening-and-supply-chain.md)). Since 2026-12-17 PostgreSQL and Grafana are built as our own images, without `gosu` and without the unused Grafana plugins; Grafana's last 7 findings are accepted until 2027-01-17.
 - [x] **The packages for experiments are locked and audited too** (2026-12-14): `constraints-experiments.txt` pins what MLflow and the transformer experiments add. The MLflow image took the newest 2.x version until then, which has 29 known vulnerabilities by the audit; it now gets 3.18.1, which has none.
 - [x] **Actions pinned by commit SHA; Dependabot** for actions, npm, base and compose images, with a 7-day cooldown (2026-12-11). Python updates stay manual (`make lock` and a model evaluation).
-  - [ ] MinIO image update ([#5](https://github.com/stefanlojka/aurora/pull/5)): wait until 2026-12-28, as the image was built on 2026-12-21. Then change the digest in `docker-compose.yml` and `.github/workflows/ci.yml` together. Dependabot changes only the first, so its pull request fails `tests/unit/test_ci_images.py`, and CI hasn't tested the new MinIO yet.
+  - [ ] MinIO image update: wait until 2026-12-28, as the image was built on 2026-12-21. Then change the digest in `docker-compose.yml` and `.github/workflows/ci.yml` together. Dependabot changes only the first, so its pull request fails `tests/unit/test_ci_images.py`, and CI hasn't tested the new MinIO yet.
 
 ## Operations
 

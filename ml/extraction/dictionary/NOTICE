@@ -6,6 +6,7 @@ Copyright 1988-1995 Hewlett Packard Company
 Copyright 2006-2022 Google Inc.
 
 Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0
+(full text: LICENSE-APACHE-2.0, beside this file)
 
 Changes: the dictionaries' words were unpacked with Tesseract's own tools, words containing
 anything but letters were dropped, and the rest were case-folded, sorted and gzipped
