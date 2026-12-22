@@ -34,8 +34,13 @@ jobs:
       # Audits both locks as written, without installing them. --strict fails when a
       # package can't be audited. To accept a finding with no fix, add --ignore-vuln <ID>
       # here with the reason and date, and list it in docs/todo.md.
+      # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940), accepted 2026-12-22: Pillow's ImageMath can crash
+      # on an integer division. No fixed version exists yet, and neither AURORA nor a package in
+      # constraints.txt uses ImageMath. Remove it when Pillow is updated past 13.0.0.
       - name: Every pinned package
-        run: pip-audit -r constraints.txt -r constraints-experiments.txt --no-deps --disable-pip --strict --progress-spinner off
+        run: >-
+          pip-audit -r constraints.txt -r constraints-experiments.txt --no-deps --disable-pip
+          --strict --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   npm:
     name: Frontend lock (npm audit)
