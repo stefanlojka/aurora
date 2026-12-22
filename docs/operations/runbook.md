@@ -374,6 +374,6 @@ Backups contain personal data, also when encrypted: include them in the retentio
   - OCR throughput is set by `AURORA_OCR_CONCURRENCY` processes per container and by the number of containers (`--scale worker-ocr=N`).
 - **Model quality** (see [evaluation](../evaluation/README.md)):
   - Synthetic training data only.
-  - On synthetic documents with known layouts, 25% are flagged for review, and on a third of those nothing is wrong, nearly always because of dates that could be day first or month first ([report](../evaluation/review-load-1.1.20.md)).
+  - On synthetic documents with known layouts, 24% are flagged for review, and on more than a quarter of those nothing is wrong, nearly always because of dates that could be day first or month first ([report](../evaluation/review-load-1.1.20.md)).
   - Documents with a layout the model hasn't seen go to review because the type's confidence is low. That is intended: the type is often wrong there.
   - Rules miss some fields on unseen layouts; those go to review as missing.
