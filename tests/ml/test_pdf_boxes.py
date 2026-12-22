@@ -103,6 +103,65 @@ def test_a_word_keeps_its_box_when_its_first_letter_has_none(monkeypatch):
     assert [t.text for t in page.tokens[:3]] == ["A", "page", "with"]
 
 
+def _without_shapes(text: str) -> bytes:
+    """A page with hidden text in a font whose characters have a width but no shape."""
+    chars = sorted(set(text))
+    low, high = ord(chars[0]), ord(chars[-1])
+    names = " ".join(f"{ord(c)} /g{ord(c)}" for c in chars)
+    shapes = " ".join(f"/g{ord(c)} 5 0 R" for c in chars)
+    widths = " ".join("500" if chr(i) in chars else "0" for i in range(low, high + 1))
+    unicode = " ".join(f"<{ord(c):02X}> <{ord(c):04X}>" for c in chars)
+
+    def stream(content: str) -> str:
+        return f"<< /Length {len(content)} >> stream\n{content}\nendstream"
+
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        "/Resources << /Font << /F 6 0 R >> >> >>",
+        stream(f"BT 3 Tr /F 12 Tf 60 700 Td ({text}) Tj ET"),
+        stream("500 0 0 0 0 0 d1"),
+        "<< /Type /Font /Subtype /Type3 /FontBBox [0 -200 500 800] /FontMatrix [0.001 0 0 0.001 0 0] "
+        f"/CharProcs << {shapes} >> /Encoding << /Type /Encoding /Differences [{names}] >> "
+        f"/FirstChar {low} /LastChar {high} /Widths [{widths}] /ToUnicode 7 0 R >>",
+        stream("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def "
+               f"1 begincodespacerange <00> <FF> endcodespacerange {len(chars)} beginbfchar {unicode} "
+               "endbfchar endcmap end end"),
+    ]
+    out, starts = b"%PDF-1.4\n", []
+    for number, content in enumerate(objects, 1):
+        starts.append(len(out))
+        out += f"{number} 0 obj\n{content}\nendobj\n".encode()
+    table = "".join(f"{s:010} 00000 n \n" for s in starts)
+    return out + (f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}"
+                  f"trailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{len(out)}\n%%EOF").encode()
+
+
+def test_words_in_a_font_without_shapes_have_a_height():
+    """Some scanning software hides its text in such a font (docs/evaluation/hidden-text-warning.md)."""
+    data = _without_shapes("Hidden words of a scan, long enough to be a layer")
+    textpage = pdfium.PdfDocument(data)[0].get_textpage()
+    _, bottom, _, top = textpage.get_charbox(0)
+    assert top - bottom < 0.05  # what pdfium says about the shape
+    (page,) = ocr.extract_pdf(data, render_previews=False)
+    assert page.tokens[0].text == "Hidden" and page.tokens[0].start == 0
+    x0, y0, x1, y1 = page.tokens[0].bbox
+    assert (x0 * 612, x1 * 612) == pytest.approx((60, 96), abs=0.1)
+    assert (y0 * 792, y1 * 792) == pytest.approx((792 - 709.6, 792 - 697.6), abs=0.1)
+
+
+def test_a_printed_hyphen_keeps_the_box_of_its_shape():
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(612, 792), invariant=True)
+    c.setFont("Helvetica", 6)
+    c.drawString(60, 700, "- _ . a page with enough characters for its text layer to be used")
+    c.save()
+    (page,) = ocr.extract_pdf(buf.getvalue(), render_previews=False)
+    heights = [(t.bbox[3] - t.bbox[1]) * 792 for t in page.tokens[:3]]
+    assert all(0.1 < h < 1 for h in heights), heights  # not the 6 points of the font
+
+
 def _tiff(*sizes: tuple[int, int]) -> bytes:
     buf = io.BytesIO()
     first, *rest = [Image.new("1", size, 1) for size in sizes]

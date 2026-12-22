@@ -594,11 +594,25 @@ def _to_shown_page(page) -> Callable[[float, float], tuple[float, float]]:
                          oy + (ay - oy) * x / far + (by - oy) * y / far)
 
 
+Box = tuple[float, float, float, float]  # x0, y0, x1, y1, relative to the page
+NO_EXTENT = 1e-4  # of the page: less than a tenth of a point on A4, thinner than any hyphen
+
+
+def _around(boxes: list[Box]) -> Box | None:
+    if not boxes:
+        return None
+    x0, y0, x1, y1 = zip(*boxes, strict=True)
+    return min(x0), min(y0), max(x1), max(y1)
+
+
 def _pdf_text_layer(page) -> tuple[str, list[Token]]:
     """Extract text with per-word boxes from a pdfium page.
 
     Characters are read one at a time so that every character in the produced
     text maps to exactly one pdfium character index (and its glyph box).
+
+    Some scanning software hides its text in a font without shapes. The boxes around the shapes
+    then have no height, and such a word gets the boxes that pdfium takes from the font's size.
     """
     shown = _to_shown_page(page)
     textpage = page.get_textpage()
@@ -607,17 +621,28 @@ def _pdf_text_layer(page) -> tuple[str, list[Token]]:
         text_parts: list[str] = []
         tokens: list[Token] = []
         word: list[str] = []
+        indexes: list[int] = []  # pdfium's, of the word's characters
         wstart = 0
-        box: tuple[float, float, float, float] | None = None
+        box: Box | None = None
         offset = 0
 
-        def flush() -> None:
-            nonlocal word, box
-            if word and box is not None:
-                tokens.append(Token("".join(word), wstart, offset, box))
-            word, box = [], None
-
         import pypdfium2 as pdfium
+
+        def char_box(index: int, by_font: bool = False) -> Box | None:
+            try:
+                left, bottom, right, top = textpage.get_charbox(index, loose=by_font)
+            except (pdfium.PdfiumError, OSError, ValueError):
+                return None
+            (xa, ya), (xb, yb) = shown(left, bottom), shown(right, top)
+            return min(xa, xb), min(ya, yb), max(xa, xb), max(ya, yb)
+
+        def flush() -> None:
+            nonlocal word, indexes, box
+            if word and box is not None:
+                if min(box[2] - box[0], box[3] - box[1]) < NO_EXTENT:
+                    box = _around([b for i in indexes if (b := char_box(i, by_font=True))]) or box
+                tokens.append(Token("".join(word), wstart, offset, box))
+            word, indexes, box = [], [], None
 
         for index in range(count):
             if offset >= MAX_PAGE_CHARS or len(tokens) >= MAX_PAGE_TOKENS:
@@ -638,19 +663,11 @@ def _pdf_text_layer(page) -> tuple[str, list[Token]]:
                 text_parts.append(ch)
                 offset += 1
                 continue
-            try:
-                left, bottom, right, top = textpage.get_charbox(index)
-                (xa, ya), (xb, yb) = shown(left, bottom), shown(right, top)
-                cb = (min(xa, xb), min(ya, yb), max(xa, xb), max(ya, yb))
-            except (pdfium.PdfiumError, OSError, ValueError):
-                cb = None
             if not word:
                 wstart = offset
-                box = cb
-            elif cb is not None:
-                box = cb if box is None else (min(box[0], cb[0]), min(box[1], cb[1]),
-                                              max(box[2], cb[2]), max(box[3], cb[3]))
+            box = _around([b for b in (box, char_box(index)) if b])
             word.append(ch)
+            indexes.append(index)
             text_parts.append(ch)
             offset += 1
         flush()
