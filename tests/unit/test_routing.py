@@ -4,6 +4,7 @@ from app.core.config import Settings
 from app.workflows.contracts import ClassificationOutput, FieldOutput
 from app.workflows.processing.routing import route
 from app.workflows.validation import RuleOutcome
+from ml.extraction import receipts
 
 
 def classification(confidence: float, label: str = "correspondence") -> ClassificationOutput:
@@ -44,6 +45,17 @@ def test_a_receipt_always_asks_for_a_person():
     read = [FieldOutput(name=n, value=v, confidence=1.0) for n, v in values.items()]
     r = route(classification(1.0, "receipt"), read, [], classification_threshold=0.9, field_threshold=0.9)
     assert r.review_required and codes(r) == ["type_always_reviewed"]  # the empty currency is optional
+
+
+@pytest.mark.parametrize(("name", "hint", "says"), [
+    ("total_amount", receipts.TOTAL_NOT_CONFIRMED, "check that it is the amount paid"),
+    ("vendor_name", receipts.SHOP_UNCERTAIN, "guessed from its place on the receipt"),
+])
+def test_a_receipts_hints_tell_the_reviewer_what_to_check(name, hint, says):
+    read = [FieldOutput(name=name, value="89.50", confidence=1.0, review_hints=[hint])]
+    r = route(classification(1.0, "receipt"), read, [], classification_threshold=0.9, field_threshold=0.9)
+    message = next(reason["message"] for reason in r.field_reasons[name] if says in reason["message"])
+    assert "invoice" not in message
 
 
 def test_threshold_boundary_is_inclusive():

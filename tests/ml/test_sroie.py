@@ -9,7 +9,8 @@ import zipfile
 import pytest
 
 from ml.datasets import sroie
-from scripts import evaluate_receipts, ocr_external
+from ml.extraction.extractor import Extraction
+from scripts import evaluate_receipt_fields, evaluate_receipts, ocr_external
 
 
 @pytest.mark.parametrize(("printed", "value"), [
@@ -17,6 +18,40 @@ from scripts import evaluate_receipts, ocr_external
     ("", None), ("-4.50", None), ("9", None), ("9.0", None), ("9.00 10.00", None), ("1,23.00", None)])
 def test_a_label_is_one_amount_with_two_decimals(printed, value):
     assert sroie.gold_total(printed) == value
+
+
+@pytest.mark.parametrize(("printed", "value"), [
+    ("05/03/2018", "2018-03-05"), ("25/3/18", "2018-03-25"), ("03-25-2018", "2018-03-25"),
+    ("2018-03-05", "2018-03-05"), ("5 MAR 2018", "2018-03-05"), ("05-Mar-18", "2018-03-05"),
+    ("(05/03/2018)", "2018-03-05"), ("31/02/2018", None), ("5 XYZ 2018", None), ("20180305", None), ("", None)])
+def test_a_labels_date_is_day_first_unless_that_is_impossible(printed, value):
+    assert sroie.gold_date(printed) == value
+
+
+def test_a_shop_is_right_whatever_its_case_and_punctuation_but_with_every_letter():
+    same = sroie.shop_text("Corner No. 9 Stationery Sdn. Bhd. (12345-X)")
+    assert same == sroie.shop_text("CORNER NO 9 STATIONERY SDN BHD")
+    assert same != sroie.shop_text("CORNER NO 8 STATIONERY SDN BHD")
+    assert same != sroie.shop_text("CORNER NO 9 STATlONERY SDN BHD")
+
+
+def test_the_counts_of_a_receipts_fields_and_the_limits():
+    class Reads:
+        def extract(self, document_type, pages):
+            assert document_type == "receipt"
+            shop, hint = pages[0].split("|")
+            return [Extraction("vendor_name", shop, shop, 0.9, 1, 0, 1),
+                    Extraction("total_amount", "9.00", "9.00", 0.9, 1, 0, 1, (hint,) if hint else ())]
+
+    gold = {"vendor_name": "Corner Bakery", "receipt_date": "2018-03-05", "total_amount": "9.00"}
+    rows = [("a", gold, (["CORNER BAKERY|"],)), ("b", gold, (["Quayside|unsure"],)),
+            ("c", {**gold, "total_amount": "8.00"}, (["Corner Bakery|"],))]
+    counts = evaluate_receipt_fields.count(rows, Reads())
+    assert {n: [c["outcomes"][k] for k in evaluate_receipt_fields.KINDS] for n, c in counts.items()} == {
+        "vendor_name": [2, 0, 1, 0, 0], "receipt_date": [0, 0, 0, 0, 3], "total_amount": [1, 1, 1, 0, 0]}
+    assert [k for k, ok in evaluate_receipt_fields.limits(counts).items() if not ok] == [
+        "total_right_without_a_flag_at_least_45%", "total_wrong_without_a_flag_at_most_6%",
+        "shop_wrong_without_a_flag_at_most_10%"]
 
 
 def _archive(path, receipts):

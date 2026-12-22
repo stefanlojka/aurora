@@ -1,0 +1,62 @@
+{
+  "split": "rehearsal",
+  "extractor": "rules-1.25.0",
+  "receipts": 96,
+  "shops": 49,
+  "largest_shops": [
+    22,
+    9,
+    3,
+    3,
+    3
+  ],
+  "without_a_clear_total": 0,
+  "not_read": 0,
+  "ocr": {
+    "engine": "tesseract 5.5.0",
+    "language": "eng+swe",
+    "reader": "ml.preprocessing.ocr.extract_image"
+  },
+  "fields": {
+    "vendor_name": {
+      "labelled": 96,
+      "outcomes": {
+        "right": 18,
+        "right_flagged": 50,
+        "wrong": 2,
+        "wrong_flagged": 18,
+        "missing": 8
+      },
+      "shops_with_a_wrong_value": 2
+    },
+    "receipt_date": {
+      "labelled": 95,
+      "outcomes": {
+        "right": 34,
+        "right_flagged": 43,
+        "wrong": 2,
+        "wrong_flagged": 4,
+        "missing": 12
+      },
+      "shops_with_a_wrong_value": 2
+    },
+    "total_amount": {
+      "labelled": 96,
+      "outcomes": {
+        "right": 51,
+        "right_flagged": 12,
+        "wrong": 0,
+        "wrong_flagged": 13,
+        "missing": 20
+      },
+      "shops_with_a_wrong_value": 0
+    }
+  },
+  "limits": {
+    "total_right_at_least_60%": true,
+    "total_right_without_a_flag_at_least_45%": true,
+    "total_wrong_without_a_flag_at_most_6%": true,
+    "date_wrong_without_a_flag_at_most_10%": true,
+    "shop_wrong_without_a_flag_at_most_10%": true
+  }
+}

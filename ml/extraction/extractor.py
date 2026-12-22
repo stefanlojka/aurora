@@ -13,10 +13,12 @@ ml/training/train_classifier.py), which is what makes it usable for routing.
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from itertools import accumulate
 
-from ml.extraction import missed, readings, spelling
+from ml.extraction import missed, readings, receipts, spelling
 from ml.extraction import parsers as p
 from ml.extraction.authorities import first_authority
 from ml.extraction.opening import STRENGTH as OPENING_STRENGTH
@@ -101,7 +103,9 @@ from ml.extraction.positions import (
 # placeholder date ("2021-04-XX"); a sender proposed for review from the names of Swedish public
 # bodies (ml/extraction/authorities.py). Subjects are read as in 1.20.0. This is a second attempt:
 # the first, with subject rules, failed its check.
-EXTRACTOR_VERSION = "rules-1.22.0"
+# 1.25.0: the type "receipt" (ml/extraction/receipts.py), from SROIE's receipts only. The other types
+# are read as in 1.22.0; 1.23.0 and 1.24.0 were never released.
+EXTRACTOR_VERSION = "rules-1.25.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -553,6 +557,13 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
               re.IGNORECASE | re.MULTILINE),
         )),
     ),
+    # Read by ml/extraction/receipts.py.
+    "receipt": (
+        FieldDef("vendor_name", "org", ()),
+        FieldDef("receipt_date", "date", ()),
+        FieldDef("total_amount", "money", ()),
+        FieldDef("currency", "currency", ()),
+    ),
 }
 
 PARSERS: dict[str, Callable[[str], tuple[str | None, float]]] = {
@@ -573,6 +584,9 @@ PARSERS: dict[str, Callable[[str], tuple[str | None, float]]] = {
 # misread values were read as confidently as the correct ones (median 0.95 and 0.92), so the
 # hint flagged 105 correct totals to catch 15 wrong ones.
 LOW_WORD_CONFIDENCE = 0.6
+# On a receipt nothing else confirms the shop's name, often printed in large or decorated letters, or a
+# digit of the date (docs/evaluation/receipt-fields.md).
+LOW_RECEIPT_CONFIDENCE = {"vendor_name": 0.9, "receipt_date": 0.8}
 WORD_CONFIDENCE_KINDS = {"date", "currency", "iban", "name", "org", "reference", "text", "service"}
 OCR_LOW_CONFIDENCE = "ocr_low_confidence"
 # "TOTAL : $22.34 EUR": a symbol before the amount and a code after it. On FATURA's training
@@ -869,6 +883,8 @@ class RuleBasedExtractor:
             if page_boxes:
                 self._placed_beside_invoice(pages, confs, page_boxes, results)
                 self._placed_payee(pages, confs, page_boxes, results)
+        if doc_type == "receipt":
+            self._receipt(pages, confs, results)
         if doc_type == "correspondence" and pages and not results["sender"].value:
             found = first_authority(pages[0])
             if found:
@@ -909,7 +925,8 @@ class RuleBasedExtractor:
                 words = page_words[e.page_number - 1] if e.value and e.page_number else None
                 if words and e.spans:
                     lowest = _lowest_word_confidence(words, e.spans)
-                    if lowest is not None and lowest < LOW_WORD_CONFIDENCE:
+                    limit = LOW_RECEIPT_CONFIDENCE.get(e.name) if doc_type == "receipt" else None
+                    if lowest is not None and lowest < (limit or LOW_WORD_CONFIDENCE):
                         e.review_hints = (*e.review_hints, OCR_LOW_CONFIDENCE)
         if page_boxes and second_readings:
             kinds = {f.name: f.kind for f in FIELDS.get(doc_type, ())}
@@ -993,6 +1010,31 @@ class RuleBasedExtractor:
         confidence = round(max(0.0, min(1.0, best[0] * agreement)), 4)
         return Extraction(fdef.name, best[2], best[1], confidence, best[3], best[4], best[5], best[6],
                           parts=best[7])
+
+    def _receipt(
+        self, pages: list[str], confs: list[float | None], results: dict[str, Extraction]
+    ) -> None:
+        """A receipt's fields. Its pages are read as one text, because the total can stand on the last."""
+        text = "\n".join(pages)
+        starts = [0, *accumulate(len(page) + 1 for page in pages)]
+        total = receipts.read_total(text)
+        day = receipts.read_date(text, _short_date_order(pages), DATE_ORDER_UNKNOWN)
+        for name, read in (("vendor_name", receipts.read_shop(text)),
+                           ("receipt_date", day), ("total_amount", total),
+                           ("currency", receipts.read_currency(text, total))):
+            if read is None:
+                results[name] = Extraction(name, None, None, 0.0, None, None, None)
+                continue
+            page_index = bisect_right(starts, read.start) - 1
+            start, end = read.start - starts[page_index], read.end - starts[page_index]
+            hints = read.hints
+            if name == "total_amount" and (
+                    not _whole_amount(pages[page_index], start, end)[1]
+                    or receipts.cut_at_a_space(text[max(0, read.start - 2):read.start], text[read.start:read.end])):
+                hints = (*hints, AMOUNT_UNCLEAR)
+            confidence = round(read.strength * _ocr_factor(confs[page_index]), 4)
+            results[name] = Extraction(name, text[read.start:read.end], read.value, confidence,
+                                       page_index + 1, start, end, hints)
 
     def _parties(
         self, pages: list[str], confs: list[float | None], results: dict[str, Extraction]

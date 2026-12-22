@@ -20,9 +20,10 @@ from ml.extraction.extractor import (
 from ml.extraction.opening import OPENING
 
 
-def test_the_extractor_covers_every_field_of_the_types_the_model_predicts():
-    # A receipt's type is only set by a reviewer so far (docs/architecture/receipts.md).
-    assert set(FIELDS) == set(LABELS) == set(DOCUMENT_TYPES) - {"receipt"}
+def test_the_extractor_covers_every_field_of_every_type():
+    assert set(FIELDS) == set(DOCUMENT_TYPES)
+    # The model doesn't predict a receipt yet: only a reviewer sets that type (docs/architecture/receipts.md).
+    assert set(LABELS) == set(DOCUMENT_TYPES) - {"receipt"}
     for name, defs in FIELDS.items():
         assert {d.name for d in defs} == {s.name for s in DOCUMENT_TYPES[name]}
 

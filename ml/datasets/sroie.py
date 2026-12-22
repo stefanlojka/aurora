@@ -13,24 +13,61 @@ import json
 import re
 import zipfile
 from collections import Counter, defaultdict
+from datetime import date
 from difflib import SequenceMatcher
 from pathlib import Path
 
 from ml.datasets.cuad import ExternalDocument
 
-LABEL = "invoice"  # AURORA has no type for receipts
+LABEL = "invoice"  # what the rules for totals were measured as (docs/evaluation/receipt-totals.md)
 IMAGES = ""  # the archive has no folders
 SPLITS = ("development", "check")
 PARTS = ("opened", "rehearsal")  # of the used check half
 SAME_SHOP = 0.85  # how alike two names are that belong to one shop: labels have typing errors
 
 _TOTAL = re.compile(r"(?:RM|\$)?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{2})")
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _REGISTRATION = re.compile(r"\([^)]*\d[^)]*\)")
 
 
 def gold_total(text: str) -> str | None:
     m = _TOTAL.fullmatch(text.strip())
     return f"{int(m[1].replace(',', ''))}{m[2]}" if m else None
+
+
+def gold_date(text: str) -> str | None:
+    """A label's date as ISO. The receipts write the day first; the month is first only where nothing
+    else is possible. Anything that isn't one plain date is None."""
+    text = text.strip(" ()")
+    if m := re.fullmatch(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})", text):
+        year, month, day = map(int, m.groups())
+    elif m := re.fullmatch(r"(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4}|\d{2})", text):
+        day, month, year = map(int, m.groups())
+        if month > 12:
+            day, month = month, day
+    elif m := re.fullmatch(r"(\d{1,2})[-/. ]?([A-Za-z]{3})[A-Za-z]*[-/. ,]*(\d{4}|\d{2})", text):
+        if m[2].lower() not in _MONTHS:
+            return None
+        day, month, year = int(m[1]), _MONTHS.index(m[2].lower()) + 1, int(m[3])
+    else:
+        return None
+    try:
+        return date(year + 2000 if year < 100 else year, month, day).isoformat()
+    except ValueError:
+        return None
+
+
+def shop_text(name: str) -> str:
+    """What must agree for a shop's name to be right: every letter and digit, but not case, spaces,
+    punctuation or a registration number in brackets."""
+    return re.sub(r"[\W_]", "", _REGISTRATION.sub("", name.casefold()))
+
+
+def receipt_fields(row: dict) -> dict[str, str]:
+    """The fields of the type "receipt" that a label file answers clearly."""
+    found = {"vendor_name": row.get("company", "").strip() if shop_text(row.get("company", "")) else None,
+             "receipt_date": gold_date(row.get("date", "")), "total_amount": gold_total(row.get("total", ""))}
+    return {k: v for k, v in found.items() if v}
 
 
 def shop_key(name: str) -> str:

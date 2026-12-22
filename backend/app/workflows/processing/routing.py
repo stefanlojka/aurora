@@ -112,6 +112,11 @@ REVIEW_HINT_MESSAGES = {
         "the page; check it against the page"
     ),
     "digit_misread": "The number ends in a letter that looks like a digit; check the number",
+    "total_not_confirmed": (
+        "Nothing else on the receipt confirms this total, or another amount contradicts it; check that "
+        "it is the amount paid"
+    ),
+    "shop_uncertain": "The shop's name was guessed from its place on the receipt; check it",
 }
 
 # The extractor's hint for an empty optional field whose label is printed with a value after it
