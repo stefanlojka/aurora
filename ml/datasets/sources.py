@@ -77,4 +77,21 @@ SOURCES: dict[str, Source] = {
                  "Document Understanding. KDD 2023. arXiv:2211.15421.",
         document_types=("contract", "invoice"),
     ),
+    "docile": Source(
+        name="docile",
+        title="DocILE: Document Information Localization and Extraction (labelled part)",
+        # Given out on request, with a personal token in the address: not a URL to download from.
+        url="by request from docile.rossum.ai",
+        sha256="59e0a4211fa190f44159435a65038a9a3505b94a95527bfe5d1a100d2c5026fc",
+        archive="annotated-trainval.zip",
+        license="Non-commercial use only (DocILE's terms); not redistributed, and no model "
+                "trained on it is published",
+        license_url="https://docile.rossum.ai/",
+        license_evidence="https://docile.rossum.ai/ (read by the product owner, 2026-12-19)",
+        homepage="https://github.com/rossumai/docile",
+        citation="Šimsa, Šulc, Uřičář, Patel, Hamdi, Kocián, Skalický, Matas, Doucet, Coustaty and "
+                 "Karatzas (2023). DocILE Benchmark for Document Information Localization and "
+                 "Extraction. ICDAR 2023. arXiv:2302.05658.",
+        document_types=("invoice",),
+    ),
 }

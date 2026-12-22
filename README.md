@@ -8,7 +8,7 @@ The focus is **operationalizing ML inside a secure, reliable, auditable workflow
 
 **In brief:** what works, what was measured and what isn't shown, on one page: [overview](docs/overview.md).
 
-> All data in this repository is **synthetic**. All metrics come from synthetic data (see [evaluation](docs/evaluation/README.md)).
+> All data in this repository is **synthetic**. The metrics come from synthetic data unless they name a third-party source (see [evaluation](docs/evaluation/README.md)).
 
 ## Quick start
 
@@ -142,7 +142,7 @@ tests/              unit, ml, integration
 
 The measured results are summarized here; details are in [evaluation](docs/evaluation/README.md) and the [runbook](docs/operations/runbook.md#known-limitations).
 
-- **Synthetic data only.** Results will be lower on real documents. On held-out *layouts*, some fields are not found at all (rules don't know the wording). Those fields are flagged as missing and go to review; they are not silently wrong.
+- **Built on synthetic data, and much weaker on real documents.** On 500 real invoice-like documents in layouts it didn't know, 27% of the labelled values are right, 61% are missing, and 4.6% are wrong without a mark, mostly totals ([result](docs/evaluation/external-docile.md#result-2026-12-22-measured-once)). All 500 go to review, so a person sees each one, but nothing points to those wrong values.
 - **Reviewers confirm many values that are right.** On synthetic documents with known layouts, 25% are flagged, and on a third of those nothing is wrong. Dates that could be day first or month first cause nearly all of that ([report](docs/evaluation/review-load-1.1.20.md), [plan](docs/evaluation/unnecessary-reviews.md)). Documents with a layout the model hasn't seen go to review because of their type, which is intended: it's often wrong there.
 - **No layout-aware extraction model** is used. A light learned extractor and LiLT were tried on forms they hadn't seen and stopped in development: too many wrong values, then too few right ones ([result](docs/evaluation/layout-extractor.md)). Two fine-tuned transformer classifiers were compared with the TF-IDF model and not adopted; a follow-up with a better calibration failed too ([result](docs/evaluation/README.md#transformer-comparison-pre-registered)).
 - **Passwords without a second factor.** AURORA can be connected to a company's own sign-in, which brings one, but this hasn't been tried with a real provider yet ([details](docs/security/company-sign-in.md)).

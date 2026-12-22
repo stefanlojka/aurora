@@ -5,6 +5,7 @@
     python scripts/ocr_external.py us-medical-forms           # filled forms (scripts/build_forms.py)
     python scripts/ocr_external.py letters                    # authorities' letters (make fetch-letters)
     python scripts/ocr_external.py vrdu-registration          # real scans (docs/evaluation/ocr-real-scans.md)
+    python scripts/ocr_external.py docile                     # real invoices (external-docile.md)
 
 `make external-ocr` runs this in the OCR worker's image, so the text comes from the same
 Tesseract build, language data and code path (`ml.preprocessing.ocr.extract_image`) as
@@ -30,13 +31,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.datasets import fatura, forms, layout_forms, letters, vrdu  # noqa: E402
+from ml.datasets import docile, fatura, forms, layout_forms, letters, vrdu  # noqa: E402
 from ml.preprocessing import ocr  # noqa: E402
 from scripts.fetch_datasets import sha256_of  # noqa: E402
 
 SOURCES = {"fatura": fatura, "vrdu": vrdu}
 PDF_SOURCES = {"vrdu"}
 REGISTRATION = "vrdu-registration"
+# The OCR worker's defaults (app/core/config.py), for DocILE, which is read just as an upload is:
+# with a second reading, the check of a scan's own text, and the worker's limits.
+PRODUCTION = {"timeout": 120, "second_language": "swe", "total_timeout": 585.0, "max_pages": 30,
+              "check_text_layers": True}
 READER = "ml.preprocessing.ocr.extract_image"
 PDF_READER = "ml.preprocessing.ocr.extract_pdf"
 # Tesseract's language(s), as the OCR worker's AURORA_OCR_LANGUAGE; set in each pool process.
@@ -166,6 +171,52 @@ def run_registration(data_dir: Path, workers: int, language: str = ocr.DEFAULT_L
     return out
 
 
+def read_as_uploaded(item: tuple[str, bytes]) -> dict:
+    """A PDF as the OCR worker reads and stores it. A failed one has no pages, as in production."""
+    name, blob = item
+    record = {"doc": name, "sha256": hashlib.sha256(blob).hexdigest(), "pages": []}
+    start = time.perf_counter()
+    try:
+        pages = ocr.extract_pdf(blob, language=LANGUAGE, render_previews=False, **PRODUCTION)
+        if any(p.text.strip() for p in pages):
+            record["pages"] = [p.to_artifact() for p in pages]
+        else:
+            record["error"] = "no text could be extracted from any page"
+    except ocr.OcrError as exc:
+        record["error"] = str(exc)
+    return record | {"seconds": round(time.perf_counter() - start, 3)}
+
+
+def run_docile(data_dir: Path, split: str, workers: int, language: str = ocr.DEFAULT_LANGUAGE,
+               out_dir: Path | None = None) -> Path:
+    from ml.datasets.sources import SOURCES as PINNED
+
+    archive = data_dir / "docile" / PINNED["docile"].archive
+    if (digest := sha256_of(archive)) != PINNED["docile"].sha256:
+        raise SystemExit(f"{archive} has SHA-256 {digest}, not the pinned one")
+    with zipfile.ZipFile(archive) as z:
+        items = [(n, docile.pdf(z, n)) for n in docile.names(z, split)]
+    header = {
+        "kind": "header", "source": "docile", "split": split, "documents": len(items),
+        "workers": workers, "archive_sha256": digest, "engine": ocr.tesseract_version(),
+        "language": language, "language_data": ocr.language_data(language), "psm": ocr.DEFAULT_PSM,
+        "reader": PDF_READER, "settings": PRODUCTION,
+    }
+    out = out_dir / f"docile-{split}.jsonl" if out_dir else docile.ocr_path(archive, split)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(workers, initializer=_init, initargs=(language,)) as pool:
+        records = list(pool.map(read_as_uploaded, items, chunksize=1))
+    with tempfile.NamedTemporaryFile("w", dir=out.parent, delete=False, suffix=".part") as tmp:
+        tmp.write(json.dumps(header, sort_keys=True) + "\n")
+        for r in records:
+            tmp.write(json.dumps(r, sort_keys=True) + "\n")
+    Path(tmp.name).replace(out)
+    failed = sum("error" in r for r in records)
+    print(f"docile {split}: {len(records)} documents ({sum(len(r['pages']) for r in records)} pages) "
+          f"read by {header['engine']}, {failed} failed -> {out}")
+    return out
+
+
 def run(source: str, archive: Path, split: str, workers: int,
         language: str = ocr.DEFAULT_LANGUAGE, out_dir: Path | None = None) -> Path:
     module = SOURCES[source]
@@ -197,10 +248,12 @@ def run(source: str, archive: Path, split: str, workers: int,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("source", choices=sorted([*SOURCES, *layout_forms.ALL_SETS, "letters", REGISTRATION]))
-    parser.add_argument("--split", action="append", choices=(*forms.SPLITS, "reserve"),
+    parser.add_argument("source", choices=sorted([*SOURCES, *layout_forms.ALL_SETS, "letters", "docile",
+                                                  REGISTRATION]))
+    parser.add_argument("--split", action="append", choices=(*forms.SPLITS, "reserve", "trial"),
                         help="repeatable; default: test (validation: the form sets only; "
-                             "reserve: VRDU only; letters: train and test)")
+                             "reserve: VRDU only; letters: train and test; docile: test, "
+                             "or trial, a few training documents)")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--language", default=ocr.DEFAULT_LANGUAGE,
@@ -212,6 +265,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if "reserve" in (args.split or []) and args.source != "vrdu":
         parser.error("only VRDU has a reserve")
+    if args.source == "docile":
+        if set(args.split or []) - {"test", "trial"}:
+            parser.error("DocILE is read for its test split or the trial only")
+        for split in args.split or ["test"]:
+            run_docile(args.data_dir, split, args.workers, args.language, args.out_dir)
+        return 0
+    if "trial" in (args.split or []):
+        parser.error("only DocILE has a trial")
     if args.source == REGISTRATION:
         if args.split:
             parser.error("the registration forms have one fixed sample and no splits")

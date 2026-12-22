@@ -149,6 +149,14 @@ external-letters-ocr: ## Read the authorities' letters with the production OCR (
 	$(OCR_RUN) \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py letters --split $(or $(SPLIT),test)
 
+external-docile-ocr: ## Read DocILE's 500 test invoices as an upload is read (worker-ocr image, WORKERS=4); DocILE's zip file comes on request (docs/evaluation/external-docile.md)
+	$(COMPOSE) build worker-ocr
+	$(OCR_RUN) \
+		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py docile --workers $(or $(WORKERS),4)
+
+external-docile-eval: ## Measure the production model 1.1.20 once on DocILE's test invoices (docs/evaluation/external-docile-1.1.20.*, counts only); run external-docile-ocr first
+	$(PY) scripts/evaluate_docile.py
+
 external-registration-ocr: ## Read 450 of VRDU's real registration forms with the production OCR (worker-ocr image, WORKERS=4), only to measure the OCR once (docs/evaluation/ocr-real-scans.md)
 	$(COMPOSE) build worker-ocr
 	$(OCR_RUN) \
@@ -215,4 +223,4 @@ fetch-model: ## Download a pinned pretrained package into artifacts/models (none
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms train-letters evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms layout-forms external-eval external-letters-ocr external-letters-eval external-vrdu-eval external-registration-ocr external-registration-eval hidden-layers external-vrdu-reserve-ocr external-vrdu-reserve-eval
+.PHONY: help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms train-letters evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms layout-forms external-eval external-letters-ocr external-letters-eval external-vrdu-eval external-docile-ocr external-docile-eval external-registration-ocr external-registration-eval hidden-layers external-vrdu-reserve-ocr external-vrdu-reserve-eval

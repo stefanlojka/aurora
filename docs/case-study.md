@@ -114,7 +114,7 @@ The [threat model](security/threat-model.md) lists the remaining risks.
 
 ## What isn't solved
 
-- **There is no evidence on real documents from such an office.** The third-party sources are the closest available, and the result there is that everything is flagged.
+- **There is no evidence on real documents from such an office.** The third-party sources are the closest available, and the result there is that nearly every document goes to review. On 500 real invoice-like documents in unknown layouts, 27.2% of the labelled values are right, and 4.6% are wrong without a flag on the value ([DocILE](evaluation/external-docile.md#result-2026-12-22-measured-once)).
 - **Extraction depends on known wording and layouts.** On 400 medical forms in unseen layouts it got no patient name right. None was wrong without a flag either, so a person has to enter them all.
 - **Some wrong values carry no flag.** Besides the two above, 13 party names on 102 contracts filed with the SEC are wrong without a warning. Only a person who compares them with the page will notice.
 - **One host.** There is no replication, so the latest backup is the recovery point.

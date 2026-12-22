@@ -13,6 +13,7 @@ Every number in this directory was **measured** by the training pipeline (`ml/tr
 | `external-vrdu-reserve.md` / `.json` | 1.1.15 on VRDU's 181 reserve documents, measured once, and 1.2.1's type: contract fields against labels, invoice values checked indirectly ([result](#vrdus-reserve-result)) |
 | `external-letters-1.1.18.md` / `.json` | The production model of the time, 1.1.18, on 349 real letters from 77 Swedish authorities (no copyright), measured once on 2026-12-20: type, auto-accepted, sender, pages ([result](external-letters.md#step-1-result-measured-once-on-2026-12-20)); date, reference number and subject against hand labels ([result](external-letters.md#step-2-result-measured-once-on-2026-12-20)) |
 | `external-letters-1.1.19.md` / `.json` | 1.1.19 on the same 349 letters, measured once on 2026-12-20, after Swedish letter rules were developed on training letters and checked on 50 more ([result](external-letters.md#test-2026-12-20-model-1119)) |
+| `external-docile-1.1.20.md` / `.json` | The production model 1.1.20 on 500 real invoice-like documents in 204 layouts (DocILE, non-commercial terms), measured once on 2026-12-22: 27.2% of the labelled values right, 4.6% wrong without a flag, every document sent to review ([result](external-docile.md#result-2026-12-22-measured-once)) |
 | `document-classifier-1.6.0.md` / `.json` | Trained on synthetic data and 1,091 letters from Swedish authorities, measured once on 2026-12-22. **Fails, not released:** it auto-accepts all 200 Swedish probe documents as letters ([result](external-letters.md#result-2026-12-22-fails)) |
 | `external-cuad-1.1.4.md` / `.json` | 1.1.4 on CUAD's 102 test contracts: the same numbers as 1.1.3's |
 | `external-cuad-1.1.6.md`, `external-fatura-1.1.6.md` / `.json` | 1.1.6 on the test splits of CUAD and FATURA, with the [warnings about likely missed values](#warn-about-likely-misses-planned) |
@@ -1346,7 +1347,7 @@ Field-level review also covers what thresholds can't: missing required fields, f
 
 ## Not measured (so no claims are made)
 
-- Anything on real invoices, medical certificates, applications or correspondence. CUAD covers real contracts; FATURA's invoices are generated ([ADR 0011](../adr/0011-external-data-sources.md) lists the planned sources).
+- Anything on real medical certificates or applications, or on real Swedish invoices. Real invoices are measured in English only ([DocILE](external-docile.md#result-2026-12-22-measured-once), VRDU), and real correspondence on [Swedish authorities' letters](external-letters.md) ([ADR 0011](../adr/0011-external-data-sources.md) lists the planned sources).
 - Any comparison between OCR engines, and Swedish text on real scans. [`ocr-tesseract.md`](ocr-tesseract.md) measures one engine on synthetic, machine-rendered pages; [`ocr-real-scans.md`](ocr-real-scans.md) measures it on 450 real US forms, against labelled values and not true text.
 - A layout-aware model. Two fine-tuned text transformers were [compared](#transformer-comparison-pre-registered), and neither routes documents safely on unseen layouts. For bge-small that holds with a working calibration too; DistilBERT was only measured with one that collapsed.
 - Throughput and latency of the full pipeline under load. The end-to-end demo processed 9 documents concurrently in about 2–3 s on a laptop. That is an observation, not a benchmark.

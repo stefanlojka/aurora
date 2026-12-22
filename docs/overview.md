@@ -26,7 +26,7 @@ The point of the project is the part around the model: deciding when a predictio
 
 ## What isn't shown
 
-- **No real documents from the intended users.** Nothing shows how AURORA does on the documents of an actual office. On the real documents tried, everything goes to review, because the type is uncertain on unfamiliar layouts. That is safe, but it isn't automation yet.
+- **No real documents from the intended users.** Nothing shows how AURORA does on the documents of an actual office. On the real documents tried, everything goes to review, because the type is uncertain on unfamiliar layouts. That isn't automation yet, and not every error is marked: on 500 real invoice-like documents in unknown layouts, 27.2% of the labelled values are right and 4.6% are wrong without a flag ([DocILE](evaluation/external-docile.md#result-2026-12-22-measured-once)).
 - **Extraction is rules.** They work on wording and layouts they were written for. The rules for the TV stations' forms held on 181 of their documents nothing was developed on, but those can share layouts with the documents the rules were written on. New layouts are another matter.
 - **Some wrong values carry no flag**, for example 13 party names on 102 contracts filed with the SEC.
 - **One host.** No replication, and backups stay on the same disk unless they are moved. Company sign-in hasn't been tried with a real provider.

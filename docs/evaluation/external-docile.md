@@ -1,6 +1,6 @@
 # Plan: real invoices from DocILE
 
-**Status: planned (2026-12-19). Nothing has been downloaded or read.** Written before any DocILE file is on this machine, so that the splits, the gold values and the measures are fixed before anyone sees a document. The use of non-commercial data was agreed by the product owner on 2026-12-19 ([ADR 0011](../adr/0011-external-data-sources.md)).
+**Status: phase 1 measured once on 2026-12-22 ([result](#result-2026-12-22-measured-once)); training isn't planned.** The plan below was written on 2026-12-19, before any DocILE file is on this machine, so that the splits, the gold values and the measures are fixed before anyone sees a document. The use of non-commercial data was agreed by the product owner on 2026-12-19 ([ADR 0011](../adr/0011-external-data-sources.md)).
 
 ## Why
 
@@ -22,7 +22,7 @@ Only the labelled part is used (`annotated-trainval`, which holds train and vali
 
 ## Getting it
 
-1. The product owner signs up at `docile.rossum.ai` and receives a token. The token is a secret: it isn't written into the repository, the chat or a script.
+1. (Done 2026-12-22.) The product owner signs up at `docile.rossum.ai` and receives a token. The token is a secret: it isn't written into the repository, the chat or a script.
 2. The product owner downloads `annotated-trainval` without unzipping, so the archive can be pinned: `./download_dataset.sh TOKEN annotated-trainval data/external/docile` (the script is a `curl` of one zip file). The download URL contains the token, so `sources.py` records the archive's SHA-256 and "by request from docile.rossum.ai" instead of a URL, as for the forms downloaded by hand.
 3. AURORA reads the zip archive directly, without unpacking it, as it does VRDU's; Python that reads it runs with `-I`.
 
@@ -48,6 +48,18 @@ DocILE labels spans of text with a field class; AURORA scores normalized values.
 
 A field is gold only if exactly one value results; a field with conflicting labels, or a label the parser can't read, is excluded and counted per field. The parsers are written separately from the extractor (`ml/datasets/docile.py`), as for the other sources.
 
+### Settled when the archive arrived (2026-12-22)
+
+Decided from the archive's structure and the **training** labels, before any test document was read:
+
+- **The archive** has 5,180 training and 500 validation documents, as described, and all class names used above exist. The two sources are called `ucsf` (tobacco papers) and `pif` (public inspection files). Its SHA-256 is in `ml/datasets/sources.py`.
+- **Two-digit years:** 00 to 29 are 2000 to 2029, and 30 to 99 are 1930 to 1999. VRDU's rule, named above, makes every one 20xx, which would be wrong here: about 1,000 training documents are from the 1990s. A month written as a word may also stand after the day.
+- **Two different totals:** on 1,115 of the 5,180 training documents, the labels for the amount due and the gross total give more than one value. As planned, these aren't scored. The report counts which of the two AURORA takes, because leaving them out hides much of the total's risk.
+- **Reading:** production now also reads scans a second time and checks a scan's own text against its picture (since rules 1.22.0), so the measurement does too, with the worker's limits.
+- **Two kinds of flags.** The headline counts the extractor's flags, as for every other source. The report also gives the figure after the application's validation rules and routing, which add flags and settle some.
+- **Overlap with VRDU's development documents,** on which the invoice rules were written, is checked now and not only before training. If test documents match, the results are also given without them.
+- **A trial** on 40 training documents (seed 43) tested the code. Nothing was tuned on it.
+
 ## Phase 1: how today's AURORA does (evaluation only, measured once)
 
 The production model at the time of measuring (now 1.1.20, extractor `rules-1.22.0`), on the 500 test documents, read as production reads an upload: `extract_pdf` in the OCR worker's image (`eng+swe`, straightening, noise filter), text layer where the PDF has one.
@@ -60,6 +72,34 @@ The production model at the time of measuring (now 1.1.20, extractor `rules-1.22
 6. **Error audit:** 40 wrong-and-unflagged or missing values drawn with `random.Random(43)` from the test results, each given one cause (OCR misread, label not found, wrong label taken, layout unlike any rule, gold wrong). Categories only.
 
 No pass or fail: it is the first measurement of AURORA on many real invoice layouts. It goes into the evaluation index and ADR 0011's evidence.
+
+### Result (2026-12-22), measured once
+
+Model 1.1.20 with `rules-1.22.0` on the 500 test documents, 204 layouts ([report](external-docile-1.1.20.md)). None of them is among VRDU's documents, as a file or by the text of its first page.
+
+**On invoices like these, AURORA is no help yet, and it isn't always honest about it.**
+
+- **Values:** 522 of 1,923 labelled values are right (27.2%, 95% interval 24.8 to 29.5%). 1,181 are missing (61.4%).
+- **Wrong and unflagged: 89 (4.6%, 3.6 to 5.6%).** 59 of them are totals: 16.0% of the labelled totals are wrong and carry no mark. With the application's own rules and routing on top it is 97, because a company name at the top of the page settles the doubt about an unlabelled vendor, and here that is sometimes the wrong company.
+- **Every document goes to review,** 493 of them because the type is uncertain, so no wrong value gets through without a person. But the person sees no mark on those 89 values.
+- **Type:** 386 of 500 are recognised as invoices (77.2%): 312 of 338 invoices proper, 52 of 107 orders. No other type is auto-accepted; 7 invoices are.
+- **Unnecessary reviews:** on 4 of the 500, everything labelled was right.
+- **Two different totals** (94 documents, not scored): 65 are taken without a flag, 40 times the amount due, 14 times the gross total and 11 times neither.
+- **Reading:** 635 pages, none failed, 1.77 s per page with four documents at once. 440 pages bring their own text, and 162 of those are scans whose text was checked against the picture. 1,603 of the 1,923 values (83.4%) are in the text as printed, so most misses are the rules', not the OCR's. No IBAN is labelled in these documents.
+
+**Error audit.** 40 of the 1,270 missing or wrong-and-unflagged values, drawn as planned and each given one cause by hand (by the AI assistant that wrote the code, not checked by a second reader):
+
+| Cause | Values |
+|---|---|
+| Layout unlike any rule: no label by the value, or it stands apart from it | 19 |
+| The text that came with the scan is misread | 7 |
+| A label or wording the rules don't know, such as a heading directly followed by the number | 6 |
+| DocILE's label is doubtful for AURORA's field | 3 |
+| A date format the rules don't read: month letters joined to the day (cause added during the audit) | 2 |
+| Wrong label taken: another number after a word for "total" | 2 |
+| Misread by AURORA's OCR | 1 |
+
+Only 2 of the 40 are wrong-and-unflagged values, so the audit says little about why totals go wrong silently. That can be studied on DocILE's training documents; the test documents are not looked at for it.
 
 ## Phase 2: training (not planned yet)
 
@@ -76,5 +116,5 @@ Whether to train on DocILE, and what, is decided after phase 1, in its own plan 
 - `ml/datasets/sources.py`: the DocILE entry (SHA-256, terms, citation), filled in when the archive arrives.
 - `ml/datasets/docile.py`: reading the archive, the splits, the gold values, the overlap check with VRDU. Tests with a made-up archive.
 - `scripts/ocr_external.py`: a `docile` source; `make external-docile-ocr` (OCR worker image, so Colima has to run).
-- `scripts/evaluate_external.py`: the measures above, writing `docs/evaluation/external-docile-1.1.18.json` and `.md` with counts only.
-- About a day of work. The OCR of about 650 pages is estimated at under an hour; it is timed, not assumed.
+- `scripts/evaluate_docile.py` and `ml/evaluation/docile_eval.py` (planned in `scripts/evaluate_external.py`, which doesn't run the application's rules and routing): the measures above, writing `docs/evaluation/external-docile-1.1.20.json` and `.md` with counts only; `make external-docile-eval`.
+- The OCR of the 635 pages took 4 min 52 s.
