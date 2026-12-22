@@ -2,7 +2,7 @@
 
 import pytest
 
-from ml.datasets import combined, forms
+from ml.datasets import combined, forms, letters
 from ml.datasets.build import build
 from ml.datasets.cuad import ExternalDocument, ExternalSplit
 
@@ -219,6 +219,53 @@ def test_every_form_set_is_a_training_source(tmp_path):
     assert {"us-medical-forms", "us-application-forms"} <= set(combined.EXTERNAL_SOURCES)
     with pytest.raises(FileNotFoundError, match="build_forms"):
         combined._load_training_split("us-medical-forms", tmp_path)
+
+
+def _letters(monkeypatch, asked):
+    docs = {"train": [_doc(i, "letters", "correspondence", group=f"myndighet {i % 10}")
+                      for i in range(40)],
+            "test": [_doc(100 + i, "letters", "correspondence", group="annan myndighet")
+                     for i in range(4)]}
+
+    def load(data_dir, splits=("test",)):
+        asked.append(splits)
+        return ExternalSplit("letters", docs["train"] if "train" in splits else [],
+                             docs["test"] if "test" in splits else [],
+                             {"manifest_sha256": "m", **{s: {"n": len(docs[s])} for s in splits}})
+
+    monkeypatch.setattr(letters, "load", load)
+    return docs
+
+
+def test_the_letters_are_divided_by_sender_and_the_test_letters_never_read(synthetic, monkeypatch):
+    asked = []
+    docs = _letters(monkeypatch, asked)
+    ds = combined.combine(synthetic, ("letters",), data_dir=None, seed=3)
+    assert asked == [("train",)]
+    train, validation = ([d for d in split if combined.source_of(d) == "letters"]
+                         for split in (ds.train, ds.validation))
+    assert len({d.group for d in validation}) == 2  # 20% of 10 senders
+    assert not {d.group for d in train} & {d.group for d in validation}
+    assert sorted(d.doc_id for d in train + validation) == sorted(d.doc_id for d in docs["train"])
+    assert ds.version.startswith(synthetic.version + "+letters-")
+    info = ds.manifest["external"]["letters"]
+    assert info["groups"] == "sender" and info["manifest_sha256"] == "m"
+    # The manifest is published with the evaluation: it counts senders and doesn't name them.
+    assert len(info["validation"]["groups"]) == 2
+    assert not any("myndighet" in g for g in info["validation"]["groups"])
+
+
+def test_the_letters_test_split_is_the_test_letters_only(monkeypatch):
+    asked = []
+    docs = _letters(monkeypatch, asked)
+    assert combined.load_test_split("letters", None) == docs["test"]
+    assert asked == [("test",)]
+
+
+def test_missing_letters_are_reported(tmp_path):
+    for load in (combined._load_training_split, combined.load_test_split):
+        with pytest.raises(FileNotFoundError, match="make fetch-letters"):
+            load("letters", tmp_path)
 
 
 def test_a_source_named_twice_is_refused(synthetic, tmp_path):

@@ -16,8 +16,8 @@ LETTERS = f"{SYNTHETIC}+letters-0123456789"
 def recorded(names, passed=True, **actuals) -> dict:
     """Recorded results that meet every gate, as training writes them, with `actuals` changed."""
     every = [*SPEC["gates"], *SPEC["layout_gates"], *SPEC["family_gates"],
-             *SPEC["swedish_probe_gates"]] + [
-        {**g, "name": f"{s}_{g['name']}"} for s in [*SPEC["external_test_sources"], "letters"]
+             *SPEC["sender_gates"], *SPEC["swedish_probe_gates"]] + [
+        {**g, "name": f"{s}_{g['name']}"} for s in SPEC["external_test_sources"]
         for g in (*SPEC["source_gates"], *SPEC["unseen_source_gates"])]
     spec = {g["name"]: g for g in every}
     results = []
@@ -71,13 +71,14 @@ def test_a_package_gated_before_the_newer_gates_fails_them():
     assert not status["passed"]
     assert set(status["failed"]) == {
         "us-medical-forms_test_auto_accepted_wrong", "us-application-forms_test_auto_accepted_wrong",
-        "left_out_layouts_auto_accepted_wrong"}
+        "letters_test_auto_accepted_wrong", "left_out_layouts_auto_accepted_wrong"}
 
 
 def test_a_model_trained_on_the_forms_also_needs_the_family_gate():
     names = BASE + [f"{s}_{g}" for s in ("cuad", "fatura", "us-medical-forms", "us-application-forms")
                     for g in ("test_accuracy", "test_auto_accepted_wrong")]
-    names += ["left_out_layouts_auto_accepted_wrong", "left_out_families_auto_accepted_wrong"]
+    names += ["letters_test_auto_accepted_wrong", "left_out_layouts_auto_accepted_wrong",
+              "left_out_families_auto_accepted_wrong"]
     assert gates.recheck(recorded(names), FORMS, SPEC, DIGEST)["passed"]
     status = gates.recheck(recorded(names[:-1]), FORMS, SPEC, DIGEST)
     assert status["failed"] == ["left_out_families_auto_accepted_wrong"]
@@ -96,10 +97,15 @@ def test_a_value_that_is_not_a_number_fails(actual):
     assert gates.recheck(rec, SYNTHETIC, SPEC, DIGEST)["failed"] == [BASE[0]]
 
 
-def test_a_model_trained_on_the_letters_also_needs_the_swedish_probe():
+def test_a_model_trained_on_the_letters_also_needs_the_sender_gate_and_the_swedish_probe():
     names = [*BASE, "letters_test_accuracy", "letters_test_auto_accepted_wrong",
              "left_out_layouts_auto_accepted_wrong"]
-    names += [f"{s}_test_auto_accepted_wrong" for s in SPEC["external_test_sources"]]
+    names += [f"{s}_test_auto_accepted_wrong" for s in SPEC["external_test_sources"]
+              if s != "letters"]
+    senders = "left_out_senders_auto_accepted_wrong"
+    assert gates.recheck(recorded([*names, "swedish_probe_auto_accepted_wrong"]), LETTERS, SPEC,
+                         DIGEST)["failed"] == [senders]
+    names.append(senders)
     probe = "swedish_probe_auto_accepted_wrong"
     assert gates.recheck(recorded([*names, probe]), LETTERS, SPEC, DIGEST)["passed"]
     assert gates.recheck(recorded(names), LETTERS, SPEC, DIGEST)["failed"] == [probe]
@@ -108,6 +114,7 @@ def test_a_model_trained_on_the_letters_also_needs_the_swedish_probe():
     assert status["failed"] == [probe]
 
 
-def test_a_model_not_trained_on_the_letters_doesnt_need_the_probe():
+def test_a_model_not_trained_on_the_letters_doesnt_need_the_letters_gates():
     status = gates.recheck(recorded(BASE), SYNTHETIC, SPEC, DIGEST)
-    assert "swedish_probe_auto_accepted_wrong" not in {r["name"] for r in status["results"]}
+    assert not {"swedish_probe_auto_accepted_wrong", "left_out_senders_auto_accepted_wrong"} & {
+        r["name"] for r in status["results"]}

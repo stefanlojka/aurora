@@ -32,7 +32,7 @@ from pathlib import Path
 from ml import environment as ml_environment
 from ml.classification import transformer as T
 from ml.datasets.build import build
-from ml.datasets.combined import TEST_SOURCES
+from ml.datasets.forms import FORM_SETS
 from ml.evaluation import metrics as M
 from ml.evaluation.report import render_report
 from ml.extraction.extractor import EXTRACTOR_VERSION
@@ -49,6 +49,8 @@ NAME = "document-classifier-transformer"
 EXPECTED_DATASET = "synthetic-1.1.0-s42-ac3c4a39eb"
 BASELINE_VERSION = "1.1.3"
 EVIDENCE_DIR = Path("docs/evaluation")
+# The external test sources of the pre-registration. The letters came after the experiment.
+TEST_SOURCES = ("cuad", "fatura", *FORM_SETS)
 
 
 def baseline(evidence_dir: Path = EVIDENCE_DIR) -> dict:

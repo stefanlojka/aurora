@@ -109,6 +109,9 @@ train-external: ## Train + evaluate model 1.2.1 on synthetic data plus CUAD's an
 train-forms: ## Train + evaluate model 1.4.0 on synthetic data plus CUAD's, FATURA's and the filled forms' training splits (1.3.0 was trained on fewer application forms); run fetch-data, external-ocr and external-forms first
 	$(PY) -m ml.training.train_classifier --version 1.4.0 --template-set v2 --external cuad,fatura,us-medical-forms,us-application-forms --out artifacts/models --report-dir docs/evaluation
 
+train-letters: ## Train + evaluate model 1.6.0 on synthetic data plus the Swedish authorities' training letters; run fetch-data, external-ocr, external-forms, fetch-letters and external-letters-ocr (both splits) first
+	$(PY) -m ml.training.train_classifier --version 1.6.0 --template-set v2 --external letters --out artifacts/models --report-dir docs/evaluation
+
 ocr-eval: ## Measure OCR accuracy (CER/WER) and rewrite docs/evaluation/ocr-tesseract.*; needs the tesseract binary with English and Swedish data, takes several minutes
 	$(PY) scripts/evaluate_ocr.py
 
@@ -198,4 +201,4 @@ fetch-model: ## Download a pinned pretrained package into artifacts/models (none
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms layout-forms external-eval external-letters-ocr external-letters-eval external-vrdu-eval external-vrdu-reserve-ocr external-vrdu-reserve-eval
+.PHONY: help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms train-letters evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms layout-forms external-eval external-letters-ocr external-letters-eval external-vrdu-eval external-vrdu-reserve-ocr external-vrdu-reserve-eval

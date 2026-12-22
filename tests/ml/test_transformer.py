@@ -9,10 +9,9 @@ import numpy as np
 import pytest
 
 from ml.classification import transformer as T
-from ml.datasets.combined import TEST_SOURCES
 from ml.training import left_out_layouts
 from ml.training.train_classifier import GATES_FILE
-from ml.training.train_transformer import EXPECTED_DATASET, baseline, criterion
+from ml.training.train_transformer import EXPECTED_DATASET, TEST_SOURCES, baseline, criterion
 
 ROOT = Path(__file__).resolve().parents[2]
 PREREGISTRATION = (ROOT / "docs/evaluation/README.md").read_text()

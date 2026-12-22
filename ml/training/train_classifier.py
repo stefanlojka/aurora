@@ -47,7 +47,7 @@ from ml.evaluation import external_eval
 from ml.evaluation import metrics as M
 from ml.evaluation.report import render_report
 from ml.extraction.extractor import EXTRACTOR_VERSION, RuleBasedExtractor
-from ml.training import approved_documents, left_out_families, left_out_layouts
+from ml.training import approved_documents, left_out_families, left_out_layouts, left_out_senders
 from ml.training.fitting import (
     CALIBRATIONS,
     CLASSIFICATION_TARGET_ACCURACY,
@@ -95,10 +95,12 @@ def field_threshold_effect(records, threshold: float) -> dict:
 
 
 def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, ...] = (),
-                layouts: bool = False, families: bool = False, probe: bool = False) -> dict:
+                layouts: bool = False, families: bool = False, probe: bool = False,
+                senders: bool = False) -> dict:
     """The synthetic gates, plus each source gate for every third-party training source,
     each unseen-source gate for every external source the model wasn't trained on, and the
-    left-out-layout, left-out-family and Swedish probe gates when they were run."""
+    left-out-layout, left-out-family, left-out-sender and Swedish probe gates when they were
+    run."""
     spec = json.loads(GATES_FILE.read_text())
     gates = list(spec["gates"]) + [
         {**g, "name": f"{source}_{g['name']}"} for source in sources for g in spec["source_gates"]
@@ -107,6 +109,7 @@ def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, 
         for g in spec["unseen_source_gates"]
     ] + (list(spec["layout_gates"]) if layouts else []) + (
         list(spec["family_gates"]) if families else []) + (
+        list(spec["sender_gates"]) if senders else []) + (
         list(spec["swedish_probe_gates"]) if probe else [])
     results, failed = [], []
     for gate in gates:
@@ -444,6 +447,12 @@ def main(argv: list[str] | None = None) -> int:
                 if set(external) & set(FORM_SETS) else None)
     if families is not None:
         result["gate_values"][left_out_families.GATE] = families["auto_accepted_wrong"]
+    # Training data only: the letters' training senders left out in 5 folds.
+    senders = (left_out_senders.evaluate(dataset, calibrate_on=args.calibrate_on,
+                                         method=args.calibration)
+               if set(external) & set(left_out_senders.APPLIES_TO) else None)
+    if senders is not None:
+        result["gate_values"][left_out_senders.GATE] = senders["auto_accepted_wrong"]
     # The Swedish shortcut probe, for a model trained on Swedish text (phase 2 of the letters).
     probe = (evaluate_swedish_probe(result["classifier"],
                                     ev["thresholds"]["classification"]["threshold"])
@@ -453,7 +462,8 @@ def main(argv: list[str] | None = None) -> int:
     if external or layouts is not None:
         result["gates"] = check_gates(result["gate_values"], external,
                                       tuple(unseen_tests), layouts is not None,
-                                      families is not None, probe is not None)
+                                      families is not None, probe is not None,
+                                      senders is not None)
     version = args.version or datetime.now(UTC).strftime("%Y.%m.%d-%H%M")
     package_dir = Path(args.out) / MODEL_NAME / version
     package_dir.mkdir(parents=True, exist_ok=True)
@@ -500,6 +510,8 @@ def main(argv: list[str] | None = None) -> int:
         meta["left_out_layouts"] = layouts
     if families is not None:
         meta["left_out_families"] = families
+    if senders is not None:
+        meta["left_out_senders"] = senders
     if probe is not None:
         meta["swedish_probe"] = probe
     (package_dir / "evaluation.json").write_text(json.dumps(ev, indent=2, default=str))

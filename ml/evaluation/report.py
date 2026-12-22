@@ -192,6 +192,28 @@ def _left_out_families(meta: dict) -> list[str]:
     ]
 
 
+def _left_out_senders(meta: dict) -> list[str]:
+    result = meta.get("left_out_senders")
+    if not result:
+        return []
+    rows = [[fold, x["senders"], x["n"], x["correct"],
+             ", ".join(f"{k}: {v}" for k, v in x["predicted"].items()), x["median_confidence"],
+             x["threshold"], x["auto_accepted"], x["auto_accepted_wrong"]]
+            for fold, x in result["folds"].items()]
+    return [
+        "",
+        "### Training senders of the letters left out in turn (training data only)",
+        "",
+        f"The training senders are divided into {len(rows)} folds with a fixed seed. Each fold is "
+        "left out of train and validation, the model is trained without it, and its letters are "
+        "classified at that model's threshold. None may be auto-accepted as another type "
+        "(`sender_gates`).",
+        "",
+        _table(["fold", "senders", "n", "correct", "predicted", "median confidence",
+                "threshold", "auto-accepted", "auto-accepted and wrong"], rows),
+    ]
+
+
 def _swedish_probe(meta: dict) -> list[str]:
     result = meta.get("swedish_probe")
     if not result:
@@ -259,6 +281,7 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         *_unseen_source_tests(meta),
         *_left_out_layouts(meta),
         *_left_out_families(meta),
+        *_left_out_senders(meta),
         *_swedish_probe(meta),
         "",
         "## Classification (test split)",

@@ -108,7 +108,7 @@ def test_a_package_gated_before_the_newer_gates_is_refused(client, auth, session
     assert r.status_code == 409
     assert set(r.json()["details"]["failed"]) == {
         "us-medical-forms_test_auto_accepted_wrong", "us-application-forms_test_auto_accepted_wrong",
-        "left_out_layouts_auto_accepted_wrong"}
+        "letters_test_auto_accepted_wrong", "left_out_layouts_auto_accepted_wrong"}
     assert registry.get_production(session) is None
 
 

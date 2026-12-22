@@ -13,6 +13,8 @@ measures groups the model hasn't seen, as the test splits do:
   by form. Families are what the test holds out, and dividing by form within a family the
   model trains on missed 1.3.0's failure: its held-out W-7 was an IRS form like SS-4 in
   training. The test forms are other families.
+* The letters from Swedish authorities (`ml/datasets/letters.py`): the training authorities'
+  letters, divided by sender (phase 2 of docs/evaluation/external-letters.md).
 
 Third-party test splits are never added here: they are measured afterwards, per source,
 for the source gates (`train_classifier.evaluate_sources`) and by
@@ -28,7 +30,7 @@ import random
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from ml.datasets import cuad, fatura, forms
+from ml.datasets import cuad, fatura, forms, letters
 from ml.datasets.build import FEEDBACK_TEMPLATE, Dataset
 from ml.datasets.cuad import ExternalDocument
 from ml.datasets.sources import SOURCES
@@ -36,11 +38,13 @@ from ml.datasets.sources import SOURCES
 SYNTHETIC = "synthetic"
 APPROVED = "approved"  # documents that people approved in AURORA (`--feedback`)
 VALIDATION_SHARE = 0.2  # of each source's groups
-EXTERNAL_SOURCES = ("cuad", "fatura", *forms.FORM_SETS)
+LETTERS = "letters"
+EXTERNAL_SOURCES = ("cuad", "fatura", *forms.FORM_SETS, LETTERS)
 # Every source with a frozen test split. A model trained on third-party data is gated on each:
 # the sources it was trained on by `source_gates`, the others by `unseen_source_gates`.
 TEST_SOURCES = EXTERNAL_SOURCES
-GROUPED_BY = {"cuad": "contract", "fatura": "template"}  # the form sets: see _form_groups
+# The form sets: see form_grouping.
+GROUPED_BY = {"cuad": "contract", "fatura": "template", LETTERS: "sender"}
 MIN_FAMILIES = 3
 
 
@@ -94,6 +98,11 @@ def _load_training_split(name: str, data_dir: Path) -> tuple[
                 "train": split.manifest["train"],
                 **({"validation_split": split.manifest["validation"]} if own_validation else {})}
         return grouped(split.train), grouped(split.validation) if own_validation else None, info
+    if name == LETTERS:
+        split = letters.load(data_dir, ("train",))  # never the test letters
+        return split.train, None, {"manifest_sha256": split.manifest["manifest_sha256"],
+                                   "license": letters.SOURCE.license,
+                                   "train": split.manifest["train"]}
     source = SOURCES[name]
     archive = data_dir / source.name / source.archive
     if not archive.exists():
@@ -113,6 +122,8 @@ def load_test_split(name: str, data_dir: Path) -> list[ExternalDocument]:
     """A source's frozen test split, for its gates (never for training)."""
     if name in forms.FORM_SETS:
         return forms.load(forms.FORM_SETS[name], data_dir).test
+    if name == LETTERS:
+        return letters.load(data_dir, ("test",)).test
     source = SOURCES[name]
     archive = data_dir / source.name / source.archive
     if not archive.exists():
@@ -122,6 +133,14 @@ def load_test_split(name: str, data_dir: Path) -> list[ExternalDocument]:
     if name == "fatura":
         return fatura.load(archive, ("test",)).test
     raise ValueError(f"unknown source {name}")
+
+
+def _group_names(name: str, groups: list[str]) -> list[str]:
+    """The validation groups as the manifest lists them. Reports on the letters hold counts
+    only, so a sender is listed as the start of its name's SHA-256."""
+    if name != LETTERS:
+        return groups
+    return sorted(hashlib.sha256(g.encode()).hexdigest()[:12] for g in groups)
 
 
 def _digest(docs: list) -> str:
@@ -158,7 +177,7 @@ def combine(synthetic: Dataset, sources: tuple[str, ...], data_dir: Path,
                        else GROUPED_BY[name]),
             "train": {"n": len(parts.train), "sha256": _digest(parts.train)},
             "validation": {"n": len(parts.validation), "sha256": _digest(parts.validation),
-                           "groups": parts.validation_groups},
+                           "groups": _group_names(name, parts.validation_groups)},
         }
     # Prevent approved (--feedback) training documents from overlapping newly added external
     # validation splits.
