@@ -1,6 +1,6 @@
 # Plan: warn when a scan's text layer doesn't match its picture
 
-**Status: planned and approved by the product owner on 2026-12-22, before either candidate was tried.** It follows from the [attempt to replace such layers](scans-with-text-layer.md#result-2026-12-22-neither-rule-passes), which failed.
+**Status: planned and approved by the product owner on 2026-12-22, before either candidate was tried. Step 1 ran the same day: neither passes, so nothing is built ([result](#result-of-step-1-2026-12-22-neither-candidate-passes)). It found a bug in AURORA's word boxes that explains most of the false warnings.** It follows from the [attempt to replace such layers](scans-with-text-layer.md#result-2026-12-22-neither-rule-passes), which failed.
 
 ## What it is for
 
@@ -58,7 +58,38 @@ No page has to be read again: both readings of these documents are stored.
 
 **Known beforehand:** our reading loses 5 of 13 right reference numbers on these letters. Not all of them have to differ at the value's place, but candidate 1 may well fail the third criterion, and the second may too. If both do, nothing is built.
 
+## Result of step 1 (2026-12-22): neither candidate passes
+
+Counts in [`hidden-text-warning.json`](hidden-text-warning.json), from `scripts/evaluate_hidden_text_warning.py`.
+
+| On the 51 right, unflagged values | Limit | 1: any difference | 2: any digit, or much of the text |
+|---|---|---|---|
+| Replaced by another value: noticed | at least 95% | 51 of 51 | 51 of 51 |
+| One digit changed: noticed | at least 95% | 51 of 51 | 51 of 51 |
+| **Right values newly flagged** | **at most 5** | **7** | **7** |
+| **Passes** | | **no** | **no** |
+
+All seven are dates (5) and reference numbers (2) of the Swedish letters. They were looked at after the result was known:
+
+- **Six aren't misread.** Our reading has the same value on the page, but not where AURORA says it is: on these pages every word's box has a height of zero and lies on the baseline, so nothing is found at the value's place.
+- **One** has other text at that place, and the date isn't in our reading at all.
+
+**The cause is a bug in AURORA's word boxes.** `_pdf_text_layer` uses PDFium's tight box around each character's shape. Some scanning software hides its text in a font without shapes, and the box is then flat.
+
+| Training documents | Pages with a hidden layer | With flat boxes | Documents |
+|---|---|---|---|
+| Swedish authorities' letters | 194 | 49 | 23 |
+| TV stations' documents | 86 | 0 | 0 |
+| Registration forms | 360 | 0 (on 2, single words) | 0 |
+
+None of the 3,049 born-digital pages of the letters and TV stations' documents has them. The bug matters without any warning: the review screen marks a value by its box, and the rules use boxes to find a value beside its label. PDFium's other kind of box, which takes the height from the font, has a usable height on all 49 pages.
+
+**Not tried:** the same candidates with the boxes repaired. That is a new attempt designed after seeing this result, and needs a decision. The documents set aside for the check are still unused: no difference in them has been counted, only the height of their boxes.
+
 ## Check: once
+
+Not run: neither candidate passed step 1.
+
 
 - **Extra reviews:** the 74 letters with such a page that nobody labelled by hand, and the 9 invoices. Their readings are stored, but no difference in them has been counted. At most 15% of the values that pass without a flag today may be newly flagged. The labels aren't needed: every new flag counts as a cost, even one that is justified.
 - **Mismatch:** the same replacement on those values, at least 95% flagged.
