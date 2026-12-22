@@ -60,6 +60,10 @@ DATE_ORDER_UNKNOWN = "date_order_unknown"
 VENDOR_UNLABELLED = "vendor_unlabelled"
 # Its hint for a person's name that a second reading of the scanned page reads differently.
 OCR_READINGS_DIFFER = "ocr_readings_differ"
+# Its hints for a value from a text that came with a scan: the page's picture shows something
+# else at that place, or it couldn't be read.
+TEXT_DIFFERS_FROM_PAGE = "text_differs_from_page"
+PAGE_NOT_COMPARED = "page_not_compared"
 # So many earlier invoices with the same name and IBAN, approved by people, answer that.
 KNOWN_SUPPLIER_INVOICES = 2
 
@@ -99,6 +103,10 @@ REVIEW_HINT_MESSAGES = {
         "A word here isn't in the dictionary but would be with a letter read differently; check it "
         "against the page"
     ),
+    PAGE_NOT_COMPARED: (
+        "This value comes from text stored in the file, which couldn't be compared with the picture of "
+        "the page; check it against the page"
+    ),
     "digit_misread": "The number ends in a letter that looks like a digit; check the number",
 }
 
@@ -122,6 +130,10 @@ def _hint_message(hint: str, out: FieldOutput) -> str:
             return (f"A second reading of the page has \"{out.second_reading}\" here; check the name "
                     "against the page")
         return "A second reading of the page found no name here; check the name against the page"
+    if hint == TEXT_DIFFERS_FROM_PAGE:
+        shown = (f"the picture of the page seems to show \"{out.second_reading}\" here"
+                 if out.second_reading else "nothing like it could be read here in the picture of the page")
+        return f"This value comes from text stored in the file, but {shown}; check it against the page"
     return REVIEW_HINT_MESSAGES.get(hint, hint)
 
 

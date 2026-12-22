@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import time
 
-from tests.failures.stack import Stage, compose, scan, wait_until
+from tests.failures.stack import Stage, compose, scan, scan_with_text, wait_until
 
 RECOVERY = 180
 
@@ -84,6 +84,20 @@ def test_a_second_reading_that_fails_leaves_the_document_processed(stack):
         assert stack.log_entries("worker-ocr", "second reading failed", document) == 2
         assert stack.ocr_metric(failed) == before + 2
         stack.assert_consistent(document, pages=2)
+
+
+def test_a_scans_own_text_that_cannot_be_checked_goes_to_review(stack):
+    """The picture of every page fails to be read, as with missing language data: the document is
+    processed with the text it brought, and its values say that nothing was compared."""
+    failed = 'aurora_ocr_text_layer_checks_total{outcome="failed"}'
+    with stack.ocr_setting("AURORA_OCR_LANGUAGE", "xyz"):
+        before = stack.ocr_metric(failed)
+        document = stack.upload(scan_with_text())
+        assert stack.finish(document, 120)["status"] == "IN_REVIEW"
+        assert stack.ocr(document) == Stage("succeeded", 1)
+        assert stack.log_entries("worker-ocr", "own text couldn't be read", document) == 1
+        assert stack.ocr_metric(failed) == before + 1
+        stack.assert_consistent(document, pages=1)
 
 
 def test_a_document_that_takes_too_long_fails_with_the_reason(stack):

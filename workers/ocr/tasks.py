@@ -42,6 +42,7 @@ def extract_text(ticket: StageTicket) -> OcrOutput:
         max_pixels=settings.max_image_pixels,
         total_timeout=max(1.0, settings.ocr_task_timeout_seconds - 15.0),
         max_pages=settings.max_pdf_pages,
+        check_text_layers=settings.ocr_check_text_layers,
     )
     if not any(p.text.strip() for p in pages):
         raise PermanentError("no text could be extracted from any page")
@@ -61,6 +62,13 @@ def extract_text(ticket: StageTicket) -> OcrOutput:
                 log.warning("second reading failed; the page's names get no warning about it",
                             extra={"run_id": run_id, "page": page.page_number,
                                    "error": page.second.error})
+        if page.picture is not None:
+            failed = page.picture.error is not None
+            metrics.OCR_TEXT_LAYER_CHECKS.labels(outcome="failed" if failed else "read").inc()
+            if failed:
+                log.warning("the picture of a page with its own text couldn't be read; its values go "
+                            "to review", extra={"run_id": run_id, "page": page.page_number,
+                                                "error": page.picture.error})
         results.append(
             PageResult(
                 page_number=page.page_number,

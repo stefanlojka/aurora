@@ -13,7 +13,7 @@ ml/training/train_classifier.py), which is what makes it usable for routing.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 from ml.extraction import missed, readings, spelling
@@ -101,7 +101,7 @@ from ml.extraction.positions import (
 # placeholder date ("2021-04-XX"); a sender proposed for review from the names of Swedish public
 # bodies (ml/extraction/authorities.py). Subjects are read as in 1.20.0. This is a second attempt:
 # the first, with subject rules, failed its check.
-EXTRACTOR_VERSION = "rules-1.21.0"
+EXTRACTOR_VERSION = "rules-1.22.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -588,6 +588,13 @@ TOTAL_FAR_FROM_SUBTOTAL = "total_far_from_subtotal"
 # Only names of people were measured.
 OCR_READINGS_DIFFER = "ocr_readings_differ"
 SECOND_READING_KINDS = {"name"}
+# A scan can bring its own text, which nobody sees: what the picture shows at a value's place is
+# something else. Every kind of value, because the text can differ on purpose. On documents set
+# aside for the check it flagged 12 of 150 values that passed before, and all 149 that were
+# replaced (docs/evaluation/hidden-text-warning.md).
+TEXT_DIFFERS_FROM_PAGE = "text_differs_from_page"
+# The same page, but its picture couldn't be read, so nothing was compared.
+PAGE_NOT_COMPARED = "page_not_compared"
 # Digits right behind a number, after a space or a misread separator: "REF2 7170", "INV-2024.097876",
 # "REF-202 3-66002". Not a date, an amount or a word ("INV-123 10/12/2024"). On the training data it
 # fits behind none of the numbers that were read right (docs/evaluation/README.md).
@@ -645,8 +652,9 @@ def _lowest_word_confidence(words: Words, spans: tuple[tuple[int, int], ...]) ->
 
 
 def _compared(e: Extraction, pages: list[str], page_boxes: list[Boxes | None],
-              second_readings: list[list[tuple[str, readings.Box]] | None]) -> Extraction:
-    """The value with `ocr_readings_differ` if the second reading has other letters at its place."""
+              second_readings: Sequence[Sequence[tuple[str, readings.Box]] | None],
+              hint: str = OCR_READINGS_DIFFER) -> Extraction:
+    """The value with `hint` if the second reading has other letters at its place."""
     if not e.value or not e.page_number or not e.spans:
         return e
     i = e.page_number - 1
@@ -661,7 +669,19 @@ def _compared(e: Extraction, pages: list[str], page_boxes: list[Boxes | None],
     there = readings.read_at(*readings.place([box for _, _, box in words]), second)
     if not readings.differs(first, there):
         return e
-    return replace(e, review_hints=(*e.review_hints, OCR_READINGS_DIFFER), second_reading=there)
+    return replace(e, review_hints=(*e.review_hints, hint), second_reading=there)
+
+
+def _checked_against_picture(e: Extraction, pages: list[str], page_boxes: list[Boxes | None],
+                             pictures: Sequence[readings.Picture | None]) -> Extraction:
+    """A value from a text that came with a scan, with a hint unless the picture shows it too."""
+    i = (e.page_number or 0) - 1
+    picture = pictures[i] if e.value and 0 <= i < len(pictures) else None
+    if picture is None:
+        return e
+    if picture.words is None:
+        return replace(e, review_hints=(*e.review_hints, PAGE_NOT_COMPARED))
+    return _compared(e, pages, page_boxes, [p and p.words for p in pictures], TEXT_DIFFERS_FROM_PAGE)
 
 
 def _name_key(name: str) -> str:
@@ -819,12 +839,15 @@ class RuleBasedExtractor:
         page_words: list[Words | None] | None = None,
         page_boxes: list[Boxes | None] | None = None,
         second_readings: list[list[tuple[str, readings.Box]] | None] | None = None,
+        pictures: list[readings.Picture | None] | None = None,
     ) -> list[Extraction]:
         """`page_words` (optional) are the OCR's words per page: values read from a word with
         low OCR confidence get the `ocr_low_confidence` review hint. `page_boxes` (optional) are
         the words' places on the page, for values the text's order separates from their label.
         `second_readings` (optional) are the words of a second reading of each page with their
-        places: a person's name that reads differently there gets `ocr_readings_differ`."""
+        places: a person's name that reads differently there gets `ocr_readings_differ`.
+        `pictures` (optional) are our own readings of the pages whose text came with the file:
+        any value the picture doesn't show at its place gets `text_differs_from_page`."""
         confs = page_confidences or [None] * len(pages)
         order = date_order(pages)
         results: dict[str, Extraction] = {}
@@ -893,6 +916,9 @@ class RuleBasedExtractor:
             for name, e in results.items():
                 if kinds.get(name) in SECOND_READING_KINDS:
                     results[name] = _compared(e, pages, page_boxes, second_readings)
+        if page_boxes and pictures:
+            for name, e in results.items():
+                results[name] = _checked_against_picture(e, pages, page_boxes, pictures)
         self._likely_missed(pages, results)
         return [results[f.name] for f in FIELDS.get(doc_type, ()) if f.name in results]
 

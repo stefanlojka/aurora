@@ -1,6 +1,6 @@
 # Plan: warn when a scan's text layer doesn't match its picture
 
-**Status: planned and approved by the product owner on 2026-12-22, before either candidate was tried. Step 1 ran the same day and neither passed ([result](#result-of-step-1-2026-12-22-neither-candidate-passes)), mostly because of a bug in AURORA's word boxes. With the bug fixed and the same candidates and limits, **candidate 1 passes** ([second run](#second-run-of-step-1-2026-12-22-with-the-boxes-fixed-candidate-1-passes)). The single check, run before building anything, **passes too, with a weakness on invoices** ([result](#result-of-the-check-2026-12-22-it-passes-invoices-are-the-weak-spot)). The product owner decided on the same day to build it, with a setting to turn it off. It follows from the [attempt to replace such layers](scans-with-text-layer.md#result-2026-12-22-neither-rule-passes), which failed.
+**Status: planned and approved by the product owner on 2026-12-22, before either candidate was tried. Step 1 ran the same day and neither passed ([result](#result-of-step-1-2026-12-22-neither-candidate-passes)), mostly because of a bug in AURORA's word boxes. With the bug fixed and the same candidates and limits, **candidate 1 passes** ([second run](#second-run-of-step-1-2026-12-22-with-the-boxes-fixed-candidate-1-passes)). The single check, run before building anything, **passes too, with a weakness on invoices** ([result](#result-of-the-check-2026-12-22-it-passes-invoices-are-the-weak-spot)). It was then **built the same day**, with a setting to turn it off ([what was built](#built-2026-12-22)). It follows from the [attempt to replace such layers](scans-with-text-layer.md#result-2026-12-22-neither-rule-passes), which failed.
 
 ## What it is for
 
@@ -133,6 +133,15 @@ The limit was set for both together, and the letters are most of the values. On 
 - **Mismatch:** the same replacement on those values, at least 95% flagged.
 
 If the check fails, it isn't shipped and there is no second attempt on the same documents. The reserve of 850 forms isn't used: the extraction rules have no fields for it.
+
+## Built (2026-12-22)
+
+- **OCR worker:** every scan whose text layer is used, hidden or visible, is also read from its picture, and the OCR artifact keeps the words and their places (`picture`). `AURORA_OCR_CHECK_TEXT_LAYERS=false` turns it off.
+- **Extraction rules 1.22.0, model 1.1.20:** the hints `text_differs_from_page` and `page_not_compared`, for all kinds of values. On the 287 values of the stored documents, the built rule flags exactly those the measuring script flags.
+- **Different from the plan:**
+  - *No limit of 100 pages:* documents have at most 30 pages.
+  - *These readings come last,* after the pages that have no text. A long document can't fail because of them; what isn't read when the OCR's time is over counts as not compared.
+- **Known limit:** a tilted page is straightened before it is read, and the places are then those of the straightened page. A value may be flagged for that alone. The measurements above include this.
 
 ## Release and cost
 

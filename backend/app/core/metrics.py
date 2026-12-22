@@ -39,6 +39,12 @@ OCR_SECOND_READINGS = Counter(
     "Second readings of scanned pages, which show misread names; a failed one leaves no warning",
     ["outcome"],
 )
+OCR_TEXT_LAYER_CHECKS = Counter(
+    "aurora_ocr_text_layer_checks_total",
+    "Scans with a text of their own that were also read from their picture; after a failed one, "
+    "the page's values are all sent to review",
+    ["outcome"],
+)
 INFERENCE_LATENCY = Histogram(
     "aurora_inference_seconds",
     "Model inference latency",

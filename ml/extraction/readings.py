@@ -1,5 +1,7 @@
 """Does a second OCR reading of a page have the same words where a value was read? Measured in
-docs/evaluation/approved-documents-and-names.md (part B, step 1) and unchanged since.
+docs/evaluation/approved-documents-and-names.md (part B, step 1) and unchanged since. Also used to
+compare the text that came with a scan with the page's picture
+(docs/evaluation/hidden-text-warning.md).
 
 * **The place** of a value is the box around its words. Words of the second reading whose middle
   lies in it, give or take a quarter of the words' height above and below, are what the second
@@ -13,9 +15,17 @@ from __future__ import annotations
 import statistics
 import unicodedata
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 Box = tuple[float, float, float, float]  # x0, y0, x1, y1, relative to the page
 LINE_SLACK = 0.25  # of the median height of the value's words, above and below
+
+
+@dataclass(frozen=True)
+class Picture:
+    """Our own reading of a page whose text came with the file. `words` is None if it failed."""
+
+    words: Sequence[tuple[str, Box]] | None
 
 
 def letters(text: str) -> str:

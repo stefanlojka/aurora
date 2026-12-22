@@ -50,7 +50,7 @@ A field is gold only if exactly one value results; a field with conflicting labe
 
 ## Phase 1: how today's AURORA does (evaluation only, measured once)
 
-The production model at the time of measuring (now 1.1.19, extractor `rules-1.21.0`), on the 500 test documents, read as production reads an upload: `extract_pdf` in the OCR worker's image (`eng+swe`, straightening, noise filter), text layer where the PDF has one.
+The production model at the time of measuring (now 1.1.20, extractor `rules-1.22.0`), on the 500 test documents, read as production reads an upload: `extract_pdf` in the OCR worker's image (`eng+swe`, straightening, noise filter), text layer where the PDF has one.
 
 1. **Type:** recognised as an invoice, auto-accepted as an invoice, and any other type auto-accepted (the safety figure). Orders, receipts and credit notes count as invoices here; reported per DocILE document type if its metadata gives one.
 2. **Fields, per field and overall:** correct; **wrong and unflagged** (the headline, as for every source); correct but flagged; missing. With 95% intervals by bootstrap over documents (2,000 draws, seed 43).

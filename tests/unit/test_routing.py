@@ -121,7 +121,21 @@ def test_names_a_second_reading_reads_differently_show_what_it_read(second, word
     assert words in reason["message"] and "check the name" in reason["message"]
 
 
+@pytest.mark.parametrize(("shown", "words"), [
+    ("INV-9711", 'seems to show "INV-9711" here'),
+    ("", "nothing like it could be read here"),
+])
+def test_a_value_the_picture_does_not_show_says_what_is_there(shown, words):
+    fs = fields(confidence=0.99)
+    fs[2] = fs[2].model_copy(update={"review_hints": ["text_differs_from_page"], "second_reading": shown})
+    r = route(classification(0.99), fs, [], classification_threshold=0.9, field_threshold=0.5)
+    reason = r.field_reasons["sender"][0]
+    assert r.review_required and reason["code"] == "extraction_uncertain"
+    assert words in reason["message"] and "text stored in the file" in reason["message"]
+
+
 @pytest.mark.parametrize(("hint", "words"), [
+    ("page_not_compared", "couldn't be compared"),
     ("ocr_low_confidence", "low confidence"),
     ("currency_marks_doubled", "misread digit"),
     ("total_far_from_subtotal", "subtotal"),

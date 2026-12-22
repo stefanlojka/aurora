@@ -137,6 +137,39 @@ def test_a_name_the_second_reading_reads_differently_is_flagged_with_what_it_rea
         assert patient(page).review_hints == [] and patient(page).second_reading is None
 
 
+def test_a_value_the_picture_of_the_page_does_not_show_is_flagged():
+    """The text came with the scan and says something else than the picture."""
+    class Invoice:
+        def predict(self, text):
+            return "invoice", 0.99, {"invoice": 0.99}, 1.0
+
+    text = "INVOICE\nInvoice number: INV-4711\n"
+    places = {"INVOICE": [0.1, 0.1, 0.3, 0.13], "Invoice": [0.1, 0.2, 0.2, 0.23],
+              "number:": [0.21, 0.2, 0.3, 0.23], "INV-4711": [0.32, 0.2, 0.45, 0.23]}
+    tokens = [{"t": w, "s": text.index(w), "e": text.index(w) + len(w), "b": b, "c": None}
+              for w, b in places.items()]
+    model = LoadedModel("id", "m", "1", "d", 0.9, 0.5, Invoice())
+
+    def number(**picture):
+        page = {"page_number": 1, "tokens": tokens} | picture
+        out = infer(model, [(1, text, None)], FakeStorage({"pages": [page]}), "doc", "run")
+        assert not out.ocr_checks_skipped
+        found = next(f for f in out.fields if f.name == "invoice_number")
+        assert found.value == "INV-4711"  # the value itself stays
+        return found.review_hints, found.second_reading
+
+    def shows(word):
+        return {"language": "eng+swe", "tokens": [{"t": word if w == "INV-4711" else w, "b": b}
+                                                  for w, b in places.items() if word or w != "INV-4711"]}
+
+    assert number(picture=shows("INV-4711")) == ([], None)
+    assert number(picture=shows("INV-9711")) == (["text_differs_from_page"], "INV-9711")
+    assert number(picture=shows("")) == (["text_differs_from_page"], "")
+    failed = {"language": "eng+swe", "error": "timed out"}
+    assert number(picture=failed) == (["page_not_compared"], None)
+    assert number() == ([], None)  # the check is off, or the page is no such scan
+
+
 @pytest.mark.parametrize(("artifact", "skipped"), [
     ({"pages": [{"page_number": 1, "tokens": _tokens(low=None)}]}, False),
     (None, True), ([1], True), ({"pages": [{"page_number": 1}]}, True), ({"pages": None}, True),

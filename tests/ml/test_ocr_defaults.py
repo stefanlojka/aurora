@@ -96,6 +96,13 @@ def test_scanned_pages_are_read_again_with_swedish_only_by_default():
     assert Settings.model_fields["ocr_second_language"].default == "swe"
 
 
+def test_the_text_a_scan_brings_is_checked_by_default():
+    """Nobody sees that text, and it can say something else than the page (hidden-text-warning.md)."""
+    from app.core.config import Settings
+
+    assert Settings.model_fields["ocr_check_text_layers"].default is True
+
+
 def test_missing_language_data_fails_instead_of_reading_with_less(monkeypatch):
     """Tesseract only warns and exits 0 when a language file is missing."""
     import subprocess

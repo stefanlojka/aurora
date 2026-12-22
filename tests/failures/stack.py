@@ -18,6 +18,8 @@ from pathlib import Path
 
 import httpx
 from PIL import Image
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "check-stack.sh"
@@ -117,6 +119,21 @@ def scan(pages: int) -> bytes:
     page = Image.open(ROOT / "samples" / "application-scan.png").convert("L")
     out = io.BytesIO()
     page.save(out, "PDF", save_all=True, append_images=[page] * (pages - 1), resolution=200)
+    return out.getvalue() + f"\n%{uuid.uuid4()}".encode()
+
+
+def scan_with_text() -> bytes:
+    """A scanned invoice with the invisible text that scanning software adds."""
+    out = io.BytesIO()
+    c = canvas.Canvas(out, pagesize=(595, 842))
+    c.drawImage(ImageReader(Image.new("L", (595, 842), 255)), 0, 0, 595, 842)
+    text = c.beginText(60, 760)
+    text.setTextRenderMode(3)
+    for line in ("INVOICE", "Invoice number: INV-2026-0417", "Invoice date: 2026-03-14",
+                 "Total amount: 1200.00 EUR"):
+        text.textLine(line)
+    c.drawText(text)
+    c.save()
     return out.getvalue() + f"\n%{uuid.uuid4()}".encode()
 
 

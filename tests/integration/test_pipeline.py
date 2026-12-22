@@ -176,6 +176,58 @@ def test_a_name_a_second_reading_reads_differently_is_flagged(
     assert _status(session, r["document"]["id"]) == "IN_REVIEW"
 
 
+def _scanned_invoice(shown: str, stored: str) -> bytes:
+    """A scan whose picture shows one IBAN while the text that came with it says another."""
+    import pypdfium2 as pdfium
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    def page(iban: str, picture=None) -> bytes:
+        out = io.BytesIO()
+        c = canvas.Canvas(out, pagesize=(595, 842), invariant=True)
+        if picture is not None:
+            c.drawImage(ImageReader(picture), 0, 0, 595, 842)
+        text = c.beginText(60, 760)
+        text.setFont("Helvetica", 14)
+        text.setTextRenderMode(0 if picture is None else 3)
+        for line in ("INVOICE", "Vendor: Nordvik Bygg AB", "Invoice number: INV-2026-0417",
+                     "Invoice date: 2026-03-14", "Total amount: 1200.00 EUR", f"IBAN: {iban}"):
+            text.textLine(line)
+            text.moveCursor(0, 14)
+        c.drawText(text)
+        c.save()
+        return out.getvalue()
+
+    printed = pdfium.PdfDocument(page(shown))
+    return page(stored, printed[0].render(scale=200 / 72).to_pil())
+
+
+@pytest.mark.ocr
+@pytest.mark.parametrize("check", [True, False])
+def test_a_value_the_picture_of_a_scan_does_not_show_goes_to_review(
+    client, auth, session, production_model, storage, monkeypatch, check
+):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "ocr_check_text_layers", check)
+    shown, stored = "DE89370400440532013000", "GB29NWBK60161331926819"
+    r = upload(client, auth("reviewer"), "scan.pdf", data=_scanned_invoice(shown, stored)).json()
+    process(r["run_id"])
+    page = session.scalar(select(DocumentPage).where(DocumentPage.run_id == uuid.UUID(r["run_id"])))
+    assert page.method == "text_layer" and stored in page.text  # the file's own text stays
+    artifact = json.loads(storage.get(storage.buckets.derived,
+                                      ocr_artifact_key(r["document"]["id"], r["run_id"])))
+    assert ("picture" in artifact["pages"][0]) is check
+    fields = {f.name: f for f in session.scalars(select(ExtractedField).where(
+        ExtractedField.run_id == uuid.UUID(r["run_id"])))}
+    warned = {name for name, f in fields.items()
+              if any("text stored in the file" in reason["message"] for reason in f.review_reasons or [])}
+    assert warned == ({"iban"} if check else set())
+    if check:
+        assert any(shown in reason["message"] for reason in fields["iban"].review_reasons)
+        assert _status(session, r["document"]["id"]) == "IN_REVIEW"
+
+
 @pytest.mark.ocr
 def test_a_second_reading_that_times_out_leaves_the_document_as_it_was(
     client, auth, session, production_model, storage, monkeypatch

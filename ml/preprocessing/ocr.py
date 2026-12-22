@@ -84,6 +84,9 @@ class Page:
     # Degrees counterclockwise the tilted page was straightened by before it was turned (see
     # MIN_TILT). The preview and the boxes show it straightened, and so somewhat larger.
     straightened: float = 0.0
+    # Our own reading of a scan whose text came with the file, to show where the two differ
+    # (docs/evaluation/hidden-text-warning.md). The page's text stays the file's.
+    picture: SecondReading | None = None
 
     def to_artifact(self) -> dict:
         out = {
@@ -104,14 +107,17 @@ class Page:
         }
         if self.second is not None:
             out["second"] = self.second.to_artifact()
+        if self.picture is not None:
+            out["picture"] = self.picture.to_artifact()
         return out
 
 
 @dataclass
 class SecondReading:
     """The same image read again with other language data, to show where a name was misread
-    (docs/evaluation/approved-documents-and-names.md, part B). Only words and their places are
-    kept. If it failed, `error` says why and the page keeps its first reading."""
+    (docs/evaluation/approved-documents-and-names.md, part B), or a page's picture read to check
+    the text that came with it (Page.picture). Only words and their places are kept. If it failed,
+    `error` says why and the page keeps its text."""
 
     language: str
     tokens: list[Token] = field(default_factory=list)
@@ -761,7 +767,11 @@ def _render_dpi(page, dpi: int, max_pixels: int) -> float:
 def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE,
                 timeout: int = 120, render_previews: bool = True,
                 second_language: str | None = None, max_pixels: int = MAX_PAGE_PIXELS,
-                total_timeout: float | None = None, max_pages: int | None = None) -> list[Page]:
+                total_timeout: float | None = None, max_pages: int | None = None,
+                check_text_layers: bool = False) -> list[Page]:
+    """`check_text_layers`: a scan whose text came with the file is also read from its picture
+    (Page.picture). That comes last, so it takes no time from the pages without a text, and a
+    failure is recorded, not raised."""
     import pypdfium2 as pdfium
 
     deadline = time.monotonic() + total_timeout if total_timeout is not None else None
@@ -776,6 +786,7 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
             pdf.close()
         raise OcrError(f"PDF has {page_count} pages; the limit is {max_pages}", retryable=False)
     pages: list[Page] = []
+    pictures: dict[int, SecondReading | None] = {}  # by index; None: still to be read
     try:
         for index in range(page_count):
             with PDFIUM_LOCK:
@@ -815,6 +826,7 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
             elif scan and image is not None and _looks_turned(image, round(page_dpi), timeout, deadline):
                 reading = read_image(image, language=language, timeout=timeout, deadline=deadline)
                 if not _contradicts(reading, text):
+                    pictures[index] = SecondReading(language, reading.tokens)
                     reading = None
                 elif second_language:
                     # Only once the reading replaces the layer: a kept layer needs no second one.
@@ -822,6 +834,8 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
                                                      DEFAULT_PSM, deadline)
             if reading is None:
                 reading, method = Reading(text, tokens, None), "text_layer"
+                if scan:
+                    pictures.setdefault(index, None)
             else:
                 method = "ocr"
             if needs_ocr:
@@ -836,10 +850,36 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
                     _render_png(image) if (render_previews and image is not None) else None,
                     reading.turned, reading.denoised, reading.second,
                 ))
+        if check_text_layers:
+            for index, picture in pictures.items():
+                pages[index].picture = picture or _read_picture(
+                    pdf, index, dpi=dpi, max_pixels=max_pixels, language=language, timeout=timeout,
+                    deadline=deadline)
     finally:
         with PDFIUM_LOCK:
             pdf.close()
     return pages
+
+
+def _read_picture(pdf, index: int, *, dpi: int, max_pixels: int, language: str, timeout: int,
+                  deadline: float | None) -> SecondReading:
+    """What Tesseract reads on a page of a PDF, whatever text the page brings."""
+    import pypdfium2 as pdfium
+
+    try:
+        _remaining_timeout(timeout, deadline)  # before the work of rendering the page
+        with PDFIUM_LOCK:
+            page = pdf[index]
+            try:
+                bitmap = page.render(scale=_render_dpi(page, dpi, max_pixels) / 72)
+                image = bitmap.to_pil().copy()
+                bitmap.close()
+            finally:
+                page.close()
+        reading = read_image(image, language=language, timeout=timeout, deadline=deadline)
+    except (OcrError, pdfium.PdfiumError) as exc:
+        return SecondReading(language, error=str(exc))
+    return SecondReading(language, reading.tokens)
 
 
 def _frame(img: Image.Image, number: int, max_pixels: int) -> Image.Image:
@@ -881,5 +921,6 @@ def extract(data: bytes, content_type: str, **kwargs) -> list[Page]:
         return extract_pdf(data, **kwargs)
     if content_type.startswith("image/"):
         kwargs.pop("dpi", None)
+        kwargs.pop("check_text_layers", None)  # an image brings no text
         return extract_image(data, **kwargs)
     raise OcrError(f"unsupported content type {content_type}", retryable=False)

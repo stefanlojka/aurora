@@ -57,6 +57,7 @@ For A, only "storage can't be reached" may wait. A missing file or a refused log
 | 7 | Queue down 30 s | ready for review; an upload meanwhile is accepted and processed |
 | 8 | Storage down 60 s (planned: 30 s) | ready for review after more than three attempts. An upload meanwhile gets a 503 and leaves no document behind |
 | 9 | Every second reading of a scanned page fails (language data the worker doesn't have; added 2026-12-15) | ready for review on attempt 1 with the first reading; the failures are logged and counted in `aurora_ocr_second_readings_total` |
+| 10 | The picture of a scan with its own text can't be read (language data the worker doesn't have; added 2026-12-22) | ready for review on attempt 1 with the text it brought; the failure is logged and counted in `aurora_ocr_text_layer_checks_total` |
 
 `test_restore.py` (added 2026-12-13) tests the backups with the real scripts: the daily service after two missed days, a read-only folder, a full disk, and [the restores](runbook.md#backup-and-restore).
 

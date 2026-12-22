@@ -216,6 +216,7 @@ def effective_config(
         "field_threshold_override": settings.field_threshold_override,
         "date_order": settings.date_order,
         "ocr_second_language": settings.ocr_second_language,
+        "ocr_check_text_layers": settings.ocr_check_text_layers,
         "auto_approve_straight_through": settings.auto_approve_straight_through,
         "max_upload_bytes": settings.max_upload_bytes,
         "max_pdf_pages": settings.max_pdf_pages,

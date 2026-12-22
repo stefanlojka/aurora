@@ -30,6 +30,7 @@ from ml.extraction.extractor import (
     payment_days,
     shows_month_first,
 )
+from ml.extraction.readings import Picture
 
 log = logging.getLogger("aurora.worker.inference")
 
@@ -138,6 +139,12 @@ def _bboxes_for_spans(tokens: list[dict], spans: Iterable[tuple[int, int]]) -> l
     return out
 
 
+def _picture(reading: dict) -> Picture:
+    if "tokens" not in reading:
+        return Picture(None)
+    return Picture([(t["t"], tuple(t["b"])) for t in reading["tokens"]])
+
+
 MAX_OCR_ARTIFACT_BYTES = 50 * 1024 * 1024  # guard worker RAM against pathological ocr.json
 
 
@@ -162,13 +169,16 @@ def infer(
         # A failed second reading, and an artifact from before there were any, have no words.
         second_by_page = {p["page_number"]: [(t["t"], tuple(t["b"])) for t in p["second"]["tokens"]]
                           for p in artifact["pages"] if "tokens" in p.get("second", {})}
+        # Only pages whose text came with the scan have one. Without words, reading it failed.
+        picture_by_page = {p["page_number"]: _picture(p["picture"])
+                           for p in artifact["pages"] if "picture" in p}
     except StorageUnreachable:
         raise  # wait for it: without the artifact, checks on the fields would be skipped
     except (StorageError, ValueError, KeyError, TypeError, AttributeError):
         log.warning("OCR artifact missing or damaged; fields will have no boxes and no "
                     "word-confidence or position check", extra={"run_id": run_id})
         checks_skipped = True  # a person looks at the document instead
-        tokens_by_page, second_by_page = {}, {}
+        tokens_by_page, second_by_page, picture_by_page = {}, {}, {}
 
     page_numbers = [n for n, _, _ in pages]
     # Word confidences let the extractor flag values the OCR was unsure of (text-layer pages
@@ -182,7 +192,8 @@ def infer(
     started = time.perf_counter()
     second_readings = [second_by_page.get(n) for n in page_numbers]
     extractions = extractor.extract(label, texts, [conf for _, _, conf in pages], page_words,
-                                    page_boxes, second_readings)
+                                    page_boxes, second_readings,
+                                    [picture_by_page.get(n) for n in page_numbers])
     metrics.INFERENCE_LATENCY.labels(component="extractor").observe(time.perf_counter() - started)
 
     fields = []
