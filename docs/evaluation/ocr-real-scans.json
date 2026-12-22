@@ -1,0 +1,249 @@
+{
+  "sample": {
+    "per_layout": 150,
+    "seed": 43
+  },
+  "ocr": {
+    "engine": "tesseract 5.5.0",
+    "language": "eng+swe",
+    "language_data": {
+      "eng": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+      "swe": "f7304988d41f833efebcc2d529df54b1903ecebbc3da1faabd19a0fddd4fe586"
+    },
+    "psm": 3,
+    "reader": "ml.preprocessing.ocr.extract_pdf",
+    "workers": 4,
+    "archive_sha256": "6e0e21582113fb74765c4cd339e29d5dd5a36162c2e559e39e1e748918e91b8a"
+  },
+  "documents": 450,
+  "failed_documents": 0,
+  "counts": {
+    "pages_ocr": 250,
+    "pages_text_layer": 635,
+    "text_layer_file_date": 234,
+    "text_layer_file_date_read": 16,
+    "text_layer_foreign_principle_name": 276,
+    "text_layer_foreign_principle_name_read": 71,
+    "text_layer_registrant_name": 440,
+    "text_layer_registrant_name_read": 280,
+    "text_layer_registration_num": 444,
+    "text_layer_registration_num_read": 419,
+    "text_layer_signer_name": 197,
+    "text_layer_signer_name_read": 112,
+    "text_layer_signer_title": 56,
+    "text_layer_signer_title_read": 5,
+    "text_layer_values_read": 903,
+    "values_on_text_layer_pages": 1647
+  },
+  "values_read": {
+    "all": {
+      "n": 508,
+      "read": 365,
+      "share": 0.7185,
+      "interval": [
+        0.6693,
+        0.7667
+      ]
+    },
+    "by_field": {
+      "file_date": {
+        "n": 206,
+        "read": 124,
+        "share": 0.6019,
+        "interval": [
+          0.534,
+          0.665
+        ]
+      },
+      "foreign_principle_name": {
+        "n": 6,
+        "read": 6,
+        "share": 1.0,
+        "interval": [
+          1.0,
+          1.0
+        ]
+      },
+      "registrant_name": {
+        "n": 6,
+        "read": 5,
+        "share": 0.8333,
+        "interval": [
+          0.5,
+          1.0
+        ]
+      },
+      "registration_num": {
+        "n": 6,
+        "read": 5,
+        "share": 0.8333,
+        "interval": [
+          0.5,
+          1.0
+        ]
+      },
+      "signer_name": {
+        "n": 161,
+        "read": 124,
+        "share": 0.7702,
+        "interval": [
+          0.7079,
+          0.8323
+        ]
+      },
+      "signer_title": {
+        "n": 123,
+        "read": 101,
+        "share": 0.8211,
+        "interval": [
+          0.7561,
+          0.8862
+        ]
+      }
+    },
+    "by_layout": {
+      "Amendment": {
+        "n": 86,
+        "read": 37,
+        "share": 0.4302,
+        "interval": [
+          0.301,
+          0.5596
+        ]
+      },
+      "Dissemination_Report": {
+        "n": 344,
+        "read": 293,
+        "share": 0.8517,
+        "interval": [
+          0.8057,
+          0.8951
+        ]
+      },
+      "Short-Form": {
+        "n": 78,
+        "read": 35,
+        "share": 0.4487,
+        "interval": [
+          0.2899,
+          0.5833
+        ]
+      }
+    }
+  },
+  "values_read_lenient": {
+    "all": {
+      "n": 508,
+      "read": 375,
+      "share": 0.7382,
+      "interval": [
+        0.6908,
+        0.7861
+      ]
+    },
+    "by_field": {
+      "file_date": {
+        "n": 206,
+        "read": 125,
+        "share": 0.6068,
+        "interval": [
+          0.5437,
+          0.6699
+        ]
+      },
+      "foreign_principle_name": {
+        "n": 6,
+        "read": 6,
+        "share": 1.0,
+        "interval": [
+          1.0,
+          1.0
+        ]
+      },
+      "registrant_name": {
+        "n": 6,
+        "read": 5,
+        "share": 0.8333,
+        "interval": [
+          0.5,
+          1.0
+        ]
+      },
+      "registration_num": {
+        "n": 6,
+        "read": 5,
+        "share": 0.8333,
+        "interval": [
+          0.5,
+          1.0
+        ]
+      },
+      "signer_name": {
+        "n": 161,
+        "read": 128,
+        "share": 0.795,
+        "interval": [
+          0.7328,
+          0.8571
+        ]
+      },
+      "signer_title": {
+        "n": 123,
+        "read": 106,
+        "share": 0.8618,
+        "interval": [
+          0.8049,
+          0.9187
+        ]
+      }
+    }
+  },
+  "page_text_disagreement": {
+    "n": 250,
+    "lower_quartile": 0.0581,
+    "median": 0.1637,
+    "upper_quartile": 0.2484
+  },
+  "seconds_per_ocr_page": {
+    "n": 219,
+    "lower_quartile": 1.672,
+    "median": 1.873,
+    "upper_quartile": 2.722
+  },
+  "confidence": {
+    "threshold": 0.6,
+    "read": {
+      "n": 365,
+      "no_word_there": 2,
+      "below_threshold": 9,
+      "lowest_confidence": {
+        "n": 363,
+        "lower_quartile": 0.918,
+        "median": 0.9566,
+        "upper_quartile": 0.9628
+      }
+    },
+    "not_read": {
+      "n": 143,
+      "no_word_there": 28,
+      "below_threshold": 86,
+      "lowest_confidence": {
+        "n": 115,
+        "lower_quartile": 0.1623,
+        "median": 0.3774,
+        "upper_quartile": 0.6081
+      }
+    },
+    "not_read_lenient": {
+      "n": 133,
+      "no_word_there": 28,
+      "below_threshold": 82,
+      "lowest_confidence": {
+        "n": 105,
+        "lower_quartile": 0.1584,
+        "median": 0.3348,
+        "upper_quartile": 0.5682
+      }
+    }
+  }
+}

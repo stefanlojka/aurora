@@ -1340,6 +1340,6 @@ Field-level review also covers what thresholds can't: missing required fields, f
 ## Not measured (so no claims are made)
 
 - Anything on real invoices, medical certificates, applications or correspondence. CUAD covers real contracts; FATURA's invoices are generated ([ADR 0011](../adr/0011-external-data-sources.md) lists the planned sources).
-- OCR accuracy on real scans, and any comparison between OCR engines. [`ocr-tesseract.md`](ocr-tesseract.md) measures one engine on synthetic, machine-rendered pages only.
+- Any comparison between OCR engines, and Swedish text on real scans. [`ocr-tesseract.md`](ocr-tesseract.md) measures one engine on synthetic, machine-rendered pages; [`ocr-real-scans.md`](ocr-real-scans.md) measures it on 450 real US forms, against labelled values and not true text.
 - A layout-aware model. Two fine-tuned text transformers were [compared](#transformer-comparison-pre-registered), and neither routes documents safely on unseen layouts. For bge-small that holds with a working calibration too; DistilBERT was only measured with one that collapsed.
 - Throughput and latency of the full pipeline under load. The end-to-end demo processed 9 documents concurrently in about 2–3 s on a laptop. That is an observation, not a benchmark.

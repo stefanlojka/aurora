@@ -277,6 +277,11 @@ REGISTRATION_FIELDS = ("file_date", "foreign_principle_name", "registrant_name",
                        "registration_num", "signer_name", "signer_title")
 REGISTRATION_SAMPLE = 100  # per layout
 REGISTRATION_SEED = 42
+# The OCR measurement on real scans (docs/evaluation/ocr-real-scans.md): documents outside the
+# training sample, drawn with a seed of their own.
+REGISTRATION_IMAGES = REGISTRATION + "main/pdfs/"
+REGISTRATION_OCR_SAMPLE = 150  # per layout
+REGISTRATION_OCR_SEED = 43
 
 
 def registration_layouts(z: zipfile.ZipFile) -> dict[str, list[str]]:
@@ -300,6 +305,38 @@ def registration_sample(z: zipfile.ZipFile) -> list[str]:
     rng = random.Random(REGISTRATION_SEED)
     return [name for layout, names in registration_layouts(z).items()
             for name in rng.sample(names, REGISTRATION_SAMPLE)]
+
+
+def registration_ocr_sample(z: zipfile.ZipFile) -> dict[str, str]:
+    """Document -> layout: REGISTRATION_OCR_SAMPLE documents per layout that aren't in the
+    training sample, drawn with REGISTRATION_OCR_SEED. The rest stay unread as a reserve."""
+    rng, training = random.Random(REGISTRATION_OCR_SEED), set(registration_sample(z))
+    return {name: layout for layout, names in registration_layouts(z).items()
+            for name in rng.sample([n for n in names if n not in training], REGISTRATION_OCR_SAMPLE)}
+
+
+def registration_rows(z: zipfile.ZipFile) -> dict[str, dict]:
+    return {r["filename"]: r
+            for r in map(json.loads, gzip.decompress(z.read(REGISTRATION_DATASET)).splitlines())}
+
+
+def page_texts(row: dict) -> list[str]:
+    """VRDU's own OCR text of each page."""
+    return [row["ocr"]["text"][slice(*p["segment"])] for p in row["ocr"]["pages"]]
+
+
+def registration_values(row: dict) -> list[dict]:
+    """Each labelled value with its page (from 0) and box (0-1). `split`: its text lies on more
+    than one page."""
+    pages = [p["segment"] for p in row["ocr"]["pages"]]
+    out = []
+    for field, mentions in row["annotations"]:
+        if field not in REGISTRATION_FIELDS:
+            continue
+        for text, (page, *box), spans in mentions:
+            on = {i for i, (a, b) in enumerate(pages) for s, e in spans if s < b and e > a}
+            out.append({"field": field, "text": text, "page": page, "box": box, "split": len(on) > 1})
+    return out
 
 
 def registration_pages(row: dict) -> list[dict]:
@@ -329,8 +366,7 @@ def registration_pages(row: dict) -> list[dict]:
 def registration_documents(archive: Path) -> list[tuple[str, list[dict]]]:
     """(document id, pages) of the sample, read from the verified archive."""
     with zipfile.ZipFile(archive) as z:
-        rows = {r["filename"]: r
-                for r in map(json.loads, gzip.decompress(z.read(REGISTRATION_DATASET)).splitlines())}
+        rows = registration_rows(z)
         names = registration_sample(z)
     if missing := [n for n in names if n not in rows]:
         raise ValueError(f"{len(missing)} sampled VRDU registration forms have no annotations")

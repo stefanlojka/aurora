@@ -4,6 +4,7 @@
     python scripts/ocr_external.py fatura --split test   # with the local Tesseract
     python scripts/ocr_external.py us-medical-forms           # filled forms (scripts/build_forms.py)
     python scripts/ocr_external.py letters                    # authorities' letters (make fetch-letters)
+    python scripts/ocr_external.py vrdu-registration          # real scans (docs/evaluation/ocr-real-scans.md)
 
 `make external-ocr` runs this in the OCR worker's image, so the text comes from the same
 Tesseract build, language data and code path (`ml.preprocessing.ocr.extract_image`) as
@@ -21,6 +22,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import zipfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -34,6 +36,7 @@ from scripts.fetch_datasets import sha256_of  # noqa: E402
 
 SOURCES = {"fatura": fatura, "vrdu": vrdu}
 PDF_SOURCES = {"vrdu"}
+REGISTRATION = "vrdu-registration"
 READER = "ml.preprocessing.ocr.extract_image"
 PDF_READER = "ml.preprocessing.ocr.extract_pdf"
 # Tesseract's language(s), as the OCR worker's AURORA_OCR_LANGUAGE; set in each pool process.
@@ -128,6 +131,41 @@ def run_letters(data_dir: Path, split: str, workers: int,
     return out
 
 
+def read_pdf_timed(item: tuple[str, bytes]) -> dict:
+    start = time.perf_counter()
+    record = read_pdf(item)
+    return record | {"seconds": round(time.perf_counter() - start, 3)}
+
+
+def run_registration(data_dir: Path, workers: int, language: str = ocr.DEFAULT_LANGUAGE,
+                     out_dir: Path | None = None) -> Path:
+    """The fixed sample of VRDU's registration forms, to measure the OCR on real scans."""
+    from ml.datasets.sources import SOURCES as PINNED
+
+    archive = data_dir / "vrdu" / PINNED["vrdu"].archive
+    with zipfile.ZipFile(archive) as z:
+        items = [(n, z.read(vrdu.REGISTRATION_IMAGES + n)) for n in sorted(vrdu.registration_ocr_sample(z))]
+    header = {
+        "kind": "header", "source": REGISTRATION, "documents": len(items), "workers": workers,
+        "archive_sha256": sha256_of(archive), "engine": ocr.tesseract_version(),
+        "language": language, "language_data": ocr.language_data(language),
+        "psm": ocr.DEFAULT_PSM, "reader": PDF_READER,
+    }
+    out = (out_dir or vrdu.ocr_path(archive, "x").parent) / "registration.jsonl"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(workers, initializer=_init, initargs=(language,)) as pool:
+        records = list(pool.map(read_pdf_timed, items, chunksize=1))
+    with tempfile.NamedTemporaryFile("w", dir=out.parent, delete=False, suffix=".part") as tmp:
+        tmp.write(json.dumps(header, sort_keys=True) + "\n")
+        for r in records:
+            tmp.write(json.dumps(r, sort_keys=True) + "\n")
+    Path(tmp.name).replace(out)
+    failed = sum("error" in r for r in records)
+    print(f"{REGISTRATION}: {len(records)} documents ({sum(len(r['pages']) for r in records)} pages) "
+          f"read by {header['engine']}, {failed} failed -> {out}")
+    return out
+
+
 def run(source: str, archive: Path, split: str, workers: int,
         language: str = ocr.DEFAULT_LANGUAGE, out_dir: Path | None = None) -> Path:
     module = SOURCES[source]
@@ -159,7 +197,7 @@ def run(source: str, archive: Path, split: str, workers: int,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("source", choices=sorted([*SOURCES, *layout_forms.ALL_SETS, "letters"]))
+    parser.add_argument("source", choices=sorted([*SOURCES, *layout_forms.ALL_SETS, "letters", REGISTRATION]))
     parser.add_argument("--split", action="append", choices=(*forms.SPLITS, "reserve"),
                         help="repeatable; default: test (validation: the form sets only; "
                              "reserve: VRDU only; letters: train and test)")
@@ -174,6 +212,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if "reserve" in (args.split or []) and args.source != "vrdu":
         parser.error("only VRDU has a reserve")
+    if args.source == REGISTRATION:
+        if args.split:
+            parser.error("the registration forms have one fixed sample and no splits")
+        run_registration(args.data_dir, args.workers, args.language, args.out_dir)
+        return 0
     if args.source == "letters":
         if set(args.split or []) - set(letters.SPLITS):
             parser.error("the letters have a train and a test split only")
