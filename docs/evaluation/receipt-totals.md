@@ -1,6 +1,6 @@
 # Plan: rules for totals, written from receipts
 
-**Status: the check fails (2026-12-22, [result](#check-2026-12-22-fails)). The rules are not shipped.** The plan was approved by the product owner and written on 2026-12-22, before any receipt was opened. A [second attempt](#second-attempt-approved-2026-12-22) is under way.
+**Status: closed by the product owner (2026-12-22). The check fails ([result](#check-2026-12-22-fails)), and so does the rehearsal of a second attempt ([result](#rehearsal-2026-12-22-fails)). The rules are not shipped, and the 347 test receipts stay closed.** The plan was approved by the product owner and written on 2026-12-22, before any receipt was opened.
 
 ## Why
 
@@ -107,6 +107,30 @@ Written and approved by the product owner on 2026-12-22, after the check above a
 6. **If it passes,** model 1.1.22 is packaged through every gate and the result is published as it is. **If it fails, there is no third attempt on SROIE:** no unseen receipts are left.
 
 **Chance.** How many receipts will count isn't known yet. With 150, the 5% limit allows 7 wrong totals, so one or two decide. Passing shows that the rules are good enough on receipts, not that exactly this share is wrong.
+
+## Rehearsal (2026-12-22): fails
+
+**Before it.** The rules were improved on the development half and the opened part, 527 labelled totals. There, 8 are wrong without a flag, 187 with rules 1.22.0. A first version also flagged 62 of FATURA's 614 totals that are right without a flag today. No limit covers that, but it would have meant needless reviews, so it was corrected on FATURA's training sample and VRDU's development invoices, before the rehearsal. After that, none of the 614 was flagged, and the limits for other invoices held. The first assistant was stopped during this correction, and another one finished it under the same conditions.
+
+On the 96 receipts from 49 shops that were kept closed ([counts](receipt-rehearsal.json)):
+
+| | Right | Right, flagged | Wrong without a flag | Wrong, flagged | Missing |
+|---|---|---|---|---|---|
+| Rules 1.22.0 | 27 | 2 | **39** | 7 | 21 |
+| Rules 1.24.0 | 54 | 11 | **8** | 6 | 17 |
+
+| Limit | Result | |
+|---|---|---|
+| Wrong without a flag: at most a third of today's | 8 of 39 (21%) | holds |
+| Wrong without a flag: at most 4% of the labelled totals | 8 of 96 (8.3%) | **fails** |
+| Right: at least as many | 29 → 65 | holds |
+| At most 10% newly flagged or not read | 5 of 27 (19%) | **fails** |
+
+- **The rules help on unseen shops, but not enough.** The check gave 7.2% wrong without a flag and the rehearsal 8.3%. The assistants expected about 4%.
+- **More receipts didn't help.** With 253 more to learn from, the share on unseen shops didn't fall. The numbers are too small to say that it rose.
+- **The code keeps `rules-1.22.0`.** The test receipts haven't been downloaded or opened.
+
+**Decision (2026-12-22): the product owner closes the receipt rules.** More receipts didn't bring the share down, the gain on invoices is small (3 more right of 700 on FATURA and VRDU), and the rules would be over 400 lines to maintain. Changing the limits after seeing the results was the alternative and was not chosen.
 
 ## What it won't show
 

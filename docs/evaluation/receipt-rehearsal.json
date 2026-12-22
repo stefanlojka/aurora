@@ -1,0 +1,62 @@
+{
+  "split": "rehearsal",
+  "rules": [
+    "rules-1.22.0",
+    "rules-1.24.0"
+  ],
+  "receipts": 96,
+  "shops": 49,
+  "largest_shops": [
+    22,
+    9,
+    3,
+    3,
+    3
+  ],
+  "without_a_clear_total": 0,
+  "not_read": 0,
+  "ocr": {
+    "engine": "tesseract 5.5.0",
+    "language": "eng+swe",
+    "reader": "ml.preprocessing.ocr.extract_image"
+  },
+  "before": {
+    "labelled": 96,
+    "outcomes": {
+      "right": 27,
+      "right_flagged": 2,
+      "wrong": 39,
+      "wrong_flagged": 7,
+      "missing": 21
+    },
+    "wrong_by_at_most_0.05": 1,
+    "shops_with_a_wrong_total": 16,
+    "wrong_share_with_every_shop_counting_the_same": 0.2598
+  },
+  "after": {
+    "labelled": 96,
+    "outcomes": {
+      "right": 54,
+      "right_flagged": 11,
+      "wrong": 8,
+      "wrong_flagged": 6,
+      "missing": 17
+    },
+    "wrong_by_at_most_0.05": 1,
+    "shops_with_a_wrong_total": 7,
+    "wrong_share_with_every_shop_counting_the_same": 0.1064
+  },
+  "right_without_a_flag_before": {
+    "right": 22,
+    "right_flagged": 5,
+    "wrong": 0,
+    "wrong_flagged": 0,
+    "missing": 0
+  },
+  "limits": {
+    "wrong_without_a_flag_at_most_a_third": true,
+    "wrong_without_a_flag_at_most_4%": false,
+    "at_least_as_many_right": true,
+    "at_most_10_percent_newly_flagged_or_missing": false
+  }
+}
