@@ -31,7 +31,7 @@ This downloads the `python:3.14-slim` image and the packages' metadata, as an im
 
 - **Dockerfiles:** `FROM python:3.14-slim@sha256:…`, `node:24-slim@sha256:…` and `nginx:1.30-alpine@sha256:…`.
 - **Compose and CI:** pin the service images the same way: `postgres:17-alpine`, `redis:8.6-alpine`, `grafana/grafana:13.3.2` and `prom/prometheus:v3.16.0`, in `docker-compose.yml` and in CI's service containers. MinIO and Trivy already are.
-- **Updates:** Dependabot keeps proposing updates, now as digest changes, after its 7-day cooldown. Each one is then a visible change that CI tests, not a silent one. Its rule against new Python minor versions stays.
+- **Updates:** Dependabot keeps proposing updates, now as digest changes. Its 7-day cooldown doesn't reliably cover those (seen 2026-12-21), so check the image's build date before merging. Each one is then a visible change that CI tests, not a silent one. Its rule against new Python minor versions stays.
 
 ### Step 3: pin the Debian packages that shape results
 
