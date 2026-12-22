@@ -37,6 +37,20 @@ def test_one_digit_is_changed():
     assert W.one_digit_changed("Zorbla", random.Random(1)) is None
 
 
+def test_development_takes_right_values_and_the_check_takes_all(monkeypatch):
+    def value(v, confidence=0.9, hints=()):
+        return SimpleNamespace(value=v, confidence=confidence, review_hints=hints, page_number=1,
+                               spans=((6, 10),))
+
+    found = {"a": value("1200"), "b": value("1200"), "c": value("1200", 0.1), "d": value(None),
+             "e": value("1200", hints=("word_misread",))}
+    monkeypatch.setattr(W, "_found", lambda docs, extractor: [found])
+    doc = SimpleNamespace(fields={"a": "1200", "b": "7", "c": "1200", "d": "1"})
+    names = [[v["field"] for v in W.unflagged([doc], [_record("1200")], None, 0.475, labelled)]
+             for labelled in (True, False)]
+    assert names == [["a"], ["a", "b"]]
+
+
 def _values(n: int, misread: int) -> list[dict]:
     return [{"field": "number", "layer": f"44{i:03}", "page": "x" if i < misread else f"44{i:03}"}
             for i in range(n)]
@@ -49,4 +63,4 @@ def test_the_criteria():
     assert not W.judge(_values(50, 6), W.any_difference)["passes"]  # too many extra reviews
     assert not W.judge(_values(50, 0), lambda layer, page: False)["passes"]  # notices nothing
     missing = W.judge([*_values(9, 0), {"field": "number", "layer": None, "page": None}], W.any_difference)
-    assert (missing["right_unflagged_values"], missing["not_compared"], missing["values"]) == (10, 1, 9)
+    assert (missing["unflagged_values"], missing["not_compared"], missing["values"]) == (10, 1, 9)

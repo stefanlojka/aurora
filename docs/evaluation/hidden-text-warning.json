@@ -1,12 +1,16 @@
 {
   "model": "1.1.19",
-  "values": {
+  "documents": {
+    "letters": 21,
+    "ad-buy": 11
+  },
+  "values_by_source": {
     "letters": 31,
     "ad-buy": 20
   },
   "candidates": {
     "1: any difference": {
-      "right_unflagged_values": 51,
+      "unflagged_values": 51,
       "not_compared": 0,
       "values": 51,
       "flagged": 1,
@@ -72,7 +76,7 @@
       "passes": true
     },
     "2: any digit, or much of the text": {
-      "right_unflagged_values": 51,
+      "unflagged_values": 51,
       "not_compared": 0,
       "values": 51,
       "flagged": 1,

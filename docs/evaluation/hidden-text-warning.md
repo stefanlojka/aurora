@@ -1,6 +1,6 @@
 # Plan: warn when a scan's text layer doesn't match its picture
 
-**Status: planned and approved by the product owner on 2026-12-22, before either candidate was tried. Step 1 ran the same day and neither passed ([result](#result-of-step-1-2026-12-22-neither-candidate-passes)), mostly because of a bug in AURORA's word boxes. With the bug fixed and the same candidates and limits, **candidate 1 passes** ([second run](#second-run-of-step-1-2026-12-22-with-the-boxes-fixed-candidate-1-passes)). Steps 2 and 3 haven't started. It follows from the [attempt to replace such layers](scans-with-text-layer.md#result-2026-12-22-neither-rule-passes), which failed.
+**Status: planned and approved by the product owner on 2026-12-22, before either candidate was tried. Step 1 ran the same day and neither passed ([result](#result-of-step-1-2026-12-22-neither-candidate-passes)), mostly because of a bug in AURORA's word boxes. With the bug fixed and the same candidates and limits, **candidate 1 passes** ([second run](#second-run-of-step-1-2026-12-22-with-the-boxes-fixed-candidate-1-passes)). The single check, run before building anything, **passes too, with a weakness on invoices** ([result](#result-of-the-check-2026-12-22-it-passes-invoices-are-the-weak-spot)). The product owner decided on the same day to build it, with a setting to turn it off. It follows from the [attempt to replace such layers](scans-with-text-layer.md#result-2026-12-22-neither-rule-passes), which failed.
 
 ## What it is for
 
@@ -101,10 +101,33 @@ Candidate 1 comes first in the plan, so it is the rule. The one flag left is the
 
 **What this doesn't show:** the replaced values are the easy part, since a replaced value differs from the page unless our reading is wrong in exactly the same way. The number that can still go wrong is the extra reviews, on documents that played no part here. That is what the check below measures.
 
-## Check: once
+## Result of the check (2026-12-22): it passes, invoices are the weak spot
 
-Not run yet.
+Run once, before the build and not after it as planned: it only needs the stored readings, and a failure would have saved the build. Counts in [`hidden-text-warning-check.json`](hidden-text-warning-check.json). The letters are 75 and not 74, because one of the hand-labelled ones has no page that counts as hidden text here.
 
+| | Limit | Result |
+|---|---|---|
+| Replaced by another value: noticed | at least 95% | 149 of 149 |
+| **Values newly flagged, of those that pass without a flag today** | **at most 15%** | **12 of 150 (8.0%)** |
+| **Passes** | | **yes** |
+| One digit changed: noticed (reported only) | | 143 of 143 |
+
+One value couldn't be compared, because it isn't on a page with hidden text.
+
+**The two sources differ a lot:**
+
+| | Documents | With a new flag | Values newly flagged |
+|---|---|---|---|
+| Swedish letters | 75 | 5, all of which have another flagged field already | 5 of 119 |
+| US TV invoices | 9 | **5, none of which has another flagged field** | 7 of 31 |
+
+The limit was set for both together, and the letters are most of the values. On the invoices alone, 23% are flagged. Nine old, poorly scanned invoices are few, but invoices are what the warning is mainly for.
+
+**The 12 flags, looked at after the check:** on 7 our reading has the same value on the page, but not exactly at that place, or with the label beside it. On the other 5 our reading doesn't have the value at all. At least one of these looks like an error in the hidden text, an invoice number that is no number. The pictures weren't compared by eye.
+
+**Not adjusted:** ignoring a flag when the value stands elsewhere on the page would remove most of these. It would also let someone replace the total by another amount printed on the same page, so it isn't an obvious improvement. The check is used up, and any such change needs new documents.
+
+### The check as planned
 
 - **Extra reviews:** the 74 letters with such a page that nobody labelled by hand, and the 9 invoices. Their readings are stored, but no difference in them has been counted. At most 15% of the values that pass without a flag today may be newly flagged. The labels aren't needed: every new flag counts as a cost, even one that is justified.
 - **Mismatch:** the same replacement on those values, at least 95% flagged.

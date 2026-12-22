@@ -1,0 +1,84 @@
+{
+  "model": "1.1.19",
+  "documents": {
+    "letters": 75,
+    "ad-buy": 9
+  },
+  "values_by_source": {
+    "letters": 119,
+    "ad-buy": 31
+  },
+  "rule": "1: any difference",
+  "unflagged_values": 150,
+  "not_compared": 1,
+  "values": 149,
+  "flagged": 12,
+  "replaced": 149,
+  "replaced_noticed": 149,
+  "digit_changed": 143,
+  "digit_noticed": 143,
+  "by_field": {
+    "currency": {
+      "values": 6,
+      "flagged": 0,
+      "replaced": 6,
+      "replaced_noticed": 6,
+      "digit_changed": 6,
+      "digit_noticed": 6
+    },
+    "invoice_date": {
+      "values": 6,
+      "flagged": 3,
+      "replaced": 6,
+      "replaced_noticed": 6,
+      "digit_changed": 6,
+      "digit_noticed": 6
+    },
+    "invoice_number": {
+      "values": 6,
+      "flagged": 4,
+      "replaced": 6,
+      "replaced_noticed": 6,
+      "digit_changed": 6,
+      "digit_noticed": 6
+    },
+    "letter_date": {
+      "values": 71,
+      "flagged": 1,
+      "replaced": 71,
+      "replaced_noticed": 71,
+      "digit_changed": 71,
+      "digit_noticed": 71
+    },
+    "reference_number": {
+      "values": 47,
+      "flagged": 4,
+      "replaced": 47,
+      "replaced_noticed": 47,
+      "digit_changed": 47,
+      "digit_noticed": 47
+    },
+    "total_amount": {
+      "values": 7,
+      "flagged": 0,
+      "replaced": 7,
+      "replaced_noticed": 7,
+      "digit_changed": 7,
+      "digit_noticed": 7
+    },
+    "vendor_name": {
+      "values": 6,
+      "flagged": 0,
+      "replaced": 6,
+      "replaced_noticed": 6,
+      "digit_changed": 0,
+      "digit_noticed": 0
+    }
+  },
+  "criteria": {
+    "replaced_values_noticed": true,
+    "changed_digits_noticed": true,
+    "few_extra_reviews": true
+  },
+  "passes": true
+}

@@ -2,12 +2,13 @@
 """Would a warning notice a scan whose text layer doesn't match its picture, and at what cost?
 
     make hidden-layers        # once: reads the training documents (scripts/evaluate_hidden_layers.py)
-    python scripts/evaluate_hidden_text_warning.py
+    python scripts/evaluate_hidden_text_warning.py develop
+    python scripts/evaluate_hidden_text_warning.py check      # once, on the documents set aside
 
-The development step of docs/evaluation/hidden-text-warning.md: the labelled values of training
-documents that are right and pass without a flag today. Each is compared with our own reading at
-its place as it is, replaced by another document's value, and with one digit changed. Prints and
-writes counts only.
+As planned in docs/evaluation/hidden-text-warning.md, on values that pass without a flag today:
+for development the labelled ones that are right, for the check all of them on the documents that
+development left out. Each is compared with our own reading at its place as it is, replaced by
+another document's value, and with one digit changed. Prints and writes counts only.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from scripts import evaluate_hidden_layers as hidden  # noqa: E402
 SEED = 45
 NOTICED = 0.95  # of the replaced values, and of the changed digits
 EXTRA = 0.10  # of the right values may get a flag
+CHECK_EXTRA = 0.15  # in the check: of all values that pass without a flag, right or not
 
 
 def any_difference(layer: str, page: str) -> bool:
@@ -54,6 +56,7 @@ def digits_or_much(layer: str, page: str) -> bool:
 
 CANDIDATES: dict[str, Callable[[str, str], bool]] = {
     "1: any difference": any_difference, "2: any digit, or much of the text": digits_or_much}
+RULE = "1: any difference"  # the first that passed development
 
 
 def both_texts(extraction, record: dict) -> tuple[str, str] | None:
@@ -77,13 +80,15 @@ def both_texts(extraction, record: dict) -> tuple[str, str] | None:
             readings.read_at(*readings.place([box for _, box in words]), there))
 
 
-def right_unflagged(docs: list, records: list[dict], extractor, threshold: float) -> list[dict]:
-    """The labelled values that are right and that nobody would be asked to check today."""
+def unflagged(docs: list, records: list[dict], extractor, threshold: float, labelled: bool) -> list[dict]:
+    """The values that nobody would be asked to check today: with `labelled` only those known to
+    be right, otherwise all."""
     out = []
     for d, found, r in zip(docs, _found(docs, extractor), records, strict=True):
-        for name, truth in d.fields.items():
-            e = found.get(name)
-            if e is not None and e.value is not None and _eq(truth, e.value) and _unflagged(e, threshold):
+        for name, e in found.items():
+            if labelled and (name not in d.fields or e.value is None or not _eq(d.fields[name], e.value)):
+                continue
+            if e.value is not None and _unflagged(e, threshold):
                 texts = both_texts(e, r)
                 out.append({"field": name, "layer": texts and texts[0], "page": texts and texts[1]})
     return out
@@ -97,7 +102,7 @@ def one_digit_changed(text: str, rng: random.Random) -> str | None:
     return text[:i] + rng.choice([d for d in "0123456789" if d != text[i]]) + text[i + 1:]
 
 
-def judge(values: list[dict], rule: Callable[[str, str], bool]) -> dict:
+def judge(values: list[dict], rule: Callable[[str, str], bool], extra: float = EXTRA) -> dict:
     """Flags on the values as they are, replaced, and with one digit changed."""
     rng = random.Random(SEED)
     compared = [v for v in values if v["layer"] is not None]
@@ -119,40 +124,46 @@ def judge(values: list[dict], rule: Callable[[str, str], bool]) -> dict:
     total = {k: sum(c[k] for c in fields.values()) for k in keys}
     checks = {"replaced_values_noticed": total["replaced_noticed"] >= NOTICED * total["replaced"] > 0,
               "changed_digits_noticed": total["digit_noticed"] >= NOTICED * total["digit_changed"] > 0,
-              "few_extra_reviews": total["flagged"] <= int(EXTRA * len(values))}
-    return {"right_unflagged_values": len(values), "not_compared": len(values) - len(compared), **total,
+              "few_extra_reviews": total["flagged"] <= int(extra * len(values))}
+    return {"unflagged_values": len(values), "not_compared": len(values) - len(compared), **total,
             "by_field": {f: {k: c[k] for k in keys} for f, c in sorted(fields.items())},
             "criteria": checks, "passes": all(checks.values())}
 
 
-def develop(data_dir: Path, model_dir: Path) -> dict:
+def measure(data_dir: Path, model_dir: Path, check: bool) -> dict:
     meta = json.loads((model_dir / "metadata.json").read_text())
     extractor, threshold = RuleBasedExtractor(), meta["thresholds"]["field"]
     with zipfile.ZipFile(data_dir / "vrdu" / SOURCES["vrdu"].archive) as z:
         ads = vrdu._rows(z)
-    sources = {}
+    sources, documents = {}, {}
     for name in ("letters", "ad-buy"):
         records = [hidden.apply(r, lambda today, own: False) for r in hidden.load(name, data_dir)[1]]
         docs = (hidden._letters(records, "before", data_dir) if name == "letters" else
                 [vrdu.to_document(r["doc"], ads[r["doc"]], {"pages": r["before"]}) for r in records])
-        # Documents without labels are for the check: their differences aren't looked at here.
-        kept = [(d, r) for d, r in zip(docs, records, strict=True) if d.fields]
-        sources[name] = right_unflagged([d for d, _ in kept], [r for _, r in kept], extractor, threshold)
+        # Documents without labels are for the check: letters nobody labelled, and invoices.
+        kept = [(d, r) for d, r in zip(docs, records, strict=True)
+                if (not d.fields and d.label in ("correspondence", "invoice") if check else d.fields)]
+        documents[name] = len(kept)
+        sources[name] = unflagged([d for d, _ in kept], [r for _, r in kept], extractor, threshold, not check)
     values = [v for found in sources.values() for v in found]
-    return {"model": meta["version"], "values": {name: len(v) for name, v in sources.items()},
-            "candidates": {name: judge(values, rule) for name, rule in CANDIDATES.items()}}
+    out = {"model": meta["version"], "documents": documents,
+           "values_by_source": {name: len(v) for name, v in sources.items()}}
+    if check:
+        return {**out, "rule": RULE, **judge(values, CANDIDATES[RULE], CHECK_EXTRA)}
+    return {**out, "candidates": {name: judge(values, rule) for name, rule in CANDIDATES.items()}}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("what", choices=("develop", "check"))
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     parser.add_argument("--model-dir", type=Path,
                         default=ROOT / "artifacts" / "models" / "document-classifier" / "1.1.19")
-    parser.add_argument("--out", type=Path,
-                        default=ROOT / "docs" / "evaluation" / "hidden-text-warning.json")
+    parser.add_argument("--out-dir", type=Path, default=ROOT / "docs" / "evaluation")
     args = parser.parse_args(argv)
-    text = json.dumps(develop(args.data_dir, args.model_dir), indent=2)
-    args.out.write_text(text + "\n")
+    check = args.what == "check"
+    text = json.dumps(measure(args.data_dir, args.model_dir, check), indent=2)
+    (args.out_dir / f"hidden-text-warning{'-check' if check else ''}.json").write_text(text + "\n")
     print(text)
     return 0
 
