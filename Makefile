@@ -157,6 +157,12 @@ external-registration-ocr: ## Read 450 of VRDU's real registration forms with th
 external-registration-eval: ## Compare that reading with VRDU's labelled values and rewrite docs/evaluation/ocr-real-scans.json (counts only); run external-registration-ocr first
 	$(PY) scripts/evaluate_ocr_real.py
 
+hidden-layers: ## Compare the hidden text of scans with our own reading, on training documents (docs/evaluation/scans-with-text-layer.json); run fetch-data and fetch-letters first, takes about 10 minutes
+	$(COMPOSE) build worker-ocr
+	$(OCR_RUN) \
+		--entrypoint python aurora/worker-ocr:local -I scripts/evaluate_hidden_layers.py read --workers $(or $(WORKERS),4)
+	$(PY) scripts/evaluate_hidden_layers.py compare
+
 external-vrdu-reserve-ocr: ## Read VRDU's 182 reserve documents with the production OCR (worker-ocr image), only to measure them once (docs/evaluation/README.md, "VRDU's reserve")
 	$(COMPOSE) build worker-ocr
 	$(OCR_RUN) \
@@ -209,4 +215,4 @@ fetch-model: ## Download a pinned pretrained package into artifacts/models (none
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms train-letters evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms layout-forms external-eval external-letters-ocr external-letters-eval external-vrdu-eval external-registration-ocr external-registration-eval external-vrdu-reserve-ocr external-vrdu-reserve-eval
+.PHONY: help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms train-letters evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms layout-forms external-eval external-letters-ocr external-letters-eval external-vrdu-eval external-registration-ocr external-registration-eval hidden-layers external-vrdu-reserve-ocr external-vrdu-reserve-eval

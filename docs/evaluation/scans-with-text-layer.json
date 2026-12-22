@@ -1,0 +1,504 @@
+{
+  "model": "1.1.19",
+  "candidates": {
+    "1: our own reading, if confident": {
+      "registration": {
+        "documents": 265,
+        "pages_with_hidden_layer": 360,
+        "replaced": 357,
+        "failed_readings": 0,
+        "seconds_per_document": {
+          "today": {
+            "median": 2.87,
+            "most": 10.9
+          },
+          "reading_the_pages": {
+            "median": 7.29,
+            "most": 33.8
+          }
+        },
+        "values": {
+          "n": 914,
+          "before": 510,
+          "after": 713,
+          "gain": 0.2221,
+          "gain_interval": [
+            0.1821,
+            0.2619
+          ],
+          "by_field": {
+            "file_date": {
+              "n": 111,
+              "before": 8,
+              "after": 62
+            },
+            "foreign_principle_name": {
+              "n": 165,
+              "before": 38,
+              "after": 122
+            },
+            "registrant_name": {
+              "n": 264,
+              "before": 164,
+              "after": 216
+            },
+            "registration_num": {
+              "n": 265,
+              "before": 249,
+              "after": 236
+            },
+            "signer_name": {
+              "n": 85,
+              "before": 50,
+              "after": 63
+            },
+            "signer_title": {
+              "n": 24,
+              "before": 1,
+              "after": 14
+            }
+          }
+        },
+        "verdict": {
+          "gain_at_least_10_points": true,
+          "interval_above_0": true,
+          "fields_more_than_5_points_worse": [],
+          "passes": true
+        }
+      },
+      "letters": {
+        "documents": 96,
+        "pages_with_hidden_layer": 194,
+        "replaced": 194,
+        "failed_readings": 0,
+        "seconds_per_document": {
+          "today": {
+            "median": 1.65,
+            "most": 29.0
+          },
+          "reading_the_pages": {
+            "median": 4.78,
+            "most": 163.2
+          }
+        },
+        "before": {
+          "type": {
+            "n": 96,
+            "auto_accepted": 0,
+            "auto_accepted_wrong": 0
+          },
+          "fields": {
+            "letter_date": {
+              "labelled": 21,
+              "correct": 18,
+              "wrong_unflagged": 0
+            },
+            "reference_number": {
+              "labelled": 19,
+              "correct": 13,
+              "wrong_unflagged": 0
+            },
+            "sender": {
+              "labelled": 21,
+              "correct": 10,
+              "wrong_unflagged": 0
+            },
+            "subject": {
+              "labelled": 21,
+              "correct": 0,
+              "wrong_unflagged": 0
+            }
+          },
+          "correct": 41,
+          "wrong_unflagged": 0
+        },
+        "after": {
+          "type": {
+            "n": 96,
+            "auto_accepted": 0,
+            "auto_accepted_wrong": 0
+          },
+          "fields": {
+            "letter_date": {
+              "labelled": 21,
+              "correct": 18,
+              "wrong_unflagged": 0
+            },
+            "reference_number": {
+              "labelled": 19,
+              "correct": 8,
+              "wrong_unflagged": 2
+            },
+            "sender": {
+              "labelled": 21,
+              "correct": 6,
+              "wrong_unflagged": 0
+            },
+            "subject": {
+              "labelled": 21,
+              "correct": 0,
+              "wrong_unflagged": 0
+            }
+          },
+          "correct": 32,
+          "wrong_unflagged": 2
+        },
+        "verdict": {
+          "no_fewer_correct": false,
+          "no_more_wrong_unflagged": false,
+          "no_wrong_type_accepted": true,
+          "passes": false
+        }
+      },
+      "ad-buy": {
+        "documents": 40,
+        "pages_with_hidden_layer": 86,
+        "replaced": 84,
+        "failed_readings": 0,
+        "seconds_per_document": {
+          "today": {
+            "median": 5.48,
+            "most": 62.2
+          },
+          "reading_the_pages": {
+            "median": 12.44,
+            "most": 60.1
+          }
+        },
+        "before": {
+          "type": {
+            "n": 20,
+            "auto_accepted": 0,
+            "auto_accepted_wrong": 0
+          },
+          "fields": {
+            "contract_number": {
+              "labelled": 11,
+              "correct": 4,
+              "wrong_unflagged": 0
+            },
+            "contract_value": {
+              "labelled": 10,
+              "correct": 8,
+              "wrong_unflagged": 0
+            },
+            "end_date": {
+              "labelled": 9,
+              "correct": 4,
+              "wrong_unflagged": 0
+            },
+            "start_date": {
+              "labelled": 9,
+              "correct": 4,
+              "wrong_unflagged": 0
+            }
+          },
+          "correct": 20,
+          "wrong_unflagged": 0
+        },
+        "after": {
+          "type": {
+            "n": 20,
+            "auto_accepted": 0,
+            "auto_accepted_wrong": 0
+          },
+          "fields": {
+            "contract_number": {
+              "labelled": 11,
+              "correct": 7,
+              "wrong_unflagged": 0
+            },
+            "contract_value": {
+              "labelled": 10,
+              "correct": 9,
+              "wrong_unflagged": 0
+            },
+            "end_date": {
+              "labelled": 9,
+              "correct": 9,
+              "wrong_unflagged": 0
+            },
+            "start_date": {
+              "labelled": 9,
+              "correct": 9,
+              "wrong_unflagged": 0
+            }
+          },
+          "correct": 34,
+          "wrong_unflagged": 0
+        },
+        "verdict": {
+          "no_fewer_correct": true,
+          "no_more_wrong_unflagged": true,
+          "no_wrong_type_accepted": true,
+          "passes": true
+        }
+      },
+      "passes": false
+    },
+    "2: more dictionary words": {
+      "registration": {
+        "documents": 265,
+        "pages_with_hidden_layer": 360,
+        "replaced": 201,
+        "failed_readings": 0,
+        "seconds_per_document": {
+          "today": {
+            "median": 2.87,
+            "most": 10.9
+          },
+          "reading_the_pages": {
+            "median": 7.29,
+            "most": 33.8
+          }
+        },
+        "values": {
+          "n": 914,
+          "before": 510,
+          "after": 629,
+          "gain": 0.1302,
+          "gain_interval": [
+            0.103,
+            0.1583
+          ],
+          "by_field": {
+            "file_date": {
+              "n": 111,
+              "before": 8,
+              "after": 33
+            },
+            "foreign_principle_name": {
+              "n": 165,
+              "before": 38,
+              "after": 92
+            },
+            "registrant_name": {
+              "n": 264,
+              "before": 164,
+              "after": 199
+            },
+            "registration_num": {
+              "n": 265,
+              "before": 249,
+              "after": 246
+            },
+            "signer_name": {
+              "n": 85,
+              "before": 50,
+              "after": 55
+            },
+            "signer_title": {
+              "n": 24,
+              "before": 1,
+              "after": 4
+            }
+          }
+        },
+        "verdict": {
+          "gain_at_least_10_points": true,
+          "interval_above_0": true,
+          "fields_more_than_5_points_worse": [],
+          "passes": true
+        }
+      },
+      "letters": {
+        "documents": 96,
+        "pages_with_hidden_layer": 194,
+        "replaced": 113,
+        "failed_readings": 0,
+        "seconds_per_document": {
+          "today": {
+            "median": 1.65,
+            "most": 29.0
+          },
+          "reading_the_pages": {
+            "median": 4.78,
+            "most": 163.2
+          }
+        },
+        "before": {
+          "type": {
+            "n": 96,
+            "auto_accepted": 0,
+            "auto_accepted_wrong": 0
+          },
+          "fields": {
+            "letter_date": {
+              "labelled": 21,
+              "correct": 18,
+              "wrong_unflagged": 0
+            },
+            "reference_number": {
+              "labelled": 19,
+              "correct": 13,
+              "wrong_unflagged": 0
+            },
+            "sender": {
+              "labelled": 21,
+              "correct": 10,
+              "wrong_unflagged": 0
+            },
+            "subject": {
+              "labelled": 21,
+              "correct": 0,
+              "wrong_unflagged": 0
+            }
+          },
+          "correct": 41,
+          "wrong_unflagged": 0
+        },
+        "after": {
+          "type": {
+            "n": 96,
+            "auto_accepted": 0,
+            "auto_accepted_wrong": 0
+          },
+          "fields": {
+            "letter_date": {
+              "labelled": 21,
+              "correct": 17,
+              "wrong_unflagged": 0
+            },
+            "reference_number": {
+              "labelled": 19,
+              "correct": 11,
+              "wrong_unflagged": 0
+            },
+            "sender": {
+              "labelled": 21,
+              "correct": 9,
+              "wrong_unflagged": 0
+            },
+            "subject": {
+              "labelled": 21,
+              "correct": 0,
+              "wrong_unflagged": 0
+            }
+          },
+          "correct": 37,
+          "wrong_unflagged": 0
+        },
+        "verdict": {
+          "no_fewer_correct": false,
+          "no_more_wrong_unflagged": true,
+          "no_wrong_type_accepted": true,
+          "passes": false
+        }
+      },
+      "ad-buy": {
+        "documents": 40,
+        "pages_with_hidden_layer": 86,
+        "replaced": 82,
+        "failed_readings": 0,
+        "seconds_per_document": {
+          "today": {
+            "median": 5.48,
+            "most": 62.2
+          },
+          "reading_the_pages": {
+            "median": 12.44,
+            "most": 60.1
+          }
+        },
+        "before": {
+          "type": {
+            "n": 20,
+            "auto_accepted": 0,
+            "auto_accepted_wrong": 0
+          },
+          "fields": {
+            "contract_number": {
+              "labelled": 11,
+              "correct": 4,
+              "wrong_unflagged": 0
+            },
+            "contract_value": {
+              "labelled": 10,
+              "correct": 8,
+              "wrong_unflagged": 0
+            },
+            "end_date": {
+              "labelled": 9,
+              "correct": 4,
+              "wrong_unflagged": 0
+            },
+            "start_date": {
+              "labelled": 9,
+              "correct": 4,
+              "wrong_unflagged": 0
+            }
+          },
+          "correct": 20,
+          "wrong_unflagged": 0
+        },
+        "after": {
+          "type": {
+            "n": 20,
+            "auto_accepted": 0,
+            "auto_accepted_wrong": 0
+          },
+          "fields": {
+            "contract_number": {
+              "labelled": 11,
+              "correct": 7,
+              "wrong_unflagged": 0
+            },
+            "contract_value": {
+              "labelled": 10,
+              "correct": 9,
+              "wrong_unflagged": 0
+            },
+            "end_date": {
+              "labelled": 9,
+              "correct": 9,
+              "wrong_unflagged": 0
+            },
+            "start_date": {
+              "labelled": 9,
+              "correct": 9,
+              "wrong_unflagged": 0
+            }
+          },
+          "correct": 34,
+          "wrong_unflagged": 0
+        },
+        "verdict": {
+          "no_fewer_correct": true,
+          "no_more_wrong_unflagged": true,
+          "no_wrong_type_accepted": true,
+          "passes": true
+        }
+      },
+      "passes": false
+    }
+  },
+  "read": {
+    "registration": {
+      "documents": 300,
+      "engine": "tesseract 5.5.0",
+      "kind": "header",
+      "language": "eng+swe",
+      "set": "registration",
+      "with_hidden_layer": 265,
+      "workers": 5
+    },
+    "letters": {
+      "documents": 1091,
+      "engine": "tesseract 5.5.0",
+      "kind": "header",
+      "language": "eng+swe",
+      "set": "letters",
+      "with_hidden_layer": 96,
+      "workers": 5
+    },
+    "ad-buy": {
+      "documents": 300,
+      "engine": "tesseract 5.5.0",
+      "kind": "header",
+      "language": "eng+swe",
+      "set": "ad-buy",
+      "with_hidden_layer": 40,
+      "workers": 5
+    }
+  }
+}
