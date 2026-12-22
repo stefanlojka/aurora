@@ -11,6 +11,9 @@ import signal
 import time
 from pathlib import Path
 
+# Imported here and not in the work: on a busy machine the import alone can take the rest of the
+# soft limit. The runner has set the metrics directory before it loads this module.
+from app.core import metrics
 from workers.runner import Job, StageTimeLimit
 
 
@@ -46,8 +49,6 @@ def run(name: str) -> None:
         except StageTimeLimit:
             _record("timeout", name)
             return
-    from app.core import metrics
-
     metrics.OCR_PAGES.labels(method="test").inc()
     _record("done", name)
 
