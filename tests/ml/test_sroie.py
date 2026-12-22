@@ -87,6 +87,19 @@ def test_the_counts():
     assert r["wrong_share_with_every_shop_counting_the_same"] == 0.5
 
 
+def test_the_check_compares_with_the_released_rules():
+    r = evaluate_receipts.compare([_receipt("TOTAL: 92.50\n", "92.50"), _receipt("THANK YOU\n", "1.00")])
+    assert r["before"]["outcomes"] == r["after"]["outcomes"]
+    assert r["right_without_a_flag_before"]["right"] == 1 and all(r["limits"].values())
+
+
+def test_the_check_is_used_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(evaluate_receipts, "RESULT", tmp_path / "receipt-totals.json")
+    (tmp_path / "receipt-totals.json").write_text("{}")
+    with pytest.raises(SystemExit):
+        evaluate_receipts.main(["check"])
+
+
 def test_the_reading_needs_a_half():
     for split in ([], ["--split", "test"]):
         with pytest.raises(SystemExit):
