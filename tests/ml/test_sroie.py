@@ -76,6 +76,22 @@ def _receipt(text, total, shop="a"):
                                   page_confidences=[0.95], group=shop)
 
 
+def test_the_used_half_has_two_parts_with_different_shops(tmp_path):
+    receipts = {f"r{i}": (f"image {i}", f"{chr(97 + i % 26) * 9} TRADING {chr(97 + i % 7) * 9}", "1.00")
+                for i in range(60)}
+    archive = _archive(tmp_path / "a.zip", receipts)
+    with zipfile.ZipFile(archive) as z:
+        names = sroie.split_images(z, "check")
+        rows = [{"image": n, "sha256": hashlib.sha256(z.read(n)).hexdigest(), "text": "", "confidence": 0.9}
+                for n in names]
+    path = sroie.ocr_path(archive, "check")
+    path.parent.mkdir()
+    path.write_text("\n".join(map(json.dumps, [{"kind": "header"}, *rows])))
+    opened, rehearsal = (sroie.load(archive, part)[0] for part in sroie.PARTS)
+    assert opened and rehearsal and len(opened) + len(rehearsal) == len(names)
+    assert not {d.group for d in opened} & {d.group for d in rehearsal}
+
+
 def test_the_counts():
     r = evaluate_receipts.count([
         _receipt("TOTAL: 92.50\n", "92.50"), _receipt("TOTAL: 92.52\n", "92.50"),
@@ -88,13 +104,14 @@ def test_the_counts():
 
 
 def test_the_check_compares_with_the_released_rules():
-    r = evaluate_receipts.compare([_receipt("TOTAL: 92.50\n", "92.50"), _receipt("THANK YOU\n", "1.00")])
+    r = evaluate_receipts.compare([_receipt("TOTAL: 92.50\n", "92.50"), _receipt("THANK YOU\n", "1.00")],
+                                  evaluate_receipts.ONCE["check"][1])
     assert r["before"]["outcomes"] == r["after"]["outcomes"]
     assert r["right_without_a_flag_before"]["right"] == 1 and all(r["limits"].values())
 
 
 def test_the_check_is_used_once(tmp_path, monkeypatch):
-    monkeypatch.setattr(evaluate_receipts, "RESULT", tmp_path / "receipt-totals.json")
+    monkeypatch.setattr(evaluate_receipts, "RESULTS", tmp_path)
     (tmp_path / "receipt-totals.json").write_text("{}")
     with pytest.raises(SystemExit):
         evaluate_receipts.main(["check"])

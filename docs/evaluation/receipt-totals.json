@@ -55,7 +55,7 @@
   },
   "limits": {
     "wrong_without_a_flag_at_most_a_third": true,
-    "wrong_without_a_flag_at_most_5_percent": false,
+    "wrong_without_a_flag_at_most_5%": false,
     "at_least_as_many_right": true,
     "at_most_10_percent_newly_flagged_or_missing": true
   }

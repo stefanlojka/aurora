@@ -4,6 +4,8 @@ Counts only: nothing read from a receipt is printed.
     python scripts/evaluate_receipts.py development   # the half on which rules are written
     python scripts/evaluate_receipts.py others        # do the new rules harm other invoices?
     python scripts/evaluate_receipts.py check         # the other half, once: writes receipt-totals.json
+    python scripts/evaluate_receipts.py opened        # a part of that half, for the second attempt
+    python scripts/evaluate_receipts.py rehearsal     # the other part, once: writes receipt-rehearsal.json
 """
 
 from __future__ import annotations
@@ -36,7 +38,10 @@ KINDS = ("right", "right_flagged", "wrong", "wrong_flagged", "missing")
 ROUNDING = Decimal("0.05")
 MIN_WRONG = 15  # fewer totals wrong without a flag than this give nothing to write rules from
 BEFORE, BEFORE_COMMIT = "rules-1.22.0", "a376342"  # the rules that new ones are compared with
-RESULT = ROOT / "docs" / "evaluation" / "receipt-totals.json"
+RESULTS = ROOT / "docs" / "evaluation"
+# Measured once each: the result, and the highest share of totals wrong without a flag.
+ONCE = {"check": ("receipt-totals.json", Decimal("0.05")),
+        "rehearsal": ("receipt-rehearsal.json", Decimal("0.04"))}
 Item = tuple[set[str], tuple]  # the right totals, and what the extractor is given
 
 
@@ -131,8 +136,8 @@ def compare_others(job: tuple[str, Path]) -> tuple[str, dict]:
     return name, result
 
 
-def compare(docs: list[ExternalDocument]) -> dict:
-    """The plan's limits for the check (step 3), fixed before a rule was written."""
+def compare(docs: list[ExternalDocument], share: Decimal) -> dict:
+    """The plan's limits, fixed before a rule was written."""
     old, new = rules_before(), RuleBasedExtractor()
     before, after = count(docs, old), count(docs, new)
     kept = Counter()
@@ -144,14 +149,14 @@ def compare(docs: list[ExternalDocument]) -> dict:
     return {"before": before, "after": after, "right_without_a_flag_before": {k: kept[k] for k in KINDS},
             "limits": {
                 "wrong_without_a_flag_at_most_a_third": a["wrong"] * 3 <= b["wrong"],
-                "wrong_without_a_flag_at_most_5_percent": a["wrong"] * 20 <= after["labelled"],
+                f"wrong_without_a_flag_at_most_{share:.0%}": a["wrong"] <= share * after["labelled"],
                 "at_least_as_many_right": _right(a) >= _right(b),
                 "at_most_10_percent_newly_flagged_or_missing": harmed * 10 <= clean}}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("split", choices=("development", "others", "check"))
+    parser.add_argument("split", choices=("development", "others", "opened", *ONCE))
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     args = parser.parse_args(argv)
     if args.split == "others":
@@ -159,12 +164,13 @@ def main(argv: list[str] | None = None) -> int:
             jobs = [(n, args.data_dir) for n in ("synthetic", "fatura", "vrdu")]
             print(json.dumps(dict(pool.map(compare_others, jobs)), indent=2))
         return 0
-    if args.split == "check" and RESULT.exists():
-        parser.error(f"the check half is used once, and {RESULT.name} has the result")
+    if args.split in ONCE and (RESULTS / ONCE[args.split][0]).exists():
+        parser.error(f"{args.split} is measured once, and {ONCE[args.split][0]} has the result")
     docs, manifest = sroie.load(args.data_dir / "sroie" / SOURCES["sroie"].archive, args.split)
-    if args.split == "check":
-        result = {"split": "check", "rules": [BEFORE, EXTRACTOR_VERSION]} | manifest | compare(docs)
-        RESULT.write_text(json.dumps(result, indent=2) + "\n")
+    if args.split in ONCE:
+        name, share = ONCE[args.split]
+        result = {"split": args.split, "rules": [BEFORE, EXTRACTOR_VERSION]} | manifest | compare(docs, share)
+        (RESULTS / name).write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result, indent=2))
         return 0
     result = count(docs)

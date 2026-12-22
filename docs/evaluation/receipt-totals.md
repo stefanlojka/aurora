@@ -1,6 +1,6 @@
 # Plan: rules for totals, written from receipts
 
-**Status: the check fails (2026-12-22, [result](#check-2026-12-22-fails)). The rules are not shipped.** The plan was approved by the product owner and written on 2026-12-22, before any receipt was opened.
+**Status: the check fails (2026-12-22, [result](#check-2026-12-22-fails)). The rules are not shipped.** The plan was approved by the product owner and written on 2026-12-22, before any receipt was opened. A [second attempt](#second-attempt-approved-2026-12-22) is under way.
 
 ## Why
 
@@ -84,6 +84,29 @@ On the 349 check receipts from 106 other shops, 346 with a clear total ([counts]
 The rules help on shops they have never seen: more than twice as many totals are right, and a sixth as many are wrong without a flag. But the limit was fixed beforehand, so they aren't shipped. The check half is used up. With every shop counting the same, 8.8% are wrong without a flag (31.0% before).
 
 The code runs `rules-1.22.0`. The 347 test receipts haven't been downloaded.
+
+## Second attempt (approved 2026-12-22)
+
+Written and approved by the product owner on 2026-12-22, after the check above and before anyone looked at a check receipt. Only counts of that half are known.
+
+**What changes.** The rules may now be developed on all 626 training receipts. The one new check uses the 347 test receipts, which nobody has opened. They were meant for step 5, so no measurement on untouched receipts follows it.
+
+**Why a rehearsal.** The first estimate for unseen shops was 3.4% wrong without a flag, and the check gave 7.2%. Half of that estimate came from shops whose receipts led to changes afterwards. This time the rules are frozen before they are rehearsed.
+
+1. **Divide the used check half by shop** into two parts, by a hash of the shop's name, copies of an image together. The assistant that wrote the rules opens the first part and never the second. It still sees no DocILE, no git history and none of the other assistant's findings.
+2. **Improve the first rules** (kept outside the repository) on the development half and the first part. Every rule needs its receipts, as before. The version stays `rules-1.24.0`, which was never released.
+3. **Rehearse once** on the second part with frozen rules. All limits below must hold there. Its share of wrong totals without a flag must be at most 4%, not 5%, because the check may turn out worse again. If one fails, the test receipts stay closed and the product owner decides.
+4. **Get the test receipts.** The images are in the organizers' public folder; their labels need a sign-in, so the product owner downloads them. **Only shops that aren't among the 626 count,** found by name as in the splits above. If fewer than 100 receipts or 30 shops remain, the check isn't run. That is counted from the shop labels alone, before a receipt is read.
+5. **Check once,** with the limits of step 3 above, unchanged:
+   - Wrong without a flag: at most a third of today's, and at most 5% of the labelled totals.
+   - Right, flagged or not: at least as many as today.
+   - At most 10% of the totals that are right without a flag today get one or are no longer read.
+   - Synthetic training and validation, FATURA's training sample and VRDU's development invoices: no more wrong without a flag than today, and at most 1% fewer right.
+
+   All 347 are also counted, for information only.
+6. **If it passes,** model 1.1.22 is packaged through every gate and the result is published as it is. **If it fails, there is no third attempt on SROIE:** no unseen receipts are left.
+
+**Chance.** How many receipts will count isn't known yet. With 150, the 5% limit allows 7 wrong totals, so one or two decide. Passing shows that the rules are good enough on receipts, not that exactly this share is wrong.
 
 ## What it won't show
 
