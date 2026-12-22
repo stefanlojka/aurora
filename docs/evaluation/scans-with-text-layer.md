@@ -86,7 +86,7 @@ Training documents only; counts in [`scans-with-text-layer.json`](scans-with-tex
 
 **A lead for another attempt, seen only after these results:** replace the layer only when our reading's share of dictionary words is clearly higher. With a margin of 5 points, the letters stay at 41, the contracts go from 20 to 31, and the forms gain almost nothing (510 to 512). It would repair clearly broken layers and nothing else. The margin was picked on these same documents, so it needs a plan of its own, with other criteria than a gain on the forms.
 
-**What stays open:** a layer's words have no confidence, and nothing tells a reviewer that a value comes from hidden text that may differ from the picture. Our reading could be used to warn and not to replace: if it has something else where the value is, the field gets a flag. That keeps the better layers and also covers text hidden on purpose. It would need a plan and a limit on extra reviews.
+**What stays open:** a layer's words have no confidence, and nothing tells a reviewer that a value comes from hidden text that may differ from the picture. Our reading could be used to warn and not to replace: if it has something else where the value is, the field gets a flag. That keeps the better layers and also covers text hidden on purpose. It would need a plan and a limit on extra reviews: [the plan](hidden-text-warning.md).
 
 ## Check: once, on the reserve
 
