@@ -1,6 +1,6 @@
 # Plan: real invoices from DocILE
 
-**Status: phase 1 measured once on 2026-12-22 ([result](#result-2026-12-22-measured-once)); training isn't planned.** The plan below was written on 2026-12-19, before any DocILE file is on this machine, so that the splits, the gold values and the measures are fixed before anyone sees a document. The use of non-commercial data was agreed by the product owner on 2026-12-19 ([ADR 0011](../adr/0011-external-data-sources.md)).
+**Status: phase 1 measured once on 2026-12-22 ([result](#result-2026-12-22-measured-once)); training isn't planned.** Later that day its training documents were read for development and the test documents were measured a second time. That work is withdrawn, because DocILE's terms leave open whether its results may be MIT-licensed. Nothing written from DocILE is in AURORA, and the result below is today's. The plan below was written on 2026-12-19, before any DocILE file is on this machine, so that the splits, the gold values and the measures are fixed before anyone sees a document. The use of non-commercial data was agreed by the product owner on 2026-12-19 ([ADR 0011](../adr/0011-external-data-sources.md)).
 
 ## Why
 
