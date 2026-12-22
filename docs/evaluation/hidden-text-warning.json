@@ -9,7 +9,7 @@
       "right_unflagged_values": 51,
       "not_compared": 0,
       "values": 51,
-      "flagged": 7,
+      "flagged": 1,
       "replaced": 51,
       "replaced_noticed": 51,
       "digit_changed": 51,
@@ -41,7 +41,7 @@
         },
         "letter_date": {
           "values": 18,
-          "flagged": 5,
+          "flagged": 1,
           "replaced": 18,
           "replaced_noticed": 18,
           "digit_changed": 18,
@@ -49,7 +49,7 @@
         },
         "reference_number": {
           "values": 13,
-          "flagged": 2,
+          "flagged": 0,
           "replaced": 13,
           "replaced_noticed": 13,
           "digit_changed": 13,
@@ -67,15 +67,15 @@
       "criteria": {
         "replaced_values_noticed": true,
         "changed_digits_noticed": true,
-        "few_extra_reviews": false
+        "few_extra_reviews": true
       },
-      "passes": false
+      "passes": true
     },
     "2: any digit, or much of the text": {
       "right_unflagged_values": 51,
       "not_compared": 0,
       "values": 51,
-      "flagged": 7,
+      "flagged": 1,
       "replaced": 51,
       "replaced_noticed": 51,
       "digit_changed": 51,
@@ -107,7 +107,7 @@
         },
         "letter_date": {
           "values": 18,
-          "flagged": 5,
+          "flagged": 1,
           "replaced": 18,
           "replaced_noticed": 18,
           "digit_changed": 18,
@@ -115,7 +115,7 @@
         },
         "reference_number": {
           "values": 13,
-          "flagged": 2,
+          "flagged": 0,
           "replaced": 13,
           "replaced_noticed": 13,
           "digit_changed": 13,
@@ -133,9 +133,9 @@
       "criteria": {
         "replaced_values_noticed": true,
         "changed_digits_noticed": true,
-        "few_extra_reviews": false
+        "few_extra_reviews": true
       },
-      "passes": false
+      "passes": true
     }
   }
 }

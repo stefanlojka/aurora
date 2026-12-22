@@ -1,6 +1,6 @@
 # Plan: warn when a scan's text layer doesn't match its picture
 
-**Status: planned and approved by the product owner on 2026-12-22, before either candidate was tried. Step 1 ran the same day: neither passes, so nothing is built ([result](#result-of-step-1-2026-12-22-neither-candidate-passes)). It found a bug in AURORA's word boxes that explains most of the false warnings.** It follows from the [attempt to replace such layers](scans-with-text-layer.md#result-2026-12-22-neither-rule-passes), which failed.
+**Status: planned and approved by the product owner on 2026-12-22, before either candidate was tried. Step 1 ran the same day and neither passed ([result](#result-of-step-1-2026-12-22-neither-candidate-passes)), mostly because of a bug in AURORA's word boxes. With the bug fixed and the same candidates and limits, **candidate 1 passes** ([second run](#second-run-of-step-1-2026-12-22-with-the-boxes-fixed-candidate-1-passes)). Steps 2 and 3 haven't started. It follows from the [attempt to replace such layers](scans-with-text-layer.md#result-2026-12-22-neither-rule-passes), which failed.
 
 ## What it is for
 
@@ -60,7 +60,7 @@ No page has to be read again: both readings of these documents are stored.
 
 ## Result of step 1 (2026-12-22): neither candidate passes
 
-Counts in [`hidden-text-warning.json`](hidden-text-warning.json), from `scripts/evaluate_hidden_text_warning.py`.
+Counts from `scripts/evaluate_hidden_text_warning.py`, in [`hidden-text-warning.json`](hidden-text-warning.json) as of commit `8e3acf9`; the file now holds the second run.
 
 | On the 51 right, unflagged values | Limit | 1: any difference | 2: any digit, or much of the text |
 |---|---|---|---|
@@ -86,9 +86,24 @@ None of the 3,049 born-digital pages of the letters and TV stations' documents h
 
 **Not tried:** the same candidates with the boxes repaired. That is a new attempt designed after seeing this result, and needs a decision. The documents set aside for the check are still unused: no difference in them has been counted, only the height of their boxes.
 
+### Second run of step 1 (2026-12-22), with the boxes fixed: candidate 1 passes
+
+**This is a second attempt, decided after seeing the first result.** The candidates, the values and the limits are the same. Only the word boxes changed: a word whose box is flat gets the one from the font's size ([ADR 0004](../adr/0004-ocr-engine.md)). The letters and the TV stations' documents were read again in the worker's image; the layers' text and our own readings came out identical, and no extracted value, confidence or hint of the letters changed.
+
+| On the 51 right, unflagged values | Limit | 1: any difference | 2: any digit, or much of the text |
+|---|---|---|---|
+| Replaced by another value: noticed | at least 95% | 51 of 51 | 51 of 51 |
+| One digit changed: noticed | at least 95% | 51 of 51 | 51 of 51 |
+| Right values newly flagged | at most 5 | 1 (was 7) | 1 (was 7) |
+| **Passes** | | **yes** | yes |
+
+Candidate 1 comes first in the plan, so it is the rule. The one flag left is the date that our reading doesn't have.
+
+**What this doesn't show:** the replaced values are the easy part, since a replaced value differs from the page unless our reading is wrong in exactly the same way. The number that can still go wrong is the extra reviews, on documents that played no part here. That is what the check below measures.
+
 ## Check: once
 
-Not run: neither candidate passed step 1.
+Not run yet.
 
 
 - **Extra reviews:** the 74 letters with such a page that nobody labelled by hand, and the 9 invoices. Their readings are stored, but no difference in them has been counted. At most 15% of the values that pass without a flag today may be newly flagged. The labels aren't needed: every new flag counts as a cost, even one that is justified.
