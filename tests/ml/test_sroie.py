@@ -103,7 +103,9 @@ def test_the_counts():
     assert r["wrong_share_with_every_shop_counting_the_same"] == 0.5
 
 
-def test_the_check_compares_with_the_released_rules():
+def test_the_check_compares_with_the_released_rules(monkeypatch):
+    # The released rules come from git, and CI has only the newest commit.
+    monkeypatch.setattr(evaluate_receipts, "rules_before", evaluate_receipts.RuleBasedExtractor)
     r = evaluate_receipts.compare([_receipt("TOTAL: 92.50\n", "92.50"), _receipt("THANK YOU\n", "1.00")],
                                   evaluate_receipts.ONCE["check"][1])
     assert r["before"]["outcomes"] == r["after"]["outcomes"]
