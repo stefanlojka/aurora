@@ -55,11 +55,11 @@ def review_field(
     principal: Principal = Depends(current_principal),
     session: Session = Depends(get_db),
 ) -> FieldOut:
-    field = review.review_field(
+    field, document_type = review.review_field(
         session, principal, document_id, field_id, action=body.action, value=body.value,
         comment=body.comment,
     )
-    return FieldOut.model_validate(field)
+    return FieldOut.of(field, document_type)
 
 
 @router.post("/documents/{document_id}/review/classification", response_model=DocumentOut)

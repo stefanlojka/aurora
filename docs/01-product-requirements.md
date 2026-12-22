@@ -111,7 +111,7 @@ processing failures and low-confidence predictions explicitly.
 
 As of 2026-12-14. The sections above are the original requirements; this one says how the system relates to them. All "must have" requirements are built. Of the stretch goals, two are partly built and four are not. Open points are on the [to-do list](todo.md).
 
-- **Document types (§2).** Five are recognised: invoice, contract, application, medical certificate and correspondence. **"Supporting documentation" isn't a type of its own.** Each type has a fixed list of 4 to 7 fields (`backend/app/workflows/schemas.py`).
+- **Document types (§2).** Five are recognised: invoice, contract, application, medical certificate and correspondence. A sixth, receipt, isn't recognised yet, but a reviewer can choose it ([plan](architecture/receipts.md)). **"Supporting documentation" isn't a type of its own.** Each type has a fixed list of 4 to 7 fields (`backend/app/workflows/schemas.py`).
 - **Uploads (§3).** PDF, PNG, JPEG and TIFF, by default up to 15 MB and 30 PDF pages. The content is checked, not the file name.
 - **Every document needs a person's approval (§3, step 7).** Uncertain or invalid results are flagged. The document can't be approved until each flag has a decision and every value passes its checks. The others can be approved in one step. Approval without a person exists as a setting (`AURORA_AUTO_APPROVE_STRAIGHT_THROUGH`) and is off by default ([ADR 0007](adr/0007-human-review-and-confidence-routing.md)).
 - **Corrections as training data (§3, step 10).** They can be exported into a new dataset version by command. Nothing retrains by itself ([03](03-ai-ml.md#implementation-notes)).

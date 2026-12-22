@@ -132,7 +132,7 @@ What a reason means for your copy, for example whether you must delete it too, i
   "external_filename": "invoice-invalid-iban.pdf",
   "access_group": "finance",
   "document_type": "invoice",
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "fields": {
     "invoice_number": "INV352486", "invoice_date": "2024-12-01", "due_date": "2024-12-31",
     "vendor_name": "Rosendal Bygg AB", "total_amount": "359760.79", "currency": "SEK",
@@ -142,10 +142,12 @@ What a reason means for your copy, for example whether you must delete it too, i
   "approval_mode": "human",
   "provenance": {
     "model_name": "document-classifier", "model_version": "1.1.0",
-    "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb", "ruleset_version": "2026.3",
+    "dataset_version": "synthetic-1.1.0-s42-ac3c4a39eb", "ruleset_version": "2026.4",
     "type_corrected": false, "run_id": "3cc74765-cb37-4297-9b6e-e046c0343ebe"
   }
 }
 ```
 
-Values are normalized: dates in ISO-8601, amounts as decimal strings, IBANs without spaces. `fields` holds the *final* values, after reviewer corrections. `approval_mode` is `human`, or `auto` when straight-through auto-approval is enabled. Compatibility: fields are added within a schema version; removing or renaming a field bumps `schema_version` and the path version.
+Values are normalized: dates in ISO-8601, amounts as decimal strings, IBANs without spaces. `fields` holds the *final* values, after reviewer corrections. `approval_mode` is `human`, or `auto` when straight-through auto-approval is enabled. Compatibility: fields are added within a schema version. A new document type raises the number after the point in `schema_version`. Removing or renaming a field raises the number before it and the path version.
+
+**Expect document types you don't know,** and set such results aside instead of failing. Version 1.1 (2026-12-22) added `receipt`, with `vendor_name`, `receipt_date`, `total_amount` and `currency`. A receipt's `currency` is `null` when the receipt prints none.

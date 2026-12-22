@@ -238,6 +238,24 @@ def test_reclassification_realigns_fields(client, auth, invoice_in_review):
     assert bad.status_code == 422
 
 
+def test_an_invoice_can_become_a_receipt(client, auth, invoice_in_review, session):
+    r = client.post(f"/api/v1/documents/{invoice_in_review}/review/classification", headers=auth("finance"),
+                    json={"document_type": "receipt"})
+    assert r.status_code == 200, r.text
+    after = _results(client, auth, invoice_in_review)
+    assert {f["name"] for f in after["fields"]} == {"vendor_name", "receipt_date", "total_amount", "currency"}
+    currency, total = _field(after, "currency"), _field(after, "total_amount")
+    assert currency["required"] is False  # an invoice's is required
+    assert _review(client, auth, invoice_in_review, currency["id"], action="reject").status_code == 200
+    _resolve_flags(client, auth, invoice_in_review, corrections={"receipt_date": "2025-01-05"})
+    r = client.post(f"/api/v1/documents/{invoice_in_review}/review/approve", headers=auth("finance"), json={})
+    assert r.status_code == 200, r.text
+    approved = session.scalar(select(ApprovedResult))
+    assert (approved.document_type, approved.schema_version) == ("receipt", "1.1")
+    assert approved.fields["currency"] is None and approved.fields["receipt_date"] == "2025-01-05"
+    assert str(approved.amount_total) == approved.fields["total_amount"] == total["value"]
+
+
 def test_optimistic_concurrency_rejects_stale_review_signoff(client, auth, invoice_in_review):
     before = _results(client, auth, invoice_in_review)
     stale_updated = before["document"]["updated_at"]

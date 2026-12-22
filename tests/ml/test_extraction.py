@@ -3,6 +3,7 @@ import time
 
 import pytest
 
+from app.workflows.schemas import DOCUMENT_TYPES
 from ml.datasets.synthetic import LABELS, Values, generate_corpus
 from ml.extraction import missed, parsers
 from ml.extraction.extractor import (
@@ -17,6 +18,13 @@ from ml.extraction.extractor import (
     payment_days,
 )
 from ml.extraction.opening import OPENING
+
+
+def test_the_extractor_covers_every_field_of_the_types_the_model_predicts():
+    # A receipt's type is only set by a reviewer so far (docs/architecture/receipts.md).
+    assert set(FIELDS) == set(LABELS) == set(DOCUMENT_TYPES) - {"receipt"}
+    for name, defs in FIELDS.items():
+        assert {d.name for d in defs} == {s.name for s in DOCUMENT_TYPES[name]}
 
 
 @pytest.mark.parametrize(("raw", "iso"), [

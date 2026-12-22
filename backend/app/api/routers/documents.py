@@ -146,12 +146,13 @@ def get_results(
     session: Session = Depends(get_db),
 ) -> ResultsOut:
     r = queries.results(session, principal, document_id)
+    document_type = r["document"].document_type or (r["prediction"].label if r["prediction"] else "")
     return ResultsOut.model_validate(
         {
             "document": r["document"],
             "run": r["run"],
             "prediction": r["prediction"],
-            "fields": [FieldOut.model_validate(f) for f in r["fields"]],
+            "fields": [FieldOut.of(f, document_type) for f in r["fields"]],
             "validation": r["validation"],
             "approved": r.get("approved"),
         },

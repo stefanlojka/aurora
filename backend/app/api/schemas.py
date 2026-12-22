@@ -8,6 +8,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.workflows.schemas import is_required
+
 # The largest numbers PostgreSQL's types hold. Beyond them a query fails.
 MAX_INTEGER = 2**31 - 1
 MAX_OFFSET = 2**63 - 1
@@ -217,6 +219,11 @@ class FieldOut(ORM):
     final_value: str | None
     reviewed_by: uuid.UUID | None
     reviewed_at: datetime | None
+
+    @classmethod
+    def of(cls, field: object, document_type: str) -> FieldOut:
+        out = cls.model_validate(field)
+        return out.model_copy(update={"required": is_required(document_type, out.name, out.required)})
 
 
 class ValidationOut(ORM):

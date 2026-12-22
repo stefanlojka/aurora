@@ -209,6 +209,7 @@ export class DemoServer {
         const { results } = d;
         const version = results.fields[0]?.extractor_version ?? "manual";
         const kept = results.fields.filter((f) => specs.some((s) => s.name === f.name));
+        for (const f of kept) f.required = specs.find((s) => s.name === f.name)!.required;
         const added = specs.filter((s) => !kept.some((f) => f.name === s.name)).map((s): Field => ({
             id: crypto.randomUUID(), name: s.name, data_type: s.data_type, required: s.required, raw_value: null, value: null, confidence: null,
             threshold: null, page_number: null, span_start: null, span_end: null, bboxes: null, extractor_version: version, status: "pending",

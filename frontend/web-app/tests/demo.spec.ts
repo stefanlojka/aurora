@@ -71,6 +71,25 @@ test("a visitor corrects the IBAN, approves, and sees what another system receiv
     await expect(demo.getByTestId("approved-results")).toContainText('"iban": "SE4550000000058398257466"');
 });
 
+test("a visitor makes an invoice a receipt, which needs a date but no currency", async ({ demo }) => {
+    await demo.getByRole("button", { name: "Open the review queue" }).click();
+    await demo.getByRole("link", { name: "invoice-digital.pdf" }).click();
+    await expect(demo.getByRole("button", { name: "reject currency" })).toBeDisabled(); // an invoice needs one
+    await demo.getByRole("combobox", { name: "Document type" }).click();
+    await demo.getByRole("option", { name: "Receipt" }).click();
+    await expect(demo.getByTestId("field-iban")).toHaveCount(0);
+
+    await demo.getByRole("button", { name: "reject currency" }).click();
+    const date = demo.getByTestId("field-receipt_date");
+    await date.getByRole("button", { name: "correct receipt_date" }).click();
+    await date.getByLabel("receipt_date value").fill("2025-01-05");
+    await date.getByRole("button", { name: "Save" }).click();
+    await demo.getByRole("button", { name: "Approve", exact: true }).click();
+    await demo.getByRole("button", { name: "Approved results (1)" }).click();
+    await expect(demo.getByTestId("approved-results")).toContainText('"document_type": "receipt"');
+    await expect(demo.getByTestId("approved-results")).toContainText('"receipt_date": "2025-01-05"');
+});
+
 test("every page of the demo opens, and starting over forgets the decisions", async ({ demo }) => {
     await demo.getByRole("button", { name: "Open the review queue" }).click();
     await demo.getByRole("link", { name: "application-scan.png" }).click();

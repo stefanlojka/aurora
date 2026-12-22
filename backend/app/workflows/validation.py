@@ -16,7 +16,7 @@ from decimal import Decimal, InvalidOperation
 
 from app.workflows.schemas import fields_for
 
-RULESET_VERSION = "2026.3"
+RULESET_VERSION = "2026.4"
 
 ISO_CURRENCIES = {"SEK", "EUR", "USD", "GBP", "NOK", "DKK", "CHF"}
 REFERENCE_RE = re.compile(r"^[A-Z0-9][A-Z0-9/\-]{3,29}$")
@@ -288,6 +288,7 @@ TYPE_RULES: dict[str, list[Rule]] = {
         not_in_future("issue_date", "Issue date"),
     ],
     "correspondence": [not_in_future("letter_date", "Letter date")],
+    "receipt": [not_in_future("receipt_date", "Receipt date")],
 }
 
 

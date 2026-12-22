@@ -54,6 +54,10 @@ class Routing:
         }
 
 
+# Types a person checks whatever the confidence, also with AURORA_AUTO_APPROVE_STRAIGHT_THROUGH
+# (docs/architecture/receipts.md).
+ALWAYS_REVIEWED = {"receipt": "Receipts are always checked by a person"}
+
 # The extractor's hint for a date it read day first although it could be month first.
 DATE_ORDER_UNKNOWN = "date_order_unknown"
 # Its hint for a company without a label such as "Vendor:", which could be the customer.
@@ -263,6 +267,10 @@ def route(
                 ),
             }
         )
+
+    if classification.label in ALWAYS_REVIEWED:
+        routing.document_reasons.append(
+            {"code": "type_always_reviewed", "message": ALWAYS_REVIEWED[classification.label]})
 
     if ocr_checks_skipped:
         routing.document_reasons.append(

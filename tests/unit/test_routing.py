@@ -39,6 +39,13 @@ def test_low_classification_confidence_routes_to_review():
     assert "classification_low_confidence" in codes(r)
 
 
+def test_a_receipt_always_asks_for_a_person():
+    values = {"vendor_name": "Ekeby Livs AB", "receipt_date": "2026-01-01", "total_amount": "89.50"}
+    read = [FieldOutput(name=n, value=v, confidence=1.0) for n, v in values.items()]
+    r = route(classification(1.0, "receipt"), read, [], classification_threshold=0.9, field_threshold=0.9)
+    assert r.review_required and codes(r) == ["type_always_reviewed"]  # the empty currency is optional
+
+
 def test_threshold_boundary_is_inclusive():
     r = route(classification(0.9), fields(0.9), [], classification_threshold=0.9, field_threshold=0.9)
     assert not r.review_required

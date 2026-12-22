@@ -4,7 +4,7 @@ import pytest
 
 from app.core.errors import ValidationFailed
 from app.workflows.review import normalize_input
-from app.workflows.schemas import field_spec
+from app.workflows.schemas import DOCUMENT_TYPES, field_spec
 from app.workflows.validation import blocking_errors, iban_is_valid, validate
 
 TODAY = date(2026, 6, 1)
@@ -69,6 +69,20 @@ def test_future_date_is_only_a_warning():
     outcomes = validate("invoice", valid_invoice(invoice_date="2026-12-01", due_date="2026-12-31"), TODAY)
     assert blocking_errors(outcomes) == []
     assert any(not o.passed and o.severity == "warning" for o in outcomes)
+
+
+def test_a_receipt_needs_shop_date_and_total_but_no_currency():
+    receipt = {"vendor_name": "Ekeby Livs AB", "receipt_date": "2026-03-01", "total_amount": "89.50"}
+    assert blocking_errors(validate("receipt", receipt, TODAY)) == []
+    assert {e.field_name for e in blocking_errors(validate("receipt", {}, TODAY))} == set(receipt)
+    later = validate("receipt", {**receipt, "receipt_date": "2026-12-01"}, TODAY)
+    assert not outcome(later, "date_not_in_future", "receipt_date").passed
+
+
+def test_every_type_has_at_most_one_amount():
+    """Approval stores it as the document's amount."""
+    for name, specs in DOCUMENT_TYPES.items():
+        assert sum(s.data_type == "money" for s in specs) <= 1, name
 
 
 def test_incapacity_period_must_be_ordered():

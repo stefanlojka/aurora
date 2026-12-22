@@ -1,15 +1,16 @@
 """Business schema of the structured data AURORA produces per document type.
 
 This is the *contract* exposed to downstream systems (versioned), independent of
-how the ML extractor produces values. A consistency test checks that the ML
-extractor covers every field defined here.
+how the ML extractor produces values. tests/ml/test_extraction.py checks that the
+ML extractor covers every field of the types the model predicts.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-SCHEMA_VERSION = "1.0"
+# 1.1 (2026-12-22): the type "receipt". Which changes raise it: docs/api/README.md, "A result".
+SCHEMA_VERSION = "1.1"
 
 
 @dataclass(frozen=True)
@@ -57,7 +58,22 @@ DOCUMENT_TYPES: dict[str, list[FieldSpec]] = {
         FieldSpec("sender", "text", True, "Sender"),
         FieldSpec("subject", "text", False, "Subject"),
     ],
+    # The model doesn't predict it yet: only a reviewer sets it (docs/architecture/receipts.md).
+    "receipt": [
+        FieldSpec("vendor_name", "text", True, "Shop"),
+        FieldSpec("receipt_date", "date", True, "Receipt date"),
+        FieldSpec("total_amount", "money", True, "Total paid"),
+        FieldSpec("currency", "currency", False, "Currency"),  # many receipts print none
+    ],
 }
+
+
+def is_required(document_type: str, name: str, stored: bool) -> bool:
+    """Whether the document's type requires the field. A field's row (`stored`) keeps what the type
+    it was read as required, and two types can share a field: an invoice needs a currency, a receipt
+    doesn't."""
+    spec = field_spec(document_type, name)
+    return spec.required if spec else stored
 
 
 def fields_for(document_type: str) -> list[FieldSpec]:

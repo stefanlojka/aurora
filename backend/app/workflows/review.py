@@ -43,7 +43,7 @@ from app.workflows.models import (
     ReviewDecision,
     ValidationResult,
 )
-from app.workflows.schemas import DOCUMENT_TYPES, SCHEMA_VERSION, field_spec, fields_for
+from app.workflows.schemas import DOCUMENT_TYPES, SCHEMA_VERSION, field_spec, fields_for, is_required
 
 FIELD_ACTIONS = {"confirm", "correct", "reject"}
 
@@ -152,7 +152,8 @@ def review_field(
     action: str,
     value: str | None = None,
     comment: str | None = None,
-) -> ExtractedField:
+) -> tuple[ExtractedField, str]:
+    """The field after the decision, and the document's type."""
     if action not in FIELD_ACTIONS:
         raise ValidationFailed(f"Unknown action {action}")
     document = access.get_document_for(
@@ -163,6 +164,7 @@ def review_field(
     field = session.get(ExtractedField, field_id)
     if field is None or field.run_id != run.id:
         raise NotFound("Field not found")
+    document_type = _effective_type(session, document, run)
     before = _field_state(field)
     if action == "confirm":
         if not field.value:
@@ -176,7 +178,7 @@ def review_field(
         field.final_value = normalized
         field.status = "corrected" if normalized != field.value else "confirmed"
     else:
-        if field.required:
+        if is_required(document_type, field.name, field.required):
             raise ValidationFailed("Required fields cannot be rejected; enter a correction")
         field.final_value = None
         field.status = "rejected"
@@ -195,7 +197,7 @@ def review_field(
         comment,
     )
     session.commit()
-    return field
+    return field, document_type
 
 
 def _check_expected_version(
@@ -371,8 +373,7 @@ def approve_internal(
         select(ClassificationPrediction).where(ClassificationPrediction.run_id == run.id)
     )
     _retire_approved_results(session, document)
-    amount_field = "total_amount" if doc_type == "invoice" else "contract_value"
-    amount = final.get(amount_field)
+    amount = next((final.get(s.name) for s in fields_for(doc_type) if s.data_type == "money"), None)
     # Takes a lock that every approval and withdrawal needs: only quick database work follows.
     published = publishing.record_approval(session, document.id)
     result = ApprovedResult(

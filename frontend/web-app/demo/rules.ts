@@ -135,6 +135,8 @@ export function validate(type: string, specs: FieldSpec[], values: Values, today
         notInFuture("issue_date", "Issue date");
     } else if (type === "correspondence") {
         notInFuture("letter_date", "Letter date");
+    } else if (type === "receipt") {
+        notInFuture("receipt_date", "Receipt date");
     }
     return out;
 }
