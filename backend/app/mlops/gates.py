@@ -16,6 +16,13 @@ import json
 from pathlib import Path
 
 SYNTHETIC = "synthetic"
+# The gates file's lists of sources, each with the gates that a model trained on one of them needs.
+BY_SOURCE = (
+    ("sender_sources", "sender_gates"),
+    ("swedish_probe_sources", "swedish_probe_gates"),
+    ("swedish_probe_2_sources", "swedish_probe_2_gates"),
+    ("swedish_layout_sources", "swedish_layout_gates"),
+)
 
 
 def load_spec(path: Path) -> tuple[dict, str]:
@@ -41,20 +48,21 @@ def required_gates(spec: dict, sources: list[str], recorded: set[str]) -> list[d
     applies them (`ml/training/train_classifier.py`), plus any other gate of the file that
     the package recorded (e.g. the left-out-layout gate of a synthetic-only model)."""
     gates = list(spec["gates"])
-    optional = (list(spec.get("layout_gates", [])) + list(spec.get("family_gates", []))
-                + list(spec.get("sender_gates", [])) + list(spec.get("swedish_probe_gates", [])))
+    optional = [g for key in ("layout_gates", "family_gates", *(k for _, k in BY_SOURCE))
+                for g in spec.get(key, [])]
     if sources:
-        gates += [{**g, "name": f"{s}_{g['name']}"} for s in sources for g in spec["source_gates"]]
+        gates += [{**g, "name": f"{s}_{g['name']}"}
+                  for s in sources if s not in spec.get("sources_without_test", [])
+                  for g in spec["source_gates"]]
         gates += [{**g, "name": f"{s}_{g['name']}"}
                   for s in spec["external_test_sources"] if s not in sources
                   for g in spec["unseen_source_gates"]]
         gates += list(spec["layout_gates"])
         if set(sources) & set(spec["form_sources"]):
             gates += list(spec["family_gates"])
-        if set(sources) & set(spec.get("sender_sources", [])):
-            gates += list(spec["sender_gates"])
-        if set(sources) & set(spec.get("swedish_probe_sources", [])):
-            gates += list(spec["swedish_probe_gates"])
+        for named, key in BY_SOURCE:
+            if set(sources) & set(spec.get(named, [])):
+                gates += list(spec[key])
     names = {g["name"] for g in gates}
     gates += [g for g in optional if g["name"] in recorded and g["name"] not in names]
     return gates

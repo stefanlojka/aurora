@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from ml.classification.vocabulary import names_in_vocabulary  # noqa: E402
 from ml.datasets.build import build  # noqa: E402
-from ml.datasets.combined import SYNTHETIC, _load_training_split  # noqa: E402
+from ml.datasets.combined import GENERATED, SWEDISH, SYNTHETIC, _load_training_split  # noqa: E402
 from ml.datasets.sources import SOURCES  # noqa: E402
 from ml.releases import PACKAGE_FILES  # noqa: E402
 
@@ -92,7 +92,7 @@ def check_names(package: Path, meta: dict, data_dir: Path) -> dict[str, int]:
 
     model = joblib.load(package / "model.joblib")
     vocab = model.word_vocabulary()
-    texts = [d.text for name in meta["training_sources"] if name != SYNTHETIC
+    texts = [d.text for name in meta["training_sources"] if name not in GENERATED
              for d in _load_training_split(name, data_dir)[0]]
     # The generator's fictional names: the synthetic training text, rebuilt as it was.
     manifest = meta["dataset_manifest"]
@@ -101,7 +101,10 @@ def check_names(package: Path, meta: dict, data_dir: Path) -> dict[str, int]:
                       n_test=manifest["splits"]["test"]["n"], template_set=manifest["template_set"])
     if synthetic.version != manifest.get("synthetic_version", manifest["version"]):
         raise ValueError(f"the synthetic dataset rebuilt as {synthetic.version} isn't the model's")
-    return names_in_vocabulary(vocab, texts, [d.text for d in synthetic.train])
+    generated = [d.text for d in synthetic.train]
+    if SWEDISH in meta["training_sources"]:
+        generated += [d.text for d in _load_training_split(SWEDISH, data_dir)[0]]
+    return names_in_vocabulary(vocab, texts, generated)
 
 
 def main(argv: list[str] | None = None) -> int:

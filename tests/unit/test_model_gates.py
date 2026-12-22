@@ -16,7 +16,8 @@ LETTERS = f"{SYNTHETIC}+letters-0123456789"
 def recorded(names, passed=True, **actuals) -> dict:
     """Recorded results that meet every gate, as training writes them, with `actuals` changed."""
     every = [*SPEC["gates"], *SPEC["layout_gates"], *SPEC["family_gates"],
-             *SPEC["sender_gates"], *SPEC["swedish_probe_gates"]] + [
+             *SPEC["sender_gates"], *SPEC["swedish_probe_gates"],
+             *SPEC["swedish_probe_2_gates"], *SPEC["swedish_layout_gates"]] + [
         {**g, "name": f"{s}_{g['name']}"} for s in SPEC["external_test_sources"]
         for g in (*SPEC["source_gates"], *SPEC["unseen_source_gates"])]
     spec = {g["name"]: g for g in every}
@@ -103,6 +104,7 @@ def test_a_model_trained_on_the_letters_also_needs_the_sender_gate_and_the_swedi
     names += [f"{s}_test_auto_accepted_wrong" for s in SPEC["external_test_sources"]
               if s != "letters"]
     senders = "left_out_senders_auto_accepted_wrong"
+    names.append("swedish_probe_2_auto_accepted_wrong")
     assert gates.recheck(recorded([*names, "swedish_probe_auto_accepted_wrong"]), LETTERS, SPEC,
                          DIGEST)["failed"] == [senders]
     names.append(senders)
@@ -112,6 +114,19 @@ def test_a_model_trained_on_the_letters_also_needs_the_sender_gate_and_the_swedi
     status = gates.recheck(recorded([*names, probe], swedish_probe_auto_accepted_wrong=1),
                            LETTERS, SPEC, DIGEST)
     assert status["failed"] == [probe]
+
+
+def test_generated_swedish_documents_need_their_own_gates_and_no_source_gates():
+    version = f"{SYNTHETIC}+letters+swedish-synthetic-0123456789"
+    assert gates.training_sources(version) == ["letters", "swedish-synthetic"]
+    names = {g["name"] for g in gates.required_gates(SPEC, gates.training_sources(version), set())}
+    assert {"left_out_swedish_layouts_auto_accepted_wrong", "swedish_probe_2_auto_accepted_wrong",
+            "swedish_probe_auto_accepted_wrong", "left_out_senders_auto_accepted_wrong",
+            "letters_test_accuracy"} <= names
+    assert not any(n.startswith("swedish-synthetic_") for n in names)
+    # A source the file doesn't know still needs source gates, and fails them unmeasured.
+    unknown = {g["name"] for g in gates.required_gates(SPEC, ["elsewhere"], set())}
+    assert "elsewhere_test_accuracy" in unknown
 
 
 def test_a_model_not_trained_on_the_letters_doesnt_need_the_letters_gates():

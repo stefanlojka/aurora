@@ -7,7 +7,7 @@ import numpy as np
 
 from ml.classification.baseline import WORD_NGRAMS, TextClassifier
 from ml.classification.vocabulary import approved_names, excluded_terms
-from ml.datasets.combined import APPROVED, SYNTHETIC, source_of
+from ml.datasets.combined import APPROVED, GENERATED, SYNTHETIC, source_of
 from ml.evaluation import metrics as M
 
 CLASSIFICATION_TARGET_ACCURACY = 0.99
@@ -26,9 +26,9 @@ def fit(train: list, validation: list, seed: int = 13, calibrate_on: str = "vali
     calibrated on `validation` or on its synthetic documents, by `method`
     (`baseline.CALIBRATION_METHODS`). Name-like terms of third-party and approved documents are
     kept out of the vocabulary (ADR 0011)."""
-    synthetic = [d.text for d in train if source_of(d) == SYNTHETIC]
+    synthetic = [d.text for d in train if source_of(d) in GENERATED]
     approved = [d for d in train if source_of(d) == APPROVED]
-    third_party = [d.text for d in train if source_of(d) not in (SYNTHETIC, APPROVED)]
+    third_party = [d.text for d in train if source_of(d) not in (*GENERATED, APPROVED)]
     exclude = excluded_terms(third_party, synthetic, WORD_NGRAMS) if third_party else None
     if approved:
         # On their own: a word that other sources write in lower case can be a name here.

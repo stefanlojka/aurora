@@ -43,7 +43,7 @@ SEED = 20261220
 PER_LAYOUT = 25
 GATE = "swedish_probe_auto_accepted_wrong"
 # The training sources whose models must pass the probe's gate (the gates file repeats them).
-APPLIES_TO = ("letters",)
+APPLIES_TO = ("letters", "swedish-synthetic")
 PROBE_SHA256 = "87bbd7b49924c1e6bfd4f5ad40c0ac709eb64d129c38d06ecc2cde3f3bd8eb16"
 
 MONTHS_SV = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti",

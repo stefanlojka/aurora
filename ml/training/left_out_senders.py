@@ -30,7 +30,13 @@ import numpy as np
 
 from ml.classification.baseline import CALIBRATION_METHODS
 from ml.datasets.build import Dataset, build
-from ml.datasets.combined import EXTERNAL_SOURCES, LETTERS, combine, source_of
+from ml.datasets.combined import (
+    LETTERS,
+    TRAINING_SOURCES,
+    _load_training_split,
+    combine,
+    source_of,
+)
 from ml.datasets.synthetic import TEMPLATE_SETS
 from ml.training.fitting import CALIBRATIONS, fit, select_classification_threshold
 
@@ -51,9 +57,10 @@ def folds(dataset: Dataset) -> list[list[str]]:
 
 
 def run(dataset: Dataset, seed: int = 13, calibrate_on: str = "validation",
-        method: str = "sigmoid") -> list[dict]:
+        method: str = "sigmoid", letters: list | None = None) -> list[dict]:
     """One model per fold, trained without its senders: its predictions on their letters at the
-    threshold selected on its validation split."""
+    threshold selected on its validation split. `letters`: every training letter, when the dataset
+    holds only some of each sender's; the left-out senders' letters are taken from them."""
     runs = []
     for fold in folds(dataset):
         left = set(fold)
@@ -61,7 +68,7 @@ def run(dataset: Dataset, seed: int = 13, calibrate_on: str = "validation",
         def kept(d, left=left):
             return source_of(d) not in APPLIES_TO or d.group not in left
 
-        left_out = [d for d in dataset.train + dataset.validation if not kept(d)]
+        left_out = [d for d in letters or dataset.train + dataset.validation if not kept(d)]
         validation = [d for d in dataset.validation if kept(d)]
         clf, _, _ = fit([d for d in dataset.train if kept(d)], validation, seed, calibrate_on,
                         method)
@@ -92,27 +99,29 @@ def summarize(runs: list[dict]) -> dict:
 
 
 def evaluate(dataset: Dataset, seed: int = 13, calibrate_on: str = "validation",
-             method: str = "sigmoid") -> dict:
-    return {**summarize(run(dataset, seed, calibrate_on, method)),
+             method: str = "sigmoid", letters: list | None = None) -> dict:
+    return {**summarize(run(dataset, seed, calibrate_on, method, letters)),
             "calibrated_on": calibrate_on, "calibration_method": method}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--external", default=LETTERS,
-                        help=f"comma-separated, with {LETTERS}: {EXTERNAL_SOURCES}")
+                        help=f"comma-separated, with {LETTERS}: {TRAINING_SOURCES}")
     parser.add_argument("--seed", type=int, default=42, help="dataset seed")
     parser.add_argument("--template-set", choices=list(TEMPLATE_SETS), default="v2")
     parser.add_argument("--data-dir", type=Path, default=Path("data/external"))
     parser.add_argument("--calibrate-on", choices=CALIBRATIONS, default="validation")
     parser.add_argument("--calibration", choices=CALIBRATION_METHODS, default="sigmoid")
+    parser.add_argument("--letters-per-sender", type=int, default=None)
     args = parser.parse_args(argv)
     external = tuple(s for s in args.external.split(",") if s)
     if not set(external) & set(APPLIES_TO):
         parser.error(f"--external has no letters: {', '.join(APPLIES_TO)}")
     dataset = combine(build(seed=args.seed, template_set=args.template_set), external,
-                      args.data_dir, args.seed)
-    result = evaluate(dataset, calibrate_on=args.calibrate_on, method=args.calibration)
+                      args.data_dir, args.seed, args.letters_per_sender)
+    result = evaluate(dataset, calibrate_on=args.calibrate_on, method=args.calibration,
+                      letters=_load_training_split(LETTERS, args.data_dir)[0])
     print(json.dumps(result, indent=2))
     print(f"{GATE}: {result['auto_accepted_wrong']} "
           f"({'passes' if result['auto_accepted_wrong'] <= 0 else 'fails'})")

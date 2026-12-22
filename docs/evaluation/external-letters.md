@@ -1,6 +1,6 @@
 # Plan: real letters from authorities (publishable)
 
-**Status: planned (2026-12-19); the letters were chosen, split and fetched the same day ([below](#fetched-2026-12-19)). Phase 1 step 1 (type and sender) was built on 2026-12-20 with its design fixed [below](#step-1-type-sender-and-pages-fixed-2026-12-20) before any letter was read, and measured once the same day: 13.5% recognised, none auto-accepted, no sender found ([result](#step-1-result-measured-once-on-2026-12-20)). Step 2 (hand-labelled date, reference number and subject) was measured once the same day ([result](#step-2-result-measured-once-on-2026-12-20)). Phase 2 is [planned](#phase-2-swedish-rules-and-training-planned-2026-12-20-not-started); its step 1, Swedish letter rules, failed its check on 2026-12-20 and wasn't shipped ([result](#check-2026-12-20-fails)); a second attempt without subject rules passed a check on 50 other letters the same day ([result](#second-check-2026-12-20-passes)), and model 1.1.19 with it was measured once on the 349 test letters ([result](#test-2026-12-20-model-1119)). On the product owner's decision it is the release model since 2026-12-20; the project's deployment was upgraded to it the same day. Step 2, the Swedish shortcut probe, was built the same day ([below](#built-2026-12-20)). Step 3, model 1.6.0 trained on the training letters, was measured once on 2026-12-22 and **fails**: it auto-accepts all 200 Swedish probe documents as letters ([result](#result-2026-12-22-fails)). It isn't released. A next attempt with Swedish training documents of the other types is [planned](#phase-3-swedish-training-documents-of-every-type-planned-2026-12-22-not-started) and not started.** The plan was written before any letter was fetched, so the sources, the splits and the measures were fixed first. Asked for by the product owner on 2026-12-19: data that may also be used for a model that is published.
+**Status: planned (2026-12-19); the letters were chosen, split and fetched the same day ([below](#fetched-2026-12-19)). Phase 1 step 1 (type and sender) was built on 2026-12-20 with its design fixed [below](#step-1-type-sender-and-pages-fixed-2026-12-20) before any letter was read, and measured once the same day: 13.5% recognised, none auto-accepted, no sender found ([result](#step-1-result-measured-once-on-2026-12-20)). Step 2 (hand-labelled date, reference number and subject) was measured once the same day ([result](#step-2-result-measured-once-on-2026-12-20)). Phase 2 is [planned](#phase-2-swedish-rules-and-training-planned-2026-12-20-not-started); its step 1, Swedish letter rules, failed its check on 2026-12-20 and wasn't shipped ([result](#check-2026-12-20-fails)); a second attempt without subject rules passed a check on 50 other letters the same day ([result](#second-check-2026-12-20-passes)), and model 1.1.19 with it was measured once on the 349 test letters ([result](#test-2026-12-20-model-1119)). On the product owner's decision it is the release model since 2026-12-20; the project's deployment was upgraded to it the same day. Step 2, the Swedish shortcut probe, was built the same day ([below](#built-2026-12-20)). Step 3, model 1.6.0 trained on the training letters, was measured once on 2026-12-22 and **fails**: it auto-accepts all 200 Swedish probe documents as letters ([result](#result-2026-12-22-fails)). It isn't released. Phase 3 added Swedish training documents of every type the same day; none of its three candidates passed the checks on training data, so no further model was measured ([result](#result-2026-12-22-no-candidate-passes)).** The plan was written before any letter was fetched, so the sources, the splits and the measures were fixed first. Asked for by the product owner on 2026-12-19: data that may also be used for a model that is published.
 
 ## Why
 
@@ -324,7 +324,7 @@ Measured once by the training run (`make train-letters`), with attempt 2's confi
 - Step 3: OCR of the training letters, the letters as a training source in `ml/datasets/combined.py`, the gates, the Swedish name check, the training run and its report. About a day; the left-out-layout gate alone trains one model per layout.
 - In all about three days, in the order 1, 2, 3, with a stop after any failed gate.
 
-## Phase 3: Swedish training documents of every type (planned 2026-12-22, not started)
+## Phase 3: Swedish training documents of every type (planned 2026-12-22: no candidate passes)
 
 Written after 1.6.0's result and because of it. Approved by the product owner on 2026-12-22, before any of it was built. It has seen that 1.6.0 calls every probe document a letter, and by layout which ones; it hasn't changed the probe.
 
@@ -352,6 +352,10 @@ The first probe is known now. Whoever writes the training documents knows its la
 - **Letters are included** because of the opposite shortcut: a model that sees Swedish companies only in invoices and contracts can learn that a company's Swedish text isn't a letter.
 - **Gate:** none auto-accepted as a wrong type. Pinned by SHA-256, never trained on, not changed after the final run. The first probe stays a gate, unchanged.
 
+#### Built (2026-12-22)
+
+`ml/datasets/swedish_probe_2.py`, pinned before any Swedish training document was written. Its gate is `swedish_probe_2_gates` in the gates file. Training measures it, the report shows it, and the registry requires it of any model trained on Swedish text. No model has been measured on it.
+
 ### Step 2: Swedish synthetic training documents
 
 - **A source of its own** (`ml/datasets/swedish_synthetic.py`), not a new template set. The synthetic dataset, its test split and 1.1.19 stay exactly as they are. It has no test split, so the gates file names it as a source without one, and the registry requires the two probes and the layout gate below of a model trained on it.
@@ -364,6 +368,12 @@ The first probe is known now. Whoever writes the training documents knows its la
   - correspondence: a complaint, an answer to a complaint, a notice of a meeting, a covering letter, a request for more information.
 - **Validation:** one layout per type is only in validation, so that the threshold is selected on Swedish layouts the model hasn't seen.
 - **Kept apart from the probes:** a test refuses any run of 6 words that a training layout shares with either probe, and any shared list of values other than names and places.
+
+#### Built (2026-12-22)
+
+`ml/datasets/swedish_synthetic.py`, with tests in `tests/ml/test_swedish_training.py`. No run of 6 words is shared with either probe, and the only values shared from a list are *ja* and *nej*. The documents are 330 to 1,400 characters long (median per layout), so most are shorter than the authorities' letters.
+
+The layouts that are only in validation, drawn with the seed: the tradesman's invoice, the lease of commercial premises, the application for leave, the certificate for a child's diet and the covering letter. The left-out Swedish layout gate is `ml/training/left_out_swedish.py`.
 
 ### Step 3: choose the number of letters, on training data only
 
@@ -378,7 +388,42 @@ Also reported, without a limit: all Swedish documents of one type left out in tu
 
 If no candidate passes, that is the result, and no test data is read.
 
+#### Result (2026-12-22): no candidate passes
+
+Measured on training data only. By the rule above this is the result: 1.7.0 isn't trained, step 4 isn't run, and neither probe nor any test split was read. 1.1.19 stays the release model. The second probe is still unmeasured, so a later attempt can use it, and the 349 test letters stay at three uses.
+
+| Check | Required | All 1,091 letters | 2 per sender (453) | 1 per sender (230) |
+|---|---|---|---|---|
+| Left-out senders, wrong type auto-accepted | 0 | **1** | **1** | **1** |
+| Left-out English layouts, wrong type auto-accepted (of 2,400) | 0 | **854** | **756** | **604** |
+| Left-out Swedish layouts, wrong type auto-accepted (of 1,000) | 0 | **166** | **175** | **191** |
+| English documents called letters (of 1,861) | ≤ 649 | 0 | 1 | 7 |
+| Persons' names in the vocabulary | 0 | 0 | 0 | 0 |
+| Selected threshold | | 0.541 | 0.521 | 0.491 |
+| *Reported:* a type's Swedish documents all left out, wrong type auto-accepted (of 1,000) | | 623 | 674 | 678 |
+
+- **The lean towards letters is gone.** 1.6.0 called 1,192 of the 1,861 English documents letters, the released setup 649, and these at most 7. The Swedish training documents did that: it holds with all 1,091 letters too.
+- **The model is now sure when it is wrong.** The released setup is wrong about more of the left-out English documents (1,277 of 2,400, against 980 with all letters), but its threshold is 0.97 and it accepts 10 of them, all correct. The candidates accept most of them.
+- **The threshold rule gives less protection than it seemed to.** It takes the lowest threshold at which 99% of the accepted validation documents are correct. Until now validation had almost only layouts the model had trained on, and the threshold came out near 0.97. With 200 Swedish documents in layouts it hasn't seen, 43 are classified wrongly (all letters), and the confidences spread out. The 820 easy documents then outweigh the errors, and 0.541 meets the target.
+- **A stricter threshold wouldn't repair it.** Checked after the result, as a diagnosis, for the candidate with all letters:
+
+  | Threshold | English: accepted | English: wrong | Swedish: accepted | Swedish: wrong |
+  |---|---|---|---|---|
+  | 0.54 | 2,247 | 876 | 841 | 181 |
+  | 0.90 | 613 | 161 | 131 | 40 |
+  | 0.95 | 333 | 22 | 27 | 23 |
+  | 0.971 | 245 | 1 | 0 | 0 |
+
+  At 0.95, 23 of the 27 accepted Swedish documents are wrong, all of them certificates for a child's diet called applications. No threshold accepts Swedish documents of an unseen layout and keeps the wrong ones out.
+- **Which Swedish layouts fail** (all letters): 40 of 40 agreements between two authorities are accepted as letters, 40 of 40 parking permit applications as medical certificates, 40 of 40 diet certificates as applications, 31 applications for leave as contracts or letters, 11 applications for research grants as contracts, and 4 covering letters as contracts or applications. All five invoice layouts are recognised without a wrong answer.
+- **Likely reason, not tested:** 5 layouts per type are few for a classifier that counts words. It learns each layout's words, not what makes a document an application. The generated documents are also easier than real ones, so there is no reason to expect more on real Swedish documents.
+- **What stays useful:** the second probe and the left-out Swedish layout gate. Both apply to any later model trained on Swedish text.
+- **A third attempt needs a new decision by the product owner.** Until then nothing changes: 1.1.19 auto-accepts no type for the authorities' letters, so a person confirms it.
+
 ### Step 4: one measurement (model 1.7.0)
+
+Not run: no candidate passed step 3.
+
 
 - The gates of 1.6.0, unchanged, and the second probe: the synthetic gates, the 349 test letters (their fourth use), CUAD, FATURA and both form sets, and both probes.
 - **If any gate fails, nothing is released,** and there is no third attempt without a new decision by the product owner.

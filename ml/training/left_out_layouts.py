@@ -36,7 +36,7 @@ import numpy as np
 
 from ml.classification.baseline import CALIBRATION_METHODS
 from ml.datasets.build import Dataset, build
-from ml.datasets.combined import EXTERNAL_SOURCES, SYNTHETIC, combine, source_of
+from ml.datasets.combined import SYNTHETIC, TRAINING_SOURCES, combine, source_of
 from ml.datasets.synthetic import TEMPLATE_SETS
 from ml.evaluation import metrics as M
 from ml.training.fitting import (
@@ -137,7 +137,8 @@ def evaluate(dataset: Dataset, seed: int = 13, policy: str = "validation",
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--external", default="", help=f"comma-separated: {EXTERNAL_SOURCES}")
+    parser.add_argument("--external", default="", help=f"comma-separated: {TRAINING_SOURCES}")
+    parser.add_argument("--letters-per-sender", type=int, default=None)
     parser.add_argument("--seed", type=int, default=42, help="dataset seed")
     parser.add_argument("--template-set", choices=list(TEMPLATE_SETS), default="v2")
     parser.add_argument("--data-dir", type=Path, default=Path("data/external"))
@@ -148,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     dataset = build(seed=args.seed, template_set=args.template_set)
     external = tuple(s for s in args.external.split(",") if s)
     if external:
-        dataset = combine(dataset, external, args.data_dir, args.seed)
+        dataset = combine(dataset, external, args.data_dir, args.seed, args.letters_per_sender)
     result = evaluate(dataset, policy=args.threshold_on, calibrate_on=args.calibrate_on,
                       method=args.calibration)
     print(json.dumps(result, indent=2))

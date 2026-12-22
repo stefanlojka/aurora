@@ -77,6 +77,8 @@
       "value": 0
     }
   ],
+  "sources_without_test_description": "Training sources that AURORA generates itself and that have no test split (ml/datasets/combined.py): no source gates. The gates below stand in for them.",
+  "sources_without_test": ["swedish-synthetic"],
   "sender_gates_description": "Also required of a model trained on the letters from Swedish authorities, on training data only (ml/training/left_out_senders.py): the training senders are divided into 5 folds with a fixed seed, each fold is left out of train and validation in turn, and the model trained without it must not auto-accept any of its letters as another type. The test split holds out whole senders, and this asks the same of the training senders before any test letter is read. Planned 2026-12-20 in phase 2 of the letters plan (docs/evaluation/external-letters.md), before any model was trained on the letters.",
   "sender_sources": ["letters"],
   "sender_gates": [
@@ -87,10 +89,28 @@
     }
   ],
   "swedish_probe_description": "Also required of a model trained on the letters from Swedish authorities, on 200 synthetic Swedish invoices, contracts, applications and medical certificates that no model trains on (ml/datasets/swedish_probe.py): the model must not auto-accept any of them as a wrong type. All other training text is English, so a model trained on Swedish letters can learn that Swedish means correspondence, and no external test source is Swedish. Added 2026-12-20 in phase 2 of the letters plan (docs/evaluation/external-letters.md), before any model was trained on the letters.",
-  "swedish_probe_sources": ["letters"],
+  "swedish_probe_sources": ["letters", "swedish-synthetic"],
   "swedish_probe_gates": [
     {
       "name": "swedish_probe_auto_accepted_wrong",
+      "op": "<=",
+      "value": 0
+    }
+  ],
+  "swedish_probe_2_description": "Also required of a model trained on Swedish text, on 250 synthetic Swedish documents of all five types that no model trains on (ml/datasets/swedish_probe_2.py): none auto-accepted as a wrong type. Model 1.6.0 failed the first probe, so whoever writes Swedish training documents afterwards knows that one. This one was written and pinned on 2026-12-22, before any Swedish training document (phase 3 of docs/evaluation/external-letters.md).",
+  "swedish_probe_2_sources": ["letters", "swedish-synthetic"],
+  "swedish_probe_2_gates": [
+    {
+      "name": "swedish_probe_2_auto_accepted_wrong",
+      "op": "<=",
+      "value": 0
+    }
+  ],
+  "swedish_layout_description": "Also required of a model trained on the synthetic Swedish documents, on training data only (ml/training/left_out_swedish.py): each of their layouts is left out of train and validation in turn, and the model trained without it must not auto-accept a wrong type on that layout's documents. Added 2026-12-22 in phase 3 of the letters plan, before any model was trained on them.",
+  "swedish_layout_sources": ["swedish-synthetic"],
+  "swedish_layout_gates": [
+    {
+      "name": "left_out_swedish_layouts_auto_accepted_wrong",
       "op": "<=",
       "value": 0
     }

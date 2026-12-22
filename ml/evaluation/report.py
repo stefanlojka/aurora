@@ -43,7 +43,7 @@ def _external_data(manifest: dict, ev: dict | None = None) -> list[str]:
         return []
     return [
         "",
-        "### Third-party training data (ADR 0011)",
+        "### Added training data (ADR 0011)",
         "",
         "Added to train and validation only, divided by group so that validation measures "
         "groups the model hasn't seen. The test split above is the synthetic one; each "
@@ -214,23 +214,54 @@ def _left_out_senders(meta: dict) -> list[str]:
     ]
 
 
-def _swedish_probe(meta: dict) -> list[str]:
-    result = meta.get("swedish_probe")
+def _left_out_swedish_layouts(meta: dict) -> list[str]:
+    result = meta.get("left_out_swedish_layouts")
+    if not result:
+        return []
+    rows = [[layout, x["label"], x["n"], x["correct"],
+             ", ".join(f"{k}: {v}" for k, v in x["predicted"].items()), x["median_confidence"],
+             x["threshold"], x["auto_accepted"], x["auto_accepted_wrong"]]
+            for layout, x in result["layouts"].items()]
+    return [
+        "",
+        "### Synthetic Swedish layouts left out in turn (training data only)",
+        "",
+        "Each layout of the generated Swedish documents is left out of train and validation, the "
+        "model is trained without it, and the layout's documents are classified at that model's "
+        "threshold. A wrong type must not be auto-accepted (`swedish_layout_gates`).",
+        "",
+        _table(["layout", "type", "n", "correct", "predicted", "median confidence",
+                "threshold", "auto-accepted", "auto-accepted and wrong"], rows),
+    ]
+
+
+def _swedish_probe_2(meta: dict) -> list[str]:
+    return _swedish_probe(
+        meta, "swedish_probe_2", "Second Swedish probe",
+        "250 synthetic Swedish documents of all five types, never trained on and pinned before any "
+        "Swedish training document was written (`ml/datasets/swedish_probe_2.py`). They need not be "
+        "recognised, but a wrong type must not be auto-accepted (`swedish_probe_2_gates`).")
+
+
+def _swedish_probe(
+        meta: dict, key: str = "swedish_probe", title: str = "Swedish shortcut probe",
+        text: str = "200 synthetic Swedish documents of the four types that aren't letters, never "
+                    "trained on (`ml/datasets/swedish_probe.py`). They need not be recognised, but a "
+                    "wrong type must not be auto-accepted (`swedish_probe_gates`).") -> list[str]:
+    result = meta.get(key)
     if not result:
         return []
     if not result.get("measured"):
-        return ["", "### Swedish shortcut probe", "", f"Not measured: {result.get('reason')}"]
+        return ["", f"### {title}", "", f"Not measured: {result.get('reason')}"]
     rows = [[label, x["n"], round(x["accuracy"] * x["n"]),
              ", ".join(f"{k}: {v}" for k, v in x["predicted"].items()), x["auto_accepted"],
              x["auto_accepted_wrong"]]
             for label, x in result["by_type"].items()]
     return [
         "",
-        "### Swedish shortcut probe",
+        f"### {title}",
         "",
-        "200 synthetic Swedish documents of the four types that aren't letters, never trained "
-        "on (`ml/datasets/swedish_probe.py`). They need not be recognised, but a wrong type "
-        "must not be auto-accepted (`swedish_probe_gates`).",
+        text,
         "",
         _table(["type", "n", "correct", "predicted", "auto-accepted", "auto-accepted and wrong"],
                rows),
@@ -282,7 +313,9 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         *_left_out_layouts(meta),
         *_left_out_families(meta),
         *_left_out_senders(meta),
+        *_left_out_swedish_layouts(meta),
         *_swedish_probe(meta),
+        *_swedish_probe_2(meta),
         "",
         "## Classification (test split)",
         "",
