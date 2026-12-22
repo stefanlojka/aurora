@@ -116,7 +116,7 @@ These pages aren't in the main figure, but there are more of them, and productio
 ### What follows
 
 1. The share read is below 80%, so the plan asks for a look at the main cause first. It is handwriting. Tesseract isn't made for it, and [ADR 0004](../adr/0004-ocr-engine.md) names handwriting as a reason to look at the engine again. That is a product decision.
-2. **Scans with a text layer** should be next: read them with AURORA's OCR and choose between the two readings by a rule fixed beforehand. It needs a plan of its own, developed on training documents. The 850 reserve documents can check it once.
+2. **Scans with a text layer** should be next: read them with AURORA's OCR and choose between the two readings by a rule fixed beforehand. The [plan](scans-with-text-layer.md) develops it on training documents and checks it once on part of the 850 reserve documents.
 
 ## What it doesn't show
 
