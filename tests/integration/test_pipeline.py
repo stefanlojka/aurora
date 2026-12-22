@@ -224,7 +224,9 @@ def test_a_value_the_picture_of_a_scan_does_not_show_goes_to_review(
               if any("text stored in the file" in reason["message"] for reason in f.review_reasons or [])}
     assert warned == ({"iban"} if check else set())
     if check:
-        assert any(shown in reason["message"] for reason in fields["iban"].review_reasons)
+        # Another Tesseract version may misread a character of it; the wording has its own test.
+        messages = [reason["message"] for reason in fields["iban"].review_reasons]
+        assert not any(stored in m for m in messages), messages
         assert _status(session, r["document"]["id"]) == "IN_REVIEW"
 
 
