@@ -22,7 +22,7 @@ export function DemoBar() {
             }}>
                 <Typography variant="body2" color="textSecondary" sx={{ flexGrow: 1, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
                     <Box component="b" sx={{ px: 1, py: 0.25, borderRadius: 1, bgcolor: "#fef3c7", color: "#92400e", fontSize: "0.75rem", fontWeight: 600 }}>Demo</Box>
-                    <span>Recorded results of nine made-up documents. What you enter stays in this tab.</span>
+                    <span>Recorded results of ten made-up documents. What you enter stays in this tab.</span>
                 </Typography>
                 <Button size="small" onClick={() => setOpen("results")}>Approved results ({results.items.length})</Button>
                 <Button size="small" onClick={() => setOpen("about")}>About</Button>
@@ -38,6 +38,7 @@ export function DemoBar() {
                         <li>Open <b>invoice-invalid-iban.pdf</b>. Its IBAN fails the checksum, so it can't be approved.</li>
                         <li>Correct the IBAN, for example to <code>SE45 5000 0000 0583 9825 7466</code>, or reject the field. Then approve.</li>
                         <li>See your decisions under <b>History &amp; audit</b>, and what another system would receive under <b>Approved results</b>.</li>
+                        <li>Open <b>receipt-bakery-scan.png</b>, which AURORA takes for an invoice. Change its type to Receipt: the fields are filled in again, some of them with a warning.</li>
                     </Typography>
                     <Box sx={{ mt: 2.5, pt: 2, borderTop: 1, borderColor: "divider", "& p": { fontSize: "0.8125rem", color: "#475569" } }}>
                         <Typography variant="body2" color="textSecondary">

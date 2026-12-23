@@ -138,6 +138,19 @@
       ]
     },
     {
+      "file": "receipt-bakery-scan.png",
+      "label": "receipt",
+      "template": "written by hand",
+      "expected": "taken for another type -> a reviewer sets the type",
+      "fields": {
+        "vendor_name": "Lindg\u00e5rden Bakery & Caf\u00e9",
+        "receipt_date": "2025-11-14",
+        "total_amount": "154.00",
+        "currency": "SEK"
+      },
+      "tags": []
+    },
+    {
       "file": "invalid/corrupt.pdf",
       "expected": "malformed PDF -> 422"
     },

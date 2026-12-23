@@ -25,6 +25,11 @@ def test_swedish_letters_are_drawn():
     G.render_scan("Nora Wikström, Åsa Ängel", random.Random(0))
 
 
+def test_the_receipts_values_are_printed_on_it():
+    shop, total, currency = (G.RECEIPT_FIELDS[k] for k in ("vendor_name", "total_amount", "currency"))
+    assert G.RECEIPT.startswith(f"{shop}\n") and f"Total {currency}  {total}" in G.RECEIPT
+
+
 def test_the_samples_regenerate_identically_with_the_committed_manifest(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["generate_samples.py", "--out", str(tmp_path / "a")])
     G.main()

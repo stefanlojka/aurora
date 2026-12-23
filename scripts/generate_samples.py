@@ -12,6 +12,7 @@ The set deliberately covers the paths a reviewer should see:
   * scanned PNG / image-only PDF                -> Tesseract OCR path
   * a held-out layout and a noisy scan          -> low confidence -> human review
   * an invoice with an invalid IBAN checksum    -> validation error -> human review
+  * a scanned shop receipt                      -> the model doesn't know the type: a reviewer sets it
   * corrupt / encrypted / unsupported files     -> rejected at upload (415/422)
 """
 
@@ -34,6 +35,7 @@ from ml.evaluation.ocr_eval import font_path, has_glyph
 
 SEED = 20260101
 SCAN_SIZE = (1700, 2200)
+RECEIPT_SIZE = (900, 1100)
 SCAN_LEFT = 110  # and the right margin
 SCAN_FONT_SIZE = 28  # pixels, about 10 pt at 200 dpi: the longest sample line fits
 # Pillow stamps image PDFs with the current time unless told otherwise.
@@ -70,7 +72,8 @@ def render_pdf(pages: list[str], *, encrypt: str | None = None) -> bytes:
     return buf.getvalue()
 
 
-def render_scan(text: str, rng: random.Random, *, quality: str = "good") -> Image.Image:
+def render_scan(text: str, rng: random.Random, *, quality: str = "good",
+                size: tuple[int, int] = SCAN_SIZE) -> Image.Image:
     """A grayscale 'scan': Bitstream Vera, slight skew, blur and speckle.
 
     Pillow's built-in font has no Swedish letters and draws an empty box for them, so
@@ -80,11 +83,11 @@ def render_scan(text: str, rng: random.Random, *, quality: str = "good") -> Imag
     missing = sorted({c for c in text if c.strip() and not has_glyph(font, c)})
     if missing:
         raise ValueError(f"the scan font has no glyph for {missing}")
-    img = Image.new("L", SCAN_SIZE, 255)
+    img = Image.new("L", size, 255)
     draw = ImageDraw.Draw(img)
     y = 120
     for line in text.split("\n"):
-        if SCAN_LEFT + font.getlength(line) > SCAN_SIZE[0] - SCAN_LEFT:
+        if SCAN_LEFT + font.getlength(line) > size[0] - SCAN_LEFT:
             raise ValueError(f"line too wide for the scan: {line!r}")
         draw.text((SCAN_LEFT, y), line, fill=20, font=font)
         y += 46
@@ -127,6 +130,33 @@ SAMPLES = [
 ]
 
 
+# Written by hand once, before AURORA read it, and not adjusted to the result. The VAT number's
+# check digit is wrong, so it can't be a real company's. 16.50 is the 12% VAT in 154.00.
+RECEIPT = """\
+Lindgården Bakery & Café
+Storgatan 14, 211 34 Västerholm
+VAT reg. no: SE556712345601
+
+RECEIPT
+Receipt no: 004182
+Date: 14/11/2025  Time: 08:52
+Cashier: Maja
+
+2 x Cinnamon bun  64.00
+1 x Filter coffee  32.00
+1 x Rye bread  58.00
+
+Total SEK  154.00
+Of which VAT 12%  16.50
+
+Paid by card  154.00
+Card: **** **** **** 4417
+
+Thank you for your visit!"""
+RECEIPT_FIELDS = {"vendor_name": "Lindgården Bakery & Café", "receipt_date": "2025-11-14",
+                  "total_amount": "154.00", "currency": "SEK"}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=Path("samples"))
@@ -161,6 +191,13 @@ def main() -> None:
     manifest.append({"file": "invoice-invalid-iban.pdf", "label": "invoice", "template": "invoice_a",
                      "expected": "validation error (IBAN checksum) -> review", "fields": fields,
                      "tags": ["invalid_iban"]})
+
+    # With random numbers of its own, so that the other samples stay as they are.
+    receipt = render_scan(RECEIPT, random.Random(SEED), size=RECEIPT_SIZE)
+    (out / "receipt-bakery-scan.png").write_bytes(png_bytes(receipt))
+    manifest.append({"file": "receipt-bakery-scan.png", "label": "receipt", "template": "written by hand",
+                     "expected": "taken for another type -> a reviewer sets the type",
+                     "fields": RECEIPT_FIELDS, "tags": []})
 
     # Files that must be rejected at upload.
     good = render_pdf(["Truncated document"])

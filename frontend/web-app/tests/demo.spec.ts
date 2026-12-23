@@ -32,7 +32,7 @@ test("the review queue and the document list fit their cards at every width, wit
     for (const list of ["review-queue", "documents-table"]) {
         if (list === "documents-table") await demo.getByRole("link", { name: "Documents" }).first().click();
         const table = demo.getByTestId(list);
-        await expect(table.getByRole("link")).toHaveCount(9);
+        await expect(table.getByRole("link")).toHaveCount(10);
         for (const width of [900, 1024, 1200, 1280, 1440, 1536]) {
             await demo.setViewportSize({ width, height: 900 });
             await expect.poll(() => table.evaluate((t) => { const frame = t.closest(".MuiTableContainer-root")!; return frame.scrollWidth - frame.clientWidth; }), `${list} at ${width} px`).toBe(0);
@@ -42,13 +42,13 @@ test("the review queue and the document list fit their cards at every width, wit
     await demo.getByRole("link", { name: "Review queue" }).first().click();
     await demo.setViewportSize({ width: 1280, height: 900 });
     const rows = demo.getByTestId("review-queue").locator("tbody tr");
-    await expect(rows).toHaveCount(9);
+    await expect(rows).toHaveCount(10);
     await expect.poll(async () => { const h = await rows.evaluateAll((r) => r.map((x) => x.getBoundingClientRect().height)); return Math.max(...h) - Math.min(...h); }).toBeLessThan(3);
 });
 
 test("a visitor corrects the IBAN, approves, and sees what another system receives", async ({ demo }) => {
     await demo.getByRole("button", { name: "Open the review queue" }).click();
-    await expect(demo.getByTestId("review-queue").getByRole("link")).toHaveCount(9);
+    await expect(demo.getByTestId("review-queue").getByRole("link")).toHaveCount(10);
     await demo.getByRole("link", { name: "invoice-invalid-iban.pdf" }).click();
     await expect(demo.getByAltText("Page 1").first()).toBeVisible();
     const approve = demo.getByRole("button", { name: "Approve", exact: true });
@@ -71,30 +71,33 @@ test("a visitor corrects the IBAN, approves, and sees what another system receiv
     await expect(demo.getByTestId("approved-results")).toContainText('"iban": "SE4550000000058398257466"');
 });
 
-test("a visitor makes an invoice a receipt and finds its fields filled in", async ({ demo }) => {
+test("a visitor makes a receipt of what AURORA took for an invoice, and finds its fields filled in", async ({ demo }) => {
     await demo.getByRole("button", { name: "Open the review queue" }).click();
-    await demo.getByRole("link", { name: "invoice-digital.pdf" }).click();
+    await demo.getByRole("link", { name: "receipt-bakery-scan.png" }).click();
+    await expect(demo.getByTestId("field-iban")).toBeVisible();
     await expect(demo.getByRole("button", { name: "reject currency" })).toBeDisabled(); // an invoice needs one
     await demo.getByRole("combobox", { name: "Document type" }).click();
     await demo.getByRole("option", { name: "Receipt" }).click();
     await expect(demo.getByTestId("field-iban")).toHaveCount(0);
-
     await expect(demo.getByText("type always reviewed")).toBeVisible();
-    // The receipt's rules read an invoice badly: they take the due date and a part of the total, and say they aren't sure.
-    await expect(demo.getByTestId("field-receipt_date")).toContainText("2023-08-12");
-    await expect(demo.getByTestId("field-receipt_date")).toContainText("extraction uncertain");
-    await expect(demo.getByRole("button", { name: "Approve", exact: true })).toBeDisabled();
-    for (const [name, value] of [["vendor_name", "Nordvik Bygg Ltd"], ["receipt_date", "2023-08-02"], ["total_amount", "4822.50"]]) {
-        const field = demo.getByTestId(`field-${name}`);
-        await field.getByRole("button", { name: `correct ${name}` }).click();
-        await field.getByLabel(`${name} value`).fill(value);
-        await field.getByRole("button", { name: "Save" }).click();
-    }
+
+    await expect(demo.getByTestId("field-receipt_date")).toContainText("2025-11-14");
+    await expect(demo.getByTestId("field-total_amount")).toContainText("154.00");
+    const approve = demo.getByRole("button", { name: "Approve", exact: true });
+    await expect(approve).toBeDisabled();
+    await demo.getByRole("button", { name: "confirm total_amount" }).click();
+    // The rules took the address for the shop, and say that they guessed.
+    const shop = demo.getByTestId("field-vendor_name");
+    await expect(shop).toContainText("extraction uncertain");
+    await shop.getByRole("button", { name: "correct vendor_name" }).click();
+    await shop.getByLabel("vendor_name value").fill("Lindgården Bakery & Café");
+    await shop.getByRole("button", { name: "Save" }).click();
     await demo.getByRole("button", { name: "reject currency" }).click(); // a receipt needs none
-    await demo.getByRole("button", { name: "Approve", exact: true }).click();
+    await approve.click();
     await demo.getByRole("button", { name: "Approved results (1)" }).click();
-    await expect(demo.getByTestId("approved-results")).toContainText('"document_type": "receipt"');
-    await expect(demo.getByTestId("approved-results")).toContainText('"receipt_date": "2023-08-02"');
+    for (const part of ['"document_type": "receipt"', '"receipt_date": "2025-11-14"', '"total_amount": "154.00"']) {
+        await expect(demo.getByTestId("approved-results")).toContainText(part);
+    }
 });
 
 test("every page of the demo opens, and starting over forgets the decisions", async ({ demo }) => {
@@ -105,7 +108,7 @@ test("every page of the demo opens, and starting over forgets the decisions", as
     await demo.getByRole("link", { name: "Overview" }).click();
     await expect(demo.getByText("Awaiting review")).toBeVisible();
     await demo.getByRole("link", { name: "Documents", exact: true }).click();
-    await expect(demo.getByTestId("documents-table").getByRole("link")).toHaveCount(9);
+    await expect(demo.getByTestId("documents-table").getByRole("link")).toHaveCount(10);
     await demo.getByLabel(/^Search in text/).fill("Rosendal");
     await demo.getByRole("button", { name: "Search" }).click();
     await expect(demo.locator("mark").first()).toHaveText("Rosendal");
@@ -133,5 +136,5 @@ test("the demo works inside another site when the browser forbids it storage", a
     await page.setContent(`<iframe src="${DEMO}" width="1200" height="800"></iframe>`);
     const frame = page.frameLocator("iframe");
     await frame.getByRole("button", { name: "Open the review queue" }).click();
-    await expect(frame.getByTestId("review-queue").getByRole("link")).toHaveCount(9);
+    await expect(frame.getByTestId("review-queue").getByRole("link")).toHaveCount(10);
 });
