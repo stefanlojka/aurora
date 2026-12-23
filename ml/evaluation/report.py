@@ -268,6 +268,31 @@ def _swedish_probe(
     ]
 
 
+def _receipt_check(ev: dict) -> list[str]:
+    r = ev.get("receipt_check")
+    if not r:
+        return []
+    left_out = r["left_out_layouts"]
+    return [
+        "",
+        "### Receipt check",
+        "",
+        f"A second model decides first whether a document is a receipt (score ≥ {r['cutoff']}). "
+        "Every other document gets the type and confidence reported below, as without the check. "
+        f"On the test split it calls {r['false_alarms']} of {r['other_documents']} documents of "
+        f"other types a receipt, and recognises {r['recognised']} of {r['receipts']} made-up "
+        "receipts:",
+        "",
+        _table(["receipt layout", "in training", "n", "recognised"],
+               [[name, "no" if x["held_out"] else "yes", x["n"], x["recognised"]]
+                for name, x in r["layouts"].items()]),
+        "",
+        "Training data only, each layout of the other types left out in turn: "
+        f"{left_out['false_alarms']} documents called a receipt (highest score "
+        f"{max(x['highest_score'] for x in left_out['layouts'].values())}).",
+    ]
+
+
 def render_report(meta: dict, ev: dict, gates: dict) -> str:
     cls = ev["classification"]
     cal = ev["calibration"]
@@ -316,6 +341,7 @@ def render_report(meta: dict, ev: dict, gates: dict) -> str:
         *_left_out_swedish_layouts(meta),
         *_swedish_probe(meta),
         *_swedish_probe_2(meta),
+        *_receipt_check(ev),
         "",
         "## Classification (test split)",
         "",

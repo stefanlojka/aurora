@@ -106,6 +106,24 @@
       "value": 0
     }
   ],
+  "receipt_description": "Also required of a model with the receipt check in front of it (ml/classification/receipt_first.py; its dataset version says -receipts-). On the synthetic test split no document of another type may be called a receipt, and at least 0.8 of the made-up test receipts, a third of them in a layout the check hasn't seen, must be recognised, as for every other type (test_min_class_recall). On training data only: each layout of the other types is left out in turn, and the check trained without it must not call any of its documents a receipt. Fixed 2026-12-23, before the check was measured on a test split (docs/architecture/receipts.md).",
+  "receipt_gates": [
+    {
+      "name": "receipt_check_test_false_alarms",
+      "op": "<=",
+      "value": 0
+    },
+    {
+      "name": "receipt_check_test_recall",
+      "op": ">=",
+      "value": 0.8
+    },
+    {
+      "name": "receipt_check_left_out_layouts_false_alarms",
+      "op": "<=",
+      "value": 0
+    }
+  ],
   "swedish_layout_description": "Also required of a model trained on the synthetic Swedish documents, on training data only (ml/training/left_out_swedish.py): each of their layouts is left out of train and validation in turn, and the model trained without it must not auto-accept a wrong type on that layout's documents. Added 2026-12-22 in phase 3 of the letters plan, before any model was trained on them.",
   "swedish_layout_sources": ["swedish-synthetic"],
   "swedish_layout_gates": [

@@ -17,7 +17,8 @@ def recorded(names, passed=True, **actuals) -> dict:
     """Recorded results that meet every gate, as training writes them, with `actuals` changed."""
     every = [*SPEC["gates"], *SPEC["layout_gates"], *SPEC["family_gates"],
              *SPEC["sender_gates"], *SPEC["swedish_probe_gates"],
-             *SPEC["swedish_probe_2_gates"], *SPEC["swedish_layout_gates"]] + [
+             *SPEC["swedish_probe_2_gates"], *SPEC["swedish_layout_gates"],
+             *SPEC["receipt_gates"]] + [
         {**g, "name": f"{s}_{g['name']}"} for s in SPEC["external_test_sources"]
         for g in (*SPEC["source_gates"], *SPEC["unseen_source_gates"])]
     spec = {g["name"]: g for g in every}
@@ -133,3 +134,21 @@ def test_a_model_not_trained_on_the_letters_doesnt_need_the_letters_gates():
     status = gates.recheck(recorded(BASE), SYNTHETIC, SPEC, DIGEST)
     assert not {"swedish_probe_auto_accepted_wrong", "left_out_senders_auto_accepted_wrong"} & {
         r["name"] for r in status["results"]}
+
+
+def test_a_model_with_the_receipt_check_needs_its_gates():
+    version = f"{SYNTHETIC}-receipts-0123456789"
+    assert gates.training_sources(version) == []
+    names = [g["name"] for g in SPEC["receipt_gates"]]
+    assert gates.recheck(recorded([*BASE, *names]), version, SPEC, DIGEST)["passed"]
+    assert gates.recheck(recorded(BASE), version, SPEC, DIGEST)["failed"] == names
+    status = gates.recheck(recorded([*BASE, *names], receipt_check_test_false_alarms=1), version,
+                           SPEC, DIGEST)
+    assert status["failed"] == ["receipt_check_test_false_alarms"]
+    assert gates.recheck(recorded(BASE), SYNTHETIC, SPEC, DIGEST)["passed"]
+
+
+def test_the_registry_knows_the_receipt_mark_that_training_writes():
+    from ml.training.receipt_check import VERSION_MARK
+
+    assert gates.RECEIPTS_MARK == VERSION_MARK

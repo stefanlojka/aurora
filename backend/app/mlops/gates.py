@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 
 SYNTHETIC = "synthetic"
+RECEIPTS_MARK = "-receipts-"  # in the dataset version of a model with the receipt check
 # The gates file's lists of sources, each with the gates that a model trained on one of them needs.
 BY_SOURCE = (
     ("sender_sources", "sender_gates"),
@@ -43,12 +44,15 @@ def training_sources(dataset_version: str) -> list[str]:
     return [s for s in rest.split("+") if s]
 
 
-def required_gates(spec: dict, sources: list[str], recorded: set[str]) -> list[dict]:
-    """The gates that apply to a model trained on `sources` (third-party only), as training
-    applies them (`ml/training/train_classifier.py`), plus any other gate of the file that
-    the package recorded (e.g. the left-out-layout gate of a synthetic-only model)."""
-    gates = list(spec["gates"])
-    optional = [g for key in ("layout_gates", "family_gates", *(k for _, k in BY_SOURCE))
+def required_gates(spec: dict, sources: list[str], recorded: set[str],
+                   receipts: bool = False) -> list[dict]:
+    """The gates that apply to a model trained on `sources` (third-party only), with the receipt
+    check or without, as training applies them (`ml/training/train_classifier.py`), plus any
+    other gate of the file that the package recorded (e.g. the left-out-layout gate of a
+    synthetic-only model)."""
+    gates = list(spec["gates"]) + (list(spec["receipt_gates"]) if receipts else [])
+    optional = [g for key in ("layout_gates", "family_gates", "receipt_gates",
+                              *(k for _, k in BY_SOURCE))
                 for g in spec.get(key, [])]
     if sources:
         gates += [{**g, "name": f"{s}_{g['name']}"}
@@ -84,7 +88,8 @@ def recheck(recorded: dict, dataset_version: str, spec: dict, spec_sha256: str) 
     results_in = {r["name"]: r.get("actual") for r in recorded.get("results", []) if "name" in r}
     sources = [s for s in training_sources(dataset_version) if s != SYNTHETIC]
     results, failed = [], []
-    for gate in required_gates(spec, sources, set(results_in)):
+    for gate in required_gates(spec, sources, set(results_in),
+                               RECEIPTS_MARK in dataset_version):
         name = gate["name"]
         measured = name in results_in
         ok = measured and _passes(results_in[name], gate["op"], gate["value"])

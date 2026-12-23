@@ -55,6 +55,7 @@ from ml.training import (
     left_out_layouts,
     left_out_senders,
     left_out_swedish,
+    receipt_check,
 )
 from ml.training.fitting import (
     CALIBRATIONS,
@@ -105,11 +106,11 @@ def field_threshold_effect(records, threshold: float) -> dict:
 def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, ...] = (),
                 layouts: bool = False, families: bool = False, probe: bool = False,
                 senders: bool = False, probe_2: bool = False,
-                swedish_layouts: bool = False) -> dict:
+                swedish_layouts: bool = False, receipts: bool = False) -> dict:
     """The synthetic gates, plus each source gate for every third-party training source,
     each unseen-source gate for every external source the model wasn't trained on, and the
-    left-out gates (layout, family, sender, Swedish layout) and the Swedish probe gates when
-    they were run."""
+    left-out gates (layout, family, sender, Swedish layout), the Swedish probe gates and the
+    receipt check's gates when they were run."""
     spec = json.loads(GATES_FILE.read_text())
     gates = list(spec["gates"]) + [
         {**g, "name": f"{source}_{g['name']}"} for source in sources for g in spec["source_gates"]
@@ -121,7 +122,8 @@ def check_gates(values: dict, sources: tuple[str, ...] = (), unseen: tuple[str, 
         list(spec["sender_gates"]) if senders else []) + (
         list(spec["swedish_probe_gates"]) if probe else []) + (
         list(spec["swedish_probe_2_gates"]) if probe_2 else []) + (
-        list(spec["swedish_layout_gates"]) if swedish_layouts else [])
+        list(spec["swedish_layout_gates"]) if swedish_layouts else []) + (
+        list(spec["receipt_gates"]) if receipts else [])
     results, failed = [], []
     for gate in gates:
         if gate["op"] not in (">=", "<="):
@@ -382,6 +384,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="train on at most this many letters of each sender (phase 3 of "
                              "docs/evaluation/external-letters.md)")
     parser.add_argument("--data-dir", type=Path, default=Path("data/external"))
+    parser.add_argument("--receipts", action="store_true",
+                        help="put the receipt check in front of the classifier, which stays "
+                             "the same (docs/architecture/receipts.md); synthetic data only")
     parser.add_argument("--left-out-layouts", action="store_true",
                         help="also run the left-out-layout gate for a synthetic-only model "
                              "(always run for a model trained on third-party data)")
@@ -416,8 +421,13 @@ def main(argv: list[str] | None = None) -> int:
     unknown = set(external) - set(TRAINING_SOURCES)
     if unknown:
         parser.error(f"unknown source(s): {', '.join(sorted(unknown))}")
+    if external and args.receipts:
+        parser.error("--receipts was only measured on synthetic training data, without --external")
     if external:
         dataset = combine(dataset, external, args.data_dir, args.seed, args.letters_per_sender)
+    made = receipt_check.receipts(args.seed) if args.receipts else None
+    if made is not None:
+        dataset = receipt_check.described(dataset, made)
     print(f"dataset {dataset.version}: train={len(dataset.train)} "
           f"val={len(dataset.validation)} test={len(dataset.test)}")
     # Training data only: each synthetic training layout left out in turn (no test split).
@@ -487,28 +497,38 @@ def main(argv: list[str] | None = None) -> int:
              if set(external) & set(swedish_probe.APPLIES_TO) else None)
     if probe is not None:
         result["gate_values"][swedish_probe.GATE] = probe.get("auto_accepted_wrong")
-    if external or layouts is not None:
+    # The check is trained apart, so everything measured above holds for the classifier behind it.
+    model, receipts = result["classifier"], None
+    if made is not None:
+        options = {"calibrate_on": args.calibrate_on, "method": args.calibration}
+        model = receipt_check.put_first(model, dataset, made, **options)
+        receipts = receipt_check.measure(model, dataset, made)
+        receipts["left_out_layouts"] = receipt_check.left_out_layouts(dataset, made, **options)
+        ev["receipt_check"] = receipts
+        result["gate_values"].update(
+            receipt_check.gate_values(receipts, receipts["left_out_layouts"]))
+    if external or layouts is not None or receipts is not None:
         result["gates"] = check_gates(result["gate_values"], tested,
                                       tuple(unseen_tests), layouts is not None,
                                       families is not None, probe is not None,
                                       senders is not None, probe_2 is not None,
-                                      swedish is not None)
+                                      swedish is not None, receipts is not None)
     version = args.version or datetime.now(UTC).strftime("%Y.%m.%d-%H%M")
     package_dir = Path(args.out) / MODEL_NAME / version
     package_dir.mkdir(parents=True, exist_ok=True)
 
-    joblib.dump(result["classifier"], package_dir / "model.joblib")
+    joblib.dump(model, package_dir / "model.joblib")
     meta = {
         "name": MODEL_NAME,
         "version": version,
-        "algorithm": algorithm(args.calibration),
+        "algorithm": ("receipt check, then " if receipts else "") + algorithm(args.calibration),
         **({"calibrated_on": "synthetic validation documents"}
            if args.calibrate_on == "synthetic" else {}),
         "extractor_version": EXTRACTOR_VERSION,
         "dataset_version": dataset.version,
         "dataset_manifest": dataset.manifest,
         "training_sources": [SYNTHETIC, *([APPROVED] if approved else []), *external],
-        "labels": result["classifier"].labels,
+        "labels": model.labels,
         "seed": args.seed,
         "created_at": datetime.now(UTC).isoformat(),
         # Checked by the inference worker before it loads the pickle (ml/environment.py).
@@ -516,6 +536,7 @@ def main(argv: list[str] | None = None) -> int:
         "thresholds": {
             "classification": ev["thresholds"]["classification"]["threshold"],
             "field": ev["thresholds"]["field"]["threshold"],
+            **({"receipt": receipts["cutoff"]} if receipts else {}),
             "selection": {
                 "classification_target_accuracy": CLASSIFICATION_TARGET_ACCURACY,
                 "field_target_precision": FIELD_TARGET_PRECISION,
