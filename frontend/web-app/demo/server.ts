@@ -7,7 +7,13 @@ import type {
 } from "../src/api/types";
 import { Refused, normalizeInput, validate, type Values } from "./rules";
 
-export interface RecordedDocument { detail: DocumentDetail; results: Results; pages: Page[]; history: History }
+/** What a reviewer gets when the document has a certain type. */
+export interface Reading { fields: Field[]; validation: Results["validation"]; routing: NonNullable<Results["run"]>["routing"] }
+export interface RecordedDocument {
+    detail: DocumentDetail; results: Results; pages: Page[]; history: History;
+    /** For every type but the one AURORA chose. */
+    readings: Record<string, Reading>;
+}
 export interface Recording {
     recorded_on: string;
     ruleset_version: string;
@@ -52,6 +58,10 @@ export class DemoServer {
     constructor(recording: Recording, now: () => Date = () => new Date()) {
         this.rec = structuredClone(recording);
         this.now = now;
+        // For a visitor who changes the type back.
+        for (const { results, readings } of this.rec.documents) {
+            readings[results.prediction!.label] = structuredClone({ fields: results.fields, validation: results.validation, routing: results.run!.routing });
+        }
         this.nextEvent = 1 + Math.max(0, ...this.rec.documents.flatMap((d) => d.history.events.map((e) => e.id)));
     }
 
@@ -207,15 +217,14 @@ export class DemoServer {
         const previous = this.typeOf(d);
         if (previous === type) throw refused("Document already has this type");
         const { results } = d;
-        const version = results.fields[0]?.extractor_version ?? "manual";
-        const kept = results.fields.filter((f) => specs.some((s) => s.name === f.name));
-        for (const f of kept) f.required = specs.find((s) => s.name === f.name)!.required;
-        const added = specs.filter((s) => !kept.some((f) => f.name === s.name)).map((s): Field => ({
-            id: crypto.randomUUID(), name: s.name, data_type: s.data_type, required: s.required, raw_value: null, value: null, confidence: null,
-            threshold: null, page_number: null, span_start: null, span_end: null, bboxes: null, extractor_version: version, status: "pending",
-            review_reasons: [{ code: "reclassified", message: "Enter value after reclassification" }], final_value: null, reviewed_by: null, reviewed_at: null,
-        }));
-        results.fields = [...kept, ...added];
+        const reading = structuredClone(d.readings[type]);
+        // A field the visitor has decided stays as decided, if the new type has it.
+        const decided = results.fields.filter((f) => f.status !== "pending" && specs.some((s) => s.name === f.name));
+        for (const f of decided) f.required = specs.find((s) => s.name === f.name)!.required;
+        results.fields = [...decided, ...reading.fields.filter((f) => !decided.some((kept) => kept.name === f.name))];
+        results.validation = reading.validation;
+        const field_reasons = Object.fromEntries(results.fields.filter((f) => f.review_reasons.length).map((f) => [f.name, f.review_reasons]));
+        for (const run of [d.detail.run!, results.run!]) run.routing = { ...reading.routing!, review_required: true, field_reasons };
         this.change(d, { document_type: type });
         this.decide(d, "reclassify", "document_type", { document_type: previous }, { document_type: type }, comment);
         return results.document;

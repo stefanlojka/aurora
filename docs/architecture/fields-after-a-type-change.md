@@ -1,6 +1,6 @@
 # Plan: fill in the fields when a reviewer changes a document's type
 
-**Status: approved by the product owner on 2026-12-23, for all document types. Steps 1 and 2 are done ([result](#result-of-steps-1-and-2-2026-12-23)), and the documents of step 4 are updated. Step 3, the public demo, is open.**
+**Status: approved by the product owner on 2026-12-23, for all document types. Steps 1 and 2 are done ([result](#result-of-steps-1-and-2-2026-12-23)), and so are step 3 (the demo's code and recording; publishing it is asked for separately) and step 4.**
 
 ## Why
 
@@ -58,7 +58,7 @@ This doesn't measure the rules again. How well they read a document whose type i
 
 1. **Store and use the readings:** migration 0017 with the table and the rights, the worker, the type change, and deletion at the decision, on request and by retention. Tests: unit; integration with the real database roles, including changing the type twice, fields already decided, an old document, and a deleted one.
 2. **Check it** on the documents above, and on the 626 opened receipts from the stored page text to the reviewed fields.
-3. **The public demo.** It imitates the type change in the browser. The recorder would change the type of each sample on the disposable stack and record the fields. Until then the demo shows empty fields.
+3. **The public demo.** It imitates the type change in the browser. The recorder changes the type of each sample on the disposable stack and records the fields. **Done (2026-12-23):** nine samples as each of the five other types ([ADR 0016](../adr/0016-public-demo-as-a-recording.md)). Until it is published again, the public page shows empty fields.
 4. **Documents:** [ADR 0007](../adr/0007-human-review-and-confidence-routing.md), the API description, security and governance, and the runbook.
 
 Commits, pushes, the demo's publication and the upgrade of the deployment are asked for separately.

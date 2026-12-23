@@ -4,7 +4,8 @@
 
 Uploads nothing: run scripts/demo_upload.py first. Reads the answers of the API as the demo
 reviewer, with AURORA_DEMO_PASSWORD from the environment, and writes them with the page pictures
-to frontend/web-app/demo/recording. Refuses a stack that holds anything but the samples as they
+to frontend/web-app/demo/recording. Then changes each sample's type to every other type, and
+records the fields the reviewer gets. Refuses a stack that holds anything but the samples as they
 came out of processing: the recording is published.
 """
 
@@ -24,6 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "frontend" / "web-app" / "demo" / "recording"
 # The visitor is a reviewer. These need a server.
 NOT_IN_DEMO = {"documents:upload", "documents:reprocess"}
+# New for every row, so they say nothing about its content.
+OF_THE_ROW = {"id", "created_at"}
 
 sys.path.insert(0, str(ROOT / "backend"))
 
@@ -47,6 +50,8 @@ def problems(documents: list[dict], expected: dict[str, str]) -> list[str]:
             out.append(f"{name} differs from the sample")
         elif found[name]["status"] != "IN_REVIEW":
             out.append(f"{name} is {found[name]['status']}, not IN_REVIEW")
+        elif found[name]["document_type"] is not None:
+            out.append(f"{name} has a type set by a person")
     return out
 
 
@@ -66,6 +71,32 @@ class Api:
 
     def get(self, path: str):
         return json.loads(self.read(path))
+
+
+def as_type(results: dict) -> dict:
+    """The part of a document's results that depends on its type."""
+    return {"fields": results["fields"], "validation": results["validation"],
+            "routing": results["run"]["routing"]}
+
+
+def content(reading: dict) -> dict:
+    """A reading without what is new for every row. `review_required` is always true after a person
+    changed the type."""
+    rows = {name: [{k: v for k, v in row.items() if k not in OF_THE_ROW} for row in reading[name]]
+            for name in ("fields", "validation")}
+    return rows | {"routing": {**reading["routing"], "review_required": True}}
+
+
+def read_as_other_types(api: Api, results: dict, types: list[str]) -> dict[str, dict]:
+    """What a reviewer gets for each other type. Changes the document, and leaves it with its type."""
+    at, first = f"/documents/{results['document']['id']}", results["prediction"]["label"]
+    readings = {}
+    for document_type in [*(t for t in types if t != first), first]:
+        api.read(f"{at}/review/classification", json.dumps({"document_type": document_type}).encode())
+        readings[document_type] = as_type(api.get(f"{at}/results"))
+    if content(readings.pop(first)) != content(as_type(results)):
+        raise SystemExit(f"{results['document']['filename']}: not the same after changing the type back")
+    return readings
 
 
 def main() -> int:
@@ -109,6 +140,10 @@ def main() -> int:
         "overview": api.get("/overview"),
         "documents": documents,
     }
+    # Last, because it changes the documents.
+    for document in documents:
+        document["readings"] = read_as_other_types(api, document["results"],
+                                                   sorted(recording["document_types"]))
     (OUT / "pages").mkdir(parents=True, exist_ok=True)
     for old in (OUT / "pages").glob("*.png"):
         old.unlink()

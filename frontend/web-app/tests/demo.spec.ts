@@ -71,7 +71,7 @@ test("a visitor corrects the IBAN, approves, and sees what another system receiv
     await expect(demo.getByTestId("approved-results")).toContainText('"iban": "SE4550000000058398257466"');
 });
 
-test("a visitor makes an invoice a receipt, which needs a date but no currency", async ({ demo }) => {
+test("a visitor makes an invoice a receipt and finds its fields filled in", async ({ demo }) => {
     await demo.getByRole("button", { name: "Open the review queue" }).click();
     await demo.getByRole("link", { name: "invoice-digital.pdf" }).click();
     await expect(demo.getByRole("button", { name: "reject currency" })).toBeDisabled(); // an invoice needs one
@@ -79,15 +79,22 @@ test("a visitor makes an invoice a receipt, which needs a date but no currency",
     await demo.getByRole("option", { name: "Receipt" }).click();
     await expect(demo.getByTestId("field-iban")).toHaveCount(0);
 
-    await demo.getByRole("button", { name: "reject currency" }).click();
-    const date = demo.getByTestId("field-receipt_date");
-    await date.getByRole("button", { name: "correct receipt_date" }).click();
-    await date.getByLabel("receipt_date value").fill("2025-01-05");
-    await date.getByRole("button", { name: "Save" }).click();
+    await expect(demo.getByText("type always reviewed")).toBeVisible();
+    // The receipt's rules read an invoice badly: they take the due date and a part of the total, and say they aren't sure.
+    await expect(demo.getByTestId("field-receipt_date")).toContainText("2023-08-12");
+    await expect(demo.getByTestId("field-receipt_date")).toContainText("extraction uncertain");
+    await expect(demo.getByRole("button", { name: "Approve", exact: true })).toBeDisabled();
+    for (const [name, value] of [["vendor_name", "Nordvik Bygg Ltd"], ["receipt_date", "2023-08-02"], ["total_amount", "4822.50"]]) {
+        const field = demo.getByTestId(`field-${name}`);
+        await field.getByRole("button", { name: `correct ${name}` }).click();
+        await field.getByLabel(`${name} value`).fill(value);
+        await field.getByRole("button", { name: "Save" }).click();
+    }
+    await demo.getByRole("button", { name: "reject currency" }).click(); // a receipt needs none
     await demo.getByRole("button", { name: "Approve", exact: true }).click();
     await demo.getByRole("button", { name: "Approved results (1)" }).click();
     await expect(demo.getByTestId("approved-results")).toContainText('"document_type": "receipt"');
-    await expect(demo.getByTestId("approved-results")).toContainText('"receipt_date": "2025-01-05"');
+    await expect(demo.getByTestId("approved-results")).toContainText('"receipt_date": "2023-08-02"');
 });
 
 test("every page of the demo opens, and starting over forgets the decisions", async ({ demo }) => {
