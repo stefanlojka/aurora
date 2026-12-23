@@ -279,5 +279,6 @@ test("the keyboard reaches the explanation of a review reason", async ({ page, a
     await page.getByLabel("Document type").focus();
     const chip = page.getByTestId("field-iban").locator(".MuiChip-root");
     for (let i = 0; i < 5 && !(await chip.evaluate((e) => e === window.document.activeElement)); i++) await page.keyboard.press("Tab");
-    await expect(page.getByRole("tooltip")).toHaveText("Below the threshold");
+    // By its text: the tooltip of the button before it may still be fading out.
+    await expect(page.getByRole("tooltip", { name: "Below the threshold", exact: true })).toBeVisible();
 });
