@@ -1,6 +1,6 @@
 # Review load: document-classifier 1.1.20
 
-Written by `scripts/measure_reviews.py`. It runs the 600 synthetic **validation** documents (`synthetic-1.1.0-s42-ac3c4a39eb`) through the inference worker's code (extractor `rules-1.22.0`), the validation rules (`2026.3`) and the routing. No test split is read. What the numbers mean for the next steps is in the [plan](unnecessary-reviews.md).
+Written by `scripts/measure_reviews.py`. It runs the 600 synthetic **validation** documents (`synthetic-1.1.0-s42-ac3c4a39eb`) through the inference worker's code (extractor `rules-1.25.0`), the validation rules (`2026.4`) and the routing. No test split is read. What the numbers mean for the next steps is in the [plan](unnecessary-reviews.md).
 
 **142 of 600 documents (23.7%) are flagged for review. On 41 of them nothing was wrong. 4 documents have an error and no flag.**
 
