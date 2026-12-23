@@ -30,6 +30,7 @@ from app.workflows.models import (
     ResultChange,
     ReviewDecision,
     StageExecution,
+    TypeReading,
 )
 from tests.integration.helpers import connected_as, process, run_ocr, upload
 from workers.inference import tasks as inference_tasks
@@ -149,6 +150,7 @@ def test_auto_approval_works_only_with_the_grants_its_setting_adds(
         assert _run_inference(factory, r["run_id"], on, _certain)
     assert session.scalar(select(ApprovedResult.approval_mode)) == "auto"
     assert session.scalar(select(ResultChange.kind)) == "approved"
+    assert session.scalar(select(func.count()).select_from(TypeReading)) == 0  # decided
 
 
 def test_stuck_runs_are_recovered_as_the_maintenance_role(
@@ -181,7 +183,7 @@ def test_expired_documents_are_deleted_as_the_maintenance_role(
     assert (result.deleted, result.failed) == (1, 0)
     session.expire_all()
     assert session.get(Document, document_id).deleted_at is not None
-    for model in (DocumentPage, ExtractedField):
+    for model in (DocumentPage, ExtractedField, TypeReading):
         assert session.scalar(select(func.count()).select_from(model)) == 0
     assert session.scalar(select(ReviewDecision.comment)) is None
 

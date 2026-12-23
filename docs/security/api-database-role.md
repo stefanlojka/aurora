@@ -41,6 +41,7 @@ Every statement the API ran during the integration tests was recorded, by table 
 | `document_pages` | yes | | yes | |
 | `classification_predictions` | yes | | yes | |
 | `extracted_fields` | yes | yes | yes | `status`, `final_value`, `reviewed_by`, `reviewed_at` |
+| `type_readings` (added with migration 0017) | yes | | yes | |
 | `validation_results` | yes | yes | yes (since 2026-12-15, when a document is deleted) | |
 | `review_decisions` | yes | yes | | `before`, `after`, `comment` (cleared when a document is deleted) |
 | `approved_results` | yes | yes | yes | `superseded_at` |

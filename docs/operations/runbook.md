@@ -60,6 +60,8 @@ The `init` job is idempotent and runs on every `up`:
 
 Application services start only after `init` exits successfully. An upgrade is therefore `git pull && make up`. Migrations run before new code serves traffic.
 
+**Upgrading from before 2026-12-23 (migration 0017, readings by type).** It adds an empty table, so it takes no time. Documents already waiting for review have no readings: if their type is changed, the new fields are empty, as before. Processing such a document again fills them in.
+
 **Upgrading from before 2026-12-14 (migration 0006, search).** The migration computes the search column of every page again. Pages can't be read or written meanwhile: about a second for 20,000 pages.
 
 **Upgrading from before 2026-12-13 (migration 0004, changes of published results).** Upgrade while nobody is approving documents: the old API runs for a few seconds after the migration, and a result approved then is published but missing from `/changes` until the document is processed and approved again.
@@ -159,7 +161,7 @@ Prometheus (`:9090`) scrapes the API (`/metrics`, internal only), the three work
 | `aurora_documents_uploaded_total`, `aurora_uploads_rejected_total{reason}` | intake |
 | `aurora_queue_depth{queue}`, `aurora_oldest_pending_job_age_seconds` | backlog and job age |
 | `aurora_stage_duration_seconds{stage}`, `aurora_stage_outcomes_total{stage,outcome}` | processing time, success, retry, failure |
-| `aurora_ocr_pages_total{method}`, `aurora_inference_seconds` | OCR mix (text layer vs Tesseract), model latency |
+| `aurora_ocr_pages_total{method}`, `aurora_inference_seconds{component}` | OCR mix (text layer vs Tesseract), latency of the model (`classifier`), the rules (`extractor`) and the other types' rules (`other_types`) |
 | `aurora_ocr_second_readings_total{outcome}` | Second readings of scanned pages (`read` or `failed`). A failed one leaves that page's names without the warning for a misread name |
 | `aurora_ocr_text_layer_checks_total{outcome}` | Scans with a text of their own that were also read from their picture (`read` or `failed`). After a failed one, all values of the page go to review; the worker logs `the picture of a page with its own text couldn't be read` |
 | `aurora_predictions_total{model_version,label}` | model version usage |
@@ -343,7 +345,7 @@ Backups contain personal data, also when encrypted: include them in the retentio
 - `POST /api/v1/documents/{id}/delete` with `{"reason": "…"}` (admin) removes:
   - the original
   - all derived objects (page images, OCR JSON)
-  - OCR text and extracted values
+  - OCR text and extracted values, also those read as another document type
 
   Review-decision values are redacted. The audit trail is kept: it records who deleted which document, when, and whether by request or by the retention policy, and contains no document content.
   - The reason is kept on the document (`documents.deletion_reason`), not in the audit trail, which can't be changed: typed text can name a person. If it does, clear it: `echo "UPDATE documents SET deletion_reason = '[removed]' WHERE id = '<id>';" | docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`. Deletions before 2026-12-17 (migration 0016) have the reason in the audit trail.

@@ -211,6 +211,7 @@ erDiagram
     processing_runs ||--o{ document_pages : produces
     processing_runs ||--o| classification_predictions : produces
     processing_runs ||--o{ extracted_fields : produces
+    processing_runs ||--o{ type_readings : "read as each type, until decided"
     processing_runs ||--o{ validation_results : produces
     model_versions ||--o{ classification_predictions : "made by"
     documents ||--o{ review_decisions : "decided on"
@@ -225,6 +226,7 @@ erDiagram
     document_pages { int page_number; text method; float ocr_confidence; text image_key; tsvector search_vector }
     classification_predictions { text label; float confidence; jsonb probabilities; float threshold }
     extracted_fields { text name; text value; float confidence; int page_number; int span_start; int span_end; jsonb bboxes; text status; text final_value }
+    type_readings { text document_type; jsonb fields; jsonb checks; jsonb routing }
     model_versions { text name; text version; text stage; text artifact_sha256; text metadata_sha256; text dataset_version; jsonb metrics; jsonb quality_gates }
     result_changes { bigint change; text kind; text reason; timestamptz changed_at }
     pending_uploads { uuid document_id; timestamptz created_at }

@@ -6,6 +6,7 @@ import pytest
 
 from app.core.storage import StorageError, ocr_artifact_key
 from workers.inference.engine import LoadedModel, infer
+from workers.runner import StageTimeLimit
 
 TEXT = "INVOICE\nInvoice number INV-1042\nTotal amount due: 870.74 EUR\n"
 
@@ -177,3 +178,34 @@ def test_a_value_the_picture_of_the_page_does_not_show_is_flagged():
 def test_a_missing_or_damaged_ocr_artifact_is_reported(artifact, skipped):
     model = LoadedModel("id", "m", "1", "d", 0.9, 0.5, FakeClassifier())
     assert infer(model, [(1, TEXT, 0.9)], FakeStorage(artifact), "doc", "run").ocr_checks_skipped is skipped
+
+
+def test_the_document_is_also_read_as_every_other_type():
+    from app.workflows.schemas import DOCUMENT_TYPES
+
+    model = LoadedModel("id", "m", "1", "d", 0.9, 0.5, FakeClassifier())
+    out = infer(model, [(1, TEXT, 0.9)], FakeStorage(None), "doc", "run")
+    others = {r.document_type: {f.name: f.value for f in r.fields} for r in out.other_readings}
+    assert set(others) == set(DOCUMENT_TYPES) - {"invoice"}
+    assert set(others["receipt"]) == {"vendor_name", "receipt_date", "total_amount", "currency"}
+
+
+@pytest.mark.parametrize("error,missing", [(ValueError, {"contract"}), (StageTimeLimit, None)])
+def test_a_failure_with_another_types_rules_does_not_stop_the_document(monkeypatch, error, missing):
+    from workers.inference import engine
+
+    real = engine.RuleBasedExtractor.extract
+
+    def extract(self, doc_type, *args):
+        if doc_type == "contract":
+            raise error("stop")
+        return real(self, doc_type, *args)
+
+    monkeypatch.setattr(engine.RuleBasedExtractor, "extract", extract)
+    model = LoadedModel("id", "m", "1", "d", 0.9, 0.5, FakeClassifier())
+    out = infer(model, [(1, TEXT, 0.9)], FakeStorage(None), "doc", "run")
+    assert {f.name: f.value for f in out.fields}["invoice_number"] == "INV-1042"
+    read = [r.document_type for r in out.other_readings]
+    types = [t for t in engine.FIELDS if t != "invoice"]
+    # After the time limit, no further type is read.
+    assert read == ([t for t in types if t not in missing] if missing else types[:types.index("contract")])

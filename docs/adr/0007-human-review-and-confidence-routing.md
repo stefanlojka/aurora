@@ -42,7 +42,7 @@ Automated results go into decisions about invoices, contracts and social-insuran
 **Review mechanics:**
 
 - Field actions are confirm, correct and reject. Rejecting a required field isn't allowed.
-- Reclassification realigns the field schema. It holds for the current run: processing the document again starts from the new prediction (since 2026-12-15; before, the old type stayed and the new fields were checked against its rules).
+- Reclassification replaces the fields with what the new type's rules read while the document was processed (since 2026-12-23, [design](../architecture/fields-after-a-type-change.md); before, the new type's own fields were empty). A decided field keeps its decision if the new type has it. It holds for the current run: processing the document again starts from the new prediction (since 2026-12-15; before, the old type stayed and the new fields were checked against its rules).
 - Approval is **blocked** until every flagged field is resolved.
 - A likely missed field shows the reviewer where its label is. The approved result names no source for it, because no value was read.
 - Every decision stores its before and after values, the actor, a comment and the model version.

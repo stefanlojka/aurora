@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
@@ -15,13 +17,20 @@ from app.core.db import utcnow
 from app.documents.models import Document
 from app.documents.models import DocumentStatus as S
 from app.workflows import review, states, validation
-from app.workflows.contracts import ClassificationOutput, InferenceOutput, OcrOutput
+from app.workflows.contracts import (
+    ClassificationOutput,
+    FieldOutput,
+    InferenceOutput,
+    OcrOutput,
+)
+from app.workflows.contracts import TypeReading as Reading
 from app.workflows.models import (
     ClassificationPrediction,
     DocumentPage,
     ExtractedField,
     ProcessingRun,
     StageExecution,
+    TypeReading,
     ValidationResult,
 )
 from app.workflows.processing.routing import (
@@ -33,7 +42,9 @@ from app.workflows.processing.routing import (
     route,
 )
 from app.workflows.processing.stages import StageTicket, enqueue, fenced_stage, finish_stage
-from app.workflows.schemas import fields_for
+from app.workflows.schemas import DOCUMENT_TYPES, fields_for
+
+log = logging.getLogger(__name__)
 
 
 def complete_ocr(session: Session, ticket: StageTicket, output: OcrOutput) -> bool:
@@ -94,7 +105,7 @@ def complete_inference(
         return False
     run = session.get(ProcessingRun, ticket.run_id)
     document = session.get(Document, ticket.document_id, with_for_update=True)
-    for model in (ClassificationPrediction, ExtractedField, ValidationResult):
+    for model in (ClassificationPrediction, ExtractedField, TypeReading, ValidationResult):
         session.execute(delete(model).where(model.run_id == ticket.run_id))
 
     cls = output.classification
@@ -108,30 +119,22 @@ def complete_inference(
         if settings.field_threshold_override is not None
         else output.field_threshold
     )
-    found = {f.name: f.value for f in output.fields}
-    outcomes = validation.validate(
-        cls.label, {spec.name: found.get(spec.name) for spec in fields_for(cls.label)}
-    )
-    routing = route(
-        cls, output.fields, outcomes, classification_threshold=cls_threshold,
-        field_threshold=fld_threshold,
-        dates_are_day_first=settings.date_order == "day-first" and not output.shows_month_first,
-        # The day of the upload, so that processing it again later gives the same answer.
-        only_day_first_is_possible=not output.shows_month_first
-        and day_first_is_certain(cls.label, output.fields, document.created_at.date()),
-        day_first_fits_terms=day_first_fits(
-            cls.label, output.fields, document.created_at.date(), output.payment_days),
-        day_first_fits_usual_terms=day_first_fits_usual_terms(
-            cls.label, output.fields, document.created_at.date(), output.payment_days),
-        vendor_in_letterhead=output.vendor_in_letterhead
-        and not _known_with_another_iban(session, document, output),
-        supplier_approvals=_supplier_approvals(session, document, output),
-        ocr_checks_skipped=output.ocr_checks_skipped,
-    )
+    chosen = Reading(document_type=cls.label, fields=output.fields,
+                     vendor_in_letterhead=output.vendor_in_letterhead)
 
+    def judge(reading: Reading) -> tuple[list[validation.RuleOutcome], Routing]:
+        return _judge(session, settings, document, output, reading, cls_threshold, fld_threshold)
+
+    outcomes, routing = judge(chosen)
     _store_prediction(session, run, cls, cls_threshold)
-    _store_fields(session, run, output, routing, fld_threshold)
-    _store_outcomes(session, run, outcomes)
+    fields = _field_rows(chosen, routing, fld_threshold, output.extractor_version)
+    checks = _check_rows(outcomes)
+    session.add_all(ExtractedField(run_id=run.id, document_id=run.document_id, **f) for f in fields)
+    session.add_all(ValidationResult(run_id=run.id, **c) for c in checks)
+    # The chosen type's reading too: a reviewer may change the type and change it back.
+    _store_reading(session, run, cls.label, fields, checks, routing)
+    for reading in output.other_readings:
+        _store_other_reading(session, run, reading, judge, fld_threshold, output.extractor_version)
     finish_stage(row, f"{cls.model_name}:{cls.model_version}+{output.extractor_version}")
     run.status = "succeeded"
     run.finished_at = utcnow()
@@ -146,11 +149,43 @@ def complete_inference(
     return True
 
 
-def _supplier_approvals(session: Session, document: Document, output: InferenceOutput) -> int:
+def _judge(
+    session: Session,
+    settings: Settings,
+    document: Document,
+    output: InferenceOutput,
+    reading: Reading,
+    classification_threshold: float,
+    field_threshold: float,
+) -> tuple[list[validation.RuleOutcome], Routing]:
+    """Check what one type's rules found, and decide what a person has to look at."""
+    label, fields = reading.document_type, reading.fields
+    received = document.created_at.date()  # so that processing it again later gives the same answer
+    found = {f.name: f.value for f in fields}
+    outcomes = validation.validate(label, {spec.name: found.get(spec.name) for spec in fields_for(label)})
+    routing = route(
+        output.classification.model_copy(update={"label": label}), fields, outcomes,
+        classification_threshold=classification_threshold,
+        field_threshold=field_threshold,
+        dates_are_day_first=settings.date_order == "day-first" and not output.shows_month_first,
+        only_day_first_is_possible=not output.shows_month_first
+        and day_first_is_certain(label, fields, received),
+        day_first_fits_terms=day_first_fits(label, fields, received, output.payment_days),
+        day_first_fits_usual_terms=day_first_fits_usual_terms(
+            label, fields, received, output.payment_days),
+        vendor_in_letterhead=reading.vendor_in_letterhead
+        and not _known_with_another_iban(session, document, fields),
+        supplier_approvals=_supplier_approvals(session, document, fields),
+        ocr_checks_skipped=output.ocr_checks_skipped,
+    )
+    return outcomes, routing
+
+
+def _supplier_approvals(session: Session, document: Document, read: list[FieldOutput]) -> int:
     """How many earlier invoices of the document's group, with this vendor and this IBAN, people
     approved. Asked only when the vendor would be flagged. The same name with another IBAN counts
     for nothing: that is how invoice fraud looks."""
-    fields = {f.name: f for f in output.fields}
+    fields = {f.name: f for f in read}
     vendor, iban = fields.get("vendor_name"), fields.get("iban")
     if vendor is None or not vendor.value or VENDOR_UNLABELLED not in vendor.review_hints:
         return 0
@@ -160,11 +195,11 @@ def _supplier_approvals(session: Session, document: Document, output: InferenceO
         select(func.aurora_supplier_approvals(document.id, vendor.value, iban.value))) or 0
 
 
-def _known_with_another_iban(session: Session, document: Document, output: InferenceOutput) -> bool:
+def _known_with_another_iban(session: Session, document: Document, read: list[FieldOutput]) -> bool:
     """Whether people approved invoices of this vendor in the document's group, but none with this
     IBAN, or with none if this one has none. The vendor is then questioned wherever the name stands:
     that is how invoice fraud looks."""
-    fields = {f.name: f for f in output.fields}
+    fields = {f.name: f for f in read}
     vendor, iban = fields.get("vendor_name"), fields.get("iban")
     if vendor is None or not vendor.value or VENDOR_UNLABELLED not in vendor.review_hints:
         return False
@@ -192,50 +227,69 @@ def _store_prediction(
     )
 
 
-def _store_fields(
-    session: Session, run: ProcessingRun, output: InferenceOutput, routing: Routing, threshold: float
-) -> None:
-    """One row for each field of the document type, also for those that weren't found."""
-    by_name = {f.name: f for f in output.fields}
-    for spec in fields_for(output.classification.label):
+def _field_rows(
+    reading: Reading, routing: Routing, threshold: float, extractor_version: str
+) -> list[dict]:
+    """One row of `extracted_fields` for each field of the document type, also for those that
+    weren't found."""
+    by_name = {f.name: f for f in reading.fields}
+    rows = []
+    for spec in fields_for(reading.document_type):
         out = by_name.get(spec.name)
-        session.add(
-            ExtractedField(
-                run_id=run.id,
-                document_id=run.document_id,
-                name=spec.name,
-                data_type=spec.data_type,
-                required=spec.required,
-                raw_value=out.raw_value if out else None,
-                value=out.value if out else None,
-                confidence=out.confidence if out else None,
-                threshold=threshold,
-                page_number=out.page_number if out else None,
-                span_start=out.span_start if out else None,
-                span_end=out.span_end if out else None,
-                bboxes=[b.model_dump() for b in out.bboxes] if out else [],
-                extractor_version=output.extractor_version,
-                review_reasons=routing.field_reasons.get(spec.name, []),
-            )
-        )
+        rows.append({
+            "name": spec.name,
+            "data_type": spec.data_type,
+            "required": spec.required,
+            "raw_value": out.raw_value if out else None,
+            "value": out.value if out else None,
+            "confidence": out.confidence if out else None,
+            "threshold": threshold,
+            "page_number": out.page_number if out else None,
+            "span_start": out.span_start if out else None,
+            "span_end": out.span_end if out else None,
+            "bboxes": [b.model_dump() for b in out.bboxes] if out else [],
+            "extractor_version": extractor_version,
+            "review_reasons": routing.field_reasons.get(spec.name, []),
+        })
+    return rows
 
 
-def _store_outcomes(
-    session: Session, run: ProcessingRun, outcomes: list[validation.RuleOutcome]
-) -> None:
-    for o in outcomes:
-        session.add(
-            ValidationResult(
-                run_id=run.id,
-                phase="prediction",
-                rule_id=o.rule_id,
-                ruleset_version=validation.RULESET_VERSION,
-                field_name=o.field_name,
-                severity=o.severity,
-                passed=o.passed,
-                message=o.message,
-            )
-        )
+def _check_rows(outcomes: list[validation.RuleOutcome]) -> list[dict]:
+    """Rows of `validation_results`."""
+    return [{
+        "phase": "prediction",
+        "rule_id": o.rule_id,
+        "ruleset_version": validation.RULESET_VERSION,
+        "field_name": o.field_name,
+        "severity": o.severity,
+        "passed": o.passed,
+        "message": o.message,
+    } for o in outcomes]
+
+
+def _store_reading(session: Session, run: ProcessingRun, document_type: str, fields: list[dict],
+                   checks: list[dict], routing: Routing) -> None:
+    session.add(TypeReading(run_id=run.id, document_id=run.document_id, document_type=document_type,
+                            fields=fields, checks=checks, routing=routing.as_dict()))
+
+
+def _store_other_reading(session: Session, run: ProcessingRun, reading: Reading, judge,
+                         threshold: float, extractor_version: str) -> None:
+    """Only needed if a reviewer changes the type, so a failure costs the reading and not the
+    document. A database error is not one: the transaction can't go on after it."""
+    if reading.document_type not in DOCUMENT_TYPES:
+        return
+    try:
+        outcomes, routing = judge(reading)
+    except SQLAlchemyError:
+        raise
+    except Exception:
+        log.exception("judging the document as another type failed",
+                      extra={"run_id": str(run.id), "document_type": reading.document_type})
+        return
+    _store_reading(session, run, reading.document_type,
+                   _field_rows(reading, routing, threshold, extractor_version),
+                   _check_rows(outcomes), routing)
 
 
 def _record_decision(

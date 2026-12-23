@@ -64,6 +64,14 @@ class FieldOutput(BaseModel):
     second_reading: str | None = None
 
 
+class TypeReading(BaseModel):
+    """What the rules of one document type find, whatever type the model chose."""
+
+    document_type: str
+    fields: list[FieldOutput]
+    vendor_in_letterhead: bool = False
+
+
 class InferenceOutput(BaseModel):
     classification: ClassificationOutput
     fields: list[FieldOutput]
@@ -77,3 +85,6 @@ class InferenceOutput(BaseModel):
     vendor_in_letterhead: bool = False
     # The OCR's word confidences, positions and second reading were missing or damaged.
     ocr_checks_skipped: bool = False
+    # The same document read with the rules of the other types, for a reviewer who changes the type.
+    # A type whose rules failed is missing.
+    other_readings: list[TypeReading] = Field(default_factory=list)

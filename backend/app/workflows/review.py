@@ -41,6 +41,7 @@ from app.workflows.models import (
     ExtractedField,
     ProcessingRun,
     ReviewDecision,
+    TypeReading,
     ValidationResult,
 )
 from app.workflows.schemas import DOCUMENT_TYPES, SCHEMA_VERSION, field_spec, fields_for, is_required
@@ -211,6 +212,78 @@ def _check_expected_version(
         raise Conflict("The document changed while you were reviewing it. Reload before deciding.")
 
 
+def _fields_of(session: Session, run: ProcessingRun) -> dict[str, ExtractedField]:
+    return {f.name: f for f in session.scalars(
+        select(ExtractedField).where(ExtractedField.run_id == run.id))}
+
+
+def _use_reading(session: Session, run: ProcessingRun, reading: TypeReading) -> None:
+    """Replace the run's fields with what the worker read by the new type's rules. A field a
+    person has decided stays as decided, if the new type has it."""
+    names = {f["name"] for f in reading.fields}
+    decided = {}
+    for name, field in _fields_of(session, run).items():
+        if name in names and field.status != "pending":
+            decided[name] = field.review_reasons
+        else:
+            session.delete(field)
+    session.flush()  # before the new rows, which can have the same names
+    for f in reading.fields:
+        if f["name"] not in decided:
+            session.add(ExtractedField(run_id=run.id, document_id=run.document_id, **f))
+    session.add_all(ValidationResult(run_id=run.id, **c) for c in reading.checks)
+    # How sure the model was is about the type it chose, so that reason stays as it was.
+    unsure = "classification_low_confidence"
+    old = (run.routing or {}).get("document_reasons") or []
+    reasons = {**reading.routing["field_reasons"], **decided}
+    run.routing = {
+        **(run.routing or {}),
+        **{k: v for k, v in reading.routing.items() if k != "decision"},  # it was the model's type's
+        "review_required": True,
+        "document_reasons": [r for r in old if r["code"] == unsure]
+        + [r for r in reading.routing["document_reasons"] if r["code"] != unsure],
+        "field_reasons": {name: why for name, why in reasons.items() if why},
+    }
+
+
+def _align_fields(session: Session, run: ProcessingRun, document_type: str) -> None:
+    """Without a reading (a run from before there were any, or one whose rules failed): drop the
+    fields the new type doesn't have, and add empty ones for the reviewer to fill in."""
+    existing = _fields_of(session, run)
+    new_specs = {s.name: s for s in fields_for(document_type)}
+    for name, f in existing.items():
+        if name not in new_specs:
+            session.delete(f)
+    extractor_version = next(iter(existing.values())).extractor_version if existing else "manual"
+    added_reason = [{"code": "reclassified", "message": "Enter value after reclassification"}]
+    for name, spec in new_specs.items():
+        if name not in existing:
+            session.add(
+                ExtractedField(
+                    run_id=run.id,
+                    document_id=run.document_id,
+                    name=name,
+                    data_type=spec.data_type,
+                    required=spec.required,
+                    extractor_version=extractor_version,
+                    review_reasons=added_reason,
+                )
+            )
+    # So that results and the review queue show the new type's fields.
+    if isinstance(run.routing, dict):
+        old_reasons = run.routing.get("field_reasons") or {}
+        new_reasons = {name: old_reasons[name] for name in new_specs if name in old_reasons}
+        for name in new_specs:
+            if name not in existing:
+                new_reasons[name] = added_reason
+        run.routing = {**run.routing, "review_required": True, "field_reasons": new_reasons}
+
+
+def drop_readings(session: Session, document: Document) -> None:
+    """The readings by type are kept only while a reviewer can still change the type."""
+    session.execute(delete(TypeReading).where(TypeReading.document_id == document.id))
+
+
 def reclassify(
     session: Session,
     principal: Principal,
@@ -234,44 +307,21 @@ def reclassify(
         raise ValidationFailed("Document already has this type")
     document.document_type = document_type
     document.updated_at = utcnow()
-    # Align fields with the new schema: drop fields that do not exist for the new
-    # type and add empty rows for its fields so the reviewer can fill them in.
-    existing = {
-        f.name: f for f in session.scalars(select(ExtractedField).where(ExtractedField.run_id == run.id))
-    }
-    new_specs = {s.name: s for s in fields_for(document_type)}
-    for name, f in existing.items():
-        if name not in new_specs:
-            session.delete(f)
-    extractor_version = next(iter(existing.values())).extractor_version if existing else "manual"
-    added_reason = [{"code": "reclassified", "message": "Enter value after reclassification"}]
-    for name, spec in new_specs.items():
-        if name not in existing:
-            session.add(
-                ExtractedField(
-                    run_id=run.id,
-                    document_id=document.id,
-                    name=name,
-                    data_type=spec.data_type,
-                    required=spec.required,
-                    extractor_version=extractor_version,
-                    review_reasons=added_reason,
-                )
-            )
-    # Remove prediction-phase validation rows for the old schema and refresh routing field flags
-    # so results and the review queue reflect the reclassified schema.
+    # The failed checks of the old type go; the new type's come from its reading, if there is one.
     session.execute(
         delete(ValidationResult).where(
             ValidationResult.run_id == run.id, ValidationResult.phase == "prediction"
         )
     )
-    if isinstance(run.routing, dict):
-        old_reasons = run.routing.get("field_reasons") or {}
-        new_reasons = {name: old_reasons[name] for name in new_specs if name in old_reasons}
-        for name in new_specs:
-            if name not in existing:
-                new_reasons[name] = added_reason
-        run.routing = {**run.routing, "review_required": True, "field_reasons": new_reasons}
+    reading = session.scalar(
+        select(TypeReading).where(
+            TypeReading.run_id == run.id, TypeReading.document_type == document_type
+        )
+    )
+    if reading is not None:
+        _use_reading(session, run, reading)
+    else:
+        _align_fields(session, run, document_type)
     _decision(
         session,
         principal.actor,
@@ -416,6 +466,7 @@ def approve_internal(
     session.add(result)
     document.document_type = doc_type
     states.transition(session, document, S.APPROVED, actor, details={"mode": mode})
+    drop_readings(session, document)
     run_obj = run
     _decision(
         session, actor, document, run_obj, "approve", "document", None,
@@ -444,6 +495,7 @@ def reject(
     # The free-text rejection reason stays in review_decisions.comment (redacted on deletion),
     # not in the append-only audit trail.
     states.transition(session, document, S.REJECTED, principal.actor)
+    drop_readings(session, document)
     _decision(
         session, principal.actor, document, run, "reject", "document", None,
         {"status": "REJECTED"}, reason[:2000],

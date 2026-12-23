@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
@@ -20,7 +20,7 @@ from app.documents.models import Document
 from app.documents.models import DocumentStatus as S
 from app.identity.policy import Permission, Principal
 from app.workflows import states
-from app.workflows.models import ProcessingRun, StageExecution
+from app.workflows.models import ProcessingRun, StageExecution, TypeReading
 from app.workflows.processing.stages import STAGES, enqueue
 
 
@@ -91,6 +91,7 @@ def start_run(
     # The type a person or an approval gave it belongs to the earlier run. A published result
     # keeps its own.
     document.document_type = None
+    session.execute(delete(TypeReading).where(TypeReading.document_id == document.id))
     states.transition(
         session, document, S.QUEUED, actor, details={"run_id": str(run.id), "trigger": trigger}
     )

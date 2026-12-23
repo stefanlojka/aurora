@@ -181,6 +181,31 @@ class ExtractedField(TimestampMixin, Base):
     )
 
 
+class TypeReading(TimestampMixin, Base):
+    """What the rules of one document type found in a run, kept until the document is decided, so
+    that the fields are there when a reviewer changes the type
+    (docs/architecture/fields-after-a-type-change.md)."""
+
+    __tablename__ = "type_readings"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_id)
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("processing_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
+    document_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    fields: Mapped[list] = mapped_column(JSONB, nullable=False)  # columns of extracted_fields
+    checks: Mapped[list] = mapped_column(JSONB, nullable=False)  # columns of validation_results
+    routing: Mapped[dict] = mapped_column(JSONB, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("run_id", "document_type"),
+        Index("ix_type_readings_document", "document_id"),
+    )
+
+
 class ValidationResult(TimestampMixin, Base):
     __tablename__ = "validation_results"
 

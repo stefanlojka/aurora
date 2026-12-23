@@ -232,7 +232,8 @@ def test_reclassification_realigns_fields(client, auth, invoice_in_review):
     after = _results(client, auth, invoice_in_review)
     names = {f["name"] for f in after["fields"]}
     assert {"letter_date", "sender"} <= names and "iban" not in names
-    assert after["validation"] == []  # old-type prediction validation cleared
+    # The invoice's checks are gone, the letter's are there.
+    assert not any("iban" in (v["field_name"] or "") for v in after["validation"])
     bad = client.post(f"/api/v1/documents/{invoice_in_review}/review/classification",
                       headers=auth("finance"), json={"document_type": "spaceship"})
     assert bad.status_code == 422
@@ -247,12 +248,13 @@ def test_an_invoice_can_become_a_receipt(client, auth, invoice_in_review, sessio
     currency, total = _field(after, "currency"), _field(after, "total_amount")
     assert currency["required"] is False  # an invoice's is required
     assert _review(client, auth, invoice_in_review, currency["id"], action="reject").status_code == 200
-    _resolve_flags(client, auth, invoice_in_review, corrections={"receipt_date": "2025-01-05"})
+    assert _field(after, "receipt_date")["value"] == "2024-12-01"  # read by the receipt's rules
+    _resolve_flags(client, auth, invoice_in_review, corrections={})
     r = client.post(f"/api/v1/documents/{invoice_in_review}/review/approve", headers=auth("finance"), json={})
     assert r.status_code == 200, r.text
     approved = session.scalar(select(ApprovedResult))
     assert (approved.document_type, approved.schema_version) == ("receipt", "1.1")
-    assert approved.fields["currency"] is None and approved.fields["receipt_date"] == "2025-01-05"
+    assert approved.fields["currency"] is None and approved.fields["receipt_date"] == "2024-12-01"
     assert str(approved.amount_total) == approved.fields["total_amount"] == total["value"]
 
 

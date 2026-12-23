@@ -180,7 +180,7 @@ On development data every limit held: 506 of the 530 opened receipts recognised 
 - **The same count as 1.8.0 is a coincidence,** on other receipts. All 69 in the seven training layouts are recognised, parking tickets included, but only 7 of 24 taxi receipts and 6 of 17 card slips.
 - **What it means:** the check learns the layouts it is shown. It recognises shop receipts like SROIE's (95%), because the made-up ones resemble them, and most other kinds of receipt stay unrecognised.
 - **What stays:** the type, its fields and its rules (steps 1 and 2). The check, its gates and the made-up receipts stay in the repository as evidence, and no released model uses them.
-- **The receipt rules don't run yet for any upload.** They run when the model says "receipt", and no released model does. When a reviewer changes the type, AURORA keeps the fields both types share, as the first type's rules read them, and leaves the others empty (`backend/app/workflows/review.py`). A [plan](fields-after-a-type-change.md) to fill them in was approved on 2026-12-23.
+- ~~The receipt rules don't run for any upload.~~ Since 2026-12-23 the worker also reads each document with the receipt rules, and their values are there when a reviewer changes the type to receipt ([design and result](fields-after-a-type-change.md)). No released model says "receipt" by itself.
 - **SROIE's 347 test receipts** were never downloaded and stay closed. Another attempt at recognising receipts needs a new decision, best with real receipts of other kinds.
 
 ## What it won't show

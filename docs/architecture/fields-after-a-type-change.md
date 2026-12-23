@@ -1,12 +1,12 @@
 # Plan: fill in the fields when a reviewer changes a document's type
 
-**Status: approved by the product owner on 2026-12-23, for all document types. Steps 1 and 2 are being built.**
+**Status: approved by the product owner on 2026-12-23, for all document types. Steps 1 and 2 are done ([result](#result-of-steps-1-and-2-2026-12-23)), and the documents of step 4 are updated. Step 3, the public demo, is open.**
 
 ## Why
 
-When a reviewer changes a document's type, AURORA keeps the fields both types share, as the old type's rules read them. All others are empty, with the note "Enter value after reclassification" (`backend/app/workflows/review.py`). Changing the type back doesn't bring the first values back either.
+Before this change, when a reviewer changed a document's type, AURORA kept the fields both types share, as the old type's rules read them. All others were empty, with the note "Enter value after reclassification" (`backend/app/workflows/review.py`). Changing the type back didn't bring the first values back either.
 
-This matters most for receipts. [Recognising them is closed](receipts.md#result-of-the-second-attempt-2026-12-23-fails-and-recognition-is-closed), so a reviewer always sets that type by hand, and the [receipt rules](../evaluation/receipt-fields.md) never run. On 96 receipts nobody had read, they got 63 totals right, and none wrong without a flag. But any document the model takes for the wrong type has the same problem, such as most [letters from Swedish authorities](../evaluation/external-letters.md).
+This matters most for receipts. [Recognising them is closed](receipts.md#result-of-the-second-attempt-2026-12-23-fails-and-recognition-is-closed), so a reviewer always sets that type by hand, and the [receipt rules](../evaluation/receipt-fields.md) never ran. On 96 receipts nobody had read, they got 63 totals right, and none wrong without a flag. But any document the model takes for the wrong type has the same problem, such as most [letters from Swedish authorities](../evaluation/external-letters.md).
 
 ## How it would work
 
@@ -62,6 +62,29 @@ This doesn't measure the rules again. How well they read a document whose type i
 4. **Documents:** [ADR 0007](../adr/0007-human-review-and-confidence-routing.md), the API description, security and governance, and the runbook.
 
 Commits, pushes, the demo's publication and the upgrade of the deployment are asked for separately.
+
+## Result of steps 1 and 2 (2026-12-23)
+
+**Everything that must hold does.** All documents are development documents; nothing here measures the rules again.
+
+| Check | Result |
+|---|---|
+| The worker's result for the type the model chose is the same as with the code before | 2,326 of 2,326 documents (600 synthetic, 626 receipts, 800 FATURA, 300 VRDU) |
+| Every other type's reading is there | 2,326 of 2,326 |
+| Time added, longest | 0.24 s (limit: 1 s); medians 1.5 to 18 ms |
+| After a type change, the fields, failed checks and flags are those stored when the model chooses that type | 2,126 of 2,126 changes: 626 receipts to `receipt`, and 100 synthetic, 100 FATURA and 100 VRDU documents to all five other types |
+| Changed back to the first type, everything is as at first | 926 of 926 documents |
+| A document changed to `receipt` says that a person always checks it | 926 of 926 |
+| No readings are left after the decision | 926 of 926 |
+
+The type changes ran through the database, with the API's own role, on PostgreSQL. The documents came as page text, so without boxes, second OCR readings and pictures of the page; the integration tests cover places on the page with the sample files. The times don't include those parts of the OCR result either, nor storing the readings.
+
+Decided while building:
+
+- **The reading of the type the model chose is stored too,** so that changing the type back works.
+- **The reasons shown for the document** are those of the new type. The note that the model was unsure stays: it is about the model's choice.
+- **Processing a document again** deletes the readings of the earlier run at once.
+- **The time limit of the stage** ends the extra readings and not the document. The types not read by then have no reading.
 
 ## What it won't do
 

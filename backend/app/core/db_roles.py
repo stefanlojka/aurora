@@ -65,6 +65,7 @@ INFERENCE_GRANTS: Grants = {
     # DELETE replaces the results of a retried attempt.
     "classification_predictions": ("SELECT", "INSERT", "DELETE"),
     "extracted_fields": ("SELECT", "INSERT", "DELETE"),
+    "type_readings": ("SELECT", "INSERT", "DELETE"),
     "validation_results": ("SELECT", "INSERT", "DELETE"),
 }
 
@@ -85,6 +86,7 @@ MAINTENANCE_GRANTS: Grants = {
     "document_pages": ("SELECT", "DELETE"),
     "classification_predictions": ("SELECT", "DELETE"),
     "extracted_fields": ("SELECT", "DELETE"),
+    "type_readings": ("SELECT", "DELETE"),
     "validation_results": ("SELECT", "DELETE"),
     "approved_results": ("SELECT", "DELETE"),
     # Announces that a deleted document's result is withdrawn.
@@ -118,6 +120,8 @@ API_GRANTS: Grants = {
     "classification_predictions": ("SELECT", "DELETE"),
     "extracted_fields": ("SELECT", "INSERT", "DELETE",
                          "UPDATE (status, final_value, reviewed_by, reviewed_at)"),
+    # Used when a reviewer changes the type, deleted when the document is decided.
+    "type_readings": ("SELECT", "DELETE"),
     "validation_results": ("SELECT", "INSERT", "DELETE"),
     # UPDATE redacts a deleted document's decisions.
     "review_decisions": ("SELECT", "INSERT", "UPDATE (before, after, comment)"),

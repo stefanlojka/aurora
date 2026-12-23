@@ -22,15 +22,23 @@ import joblib
 from app.core import metrics
 from app.core.storage import ObjectStorage, StorageError, StorageUnreachable, ocr_artifact_key
 from app.mlops.models import ModelVersion
-from app.workflows.contracts import BBox, ClassificationOutput, FieldOutput, InferenceOutput
+from app.workflows.contracts import (
+    BBox,
+    ClassificationOutput,
+    FieldOutput,
+    InferenceOutput,
+    TypeReading,
+)
 from ml import environment as ml_environment
 from ml.extraction.extractor import (
+    FIELDS,
     RuleBasedExtractor,
     is_letterhead,
     payment_days,
     shows_month_first,
 )
 from ml.extraction.readings import Picture
+from workers.runner import StageTimeLimit
 
 log = logging.getLogger("aurora.worker.inference")
 
@@ -145,6 +153,25 @@ def _picture(reading: dict) -> Picture:
     return Picture([(t["t"], tuple(t["b"])) for t in reading["tokens"]])
 
 
+def _other_readings(read, chosen: str) -> list[TypeReading]:
+    """The document read with every other type's rules. They are only needed if a reviewer changes
+    the type, so a failure or the time limit costs the reading and not the document."""
+    readings = []
+    for document_type in FIELDS:
+        if document_type == chosen:
+            continue
+        try:
+            readings.append(read(document_type))
+        except StageTimeLimit:
+            log.warning("no time left to read the document as other types",
+                        extra={"document_type": document_type})
+            break
+        except Exception:
+            log.exception("reading the document as another type failed",
+                          extra={"document_type": document_type})
+    return readings
+
+
 MAX_OCR_ARTIFACT_BYTES = 50 * 1024 * 1024  # guard worker RAM against pathological ocr.json
 
 
@@ -189,30 +216,39 @@ def infer(
     page_boxes = [[(t["s"], t["e"], tuple(t["b"])) for t in tokens_by_page.get(n, [])]
                   for n in page_numbers]
     extractor = RuleBasedExtractor()
-    started = time.perf_counter()
     second_readings = [second_by_page.get(n) for n in page_numbers]
-    extractions = extractor.extract(label, texts, [conf for _, _, conf in pages], page_words,
-                                    page_boxes, second_readings,
-                                    [picture_by_page.get(n) for n in page_numbers])
-    metrics.INFERENCE_LATENCY.labels(component="extractor").observe(time.perf_counter() - started)
+    pictures = [picture_by_page.get(n) for n in page_numbers]
 
-    fields = []
-    for e in extractions:
-        page_number = page_numbers[e.page_number - 1] if e.page_number else None
-        fields.append(
-            FieldOutput(
-                name=e.name,
-                raw_value=e.raw_value,
-                value=e.value,
-                confidence=e.confidence if e.value is not None else None,
-                page_number=page_number,
-                span_start=e.span_start,
-                span_end=e.span_end,
-                bboxes=_bboxes_for_spans(tokens_by_page.get(page_number, []), e.spans),
-                review_hints=list(e.review_hints),
-                second_reading=e.second_reading,
+    def read(document_type: str) -> TypeReading:
+        extractions = extractor.extract(document_type, texts, [conf for _, _, conf in pages],
+                                        page_words, page_boxes, second_readings, pictures)
+        fields = []
+        for e in extractions:
+            page_number = page_numbers[e.page_number - 1] if e.page_number else None
+            fields.append(
+                FieldOutput(
+                    name=e.name,
+                    raw_value=e.raw_value,
+                    value=e.value,
+                    confidence=e.confidence if e.value is not None else None,
+                    page_number=page_number,
+                    span_start=e.span_start,
+                    span_end=e.span_end,
+                    bboxes=_bboxes_for_spans(tokens_by_page.get(page_number, []), e.spans),
+                    review_hints=list(e.review_hints),
+                    second_reading=e.second_reading,
+                )
             )
-        )
+        vendor = next((f.value for f in fields if f.name == "vendor_name"), None)
+        return TypeReading(document_type=document_type, fields=fields,
+                           vendor_in_letterhead=is_letterhead(texts, vendor))
+
+    started = time.perf_counter()
+    chosen = read(label)
+    metrics.INFERENCE_LATENCY.labels(component="extractor").observe(time.perf_counter() - started)
+    started = time.perf_counter()
+    others = _other_readings(read, label)
+    metrics.INFERENCE_LATENCY.labels(component="other_types").observe(time.perf_counter() - started)
     return InferenceOutput(
         classification=ClassificationOutput(
             label=label,
@@ -225,12 +261,12 @@ def infer(
             threshold=model.classification_threshold,
             latency_ms=round(latency_ms, 3),
         ),
-        fields=fields,
+        fields=chosen.fields,
         extractor_version=extractor.version,
         field_threshold=model.field_threshold,
         shows_month_first=shows_month_first(texts),
         payment_days=payment_days(texts),
-        vendor_in_letterhead=is_letterhead(
-            texts, next((f.value for f in fields if f.name == "vendor_name"), None)),
+        vendor_in_letterhead=chosen.vendor_in_letterhead,
         ocr_checks_skipped=checks_skipped,
+        other_readings=others,
     )

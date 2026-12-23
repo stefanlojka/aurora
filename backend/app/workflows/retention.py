@@ -38,6 +38,7 @@ from app.workflows.models import (
     ExtractedField,
     ProcessingRun,
     ReviewDecision,
+    TypeReading,
     ValidationResult,
 )
 
@@ -83,7 +84,7 @@ def delete_document(
     else:
         document = session.get(Document, document_id, with_for_update=True)
         actor = principal_or_actor
-    for model in (DocumentPage, ExtractedField, ClassificationPrediction, ApprovedResult):
+    for model in (DocumentPage, ExtractedField, TypeReading, ClassificationPrediction, ApprovedResult):
         session.execute(delete(model).where(model.document_id == document.id))
     for decision in session.scalars(
         select(ReviewDecision).where(ReviewDecision.document_id == document.id)
