@@ -200,7 +200,7 @@ def rounded(v: Receipt):
 
 
 def parking(v: Receipt):
-    """Held out: no goods, hardly any of the others' words."""
+    """No goods, hardly any of the others' words. Held out for 1.8.0, which missed most of them."""
     total = Decimal(v.r.randint(2, 60)) / 2
     return [v.shop, f"{v.r.choice(CITIES)} {v.r.choice(STREETS)}", f"Ticket {v.digits(9)}",
             f"Entry {v.on:%d/%m/%Y} 08:{v.r.randint(10, 59)}",
@@ -210,11 +210,42 @@ def parking(v: Receipt):
             "Payment received"], v.answer(total)
 
 
+def taxi(v: Receipt):
+    """Held out since 1.9.0."""
+    fare = Decimal(v.r.randint(60, 900)) / 10
+    extra = Decimal(v.r.choice([0, 0, 1, 2, 5]))
+    total = fare + extra
+    v.shop = f"{v.r.choice(SHOPS)} {v.r.choice(['Taxi', 'Cabs', 'Taxi Service', 'Radio Cars'])}"
+    start = v.r.randint(6, 22)
+    return [v.shop, v.r.choice(["Trip receipt", "Passenger receipt", "Fare receipt"]),
+            f"Cab no. {v.digits(4)}  Driver {v.digits(5)}", f"{v.short_date()}",
+            f"Start {start:02d}:{v.r.randint(0, 29):02d}  End {start:02d}:{v.r.randint(30, 59)}",
+            f"From {v.r.choice(STREETS)}", f"To {v.r.choice(STREETS)}, {v.r.choice(CITIES)}",
+            f"Distance {v.r.randint(10, 300) / 10} km", f"Fare {v.money}{fare:.2f}",
+            f"{v.r.choice(['Extras', 'Tolls', 'Booking fee'])} {v.money}{extra:.2f}",
+            f"{v.r.choice(['Total fare', 'Total', 'Amount paid'])} {v.money}{total:.2f}",
+            *v.some(f"Paid by {v.r.choice(['card', 'cash'])}", "Thank you for riding with us",
+                    f"Lost property: 0{v.digits(2)}-{v.digits(7)}")], v.answer(total)
+
+
+def card_slip(v: Receipt):
+    """Held out since 1.9.0: what a card terminal prints, without the shop's own receipt."""
+    total = Decimal(v.r.randint(300, 40000)) / 100
+    return [v.shop, v.r.choice(CITIES), f"Merchant ID {v.digits(10)}", f"Terminal ID {v.digits(8)}",
+            f"{v.short_date()} {v.time()}", f"Batch {v.digits(6)}  Trace {v.digits(6)}",
+            v.r.choice(["SALE", "PURCHASE"]), f"{v.r.choice(CARDS)} **** **** **** {v.digits(4)}",
+            v.r.choice(["Contactless", "Chip", "Chip and PIN"]), f"AMOUNT {v.money}{total:.2f}",
+            f"APPROVED  Auth code {v.digits(6)}",
+            *v.some("No signature required", "Please keep this copy for your records", "CUSTOMER COPY"),
+            ], v.answer(total)
+
+
 # (name, layout, held out). In training, each layout is as likely as the others.
 LAYOUTS = [("receipt_supermarket", supermarket, False), ("receipt_restaurant", restaurant, False),
            ("receipt_tax_invoice", tax_invoice, False), ("receipt_cash_bill", cash_bill, False),
            ("receipt_fuel", fuel, False), ("receipt_rounded", rounded, False),
-           ("receipt_parking", parking, True)]
+           ("receipt_parking", parking, False), ("receipt_taxi", taxi, True),
+           ("receipt_card_slip", card_slip, True)]
 
 
 def generate(n: int, seed: int, *, allow_holdout: bool, id_offset: int = 0) -> list[SyntheticDocument]:

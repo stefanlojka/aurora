@@ -63,7 +63,7 @@ def test_the_receipts_are_reproducible_and_only_the_test_split_has_the_held_out_
 
 
 def test_a_receipt_prints_the_values_it_is_labelled_with(made):
-    for d in made.train:
+    for d in [*made.train, *made.test]:
         assert set(d.fields) - {"currency"} == {"vendor_name", "receipt_date", "total_amount"}
         date.fromisoformat(d.fields["receipt_date"])
         if not d.noisy:

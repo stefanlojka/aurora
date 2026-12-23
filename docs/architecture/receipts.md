@@ -1,6 +1,6 @@
 # Plan: receipts as a sixth document type
 
-**Status: approved by the product owner on 2026-12-22, with at most 6% of the totals wrong without a flag instead of the 10% proposed. Steps 1 and 2 are built: on 96 closed receipts, every limit for the fields holds ([result](../evaluation/receipt-fields.md)). Step 3 as planned failed, and and the [separate check](#a-separate-check-before-todays-model-approved-2026-12-23) that replaced it [fails one gate](#result-2026-12-23-one-gate-fails-so-180-isnt-released): it misses most parking tickets, a layout it hadn't seen. How to go on is open.** Written on 2026-12-22, after two failed attempts to improve invoice totals with [rules from receipts](../evaluation/receipt-totals.md).
+**Status: approved by the product owner on 2026-12-22, with at most 6% of the totals wrong without a flag instead of the 10% proposed. Steps 1 and 2 are built: on 96 closed receipts, every limit for the fields holds ([result](../evaluation/receipt-fields.md)). Step 3 as planned failed, and and the [separate check](#a-separate-check-before-todays-model-approved-2026-12-23) that replaced it failed one gate [twice](#result-of-the-second-attempt-2026-12-23-fails-and-recognition-is-closed): it misses most receipts in layouts it hasn't seen. Recognising receipts is closed, so steps 4 to 6 aren't done, and a receipt stays a type that a reviewer sets by hand.** Written on 2026-12-22, after two failed attempts to improve invoice totals with [rules from receipts](../evaluation/receipt-totals.md).
 
 ## Why
 
@@ -155,6 +155,33 @@ Trained once as 1.8.0 and measured once ([report](../evaluation/document-classif
 - **Nothing else changed.** The five-type classifier inside 1.8.0 gives exactly the probabilities of 1.1.20 on all 3,200 synthetic documents, and every gate for the five types passes.
 - **What a miss costs:** the parking ticket is handled as today, as another type. None of this makes a wrong type more certain than before.
 - **The held-out layout is used now.** Whatever is done about parking tickets is designed after seeing this result, and needs a new held-out layout to be measured.
+
+## A second attempt, fixed before training (approved 2026-12-23)
+
+**Designed after seeing the failure above.** Parking tickets are common in expense claims, so the check should learn them. This is the last attempt: if it fails, receipts stay a type that a reviewer sets by hand.
+
+- **Parking tickets move into training,** as the seventh layout. The sizes stay: 250 receipts for training, 80 for validation, 110 for the test.
+- **Two new held-out layouts,** written before any model was trained for this attempt: a taxi receipt and a card terminal's slip. They aren't changed afterwards, and how the check does on them isn't looked at before the one measurement.
+- **Every limit stays,** and so do the cut-off of 0.95, the algorithm and the documents of the other types.
+- **First, on development data:** at least 90% of the 530 opened receipts recognised, at most 1% of FATURA's training sample and VRDU's development documents called a receipt, at most 5% of the 1,000 Swedish documents, none of the training documents of CUAD, the US forms and the letters, and none with a layout of the other types left out. If one fails, 1.9.0 isn't trained.
+- **Then once:** 1.9.0 with every gate. Only if all pass, the external test splits are counted.
+
+### Result of the second attempt (2026-12-23): fails, and recognition is closed
+
+On development data every limit held: 506 of the 530 opened receipts recognised (504 to 506 with three other seeds), and none of 4,599 other documents called a receipt. The highest score of another document there was 0.937, and 0.945 with other seeds. With a layout of the other types left out, there was no false alarm either (highest 0.87). Then 1.9.0 was trained and measured once ([report](../evaluation/document-classifier-1.9.0.md)):
+
+| | Limit | Result |
+|---|---|---|
+| Synthetic test split, 800 documents of other types: called a receipt | none | 0 |
+| Made-up test receipts recognised | at least 80% | **82 of 110 (74.5%)** |
+| Training data, each layout of the other types left out: called a receipt | none | 0 |
+| External test splits | at most 1% of each | **not opened** |
+
+- **The same count as 1.8.0 is a coincidence,** on other receipts. All 69 in the seven training layouts are recognised, parking tickets included, but only 7 of 24 taxi receipts and 6 of 17 card slips.
+- **What it means:** the check learns the layouts it is shown. It recognises shop receipts like SROIE's (95%), because the made-up ones resemble them, and most other kinds of receipt stay unrecognised.
+- **What stays:** the type, its fields and its rules (steps 1 and 2). The check, its gates and the made-up receipts stay in the repository as evidence, and no released model uses them.
+- **The receipt rules don't run yet for any upload.** They run when the model says "receipt", and no released model does. When a reviewer changes the type, AURORA keeps the fields both types share, as the first type's rules read them, and leaves the others empty (`backend/app/workflows/review.py`). Reading the document again with the receipt rules at that moment would need its own small plan.
+- **SROIE's 347 test receipts** were never downloaded and stay closed. Another attempt at recognising receipts needs a new decision, best with real receipts of other kinds.
 
 ## What it won't show
 
