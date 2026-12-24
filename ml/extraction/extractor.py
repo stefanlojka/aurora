@@ -106,7 +106,8 @@ from ml.extraction.positions import (
 # 1.25.0: the type "receipt" (ml/extraction/receipts.py), from SROIE's receipts only. The other types
 # are read as in 1.22.0; 1.23.0 and 1.24.0 were never released.
 # 1.26.0: on a receipt, a line with a Swedish postcode is an address, so the shop can stand above it.
-EXTRACTOR_VERSION = "rules-1.26.0"
+# 1.27.0: on a Swedish receipt, a short date has its year first ("26-03-14").
+EXTRACTOR_VERSION = "rules-1.27.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -885,7 +886,7 @@ class RuleBasedExtractor:
                 self._placed_beside_invoice(pages, confs, page_boxes, results)
                 self._placed_payee(pages, confs, page_boxes, results)
         if doc_type == "receipt":
-            self._receipt(pages, confs, results)
+            self._receipt(pages, confs, page_boxes, results)
         if doc_type == "correspondence" and pages and not results["sender"].value:
             found = first_authority(pages[0])
             if found:
@@ -1013,29 +1014,34 @@ class RuleBasedExtractor:
                           parts=best[7])
 
     def _receipt(
-        self, pages: list[str], confs: list[float | None], results: dict[str, Extraction]
+        self, pages: list[str], confs: list[float | None], page_boxes: list[Boxes | None] | None,
+        results: dict[str, Extraction],
     ) -> None:
         """A receipt's fields. Its pages are read as one text, because the total can stand on the last."""
         text = "\n".join(pages)
         starts = [0, *accumulate(len(page) + 1 for page in pages)]
-        total = receipts.read_total(text)
+        rows = receipts.Rows(text)
+        if receipts.in_swedish(text):
+            rows = receipts.rows(text, starts[:-1], page_boxes)
+        total = receipts.read_total(rows.text)
+        if total and (not _whole_amount(rows.text, total.start, total.end)[1] or receipts.cut_at_a_space(
+                rows.text[max(0, total.start - 2):total.start], rows.text[total.start:total.end])):
+            total = replace(total, hints=(*total.hints, AMOUNT_UNCLEAR))
+        currency = receipts.read_currency(rows.text, total)
         day = receipts.read_date(text, _short_date_order(pages), DATE_ORDER_UNKNOWN)
         for name, read in (("vendor_name", receipts.read_shop(text)),
-                           ("receipt_date", day), ("total_amount", total),
-                           ("currency", receipts.read_currency(text, total))):
+                           ("receipt_date", day), ("total_amount", rows.place(total)),
+                           ("currency", rows.place(currency))):
             if read is None:
                 results[name] = Extraction(name, None, None, 0.0, None, None, None)
                 continue
             page_index = bisect_right(starts, read.start) - 1
             start, end = read.start - starts[page_index], read.end - starts[page_index]
-            hints = read.hints
-            if name == "total_amount" and (
-                    not _whole_amount(pages[page_index], start, end)[1]
-                    or receipts.cut_at_a_space(text[max(0, read.start - 2):read.start], text[read.start:read.end])):
-                hints = (*hints, AMOUNT_UNCLEAR)
             confidence = round(read.strength * _ocr_factor(confs[page_index]), 4)
             results[name] = Extraction(name, text[read.start:read.end], read.value, confidence,
-                                       page_index + 1, start, end, hints)
+                                       page_index + 1, start, end, read.hints,
+                                       parts=tuple((s - starts[page_index], e - starts[page_index])
+                                                   for s, e in read.parts))
 
     def _parties(
         self, pages: list[str], confs: list[float | None], results: dict[str, Extraction]

@@ -185,6 +185,6 @@ On development data every limit held: 506 of the 530 opened receipts recognised 
 
 ## What it won't show
 
-- **How well it reads Swedish receipts,** or photos taken with a phone. SROIE's receipts are scans, mostly in English. The rules know no Swedish words, so most Swedish totals will be empty or flagged until they get rules of their own.
+- **How well it reads Swedish receipts,** or photos taken with a phone. SROIE's receipts are scans, mostly in English. Swedish receipts have [rules of their own](swedish-receipts.md) since 2026-12-24, tested on made-up receipts only.
 - **How sure "at most 6%" is.** With 150 receipts that is 9 totals, and one or two shops can decide.
 - **Currencies.** AURORA knows seven. Another one is left empty.

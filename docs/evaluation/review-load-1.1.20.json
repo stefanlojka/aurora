@@ -1,6 +1,6 @@
 {
   "model": "document-classifier 1.1.20",
-  "extractor": "rules-1.26.0",
+  "extractor": "rules-1.27.0",
   "ruleset": "2026.4",
   "dataset": "synthetic-1.1.0-s42-ac3c4a39eb",
   "split": "validation",

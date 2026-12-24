@@ -12,7 +12,7 @@ The set deliberately covers the paths a reviewer should see:
   * scanned PNG / image-only PDF                -> Tesseract OCR path
   * a held-out layout and a noisy scan          -> low confidence -> human review
   * an invoice with an invalid IBAN checksum    -> validation error -> human review
-  * a scanned shop receipt                      -> the model doesn't know the type: a reviewer sets it
+  * two scanned shop receipts                   -> the model doesn't know the type: a reviewer sets it
   * corrupt / encrypted / unsupported files     -> rejected at upload (415/422)
 """
 
@@ -36,6 +36,7 @@ from ml.evaluation.ocr_eval import font_path, has_glyph
 SEED = 20260101
 SCAN_SIZE = (1700, 2200)
 RECEIPT_SIZE = (900, 1100)
+SWEDISH_RECEIPT_SIZE = (900, 1250)
 SCAN_LEFT = 110  # and the right margin
 SCAN_FONT_SIZE = 28  # pixels, about 10 pt at 200 dpi: the longest sample line fits
 # Pillow stamps image PDFs with the current time unless told otherwise.
@@ -155,6 +156,34 @@ Card: **** **** **** 4417
 Thank you for your visit!"""
 RECEIPT_FIELDS = {"vendor_name": "Lindgården Bakery & Café", "receipt_date": "2025-11-14",
                   "total_amount": "154.00", "currency": "SEK"}
+# Also written once, before AURORA read it: a short date with its year first, a space between the
+# thousands, and cash rounded to whole kronor. The company number's check digit is wrong. 340,72 is the 25%
+# VAT in 1 703,60.
+SWEDISH_RECEIPT = """\
+Ängsladans Trädgård
+Kvarngränd 7
+211 34 Västerholm
+Org.nr 556712-3450
+
+KVITTO
+Datum 26-03-14 17:42
+Kassa 2  Kvitto 10873
+
+Planteringsjord 4 x 59,90  239,60
+Olivträd  1 295,00
+Sekatör  189,00
+Rabatt  -20,00
+
+Totalt  1 703,60
+Öresavrundning  0,40
+Att betala  1 704,00 kr
+Kontant  2 000,00
+Växel  296,00
+
+Moms 25%  340,72
+Välkommen åter!"""
+SWEDISH_RECEIPT_FIELDS = {"vendor_name": "Ängsladans Trädgård", "receipt_date": "2026-03-14",
+                          "total_amount": "1704.00", "currency": "SEK"}
 
 
 def main() -> None:
@@ -193,11 +222,13 @@ def main() -> None:
                      "tags": ["invalid_iban"]})
 
     # With random numbers of its own, so that the other samples stay as they are.
-    receipt = render_scan(RECEIPT, random.Random(SEED), size=RECEIPT_SIZE)
-    (out / "receipt-bakery-scan.png").write_bytes(png_bytes(receipt))
-    manifest.append({"file": "receipt-bakery-scan.png", "label": "receipt", "template": "written by hand",
-                     "expected": "taken for another type -> a reviewer sets the type",
-                     "fields": RECEIPT_FIELDS, "tags": []})
+    for filename, text, fields, size in (
+            ("receipt-bakery-scan.png", RECEIPT, RECEIPT_FIELDS, RECEIPT_SIZE),
+            ("receipt-swedish-scan.png", SWEDISH_RECEIPT, SWEDISH_RECEIPT_FIELDS, SWEDISH_RECEIPT_SIZE)):
+        (out / filename).write_bytes(png_bytes(render_scan(text, random.Random(SEED), size=size)))
+        manifest.append({"file": filename, "label": "receipt", "template": "written by hand",
+                         "expected": "taken for another type -> a reviewer sets the type",
+                         "fields": fields, "tags": []})
 
     # Files that must be rejected at upload.
     good = render_pdf(["Truncated document"])

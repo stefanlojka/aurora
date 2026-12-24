@@ -28,6 +28,8 @@ def test_swedish_letters_are_drawn():
 def test_the_receipts_values_are_printed_on_it():
     shop, total, currency = (G.RECEIPT_FIELDS[k] for k in ("vendor_name", "total_amount", "currency"))
     assert G.RECEIPT.startswith(f"{shop}\n") and f"Total {currency}  {total}" in G.RECEIPT
+    assert G.SWEDISH_RECEIPT.startswith(f"{G.SWEDISH_RECEIPT_FIELDS['vendor_name']}\n")
+    assert "Att betala  1 704,00 kr" in G.SWEDISH_RECEIPT and "Datum 26-03-14" in G.SWEDISH_RECEIPT
 
 
 def test_the_samples_regenerate_identically_with_the_committed_manifest(tmp_path, monkeypatch):

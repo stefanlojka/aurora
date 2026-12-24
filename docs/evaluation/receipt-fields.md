@@ -146,7 +146,7 @@ The table was made before the two changes in review. Four rules have no evidence
 - **Shops:** nearly half are wrong or missing (238 of 530 receipts), because logos and large letters are misread. Only 111 are right without a hint.
 - **Dates:** a misread digit that still gives a possible date can't be noticed if the OCR was sure of it.
 - **Totals:** the one wrong value without a hint is the amount before rounding, where the receipt also names the rounded amount to pay.
-- **A space between thousands is not read:** a total printed "1 234,50" becomes 234,50, always with a hint. Swedish labels for total, payment and tax are missing, because none of the 530 prints them. So most Swedish totals will be empty or flagged. **Swedish receipts need rules of their own.**
+- **Swedish receipts** have [rules of their own](../architecture/swedish-receipts.md) since `rules-1.27.0`: none of the 530 prints a Swedish word. They are tested on made-up receipts only. On other receipts, a total printed "1 234,50" still becomes 234,50, always with a hint.
 
 ## Tried and dropped
 

@@ -1,0 +1,141 @@
+{
+  "split": "check",
+  "receipts": 200,
+  "fingerprint": "8d94b7d013f04b0a970eb827c119c73d96c1521ca23bfe092c8bca14694f192c",
+  "extractor": "rules-1.27.0",
+  "ocr": "tesseract 5.5.5",
+  "font": {
+    "name": "Menlo Regular",
+    "file": "Menlo.ttc",
+    "sha256": "dc256e0b39c2a6fec947129d421fef41b8b429f58f9b6e5d1b148c87f775c1f6"
+  },
+  "fields": {
+    "vendor_name": {
+      "right": 0,
+      "right_flagged": 63,
+      "wrong": 0,
+      "wrong_flagged": 110,
+      "missing": 27
+    },
+    "receipt_date": {
+      "right": 162,
+      "right_flagged": 29,
+      "wrong": 5,
+      "wrong_flagged": 1,
+      "missing": 3
+    },
+    "total_amount": {
+      "right": 126,
+      "right_flagged": 44,
+      "wrong": 1,
+      "wrong_flagged": 14,
+      "missing": 15
+    },
+    "currency": {
+      "right": 137,
+      "right_flagged": 61,
+      "wrong": 0,
+      "wrong_flagged": 0,
+      "missing": 2
+    }
+  },
+  "limits": {
+    "total_right_at_least_80%": true,
+    "total_wrong_without_a_flag_at_most_2%": true,
+    "date_right_at_least_90%": true,
+    "date_wrong_without_a_flag_at_most_2%": false,
+    "shop_never_wrong_without_a_flag": true,
+    "currency_never_wrong_without_a_flag": true
+  },
+  "before": {
+    "extractor": "rules-1.26.0",
+    "fields": {
+      "vendor_name": {
+        "right": 0,
+        "right_flagged": 45,
+        "wrong": 0,
+        "wrong_flagged": 109,
+        "missing": 46
+      },
+      "receipt_date": {
+        "right": 150,
+        "right_flagged": 22,
+        "wrong": 21,
+        "wrong_flagged": 3,
+        "missing": 4
+      },
+      "total_amount": {
+        "right": 8,
+        "right_flagged": 2,
+        "wrong": 0,
+        "wrong_flagged": 2,
+        "missing": 188
+      },
+      "currency": {
+        "right": 106,
+        "right_flagged": 3,
+        "wrong": 0,
+        "wrong_flagged": 0,
+        "missing": 91
+      }
+    }
+  },
+  "total_by_layout": {
+    "cafe": {
+      "right": 18,
+      "right_flagged": 3,
+      "wrong": 0,
+      "wrong_flagged": 3,
+      "missing": 1
+    },
+    "clothes": {
+      "right": 20,
+      "right_flagged": 4,
+      "wrong": 0,
+      "wrong_flagged": 1,
+      "missing": 0
+    },
+    "hairdresser": {
+      "right": 13,
+      "right_flagged": 10,
+      "wrong": 0,
+      "wrong_flagged": 2,
+      "missing": 0
+    },
+    "kiosk": {
+      "right": 22,
+      "right_flagged": 2,
+      "wrong": 0,
+      "wrong_flagged": 0,
+      "missing": 1
+    },
+    "electronics": {
+      "right": 19,
+      "right_flagged": 4,
+      "wrong": 0,
+      "wrong_flagged": 1,
+      "missing": 1
+    },
+    "ticket": {
+      "right": 3,
+      "right_flagged": 12,
+      "wrong": 0,
+      "wrong_flagged": 0,
+      "missing": 10
+    },
+    "museum": {
+      "right": 16,
+      "right_flagged": 3,
+      "wrong": 1,
+      "wrong_flagged": 4,
+      "missing": 1
+    },
+    "workshop": {
+      "right": 15,
+      "right_flagged": 6,
+      "wrong": 0,
+      "wrong_flagged": 3,
+      "missing": 1
+    }
+  }
+}

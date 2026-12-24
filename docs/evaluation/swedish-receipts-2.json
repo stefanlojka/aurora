@@ -1,0 +1,141 @@
+{
+  "split": "check",
+  "receipts": 200,
+  "fingerprint": "1bff9caa1d3584bbf4598c7802ff7e9b8cffe657f4856e32268fae5d8bcc1172",
+  "extractor": "rules-1.27.0",
+  "ocr": "tesseract 5.5.5",
+  "font": {
+    "name": "Menlo Regular",
+    "file": "Menlo.ttc",
+    "sha256": "dc256e0b39c2a6fec947129d421fef41b8b429f58f9b6e5d1b148c87f775c1f6"
+  },
+  "fields": {
+    "vendor_name": {
+      "right": 0,
+      "right_flagged": 45,
+      "wrong": 0,
+      "wrong_flagged": 151,
+      "missing": 4
+    },
+    "receipt_date": {
+      "right": 125,
+      "right_flagged": 68,
+      "wrong": 0,
+      "wrong_flagged": 4,
+      "missing": 3
+    },
+    "total_amount": {
+      "right": 147,
+      "right_flagged": 43,
+      "wrong": 2,
+      "wrong_flagged": 5,
+      "missing": 3
+    },
+    "currency": {
+      "right": 125,
+      "right_flagged": 70,
+      "wrong": 0,
+      "wrong_flagged": 0,
+      "missing": 5
+    }
+  },
+  "limits": {
+    "total_right_at_least_80%": true,
+    "total_wrong_without_a_flag_at_most_2%": true,
+    "date_right_at_least_90%": true,
+    "date_wrong_without_a_flag_at_most_2%": true,
+    "shop_never_wrong_without_a_flag": true,
+    "currency_never_wrong_without_a_flag": true
+  },
+  "before": {
+    "extractor": "rules-1.26.0",
+    "fields": {
+      "vendor_name": {
+        "right": 0,
+        "right_flagged": 39,
+        "wrong": 0,
+        "wrong_flagged": 151,
+        "missing": 10
+      },
+      "receipt_date": {
+        "right": 139,
+        "right_flagged": 20,
+        "wrong": 30,
+        "wrong_flagged": 6,
+        "missing": 5
+      },
+      "total_amount": {
+        "right": 10,
+        "right_flagged": 0,
+        "wrong": 0,
+        "wrong_flagged": 9,
+        "missing": 181
+      },
+      "currency": {
+        "right": 100,
+        "right_flagged": 0,
+        "wrong": 0,
+        "wrong_flagged": 0,
+        "missing": 100
+      }
+    }
+  },
+  "total_by_layout": {
+    "florist": {
+      "right": 17,
+      "right_flagged": 7,
+      "wrong": 0,
+      "wrong_flagged": 0,
+      "missing": 1
+    },
+    "hotel": {
+      "right": 20,
+      "right_flagged": 3,
+      "wrong": 1,
+      "wrong_flagged": 1,
+      "missing": 0
+    },
+    "bookshop": {
+      "right": 12,
+      "right_flagged": 10,
+      "wrong": 0,
+      "wrong_flagged": 2,
+      "missing": 1
+    },
+    "optician": {
+      "right": 18,
+      "right_flagged": 6,
+      "wrong": 0,
+      "wrong_flagged": 1,
+      "missing": 0
+    },
+    "dry_cleaner": {
+      "right": 20,
+      "right_flagged": 4,
+      "wrong": 0,
+      "wrong_flagged": 1,
+      "missing": 0
+    },
+    "vet": {
+      "right": 22,
+      "right_flagged": 1,
+      "wrong": 1,
+      "wrong_flagged": 0,
+      "missing": 1
+    },
+    "farm_shop": {
+      "right": 21,
+      "right_flagged": 4,
+      "wrong": 0,
+      "wrong_flagged": 0,
+      "missing": 0
+    },
+    "rental": {
+      "right": 17,
+      "right_flagged": 8,
+      "wrong": 0,
+      "wrong_flagged": 0,
+      "missing": 0
+    }
+  }
+}

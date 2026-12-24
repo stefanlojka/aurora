@@ -184,6 +184,20 @@ def export_feedback(args: argparse.Namespace) -> int:
     return 0
 
 
+def receipt_outcomes(_: argparse.Namespace) -> int:
+    from app.workflows import queries
+
+    with session_scope() as session:
+        counts = queries.receipt_outcomes(session)
+    if not counts:
+        print("no approved receipts yet")
+    for version, by_field in sorted(counts.items()):
+        print(f"{version}: {max(kinds.total() for kinds in by_field.values())} receipts approved by a person")
+        for name, kinds in sorted(by_field.items()):
+            print(f"  {name}: " + ", ".join(f"{n} {kind}" for kind, n in sorted(kinds.items())))
+    return 0
+
+
 def reconcile(_: argparse.Namespace) -> int:
     from app.workflows import processing
 
@@ -243,6 +257,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("export-feedback")
     p.add_argument("--output", default="data/feedback/reviewed.jsonl")
     p.set_defaults(fn=export_feedback)
+    sub.add_parser("receipt-outcomes").set_defaults(fn=receipt_outcomes)
     sub.add_parser("reconcile").set_defaults(fn=reconcile)
     sub.add_parser("ensure-db-roles").set_defaults(fn=ensure_db_roles)
     args = parser.parse_args(argv)

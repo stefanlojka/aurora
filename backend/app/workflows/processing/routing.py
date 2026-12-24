@@ -116,6 +116,15 @@ REVIEW_HINT_MESSAGES = {
         "Nothing else on the receipt confirms this total, or another amount contradicts it; check that "
         "it is the amount paid"
     ),
+    "date_year_first": (
+        "The date is printed without the century and was read year first, as in Sweden; check it"
+    ),
+    "dates_differ": (
+        "The receipt shows several dates and does not say clearly which is the day of the purchase; check it"
+    ),
+    "currency_assumed": (
+        "No currency is printed; Swedish kronor were assumed from the Swedish tax and company number"
+    ),
     "shop_uncertain": "The shop's name was guessed from its place on the receipt; check it",
 }
 

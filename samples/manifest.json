@@ -151,6 +151,19 @@
       "tags": []
     },
     {
+      "file": "receipt-swedish-scan.png",
+      "label": "receipt",
+      "template": "written by hand",
+      "expected": "taken for another type -> a reviewer sets the type",
+      "fields": {
+        "vendor_name": "\u00c4ngsladans Tr\u00e4dg\u00e5rd",
+        "receipt_date": "2026-03-14",
+        "total_amount": "1704.00",
+        "currency": "SEK"
+      },
+      "tags": []
+    },
+    {
       "file": "invalid/corrupt.pdf",
       "expected": "malformed PDF -> 422"
     },

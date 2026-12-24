@@ -32,7 +32,7 @@ test("the review queue and the document list fit their cards at every width, wit
     for (const list of ["review-queue", "documents-table"]) {
         if (list === "documents-table") await demo.getByRole("link", { name: "Documents" }).first().click();
         const table = demo.getByTestId(list);
-        await expect(table.getByRole("link")).toHaveCount(10);
+        await expect(table.getByRole("link")).toHaveCount(11);
         for (const width of [900, 1024, 1200, 1280, 1440, 1536]) {
             await demo.setViewportSize({ width, height: 900 });
             await expect.poll(() => table.evaluate((t) => { const frame = t.closest(".MuiTableContainer-root")!; return frame.scrollWidth - frame.clientWidth; }), `${list} at ${width} px`).toBe(0);
@@ -42,13 +42,13 @@ test("the review queue and the document list fit their cards at every width, wit
     await demo.getByRole("link", { name: "Review queue" }).first().click();
     await demo.setViewportSize({ width: 1280, height: 900 });
     const rows = demo.getByTestId("review-queue").locator("tbody tr");
-    await expect(rows).toHaveCount(10);
+    await expect(rows).toHaveCount(11);
     await expect.poll(async () => { const h = await rows.evaluateAll((r) => r.map((x) => x.getBoundingClientRect().height)); return Math.max(...h) - Math.min(...h); }).toBeLessThan(3);
 });
 
 test("a visitor corrects the IBAN, approves, and sees what another system receives", async ({ demo }) => {
     await demo.getByRole("button", { name: "Open the review queue" }).click();
-    await expect(demo.getByTestId("review-queue").getByRole("link")).toHaveCount(10);
+    await expect(demo.getByTestId("review-queue").getByRole("link")).toHaveCount(11);
     await demo.getByRole("link", { name: "invoice-invalid-iban.pdf" }).click();
     await expect(demo.getByAltText("Page 1").first()).toBeVisible();
     const approve = demo.getByRole("button", { name: "Approve", exact: true });
@@ -100,6 +100,19 @@ test("a visitor makes a receipt of what AURORA took for an invoice, and finds it
     }
 });
 
+test("a Swedish receipt's short date is read year first, and its total after the rounding, both with a warning", async ({ demo }) => {
+    await demo.getByRole("button", { name: "Open the review queue" }).click();
+    await demo.getByRole("link", { name: "receipt-swedish-scan.png" }).click();
+    await demo.getByRole("combobox", { name: "Document type" }).click();
+    await demo.getByRole("option", { name: "Receipt" }).click();
+    await expect(demo.getByTestId("field-receipt_date")).toContainText("2026-03-14");
+    await demo.getByTestId("field-receipt_date").getByText("extraction uncertain").hover();
+    await expect(demo.getByRole("tooltip").filter({ hasText: "read year first" })).toBeVisible();
+    await expect(demo.getByTestId("field-total_amount")).toContainText("1704.00");
+    await expect(demo.getByTestId("field-total_amount")).toContainText("extraction uncertain");
+    await expect(demo.getByTestId("field-currency")).toContainText("SEK");
+});
+
 test("every page of the demo opens, and starting over forgets the decisions", async ({ demo }) => {
     await demo.getByRole("button", { name: "Open the review queue" }).click();
     await demo.getByRole("link", { name: "application-scan.png" }).click();
@@ -108,7 +121,7 @@ test("every page of the demo opens, and starting over forgets the decisions", as
     await demo.getByRole("link", { name: "Overview" }).click();
     await expect(demo.getByText("Awaiting review")).toBeVisible();
     await demo.getByRole("link", { name: "Documents", exact: true }).click();
-    await expect(demo.getByTestId("documents-table").getByRole("link")).toHaveCount(10);
+    await expect(demo.getByTestId("documents-table").getByRole("link")).toHaveCount(11);
     await demo.getByLabel(/^Search in text/).fill("Rosendal");
     await demo.getByRole("button", { name: "Search" }).click();
     await expect(demo.locator("mark").first()).toHaveText("Rosendal");
@@ -136,5 +149,5 @@ test("the demo works inside another site when the browser forbids it storage", a
     await page.setContent(`<iframe src="${DEMO}" width="1200" height="800"></iframe>`);
     const frame = page.frameLocator("iframe");
     await frame.getByRole("button", { name: "Open the review queue" }).click();
-    await expect(frame.getByTestId("review-queue").getByRole("link")).toHaveCount(10);
+    await expect(frame.getByTestId("review-queue").getByRole("link")).toHaveCount(11);
 });

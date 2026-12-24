@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 
@@ -589,6 +589,28 @@ def iter_feedback_examples(session: Session, *, batch_size: int = 200) -> Iterat
                 "reviewer": result.approved_by,
                 "pages": pages_by_run.get(result.run_id, []),
             }
+
+
+def receipt_outcomes(session: Session) -> dict[str, dict[str, Counter[str]]]:
+    """How often a person kept or changed what the rules read on the receipts they approved: counts per
+    version of the rules and field, without any value."""
+    rows = session.execute(
+        select(ExtractedField.extractor_version, ExtractedField.name, ExtractedField.value,
+               ExtractedField.final_value, ExtractedField.status,
+               func.jsonb_array_length(ExtractedField.review_reasons))
+        .join(ApprovedResult, ApprovedResult.run_id == ExtractedField.run_id)
+        .where(ApprovedResult.superseded_at.is_(None), ApprovedResult.approval_mode == "human",
+               ApprovedResult.document_type == "receipt")
+    )
+    counts: dict[str, dict[str, Counter[str]]] = defaultdict(lambda: defaultdict(Counter))
+    for version, name, value, final, status, reasons in rows:
+        final = value if status == "pending" else final
+        if value is None:
+            kind = "empty" if final is None else "filled in"
+        else:
+            kind = ("kept" if final == value else "changed") + (" with a warning" if reasons else "")
+        counts[version][name][kind] += 1
+    return counts
 
 
 def feedback_examples(session: Session) -> list[dict]:
