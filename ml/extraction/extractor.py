@@ -106,8 +106,10 @@ from ml.extraction.positions import (
 # 1.25.0: the type "receipt" (ml/extraction/receipts.py), from SROIE's receipts only. The other types
 # are read as in 1.22.0; 1.23.0 and 1.24.0 were never released.
 # 1.26.0: on a receipt, a line with a Swedish postcode is an address, so the shop can stand above it.
-# 1.27.0: on a Swedish receipt, a short date has its year first ("26-03-14").
-EXTRACTOR_VERSION = "rules-1.27.0"
+# 1.27.0: on a Swedish receipt, the Swedish words for total, payment and tax, and short dates with the
+# year first ("26-03-14").
+# 1.28.0: a Swedish receipt's shop gets the marks of å, ä and ö from the second reading.
+EXTRACTOR_VERSION = "rules-1.28.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -688,6 +690,23 @@ def _compared(e: Extraction, pages: list[str], page_boxes: list[Boxes | None],
     return replace(e, review_hints=(*e.review_hints, hint), second_reading=there)
 
 
+def _with_marks(e: Extraction, page_boxes: list[Boxes | None],
+                second_readings: Sequence[Sequence[tuple[str, readings.Box]] | None]) -> Extraction:
+    """The value with the marks that only the second reading has, always with a hint."""
+    if not e.value or not e.page_number or not e.spans:
+        return e
+    i = e.page_number - 1
+    second = second_readings[i] if i < len(second_readings) else None
+    places = [box for s, end, box in (page_boxes[i] if i < len(page_boxes) else None) or ()
+              if _in_spans(s, end, e.spans)]
+    if not second or not places:
+        return e
+    value = readings.with_marks(e.value, readings.read_at(*readings.place(places), second))
+    if value is None:
+        return e
+    return replace(e, value=value, review_hints=(*e.review_hints, receipts.MARKS_RESTORED))
+
+
 def _checked_against_picture(e: Extraction, pages: list[str], page_boxes: list[Boxes | None],
                              pictures: Sequence[readings.Picture | None]) -> Extraction:
     """A value from a text that came with a scan, with a hint unless the picture shows it too."""
@@ -861,7 +880,8 @@ class RuleBasedExtractor:
         low OCR confidence get the `ocr_low_confidence` review hint. `page_boxes` (optional) are
         the words' places on the page, for values the text's order separates from their label.
         `second_readings` (optional) are the words of a second reading of each page with their
-        places: a person's name that reads differently there gets `ocr_readings_differ`.
+        places: a person's name that reads differently there gets `ocr_readings_differ`, and a
+        Swedish receipt's shop the marks of å, ä and ö that only they have.
         `pictures` (optional) are our own readings of the pages whose text came with the file:
         any value the picture doesn't show at its place gets `text_differs_from_page`."""
         confs = page_confidences or [None] * len(pages)
@@ -887,6 +907,8 @@ class RuleBasedExtractor:
                 self._placed_payee(pages, confs, page_boxes, results)
         if doc_type == "receipt":
             self._receipt(pages, confs, page_boxes, results)
+            if page_boxes and second_readings and receipts.is_swedish("\n".join(pages)):
+                results["vendor_name"] = _with_marks(results["vendor_name"], page_boxes, second_readings)
         if doc_type == "correspondence" and pages and not results["sender"].value:
             found = first_authority(pages[0])
             if found:

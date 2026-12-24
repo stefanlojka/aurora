@@ -111,6 +111,9 @@ test("a Swedish receipt's short date is read year first, and its total after the
     await expect(demo.getByTestId("field-total_amount")).toContainText("1704.00");
     await expect(demo.getByTestId("field-total_amount")).toContainText("extraction uncertain");
     await expect(demo.getByTestId("field-currency")).toContainText("SEK");
+    // The first OCR reading has "Angsladans"; the Swedish-only one brings the marks back.
+    await expect(demo.getByTestId("field-vendor_name")).toContainText("Ängsladans Trädgård");
+    await expect(demo.getByTestId("field-vendor_name")).toContainText("extraction uncertain");
 });
 
 test("every page of the demo opens, and starting over forgets the decisions", async ({ demo }) => {

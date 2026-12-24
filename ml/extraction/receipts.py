@@ -25,6 +25,8 @@ from ml.extraction.positions import Boxes
 TOTAL_NOT_CONFIRMED = "total_not_confirmed"
 # The shop's name is only a guess by its place: it doesn't end like a company's.
 SHOP_UNCERTAIN = "shop_uncertain"
+# The name got the marks of å, ä or ö from a second reading of the page.
+MARKS_RESTORED = "marks_restored"
 # A date without the century, read year first as in Sweden: "26-03-14".
 DATE_YEAR_FIRST = "date_year_first"
 # The receipt shows several days, and nothing says which one is the day of the purchase.

@@ -125,6 +125,9 @@ REVIEW_HINT_MESSAGES = {
     "currency_assumed": (
         "No currency is printed; Swedish kronor were assumed from the Swedish tax and company number"
     ),
+    "marks_restored": (
+        "A second reading of the page added the marks of å, ä or ö to the name; check them"
+    ),
     "shop_uncertain": "The shop's name was guessed from its place on the receipt; check it",
 }
 
@@ -143,7 +146,7 @@ def _likely_missed_message(label: str) -> str:
 
 def _hint_message(hint: str, out: FieldOutput) -> str:
     if hint == OCR_READINGS_DIFFER:
-        # The second reading is shown, not used: it reads other characters worse (ADR 0004).
+        # The name is not changed: the second reading gets other characters wrong more often (ADR 0004).
         if out.second_reading:
             return (f"A second reading of the page has \"{out.second_reading}\" here; check the name "
                     "against the page")

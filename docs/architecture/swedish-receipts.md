@@ -149,11 +149,28 @@ The 530 opened receipts and 3,500 documents of other types come out exactly as b
 **What stays wrong:**
 
 - **Both wrong totals lost their first digit in the scan:** "4 785,00" became 785,00 in the total and in the payment. The arithmetic doesn't show it.
-- **The shop's name** is the weakest field, because the scan loses the marks above å, ä and ö. AURORA already reads scans a second time with Swedish only, and uses that for people's names. Whether it helps for shops is worth measuring.
+- **The shop's name** is the weakest field, because the scan loses the marks above å, ä and ö. `rules-1.28.0` [brings most of them back](#shop-names-2026-12-24-the-second-reading-brings-the-marks-back).
 
 **One change after the count:** an English receipt from a Swedish address got more warnings with the Swedish words, so the words for totals are used only if the receipt prints some. All 600 made-up receipts, scanned and as exact text, come out identical with and without this change, so the count stands.
 
 **Counting real use:** `python -m app.cli receipt-outcomes` in the API's container counts how often people kept or changed each field on the receipts they approved. It prints no values ([runbook](../operations/runbook.md)).
+
+## Shop names (2026-12-24): the second reading brings the marks back
+
+The OCR worker reads every scanned page a second time with Swedish only, so far to warn about people's names ([ADR 0004](../adr/0004-ocr-engine.md)). That reading keeps most of the marks above å, ä and ö.
+
+**The rule (`rules-1.28.0`):** on a Swedish receipt, the shop gets the marks of å, ä, ö and é that only the second reading has. If any other letter or digit differs, the name stays as it was. The name always has a warning, and the page's own reading is kept beside it.
+
+| Shop right, always with a warning | `rules-1.27.0` | `rules-1.28.0` |
+|---|---|---|
+| Practice receipts (200) | 65 (32.5%) | 178 (89%) |
+| First check's receipts, by another author (200) | 63 (31.5%) | 100 (50%) |
+
+It corrects 151 names and spoils one ("Surdegsmakarna" became "Surdegsmåkarna"). No other field changes.
+
+- **These receipts were opened before,** and I chose the rule after seeing the numbers. So they don't show how well it does on new ones. The receipts of the second check weren't counted again.
+- **Taking the whole second reading** would correct 164 names and spoil 3. The rule leaves the other letters alone, because the Swedish data reads some of them worse.
+- **What stays wrong:** the first check's shops often stand under a legal name with "AB", which is read instead, and stray dots stay in the name.
 
 ## Considered
 

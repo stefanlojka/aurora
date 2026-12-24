@@ -247,6 +247,46 @@ def test_an_english_receipt_from_sweden_is_read_in_english():
     assert found["receipt_date"].value == "2026-03-14"
 
 
+def scanned(first: str, second: str) -> dict:
+    """A receipt as the OCR worker gives it: each line one word, and the shop's line read twice."""
+    boxes, at = [], 0
+    for i, line in enumerate(first.split("\n")):
+        boxes.append((at, at + len(line), (0.1, 0.1 + i * 0.05, 0.6, 0.13 + i * 0.05)))
+        at += len(line) + 1
+    return read(first, page_boxes=[boxes], second_readings=[[(second, (0.1, 0.1, 0.6, 0.13))]])
+
+
+SWEDISH_SHOP = "\nPahittsgatan 7\n123 45 Exempelstad\nTotalt 13,45"
+
+
+@pytest.mark.parametrize(("first", "second", "value"), [
+    ("Angsladan Krog", "Ängsladan Krog", "Ängsladan Krog"),
+    ("KAFE ANGSLADAN AB", "KAFÉ ÄNGSLADAN AB", "KAFÉ ÄNGSLADAN AB"),
+    ("Kafé Hittepa", "Kafe Hittepå", "Kafé Hittepå"),  # each reading has a mark the other lost
+    ("Hittepa Krog. HB", "Hittepå Krog HB", "Hittepå Krog. HB"),  # only the marks are taken
+])
+def test_a_second_reading_gives_a_swedish_shop_its_marks_with_a_warning(first, second, value):
+    e = scanned(first + SWEDISH_SHOP, second)["vendor_name"]
+    assert (e.value, e.raw_value) == (value, first)
+    assert e.review_hints == (receipts.SHOP_UNCERTAIN, receipts.MARKS_RESTORED)
+
+
+@pytest.mark.parametrize(("first", "second"), [
+    ("Hittepå Krog", "Hittepa Krog"),  # the first reading has the marks
+    ("Hittepa Krog", "Hittepå Krag"),  # another letter differs
+    ("Hittepa Krog", "Hittepå Krog 7"),
+    ("Hittepa Krog", ""),
+])
+def test_a_second_reading_changes_nothing_else(first, second):
+    e = scanned(first + SWEDISH_SHOP, second)["vendor_name"]
+    assert (e.value, e.review_hints) == (first, GUESSED)
+
+
+def test_a_shop_abroad_gets_no_marks():
+    e = scanned("Hittepa Krog\nNO 1, JALAN CONTOH\nTOTAL 13.45", "Hittepå Krog")["vendor_name"]
+    assert (e.value, e.review_hints) == ("Hittepa Krog", GUESSED)
+
+
 def test_the_right_to_return_the_goods_is_no_return():
     assert kronor("Totalt 125,00", "Kort 125,00", "Returer inom 30 dagar", "Retur mot kvitto") == ("125.00", ())
 

@@ -8,6 +8,8 @@ compare the text that came with a scan with the page's picture
   reading has there.
 * **A difference:** the letters and digits differ. Upper and lower case, spaces and punctuation
   don't count; accents do. No word at that place is a difference too.
+* **Marks** (`with_marks`): the Swedish-only reading keeps the marks of å, ä and ö that the first one
+  loses. Used for a Swedish receipt's shop (docs/architecture/swedish-receipts.md).
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 Box = tuple[float, float, float, float]  # x0, y0, x1, y1, relative to the page
+MARKED = "åäöé"
 LINE_SLACK = 0.25  # of the median height of the value's words, above and below
 
 
@@ -44,6 +47,25 @@ def read_at(box: Box, slack: float, words: Sequence[tuple[str, Box]]) -> str:
     x0, y0, x1, y1 = box
     return " ".join(t for t, (a, b, c, d) in words
                     if x0 <= (a + c) / 2 <= x1 and y0 - slack <= (b + d) / 2 <= y1 + slack)
+
+
+def with_marks(first: str, second: str) -> str | None:
+    """`first` with the marks of å, ä, ö and é that only the second reading has ("Angsladans" and
+    "Ängsladans"). None if it has none more, or if any other letter or digit differs."""
+    places = [i for i, c in enumerate(first) if c.isalnum()]
+    theirs = [c for c in unicodedata.normalize("NFC", second) if c.isalnum()]
+    if len(places) != len(theirs):
+        return None
+    out = list(first)
+    for i, there in zip(places, theirs, strict=True):
+        if first[i].casefold() == there.casefold():
+            continue
+        plain = unicodedata.normalize("NFD", there)[0]
+        if there.casefold() in MARKED and first[i].casefold() == plain.casefold():
+            out[i] = there
+        elif unicodedata.normalize("NFD", first[i])[0].casefold() != plain.casefold():
+            return None
+    return "".join(out) if "".join(out) != first else None
 
 
 def differs(first: str, second: str) -> bool:
