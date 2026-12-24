@@ -48,7 +48,7 @@ The readings take about 6 kB per document, until it is approved or rejected.
 ## What must hold
 
 - The fields, flags and routing of the type the model chose are exactly those of today, on the synthetic, FATURA, VRDU and receipt documents above.
-- After a type change, the fields are exactly those the worker would have stored had the model chosen that type.
+- After a type change, the fields are exactly those the worker would have stored had the model chosen that type. (Since 2026-12-24 with one exception: a receipt's shop can come from [an earlier approved receipt](receipt-shop-names.md).)
 - Reading with all types adds at most 1 second to any of these documents.
 - A field without a flag is accepted on approval, as for any other document. Receipts still always go to a person.
 
@@ -58,7 +58,7 @@ This doesn't measure the rules again. How well they read a document whose type i
 
 1. **Store and use the readings:** migration 0017 with the table and the rights, the worker, the type change, and deletion at the decision, on request and by retention. Tests: unit; integration with the real database roles, including changing the type twice, fields already decided, an old document, and a deleted one.
 2. **Check it** on the documents above, and on the 626 opened receipts from the stored page text to the reviewed fields.
-3. **The public demo.** It imitates the type change in the browser. The recorder changes the type of each sample on the disposable stack and records the fields. **Done (2026-12-23):** ten samples as each of the five other types ([ADR 0016](../adr/0016-public-demo-as-a-recording.md)). One of them is a receipt, written by hand before AURORA read it and not adjusted afterwards. The model takes it for an invoice with 82% confidence, so it goes to review. As a receipt, its date and total are right, the total with a warning because the OCR read a minus sign; the shop's name is wrong, with a warning; and the currency is missing. One document is an example, not a measurement. Published on Hugging Face the same day; the demo's six screen tests also pass against the public page.
+3. **The public demo.** It imitates the type change in the browser. The recorder changes the type of each sample on the disposable stack and records the fields. **Done (2026-12-23):** ten samples as each of the five other types ([ADR 0016](../adr/0016-public-demo-as-a-recording.md)). One of them is a receipt, written by hand before AURORA read it and not adjusted afterwards. The model takes it for an invoice with 82% confidence, so it goes to review. As a receipt, its date and total are right, the total with a warning because the OCR read a minus sign; the shop's name is wrong, with a warning; and the currency is missing. (Since `rules-1.26.0`, 2026-12-24, the shop is found, with one wrong letter and a warning. The recording in the repository shows it.) One document is an example, not a measurement. Published on Hugging Face the same day; the demo's six screen tests also pass against the public page.
 4. **Documents:** [ADR 0007](../adr/0007-human-review-and-confidence-routing.md), the API description, security and governance, and the runbook.
 
 Commits, pushes, the demo's publication and the upgrade of the deployment are asked for separately.

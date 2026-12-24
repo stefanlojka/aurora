@@ -34,7 +34,7 @@ from app.documents import access
 from app.documents.models import Document
 from app.documents.models import DocumentStatus as S
 from app.identity.policy import Permission, Principal
-from app.workflows import publishing, states, validation
+from app.workflows import known_shops, publishing, states, validation
 from app.workflows.models import (
     ApprovedResult,
     ClassificationPrediction,
@@ -217,7 +217,30 @@ def _fields_of(session: Session, run: ProcessingRun) -> dict[str, ExtractedField
         select(ExtractedField).where(ExtractedField.run_id == run.id))}
 
 
-def _use_reading(session: Session, run: ProcessingRun, reading: TypeReading) -> None:
+def _with_known_shop(
+    session: Session, document: Document, run: ProcessingRun, reading: TypeReading
+) -> TypeReading:
+    """A receipt's reading, its shop compared with the shops people have approved. The stored reading
+    stays as it is."""
+    was = next(f for f in reading.fields if f["name"] == known_shops.SHOP)
+    shop = known_shops.improve(session, document, run.id, was)
+    if shop is was:
+        return reading
+    present = {"passed": True, "message": "Shop is present"}
+    missing = (shop["name"], "required_field_present")
+    return TypeReading(
+        document_type=reading.document_type,
+        fields=[shop if f is was else f for f in reading.fields],
+        checks=[{**c, **present} if (c["field_name"], c["rule_id"]) == missing else c
+                for c in reading.checks],
+        routing={**reading.routing, "field_reasons": {
+            **reading.routing["field_reasons"], shop["name"]: shop["review_reasons"]}},
+    )
+
+
+def _use_reading(
+    session: Session, document: Document, run: ProcessingRun, reading: TypeReading
+) -> None:
     """Replace the run's fields with what the worker read by the new type's rules. A field a
     person has decided stays as decided, if the new type has it."""
     names = {f["name"] for f in reading.fields}
@@ -228,6 +251,8 @@ def _use_reading(session: Session, run: ProcessingRun, reading: TypeReading) -> 
         else:
             session.delete(field)
     session.flush()  # before the new rows, which can have the same names
+    if reading.document_type == "receipt" and known_shops.SHOP not in decided:
+        reading = _with_known_shop(session, document, run, reading)
     for f in reading.fields:
         if f["name"] not in decided:
             session.add(ExtractedField(run_id=run.id, document_id=run.document_id, **f))
@@ -319,7 +344,7 @@ def reclassify(
         )
     )
     if reading is not None:
-        _use_reading(session, run, reading)
+        _use_reading(session, document, run, reading)
     else:
         _align_fields(session, run, document_type)
     _decision(

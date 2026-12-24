@@ -246,7 +246,7 @@ Of the 13 wrong invoice numbers in FATURA without a warning, it finds 3 (`INVO74
 
 **Then: a warning for numbers the scan cut off** (model 1.1.12, 2026-12-16), and more letters that stand for a digit (ruleset `2026.3`). On fresh generated scans, wrong numbers that nobody was warned about fall from 27 to 12 of 1,920 scans, with one more unnecessary review ([measurement](README.md#rules-1140-numbers-the-scan-cut-off-model-1112)). The validation split doesn't show it, because it has no scans.
 
-**Receipts change nothing here** (`rules-1.25.0`, ruleset `2026.4`, 2026-12-23). The rules and checks added for receipts leave the other types as they were, and the validation split has no receipts: every number in the [report](review-load-1.1.20.md) is the same as with `rules-1.22.0`.
+**Receipts change nothing here** (`rules-1.26.0`, ruleset `2026.4`, 2026-12-24). The rules and checks added for receipts leave the other types as they were, and the validation split has no receipts: every number in the [report](review-load-1.1.20.md) is the same as with `rules-1.22.0`.
 
 ## Limits
 

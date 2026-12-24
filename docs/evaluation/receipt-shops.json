@@ -1,0 +1,32 @@
+{
+  "split": "rehearsal",
+  "extractor": "rules-1.26.0",
+  "receipts": 96,
+  "shops": 49,
+  "orders": 20,
+  "today": {
+    "right": 18,
+    "right_flagged": 50,
+    "wrong": 2,
+    "wrong_flagged": 18,
+    "missing": 8
+  },
+  "mean_of_the_orders": {
+    "right": 18.0,
+    "right_flagged": 54.45,
+    "wrong": 2.0,
+    "wrong_flagged": 15.75,
+    "missing": 5.8,
+    "corrected": 4.45,
+    "changed_to_a_wrong_name": 0.55,
+    "of_these_right_before": 0.0,
+    "name_approved_before": 46.0
+  },
+  "changed_with_the_shop_unknown": 0,
+  "limits": {
+    "wrong_without_a_flag_no_more_than_today": true,
+    "corrected_at_least_3": true,
+    "corrected_at_least_three_times_the_changed_to_a_wrong_name": true,
+    "changed_to_a_wrong_name_at_most_2": true
+  }
+}

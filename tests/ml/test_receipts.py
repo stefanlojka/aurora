@@ -160,6 +160,13 @@ def test_a_name_above_the_address_is_a_guess():
     assert shop("HITTEPA KIOSK", "FRESH EVERY DAY") == (None, ())
 
 
+def test_a_swedish_postcode_is_an_address():
+    assert shop("Hittepå Kiosk", "Exempelgatan 1, 123 45 Exempelstad") == ("Hittepå Kiosk", GUESSED)
+    assert shop("Hittepå Kiosk", "Exempelgatan 1", "123 45 Exempelstad") == ("Hittepå Kiosk", GUESSED)
+    assert shop("Exempelgatan 1 B", "123 45 Exempelstad") == (None, ())  # the street isn't the shop
+    assert shop("Hittepå Kiosk", "Bulle och kaffe 123 45") == (None, ())  # no town behind it
+
+
 def test_a_company_further_down_is_not_the_shop():
     goods = [f"GOODS NUMBER {word}" for word in ("ONE", "TWO", "THREE", "FOUR", "FIVE")]
     assert shop(*goods, "KUNDEN SDN BHD") == (None, ())

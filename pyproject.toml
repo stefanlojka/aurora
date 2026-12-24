@@ -180,7 +180,7 @@ exhaustive = true  # a new file fails until it is given a place here
 layers = [
   "processing | retention | queries",
   "review",
-  "contracts | publishing | search_query | states | validation",
+  "contracts | known_shops | publishing | search_query | states | validation",
   "schemas | models",
 ]
 

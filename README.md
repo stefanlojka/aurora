@@ -47,7 +47,7 @@ All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-13 lacks `AUROR
 1. Sign in as the reviewer and open **Review queue**. Every sample waits there, because by default a person approves each document; those without flags say "no flags: confirm and approve".
    - `invoice-invalid-iban.pdf` is flagged because its IBAN fails the checksum.
    - `contract-unseen-layout.pdf` is flagged because it uses an unseen layout, so classification confidence is low.
-   - `receipt-bakery-scan.png` is taken for an invoice, with low confidence: the model doesn't know receipts. Change its type to Receipt, and the fields are read by the receipt's rules. The shop's name is wrong, with a warning.
+   - `receipt-bakery-scan.png` is taken for an invoice, with low confidence: the model doesn't know receipts. Change its type to Receipt, and the fields are read by the receipt's rules. The shop's name has one wrong letter ("Lindgarden" for "Lindgården"), with a warning. Once you approve the receipt with the right name, the same shop's next receipt gets it.
 2. Open a document. The page viewer highlights where each value was found.
 3. Confirm or correct the flagged fields, then **Approve**. The **History & audit** tab shows every step: OCR, prediction with model version, validation, routing, and your decisions.
 4. As admin, open **Models**.

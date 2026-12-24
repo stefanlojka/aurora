@@ -105,7 +105,8 @@ from ml.extraction.positions import (
 # the first, with subject rules, failed its check.
 # 1.25.0: the type "receipt" (ml/extraction/receipts.py), from SROIE's receipts only. The other types
 # are read as in 1.22.0; 1.23.0 and 1.24.0 were never released.
-EXTRACTOR_VERSION = "rules-1.25.0"
+# 1.26.0: on a receipt, a line with a Swedish postcode is an address, so the shop can stand above it.
+EXTRACTOR_VERSION = "rules-1.26.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"

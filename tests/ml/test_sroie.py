@@ -10,7 +10,7 @@ import pytest
 
 from ml.datasets import sroie
 from ml.extraction.extractor import Extraction
-from scripts import evaluate_receipt_fields, evaluate_receipts, ocr_external
+from scripts import evaluate_receipt_fields, evaluate_receipt_shops, evaluate_receipts, ocr_external
 
 
 @pytest.mark.parametrize(("printed", "value"), [
@@ -158,3 +158,24 @@ def test_the_reading_needs_a_half():
     for split in ([], ["--split", "test"]):
         with pytest.raises(SystemExit):
             ocr_external.main(["sroie", *split])
+
+
+def test_the_shops_are_counted_as_each_receipt_arrives():
+    kiosk, other = "HITTEPA KIOSKEN", "GODTAGBAR BUTIK"
+
+    def receipt(name, page, read, flagged):
+        return evaluate_receipt_shops.Receipt(name, name, page, read, flagged)
+
+    clean = receipt(kiosk, "HITTEPA KIOSKEN", "HITTEPA KIOSKEN", False)
+    misread = receipt(kiosk, "HITTEPA KIOSXEN", "HITTEPA KIOSXEN", True)
+    lost = receipt(other, "HITTEPA KIOSKEN", None, False)  # another shop, with this name on its page
+    found = evaluate_receipt_shops.compare
+    assert found(misread, []) is None and found(misread, [kiosk]) == kiosk
+    assert found(clean, [other]) is None  # no flag, so not compared
+    assert evaluate_receipt_shops.shop_unknown([clean, misread], misread) is False
+    assert evaluate_receipt_shops.shop_unknown([clean, lost], lost) is True
+
+    counts = [evaluate_receipt_shops.in_order([clean, misread, lost], seed) for seed in range(20)]
+    assert all(c["right"] == 1 and c["right_flagged"] + c["wrong_flagged"] + c["missing"] == 2 for c in counts)
+    assert {c["corrected"] for c in counts} == {0, 1} == {c["changed_to_a_wrong_name"] for c in counts}
+    assert not any(c["of_these_right_before"] for c in counts)

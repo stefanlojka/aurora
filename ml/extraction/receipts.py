@@ -1,4 +1,4 @@
-"""The fields of a shop's receipt (rules-1.25.0): shop, date, total and currency.
+"""The fields of a shop's receipt (rules-1.26.0): shop, date, total and currency.
 
 A total stays without a review hint only when something else on the receipt confirms it: the cash less
 the change, what a card paid, or the sum before tax and the tax. A receipt prints many amounts called
@@ -267,7 +267,12 @@ _REST_OF_NAME = re.compile(r"\W{0,3}(?:(?:co\b\.?|\([a-z ]{1,20}\))[ \t]{0,2}){0
 _REGISTRATION = re.compile(r"[ \t]{0,3}[(\[{][^()\[\]{}]{0,30}\d[^()]{0,30}(?:[)\]}].{0,5})?$"
                            r"|[ \t]{1,3}\(?\d{4,12}[-\w]{0,4}\)?\W{0,3}$")
 _ADDRESS = re.compile(r"^\W{0,3}(?:(?:n[oq0]|lot|jalan|jln|level|unit|tel|gst|reg|roc|"
-                      r"(?:co|company)\b.{0,6}(?:reg|no))\b|[a-z]{0,3}\d)|\d{5}", re.IGNORECASE)
+                      r"(?:co|company)\b.{0,6}(?:reg|no))\b|[a-z]{0,3}\d)|\d{5}|"
+                      # A Swedish postcode and its town: "211 34 Malmö".
+                      r"(?<!\d)\d{3} \d{2}(?=[ \t]{1,3}[^\W\d_]{2})", re.IGNORECASE)
+# The street on its own line: "Storgatan 14" above "211 34 Malmö".
+_HOUSE_NUMBER = re.compile(r"[ \t]\d{1,3}[ \t]?[a-z]?\W{0,3}$", re.IGNORECASE)
+_POSTCODE_FIRST = re.compile(r"\W{0,3}\d{3} \d{2}[ \t]{1,3}[^\W\d_]{2}")
 
 
 def _is_name(line: str) -> bool:
@@ -290,8 +295,11 @@ def read_shop(text: str) -> Read | None:
     names = {i: name for i, (_, line) in enumerate(lines[:SHOP_LINES])
              if _is_name(name := _REGISTRATION.sub("", line))}
     company = [i for i, name in names.items() if _COMPANY.search(name)]
-    above = [i for i, name in names.items() if i < ABOVE_ADDRESS and not _ADDRESS.search(name)
-             and i + 1 < len(lines) and _ADDRESS.search(lines[i + 1][1])]
+    streets = {i for i, ((_, line), (_, below)) in enumerate(pairwise(lines))
+               if _HOUSE_NUMBER.search(line) and _POSTCODE_FIRST.match(below)}
+    above = [i for i, name in names.items() if i < ABOVE_ADDRESS
+             and i not in streets and not _ADDRESS.search(name)
+             and i + 1 < len(lines) and (i + 1 in streets or _ADDRESS.search(lines[i + 1][1]))]
     if not company and not above:
         return None
     i = (company or above)[0]
