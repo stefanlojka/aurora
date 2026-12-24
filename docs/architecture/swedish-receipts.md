@@ -153,7 +153,7 @@ The 530 opened receipts and 3,500 documents of other types come out exactly as b
 
 **One change after the count:** an English receipt from a Swedish address got more warnings with the Swedish words, so the words for totals are used only if the receipt prints some. All 600 made-up receipts, scanned and as exact text, come out identical with and without this change, so the count stands.
 
-**Counting real use:** `python -m app.cli receipt-outcomes` in the API's container counts how often people kept or changed each field on the receipts they approved. It prints no values ([runbook](../operations/runbook.md)).
+**Counting real use:** `python -m app.cli review-outcomes --type receipt` in the API's container counts how often people kept or changed each field on the receipts they approved (until 2026-12-24 `receipt-outcomes`, for receipts only). It prints no values ([runbook](../operations/runbook.md)).
 
 ## Shop names (2026-12-24): the second reading brings the marks back
 

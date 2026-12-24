@@ -7,6 +7,8 @@ Strategy (ADR 0004):
 3. Pages scanned upside down or sideways are turned upright, also when the scanner's own text
    layer is the noise its software read from the turned page.
 4. Pages tilted by MIN_TILT degrees or more are read straightened.
+5. What somebody typed into a PDF's form fields is printed into the page first, in memory, and its
+   text goes beside its label.
 
 For both paths we produce page text plus a token list with character offsets and
 normalized bounding boxes, so extracted fields can be traced back to a region
@@ -18,6 +20,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import logging
 import math
 import re
 import shutil
@@ -26,11 +29,14 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from pathlib import Path
+from typing import Any
 
 from PIL import Image, ImageFilter, ImageOps
+
+log = logging.getLogger("aurora.ocr.pdf")
 
 MIN_TEXT_LAYER_CHARS = 40
 # Tesseract page-segmentation mode 3: automatic layout analysis, which reads columns in order
@@ -682,6 +688,169 @@ def _pdf_text_layer(page) -> tuple[str, list[Token]]:
         textpage.close()
 
 
+# A form's typed answers aren't part of the page's text: they lie on top of it, in fields. PDFium can
+# print them into the page, as a viewer shows them (hidden fields stay out). Their text then comes
+# after all the labels, so each answer is put behind the label left of its field, or above it. A field
+# without a label, such as an address's second line, goes on with the field above it.
+LABEL_LEFT = 0.5  # of the page's width: how far left of its field a label may end
+LABEL_ABOVE = 2.5  # heights of the answer: how far above it
+LINES_APART = 7.0  # heights of the answer: to its next line, also past an empty one
+MAX_PLACING_WORK = 5_000_000  # fields times words of a page; above it the answers stay at the end
+
+
+@dataclass(frozen=True)
+class _FormField:
+    box: Box
+    is_text: bool  # not a tick box or a button, whose "text" is the shape of the tick
+
+
+def _form_fields(pdf, page) -> list[_FormField]:
+    import pypdfium2.raw as pdfium_c
+
+    shown, fields = _to_shown_page(page), []
+    for index in range(pdfium_c.FPDFPage_GetAnnotCount(page)):
+        annot = pdfium_c.FPDFPage_GetAnnot(page, index)
+        if not annot:
+            continue
+        try:
+            rect = pdfium_c.FS_RECTF()
+            if (pdfium_c.FPDFAnnot_GetSubtype(annot) != pdfium_c.FPDF_ANNOT_WIDGET
+                    or not pdfium_c.FPDFAnnot_GetRect(annot, rect)):
+                continue
+            kind = pdfium_c.FPDFAnnot_GetFormFieldType(pdf.formenv, annot)
+            (xa, ya), (xb, yb) = shown(rect.left, rect.bottom), shown(rect.right, rect.top)
+            fields.append(_FormField((min(xa, xb), min(ya, yb), max(xa, xb), max(ya, yb)), kind not in (
+                pdfium_c.FPDF_FORMFIELD_PUSHBUTTON, pdfium_c.FPDF_FORMFIELD_CHECKBOX,
+                pdfium_c.FPDF_FORMFIELD_RADIOBUTTON)))
+        finally:
+            pdfium_c.FPDFPage_CloseAnnot(annot)
+    return fields
+
+
+def _open_forms(pdf) -> bool:
+    """Whether the PDF has form fields that can be printed into its pages."""
+    import pypdfium2 as pdfium
+
+    try:
+        pdf.init_forms()
+    except pdfium.PdfiumError as exc:
+        log.warning("cannot open the PDF's form fields, their answers are not read: %s", exc)
+    return pdf.formenv is not None
+
+
+def _read_form(pdf, index: int, page) -> tuple[Any, str, list[Token]]:
+    """The page with its form's answers printed into it, and its text with them. The page given is
+    closed if another takes its place."""
+    import pypdfium2 as pdfium
+
+    text, tokens = _pdf_text_layer(page)
+    fields = _form_fields(pdf, page)
+    if not fields:
+        return page, text, tokens
+    try:
+        page.flatten()
+    except pdfium.PdfiumError as exc:
+        log.warning("page %d: the form's answers are not read: %s", index + 1, exc)
+        return page, text, tokens
+    page.close()  # an open page doesn't show what was printed into it
+    page = pdf[index]
+    printed, printed_tokens = _pdf_text_layer(page)
+    return page, *_answers_beside_labels(text, tokens, printed, printed_tokens, fields)
+
+
+def _answers_beside_labels(text: str, tokens: list[Token], printed: str, printed_tokens: list[Token],
+                           fields: list[_FormField]) -> tuple[str, list[Token]]:
+    """`printed` is the page's text with the answers after it. If it isn't, it is returned as it is."""
+    text = text.rstrip()
+    added = printed_tokens[len(tokens):]
+    same = [t.text for t in printed_tokens[:len(tokens)]] == [t.text for t in tokens]
+    if (not same or not printed.startswith(text)
+            or len(fields) * len(printed_tokens) > MAX_PLACING_WORK):
+        return printed, printed_tokens
+    answers: dict[int, list[Token]] = {}
+    for token in added:
+        x, y = (token.bbox[0] + token.bbox[2]) / 2, (token.bbox[1] + token.bbox[3]) / 2
+        # Fields rarely overlap; the smallest is then the one the word was typed into.
+        inside = [(_area(f.box), i) for i, f in enumerate(fields)
+                  if f.box[0] <= x <= f.box[2] and f.box[1] <= y <= f.box[3]]
+        answers.setdefault(min(inside)[1] if inside else -1, []).append(token)
+    # (place in the text, what separates it, words), from the top of the page to the bottom
+    placed: list[tuple[int, str, list[Token]]] = []
+    ends: list[tuple[Box, int]] = []  # the fields placed so far
+    for index in sorted(answers, key=lambda i: (round(fields[i].box[1], 3), fields[i].box[0]) if i >= 0
+                        else (math.inf, 0)):
+        words, at, separator = answers[index], len(text), "\n"
+        if index >= 0:
+            box = fields[index].box
+            if not fields[index].is_text:
+                continue
+            if label := _label_of(words[0], box, tokens):
+                at, separator = label.end, " "
+            elif above := [end for other, end in ends if _goes_on(other, box, words[0])]:
+                at = above[-1]
+            ends.append((box, at))
+        placed.append((at, separator, words))
+    placed.sort(key=lambda p: p[0])
+
+    parts: list[str] = []
+    result: list[Token] = []
+    length = done = copied = 0
+
+    def write(piece: str) -> None:
+        nonlocal length
+        parts.append(piece)
+        length += len(piece)
+
+    def copy_until(end: int) -> None:
+        nonlocal done, copied
+        while copied < len(tokens) and tokens[copied].end <= end:
+            token = tokens[copied]
+            result.append(replace(token, start=token.start - done + length,
+                                  end=token.end - done + length))
+            copied += 1
+        write(text[done:end])
+        done = end
+
+    for n, (at, separator, words) in enumerate(placed):
+        copy_until(at)
+        for before, word in zip([None, *words], words, strict=False):
+            write(separator if before is None
+                  else "\n" if "\n" in printed[before.end:word.start] else " ")
+            result.append(replace(word, start=length, end=length + len(word.text)))
+            write(word.text)
+        # The next label on the line isn't part of the answer.
+        if (n + 1 == len(placed) or placed[n + 1][0] != at) and re.match(r" [^\W\d_a-zåäö]", text[at:]):
+            write("\n")
+            done += 1
+    copy_until(len(text))
+    return "".join(parts), result
+
+
+def _area(box: Box) -> float:
+    return (box[2] - box[0]) * (box[3] - box[1])
+
+
+def _goes_on(above: Box, field: Box, answer: Token) -> bool:
+    height = answer.bbox[3] - answer.bbox[1]
+    return abs(above[0] - field[0]) <= height and 0 <= field[1] - above[1] <= LINES_APART * height
+
+
+def _label_of(answer: Token, field: Box, words: list[Token]) -> Token | None:
+    """The last word of the label the answer belongs to."""
+    top, bottom = answer.bbox[1], answer.bbox[3]
+    height = bottom - top
+    left = [w for w in words if top - height / 2 <= (w.bbox[1] + w.bbox[3]) / 2 <= bottom + height / 2
+            and field[0] - LABEL_LEFT <= w.bbox[2] <= field[0] + height]
+    if left:
+        return max(left, key=lambda w: w.bbox[2])
+    above = [w for w in words if w.bbox[0] < field[2] and w.bbox[2] > field[0]
+             and top - LABEL_ABOVE * height <= w.bbox[3] <= top + height / 2]
+    if not above:
+        return None
+    lowest = max(w.bbox[3] for w in above)
+    return max((w for w in above if lowest - w.bbox[3] <= height / 2), key=lambda w: w.bbox[2])
+
+
 # A scanned page can bring a text layer from the scanner's own OCR. Read from a page that lay
 # upside down, that layer is noise, and nothing in the file says so. The layer of a page that is
 # mostly one image is therefore doubted when Tesseract finds the page turned, and replaced when a
@@ -780,6 +949,7 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
             pdf = pdfium.PdfDocument(data)
         except pdfium.PdfiumError as exc:
             raise OcrError(f"cannot open PDF: {exc}", retryable=False) from exc
+        has_form = _open_forms(pdf)
         page_count = len(pdf)
     if max_pages is not None and page_count > max_pages:
         with PDFIUM_LOCK:
@@ -795,7 +965,10 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
                 except pdfium.PdfiumError as exc:
                     raise OcrError(f"cannot read PDF page {index + 1}: {exc}", retryable=False) from exc
                 try:
-                    text, tokens = _pdf_text_layer(page)
+                    if has_form:
+                        page, text, tokens = _read_form(pdf, index, page)
+                    else:
+                        text, tokens = _pdf_text_layer(page)
                     has_layer = len(text.strip()) >= MIN_TEXT_LAYER_CHARS
                     scan = has_layer and _is_scan(page)
                     page_dpi = _render_dpi(page, dpi, max_pixels)

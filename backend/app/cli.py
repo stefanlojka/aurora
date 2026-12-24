@@ -11,6 +11,8 @@ import logging
 import os
 import sys
 import time
+from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 
 from app.audit.service import SYSTEM
@@ -184,18 +186,29 @@ def export_feedback(args: argparse.Namespace) -> int:
     return 0
 
 
-def receipt_outcomes(_: argparse.Namespace) -> int:
+def review_outcomes(args: argparse.Namespace) -> int:
     from app.workflows import queries
 
     with session_scope() as session:
-        counts = queries.receipt_outcomes(session)
+        counts = queries.review_outcomes(session, args.type, args.since)
     if not counts:
-        print("no approved receipts yet")
-    for version, by_field in sorted(counts.items()):
-        print(f"{version}: {max(kinds.total() for kinds in by_field.values())} receipts approved by a person")
-        for name, kinds in sorted(by_field.items()):
-            print(f"  {name}: " + ", ".join(f"{n} {kind}" for kind, n in sorted(kinds.items())))
+        print("no approved documents")
+    for document_type, found in sorted(counts.items()):
+        print(f"{document_type}: {found.documents} approved by a person")
+        print("  suggested type: " + _counted(found.suggestions))
+        for version, by_field in sorted(found.fields.items()):
+            print(f"  {version}:")
+            for name, kinds in sorted(by_field.items()):
+                print(f"    {name}: " + _counted(kinds))
     return 0
+
+
+def _counted(kinds: Counter[str]) -> str:
+    return "; ".join(f"{n} {kind}" for kind, n in sorted(kinds.items())) or "none"
+
+
+def _day(text: str) -> datetime:
+    return datetime.strptime(text, "%Y-%m-%d").replace(tzinfo=UTC)
 
 
 def reconcile(_: argparse.Namespace) -> int:
@@ -257,7 +270,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("export-feedback")
     p.add_argument("--output", default="data/feedback/reviewed.jsonl")
     p.set_defaults(fn=export_feedback)
-    sub.add_parser("receipt-outcomes").set_defaults(fn=receipt_outcomes)
+    p = sub.add_parser("review-outcomes")
+    p.add_argument("--type", default=None, help="only this document type")
+    p.add_argument("--since", type=_day, default=None, metavar="YYYY-MM-DD",
+                   help="only documents approved on this day (UTC) or later")
+    p.set_defaults(fn=review_outcomes)
     sub.add_parser("reconcile").set_defaults(fn=reconcile)
     sub.add_parser("ensure-db-roles").set_defaults(fn=ensure_db_roles)
     args = parser.parse_args(argv)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections import Counter, defaultdict
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from sqlalchemy import (
@@ -591,25 +592,50 @@ def iter_feedback_examples(session: Session, *, batch_size: int = 200) -> Iterat
             }
 
 
-def receipt_outcomes(session: Session) -> dict[str, dict[str, Counter[str]]]:
-    """How often a person kept or changed what the rules read on the receipts they approved: counts per
-    version of the rules and field, without any value."""
-    rows = session.execute(
-        select(ExtractedField.extractor_version, ExtractedField.name, ExtractedField.value,
-               ExtractedField.final_value, ExtractedField.status,
+@dataclass
+class TypeOutcomes:
+    """What people did with the documents they approved as one type."""
+
+    documents: int = 0
+    suggestions: Counter[str] = field(default_factory=Counter)
+    # version of the rules -> field -> what happened to the value
+    fields: dict[str, dict[str, Counter[str]]] = field(
+        default_factory=lambda: defaultdict(lambda: defaultdict(Counter)))
+
+
+def review_outcomes(session: Session, document_type: str | None = None,
+                    since: datetime | None = None) -> dict[str, TypeOutcomes]:
+    """How often a person kept or changed the suggested type and what the rules read, on the documents
+    they approved: counts per approved type, without any value."""
+    chosen = [ApprovedResult.superseded_at.is_(None), ApprovedResult.approval_mode == "human"]
+    if document_type:
+        chosen.append(ApprovedResult.document_type == document_type)
+    if since:
+        chosen.append(ApprovedResult.created_at >= since)
+    counts: dict[str, TypeOutcomes] = defaultdict(TypeOutcomes)
+    for approved, label, confidence, threshold in session.execute(
+        select(ApprovedResult.document_type, ClassificationPrediction.label,
+               ClassificationPrediction.confidence, ClassificationPrediction.threshold)
+        .outerjoin(ClassificationPrediction, ClassificationPrediction.run_id == ApprovedResult.run_id)
+        .where(*chosen)
+    ):
+        counts[approved].documents += 1
+        if label is not None:
+            right = "right" if label == approved else "wrong"
+            counts[approved].suggestions[f"{right}, {'sure' if confidence >= threshold else 'unsure'}"] += 1
+    for approved, version, name, value, final, status, reasons in session.execute(
+        select(ApprovedResult.document_type, ExtractedField.extractor_version, ExtractedField.name,
+               ExtractedField.value, ExtractedField.final_value, ExtractedField.status,
                func.jsonb_array_length(ExtractedField.review_reasons))
-        .join(ApprovedResult, ApprovedResult.run_id == ExtractedField.run_id)
-        .where(ApprovedResult.superseded_at.is_(None), ApprovedResult.approval_mode == "human",
-               ApprovedResult.document_type == "receipt")
-    )
-    counts: dict[str, dict[str, Counter[str]]] = defaultdict(lambda: defaultdict(Counter))
-    for version, name, value, final, status, reasons in rows:
+        .join(ExtractedField, ExtractedField.run_id == ApprovedResult.run_id)
+        .where(*chosen)
+    ):
         final = value if status == "pending" else final
         if value is None:
             kind = "empty" if final is None else "filled in"
         else:
             kind = ("kept" if final == value else "changed") + (" with a warning" if reasons else "")
-        counts[version][name][kind] += 1
+        counts[approved].fields[version][name][kind] += 1
     return counts
 
 
