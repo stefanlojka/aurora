@@ -129,7 +129,7 @@ def small_run(monkeypatch, tmp_path):
     return lambda *options: R.main(["package", "--out", str(tmp_path), *options]), tmp_path
 
 
-def test_the_check_wants_a_report_whose_text_matches_its_numbers(small_run):
+def test_the_check_wants_the_numbers_and_a_text_that_matches_them_if_there_is_one(small_run):
     run, out = small_run
     assert run("--check") == 1 and not list(out.iterdir())
     assert run() == 0 and run("--check") == 0
@@ -137,6 +137,8 @@ def test_the_check_wants_a_report_whose_text_matches_its_numbers(small_run):
     report.write_text(report.read_text().replace("1 of 2 documents", "0 of 2 documents"))
     assert run("--check") == 1
     report.unlink()
+    assert run("--check") == 0
+    (out / "review-load-9.9.9.json").unlink()
     assert run("--check") == 1
 
 
