@@ -6,7 +6,7 @@
 The training report counts only the reviews the document type causes. This one runs the
 inference worker's own code, the validation rules and the routing, so it counts every reason.
 It reads the synthetic **validation** split, never the test split, and writes
-docs/evaluation/review-load-<version>.md and .json.
+docs/evaluation/review-load-<version>.json, and the same as text (.md, not kept in git).
 
 It lives here because `ml` may not import the application (pyproject.toml, import-linter).
 """
@@ -201,13 +201,13 @@ def differences(published: dict, measured: dict) -> list[str]:
 
 
 def check(result: dict, data: Path, report: Path) -> list[str]:
-    """Problems of the published files: missing, not what the code measures, or a text that isn't
-    made from the numbers."""
-    if missing := [f"{p} is missing" for p in (data, report) if not p.is_file()]:
-        return missing
+    """Problems of the published numbers: missing, or not what the code measures. The report's
+    text isn't kept in docs/evaluation; if it is there, it must be made from the numbers."""
+    if not data.is_file():
+        return [f"{data} is missing"]
     published = json.loads(data.read_text())
     problems = differences(published, result)
-    if not problems and report.read_text() != render(published):
+    if not problems and report.is_file() and report.read_text() != render(published):
         problems.append(f"{report} isn't the text of {data.name}")
     return problems
 
