@@ -1,6 +1,7 @@
-"""Values and a document type suggested by a local language model (ADR 0017, on trial).
+"""Checking what a language model suggests: the values and names it read (ADR 0017, ADR 0018).
 
-Nothing in the application uses this yet: `scripts/evaluate_language_model.py` measures it.
+ml/extraction/connected_model.py uses this for a model the operator has connected.
+`scripts/evaluate_language_model.py` measured NuExtract3 with it, on this computer only (`ask`).
 
 The document's text is untrusted, and so is the model's answer. The model gets no tools. An
 answer counts only if it has the asked structure and its value stands on a page of the document

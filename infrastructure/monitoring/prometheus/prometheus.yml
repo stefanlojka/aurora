@@ -21,6 +21,13 @@ scrape_configs:
   - job_name: aurora-worker-maintenance
     static_configs:
       - targets: ["worker-maintenance:9103"]
+  # Looked up by name, because it only runs while a language model is connected: without it there
+  # is no target, and so no alert that it is down.
+  - job_name: aurora-worker-suggestions
+    dns_sd_configs:
+      - names: ["worker-suggestions"]
+        type: A
+        port: 9105
   - job_name: aurora-backup
     static_configs:
       - targets: ["backup:9104"]

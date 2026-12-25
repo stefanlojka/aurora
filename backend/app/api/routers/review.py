@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_principal, get_db
+from app.api.deps import current_principal, get_db, settings_dep
 from app.api.schemas import (
     MAX_OFFSET,
     Approve,
@@ -17,7 +17,10 @@ from app.api.schemas import (
     Reject,
     ReviewQueue,
     ReviewQueueItem,
+    SuggestionsOut,
 )
+from app.audit import service as audit
+from app.core.config import Settings
 from app.identity.policy import Principal
 from app.workflows import queries, review
 
@@ -60,6 +63,31 @@ def review_field(
         comment=body.comment,
     )
     return FieldOut.of(field, document_type)
+
+
+@router.get("/documents/{document_id}/review/suggestions", response_model=SuggestionsOut)
+def get_suggestions(
+    document_id: uuid.UUID,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+    settings: Settings = Depends(settings_dep),
+) -> SuggestionsOut:
+    out = SuggestionsOut.model_validate(review.get_suggestions(session, settings, principal, document_id))
+    if out.items:
+        audit.record_view(session, principal.actor, "document", document_id)
+    return out
+
+
+@router.post("/documents/{document_id}/review/suggestions", response_model=SuggestionsOut, status_code=202)
+def ask_for_suggestions(
+    document_id: uuid.UUID,
+    principal: Principal = Depends(current_principal),
+    session: Session = Depends(get_db),
+    settings: Settings = Depends(settings_dep),
+) -> SuggestionsOut:
+    """Send the document's text to the connected language model. Only a person starts this."""
+    return SuggestionsOut.model_validate(
+        review.ask_for_suggestions(session, settings, principal, document_id))
 
 
 @router.post("/documents/{document_id}/review/classification", response_model=DocumentOut)

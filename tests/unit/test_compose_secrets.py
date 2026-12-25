@@ -22,11 +22,13 @@ POLICIES = ROOT / "infrastructure" / "minio" / "policies"
 
 # Settings that each service gets with a value of its own in docker-compose.yml, if at all.
 EXPLICIT = {"service_name", "database_url", "s3_endpoint_url", "s3_access_key",
-            "s3_secret_key", "jwt_secret", "oidc_client_secret", "certificate_addresses"}
+            "s3_secret_key", "jwt_secret", "oidc_client_secret", "certificate_addresses",
+            "object_storage", "llm_api_key"}
 # Settings only `init` gets: the roles' passwords, and seeding (which demands the demo password).
 INIT_ONLY = {"api_db_password", "ocr_db_password", "inference_db_password", "maintenance_db_password",
-             "backup_db_password", "demo_password", "seed_demo_users"}
-WORKERS = {"worker-ocr": "ocr", "worker-inference": "inference", "worker-maintenance": "maintenance"}
+             "backup_db_password", "suggestions_db_password", "demo_password", "seed_demo_users"}
+WORKERS = {"worker-ocr": "ocr", "worker-inference": "inference", "worker-maintenance": "maintenance",
+           "worker-suggestions": "suggestions"}
 # Every credential in .env -> the services that may hold it.
 HOLDERS = {
     "POSTGRES_PASSWORD": {"postgres", "init"},
@@ -39,6 +41,9 @@ HOLDERS = {
     "AURORA_OCR_S3_SECRET_KEY": {"storage-users", "init", "worker-ocr"},
     "AURORA_INFERENCE_S3_SECRET_KEY": {"storage-users", "init", "worker-inference"},
     "AURORA_MAINTENANCE_S3_SECRET_KEY": {"storage-users", "init", "worker-maintenance"},
+    # Optional: used only while a language model is connected.
+    "AURORA_SUGGESTIONS_DB_PASSWORD": {"init", "worker-suggestions"},
+    "AURORA_LLM_API_KEY": {"init", "worker-suggestions"},
     # Optional: without them there is no backup account and no backup (`make backup-key`).
     "AURORA_BACKUP_DB_PASSWORD": {"init", "backup"},
     "AURORA_BACKUP_S3_SECRET_KEY": {"storage-users", "init", "backup"},
@@ -57,7 +62,7 @@ def env_name(field: str) -> str:
 def test_every_credential_reaches_only_the_services_that_use_it():
     example = (ROOT / ".env.example").read_text()
     credentials = set(re.findall(r"^([A-Z0-9_]+)=.*CHANGE-ME", example, re.M))
-    credentials |= set(re.findall(r"^([A-Z0-9_]+_(?:PASSWORD|SECRET))=$", example, re.M))
+    credentials |= set(re.findall(r"^([A-Z0-9_]+_(?:PASSWORD|SECRET|API_KEY))=$", example, re.M))
     assert credentials == set(HOLDERS), "a new credential needs its holders listed here"
     for secret, expected in HOLDERS.items():
         holders = set()
@@ -90,6 +95,19 @@ def test_each_service_connects_as_its_own_database_role(service, name):
     assert url.startswith(f"postgresql+psycopg://${{AURORA_{name.upper()}_DB_ROLE:-aurora_{name}}}:"
                           f"${{AURORA_{name.upper()}_DB_PASSWORD")
     assert Settings.model_fields[f"{name}_db_role"].default == f"aurora_{name}"
+
+
+def test_the_suggestions_worker_is_optional_and_has_no_access_to_the_storage():
+    service = SERVICES["worker-suggestions"]
+    assert service["profiles"] == ["llm"]
+    env = service["environment"]
+    assert env["AURORA_OBJECT_STORAGE"] == "false"
+    assert not {"AURORA_S3_ACCESS_KEY", "AURORA_S3_SECRET_KEY", "AURORA_S3_ENDPOINT_URL"} & env.keys()
+    # Compose reads every variable, also for services it doesn't start.
+    text = (ROOT / "docker-compose.yml").read_text()
+    assert "${AURORA_SUGGESTIONS_DB_PASSWORD:-}" in text and "${AURORA_LLM_API_KEY:-}" in text
+    assert not any("AURORA_LLM_API_KEY" in (s.get("environment") or {})
+                   for name, s in SERVICES.items() if name != "worker-suggestions")
 
 
 def test_the_backup_uses_read_only_accounts_and_never_the_private_key():

@@ -79,6 +79,14 @@ AUTO_APPROVE_GRANTS: Grants = {
     "review_decisions": ("INSERT",),
 }
 
+# Sends document texts to the connected language model, so it is the only worker with a way out of
+# its network. It reads page texts, answers requests, and can change nothing else.
+SUGGESTIONS_GRANTS: Grants = {
+    "documents": ("SELECT (id, status, access_group, current_run_id, deleted_at)",),
+    "document_pages": ("SELECT (run_id, page_number, text)",),
+    "suggestion_requests": ("SELECT", "UPDATE (status, attempts, locked_until, error, answers, finished_at)"),
+}
+
 MAINTENANCE_GRANTS: Grants = {
     # Recovering stuck runs needs what the stages need. Deleting an expired document removes its
     # content, blanks its name, keeps the reason and redacts its routing and review decisions.
@@ -87,6 +95,7 @@ MAINTENANCE_GRANTS: Grants = {
     "classification_predictions": ("SELECT", "DELETE"),
     "extracted_fields": ("SELECT", "DELETE"),
     "type_readings": ("SELECT", "DELETE"),
+    "suggestion_requests": ("SELECT", "DELETE"),
     "validation_results": ("SELECT", "DELETE"),
     "approved_results": ("SELECT", "DELETE"),
     # Announces that a deleted document's result is withdrawn.
@@ -122,6 +131,8 @@ API_GRANTS: Grants = {
                          "UPDATE (status, final_value, reviewed_by, reviewed_at)"),
     # Used when a reviewer changes the type, deleted when the document is decided.
     "type_readings": ("SELECT", "DELETE"),
+    # The answers come from the suggestions worker.
+    "suggestion_requests": ("SELECT", "INSERT", "DELETE"),
     "validation_results": ("SELECT", "INSERT", "DELETE"),
     # UPDATE redacts a deleted document's decisions.
     "review_decisions": ("SELECT", "INSERT", "UPDATE (before, after, comment)"),
@@ -144,6 +155,7 @@ def service_roles(settings: Settings) -> list[tuple[str, str | None, Grants]]:
         (settings.ocr_db_role, settings.ocr_db_password, OCR_GRANTS),
         (settings.inference_db_role, settings.inference_db_password, inference),
         (settings.maintenance_db_role, settings.maintenance_db_password, MAINTENANCE_GRANTS),
+        (settings.suggestions_db_role, settings.suggestions_db_password, SUGGESTIONS_GRANTS),
     ]
 
 

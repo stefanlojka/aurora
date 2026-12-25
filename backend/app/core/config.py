@@ -7,6 +7,7 @@ fast instead of failing on the first request.
 
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
@@ -21,6 +22,19 @@ TASK_KILL_GRACE_SECONDS = 60
 DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me-0123456789"  # noqa: S105 - dev/test only
 DEV_S3_SECRET = "aurora-dev-secret"  # noqa: S105 - dev/test only
 INSECURE_PLACEHOLDERS = {"", "change-me", "changeme", "secret", "password", "minioadmin"}
+
+
+# What AURORA itself decides in a request to the language model.
+LLM_FIXED_OPTIONS = {"model", "messages", "stream", "tools", "tool_choice", "functions", "n"}
+
+
+def is_this_computer(url: str) -> bool:
+    """The address is on the machine AURORA runs on. `host.docker.internal` is Docker's name for it."""
+    try:
+        host = urlsplit(url).hostname or ""
+    except ValueError:
+        return False
+    return host in {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
 
 
 def is_safe_url(url: str) -> bool:
@@ -64,11 +78,16 @@ class Settings(BaseSettings):
     inference_db_password: str | None = None
     maintenance_db_role: str = "aurora_maintenance"
     maintenance_db_password: str | None = None
+    # Only used while a language model is connected (below).
+    suggestions_db_role: str = "aurora_suggestions"
+    suggestions_db_password: str | None = None
     # Read-only, for backups (docs/operations.md).
     backup_db_role: str = "aurora_backup"
     backup_db_password: str | None = None
 
     # --- Object storage (S3-compatible) -------------------------------------
+    # False for a service that has no access to it, and so no key.
+    object_storage: bool = True
     s3_endpoint_url: str | None = "https://localhost:9000"
     s3_region: str = "us-east-1"
     s3_access_key: str = "aurora"
@@ -164,6 +183,21 @@ class Settings(BaseSettings):
     # lets results with no review reasons be approved by the system actor.
     auto_approve_straight_through: bool = False
 
+    # --- Suggestions from a language model (ADR 0018, docs/ai-ml.md) ---------
+    # Off without an address. check_language_model() says what else is needed.
+    llm_url: str = ""  # with the version: http://host.docker.internal:11434/v1
+    llm_model: str = ""
+    llm_api_key: str = Field(default="", repr=False)  # only the suggestions worker gets it
+    # The address isn't on this computer: whole document texts then leave it.
+    llm_external: bool = False
+    # Whose documents may be sent: access groups separated by commas, or * for all.
+    llm_groups: str = ""
+    llm_style: Literal["general", "nuextract"] = "general"
+    # More options for each request, as JSON: {"temperature": 0, "max_tokens": 1024}. Services
+    # refuse different ones, so by default none is sent.
+    llm_options: str = ""
+    llm_timeout_seconds: int = Field(default=120, ge=10, le=600)
+
     # --- Model registry -----------------------------------------------------
     # The quality gates a version must pass, now, before it reaches production (promotion
     # or rollback). Read as data; relative paths are from the working directory (/app in
@@ -215,6 +249,51 @@ class Settings(BaseSettings):
                     f"AURORA_{name.upper()} must start with https:// (http:// only for localhost)")
 
     @property
+    def llm_group_list(self) -> list[str]:
+        return [v.strip() for v in self.llm_groups.split(",") if v.strip()]
+
+    def llm_allows(self, access_group: str) -> bool:
+        """Whether a document of this group may be sent to the language model."""
+        return bool(self.llm_url) and ("*" in self.llm_group_list or access_group in self.llm_group_list)
+
+    @property
+    def llm_service(self) -> str:
+        """The language model's host, for people and the audit trail."""
+        return urlsplit(self.llm_url).hostname or ""
+
+    @property
+    def llm_option_values(self) -> dict:
+        return json.loads(self.llm_options) if self.llm_options else {}
+
+    def check_language_model(self) -> None:
+        """Raises when a language model is connected in a way that can't work or isn't allowed. For the
+        API and the suggestions worker."""
+        if not self.llm_url:
+            return
+        missing = [name for name, value in (("AURORA_LLM_MODEL", self.llm_model),
+                                            ("AURORA_LLM_GROUPS", self.llm_group_list)) if not value]
+        if missing:
+            raise RuntimeError(f"AURORA_LLM_URL is set, so {', '.join(missing)} must be set too")
+        parts = urlsplit(self.llm_url)
+        if parts.scheme not in {"http", "https"} or not parts.hostname or parts.query or parts.username:
+            raise RuntimeError(
+                "AURORA_LLM_URL must look like https://<host>/v1, without a user name or a query")
+        if not is_this_computer(self.llm_url):
+            if not self.llm_external:
+                raise RuntimeError("AURORA_LLM_URL isn't on this computer, so documents would leave it: "
+                                   "set AURORA_LLM_EXTERNAL=true if that is allowed")
+            if parts.scheme != "https":
+                raise RuntimeError("AURORA_LLM_URL must start with https:// (http:// only for this computer)")
+        try:
+            options = self.llm_option_values
+        except ValueError:
+            options = None
+        if not isinstance(options, dict):
+            raise RuntimeError('AURORA_LLM_OPTIONS must be a JSON object, for example {"temperature": 0}')
+        if fixed := LLM_FIXED_OPTIONS & set(options):
+            raise RuntimeError(f"AURORA_LLM_OPTIONS can't set {', '.join(sorted(fixed))}")
+
+    @property
     def cors_origin_list(self) -> list[str]:
         return [v.strip() for v in self.cors_origins.split(",") if v.strip()]
 
@@ -232,7 +311,7 @@ class Settings(BaseSettings):
             if self.jwt_secret and (len(self.jwt_secret) < 32 or "insecure" in self.jwt_secret):
                 problems.append("AURORA_JWT_SECRET must be a random value of >= 32 characters")
             # The development default too.
-            if self.s3_secret_key.lower() in INSECURE_PLACEHOLDERS | {DEV_S3_SECRET}:
+            if self.object_storage and self.s3_secret_key.lower() in INSECURE_PLACEHOLDERS | {DEV_S3_SECRET}:
                 problems.append("AURORA_S3_SECRET_KEY uses an insecure placeholder")
             # Whole documents travel there.
             if self.s3_endpoint_url and not is_safe_url(self.s3_endpoint_url):
@@ -249,6 +328,7 @@ class Settings(BaseSettings):
                 ("AURORA_INFERENCE_DB_PASSWORD", self.inference_db_password or ""),
                 ("AURORA_MAINTENANCE_DB_PASSWORD", self.maintenance_db_password or ""),
                 ("AURORA_BACKUP_DB_PASSWORD", self.backup_db_password or ""),
+                ("AURORA_SUGGESTIONS_DB_PASSWORD", self.suggestions_db_password or ""),
             ) if "change-me" in value.lower()]
             if placeholders:
                 names = ", ".join(placeholders)

@@ -55,6 +55,9 @@ PREDICTIONS = Counter(
     "aurora_predictions_total", "Predictions by model version", ["model", "version", "label"]
 )
 ROUTING = Counter("aurora_routing_total", "Routing decisions", ["decision"])
+SUGGESTIONS = Counter(
+    "aurora_suggestions_total", "Requests to the connected language model", ["outcome"]
+)
 REVIEW_ACTIONS = Counter("aurora_review_actions_total", "Human review actions", ["action"])
 # multiprocess_mode only matters with PROMETHEUS_MULTIPROC_DIR: "max" keeps a single series per
 # worker instead of one per process id.

@@ -45,7 +45,8 @@ def test_a_certificate_is_made_for_each_server_before_it_starts():
 def test_every_client_of_the_database_checks_whom_it_talks_to():
     clients = {name for name, s in SERVICES.items()
                if "@postgres:" in str(s.get("environment")) or (s.get("environment") or {}).get("PGHOST")}
-    assert clients == {"init", "api", "worker-ocr", "worker-inference", "worker-maintenance", "backup"}
+    assert clients == {"init", "api", "worker-ocr", "worker-inference", "worker-maintenance",
+                       "worker-suggestions", "backup"}
     for name in clients:
         env = SERVICES[name]["environment"]
         assert (env["PGSSLMODE"], env["PGSSLROOTCERT"]) == ("verify-full", "/certs/ca.pem"), name

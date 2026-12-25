@@ -126,14 +126,14 @@ class LeaseRenewer(threading.Thread):
 
 
 class Notifications:
-    """Waits for a stage's NOTIFY (app.workflows.processing.enqueue) on a connection of its own.
+    """Waits for a queue's NOTIFY (app.workflows.processing.enqueue, for example) on a connection of its own.
 
     If the connection can't be made or drops, it waits the time given and says nothing came: the
     worker then looks in the queue as it does after every poll interval.
     """
 
-    def __init__(self, stage: str) -> None:
-        self.channel = STAGE_CHANNEL[stage]
+    def __init__(self, channel: str) -> None:
+        self.channel = STAGE_CHANNEL.get(channel, channel)  # a stage's name, or a channel
         self.url = make_url(get_settings().database_url).set(drivername="postgresql").render_as_string(
             hide_password=False)
         self.connection: psycopg.Connection | None = None

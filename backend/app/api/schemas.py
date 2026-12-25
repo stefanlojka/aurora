@@ -329,6 +329,25 @@ class FieldReview(BaseModel):
     comment: str | None = Field(default=None, max_length=2000)
 
 
+class SuggestionOut(BaseModel):
+    field: str
+    value: str
+    page: int
+
+
+class SuggestionsOut(ORM):
+    """Values a connected language model suggests, for a person to decide about."""
+
+    available: bool
+    model: str | None
+    service: str | None  # the host the document's text goes to
+    external: bool  # outside the computer AURORA runs on
+    status: str  # none | waiting | ready | failed
+    error: str | None
+    asked: list[str]
+    items: list[SuggestionOut]
+
+
 class Reclassify(BaseModel):
     document_type: str
     comment: str | None = Field(default=None, max_length=2000)

@@ -82,6 +82,7 @@ packages = [
   "ml", "ml.datasets", "ml.preprocessing", "ml.classification", "ml.extraction",
   "ml.evaluation", "ml.search", "ml.training",
   "workers", "workers.ocr", "workers.inference", "workers.maintenance", "workers.backup",
+  "workers.suggestions",
 ]
 
 [tool.setuptools.package-data]
@@ -152,7 +153,7 @@ forbidden_modules = ["workers", "ml"]
 [[tool.importlinter.contracts]]
 name = "The workers are independent of each other"
 type = "independence"
-modules = ["workers.ocr", "workers.inference", "workers.maintenance", "workers.backup"]
+modules = ["workers.ocr", "workers.inference", "workers.maintenance", "workers.backup", "workers.suggestions"]
 
 [[tool.importlinter.contracts]]
 name = "The workers don't load the API or the sign-in code, whose packages only the API installs"
@@ -180,7 +181,7 @@ exhaustive = true  # a new file fails until it is given a place here
 layers = [
   "processing | retention | queries",
   "review",
-  "contracts | known_shops | publishing | search_query | states | validation",
+  "contracts | known_shops | publishing | search_query | states | suggestions | validation",
   "schemas | models",
 ]
 

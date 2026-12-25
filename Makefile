@@ -13,7 +13,7 @@ env: ## Create .env with freshly generated secrets (never overwrites)
 	./scripts/init-env.sh
 
 up: ## Build and start the full stack; waits until healthy (first run trains the bootstrap model)
-	$(COMPOSE) up -d --build --wait --wait-timeout 600 --remove-orphans
+	profile="$$(./scripts/language-model.sh)" && $(COMPOSE) $$profile up -d --build --wait --wait-timeout 600 --remove-orphans
 	@./scripts/ca-certificate.sh
 	@echo "Web UI:      https://localhost:8443  (a warning at first: see the runbook, HTTPS; demo users: see README; password: grep DEMO_PASSWORD .env)"
 	@echo "API docs:    https://localhost:8443/api/v1/docs"
@@ -21,10 +21,10 @@ up: ## Build and start the full stack; waits until healthy (first run trains the
 	@grep -q "^AURORA_BACKUP_PUBLIC_KEY=." .env || echo "Backups:     off; switch them on with: make backup-key"
 
 down: ## Stop the stack (data volumes are kept)
-	$(COMPOSE) down
+	$(COMPOSE) --profile llm down
 
 reset: ## Stop the stack and DELETE all local data volumes
-	$(COMPOSE) down -v
+	$(COMPOSE) --profile llm down -v
 
 ps: ## Service status
 	$(COMPOSE) ps

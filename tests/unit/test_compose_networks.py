@@ -25,7 +25,14 @@ def test_the_workers_reach_no_internet_and_only_what_they_need():
     for name in {*WORKERS, "backup"}:
         assert all((COMPOSE["networks"][n] or {}).get("internal") for n in SERVICES[name]["networks"]), name
         # Prometheus has to be on their network to read their metrics.
-        assert reachable(name) == {"postgres", "minio", "prometheus", "backup", *WORKERS} - {name}
+        assert reachable(name) == {
+            "postgres", "minio", "prometheus", "backup", "worker-suggestions", *WORKERS} - {name}
+
+
+def test_only_the_suggestions_worker_has_a_way_out_for_the_language_model():
+    assert SERVICES["worker-suggestions"]["networks"] == ["workers", "llm"]
+    assert not (COMPOSE["networks"]["llm"] or {}).get("internal")
+    assert {name for name, s in SERVICES.items() if "llm" in s.get("networks", [])} == {"worker-suggestions"}
 
 
 def test_the_web_server_reaches_only_the_api():
@@ -35,7 +42,8 @@ def test_the_web_server_reaches_only_the_api():
 def test_prometheus_reaches_everything_it_reads():
     config = Path(__file__).resolve().parents[2] / "infrastructure/monitoring/prometheus/prometheus.yml"
     jobs = yaml.safe_load(config.read_text())["scrape_configs"]
-    targets = {t.split(":")[0] for job in jobs for c in job["static_configs"] for t in c["targets"]}
+    targets = {t.split(":")[0] for job in jobs for c in job.get("static_configs", []) for t in c["targets"]}
+    targets |= {name for job in jobs for c in job.get("dns_sd_configs", []) for name in c["names"]}
     assert targets <= reachable("prometheus")
 
 

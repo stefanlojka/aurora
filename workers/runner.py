@@ -3,6 +3,7 @@
     python -m workers.runner ocr
     python -m workers.runner inference
     python -m workers.runner maintenance
+    python -m workers.runner suggestions
 
 It replaces Celery's prefork pool and beat (docs/architecture.md) and keeps what the
 workers relied on there (ADR 0002):
@@ -39,7 +40,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 JOBS = {"ocr": "workers.ocr.tasks:JOB", "inference": "workers.inference.tasks:JOB",
-        "maintenance": "workers.maintenance.tasks:JOB"}
+        "maintenance": "workers.maintenance.tasks:JOB",
+        "suggestions": "workers.suggestions.tasks:JOB"}
 METRICS_DIR = "/tmp/aurora-metrics"  # noqa: S108 - the container's own tmpfs
 TICK_SECONDS = 0.5
 # A child that ends this soon after its start is replaced only after a pause, so that one that

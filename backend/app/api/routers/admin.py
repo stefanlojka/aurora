@@ -217,6 +217,9 @@ def effective_config(
         "date_order": settings.date_order,
         "ocr_second_language": settings.ocr_second_language,
         "ocr_check_text_layers": settings.ocr_check_text_layers,
+        "language_model": {
+            "service": settings.llm_service, "model": settings.llm_model, "external": settings.llm_external,
+            "groups": settings.llm_group_list} if settings.llm_url else None,
         "auto_approve_straight_through": settings.auto_approve_straight_through,
         "max_upload_bytes": settings.max_upload_bytes,
         "max_pdf_pages": settings.max_pdf_pages,

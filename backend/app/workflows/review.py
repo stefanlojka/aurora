@@ -8,6 +8,7 @@ Approval rules (AI governance):
 * only a human with the review permission can approve (unless straight-through
   auto approval is explicitly enabled by configuration);
 * fields flagged for review must be explicitly resolved first;
+* so must a language model's suggestion that differs from the field's value;
 * every required field needs a final value;
 * deterministic validation is re-run on the final values and errors block approval.
 
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -28,13 +30,14 @@ from sqlalchemy.orm import Session
 from app.audit import service as audit
 from app.audit.service import Actor
 from app.core import metrics
+from app.core.config import Settings, is_this_computer
 from app.core.db import utcnow
 from app.core.errors import Conflict, InvalidState, NotFound, ValidationFailed
 from app.documents import access
 from app.documents.models import Document
 from app.documents.models import DocumentStatus as S
 from app.identity.policy import Permission, Principal
-from app.workflows import known_shops, publishing, states, validation
+from app.workflows import known_shops, publishing, states, suggestions, validation
 from app.workflows.models import (
     ApprovedResult,
     ClassificationPrediction,
@@ -167,6 +170,9 @@ def review_field(
         raise NotFound("Field not found")
     document_type = _effective_type(session, document, run)
     before = _field_state(field)
+    offered = next((a["value"] for a in suggestions.undecided(
+        suggestions.current(session, run.id, document_type), [field])), None)
+    suggested_by = None
     if action == "confirm":
         if not field.value:
             raise ValidationFailed("A missing value cannot be confirmed; enter a correction")
@@ -178,6 +184,9 @@ def review_field(
         normalized = normalize_input(field.data_type, value)
         field.final_value = normalized
         field.status = "corrected" if normalized != field.value else "confirmed"
+        if offered is not None and normalized == normalize_input(field.data_type, offered):
+            request = suggestions.current(session, run.id, document_type)
+            suggested_by = request.model if request else None
     else:
         if is_required(document_type, field.name, field.required):
             raise ValidationFailed("Required fields cannot be rejected; enter a correction")
@@ -194,11 +203,81 @@ def review_field(
         f"{action}_field",
         field.name,
         before,
-        _field_state(field),
+        _field_state(field) | ({"suggested_by": suggested_by} if suggested_by else {}),
         comment,
     )
     session.commit()
     return field, document_type
+
+
+@dataclass(frozen=True)
+class Suggestions:
+    """What the reviewer is shown about the connected language model for one document."""
+
+    available: bool  # a model is connected, and this document may be sent to it
+    model: str | None = None
+    service: str | None = None
+    external: bool = False
+    status: str = "none"  # none | waiting | ready | failed
+    error: str | None = None
+    asked: tuple[str, ...] = ()  # the fields the question was, or would be, about
+    items: tuple[dict, ...] = ()  # undecided ones: field, value, page
+
+
+def _suggestions(session: Session, settings: Settings, document: Document) -> Suggestions:
+    if document.status != S.IN_REVIEW or not settings.llm_allows(document.access_group):
+        return Suggestions(available=False)
+    run = _current_run(session, document)
+    fields = _fields_of(session, run).values()
+    request = suggestions.current(session, run.id, _effective_type(session, document, run))
+    status = suggestions.shown_status(request)
+    return Suggestions(
+        available=True,
+        model=request.model if request else settings.llm_model,
+        service=request.service if request else settings.llm_service,
+        external=settings.llm_external and not is_this_computer(settings.llm_url),
+        status=status,
+        error=(request.error or suggestions.NO_ANSWER) if request and status == "failed" else None,
+        asked=tuple(request.asked if request else suggestions.worth_asking(fields)),
+        items=tuple(suggestions.undecided(request, fields)),
+    )
+
+
+def get_suggestions(
+    session: Session, settings: Settings, principal: Principal, document_id: uuid.UUID
+) -> Suggestions:
+    document = access.get_document_for(session, principal, document_id, Permission.DOCUMENT_REVIEW)
+    return _suggestions(session, settings, document)
+
+
+def ask_for_suggestions(
+    session: Session, settings: Settings, principal: Principal, document_id: uuid.UUID
+) -> Suggestions:
+    """Queue the document's text for the connected language model. Asking again while an answer is
+    awaited or there changes nothing."""
+    document = access.get_document_for(
+        session, principal, document_id, Permission.DOCUMENT_REVIEW, for_update=True
+    )
+    _require_in_review(document)
+    if not settings.llm_url:
+        raise InvalidState("No language model is connected")
+    if not settings.llm_allows(document.access_group):
+        raise InvalidState("Documents of this group may not be sent to a language model")
+    run = _current_run(session, document)
+    document_type = _effective_type(session, document, run)
+    if suggestions.shown_status(suggestions.current(session, run.id, document_type)) in {"none", "failed"}:
+        asked = suggestions.worth_asking(_fields_of(session, run).values())
+        if not asked:
+            raise InvalidState("Every field has a value or a decision, so there is nothing to ask")
+        suggestions.add(session, settings, document, document_type, asked, principal.id)
+        audit.record(
+            session, principal.actor, "suggestions.request", "document", document.id,
+            details={"run_id": str(run.id), "model": settings.llm_model, "service": settings.llm_service,
+                     "external": settings.llm_external and not is_this_computer(settings.llm_url),
+                     "fields": len(asked)},
+        )
+        session.commit()
+    return _suggestions(session, settings, document)
 
 
 def _check_expected_version(
@@ -309,6 +388,15 @@ def drop_readings(session: Session, document: Document) -> None:
     session.execute(delete(TypeReading).where(TypeReading.document_id == document.id))
 
 
+def _suggested_by(session: Session, run: ProcessingRun) -> dict[str, str]:
+    """Field -> the language model whose suggestion a person took over as the final value."""
+    latest = {d.target: (d.after or {}).get("suggested_by") for d in session.scalars(
+        select(ReviewDecision)
+        .where(ReviewDecision.run_id == run.id, ReviewDecision.action.like("%\\_field"))
+        .order_by(ReviewDecision.created_at))}
+    return {name: model for name, model in latest.items() if model}
+
+
 def reclassify(
     session: Session,
     principal: Principal,
@@ -410,6 +498,15 @@ def approve_internal(
     if unresolved:
         raise InvalidState("Flagged fields must be reviewed before approval", fields=unresolved)
 
+    # Straight-through approval happens before anybody could ask, with a role that can't look.
+    suggested_by: dict[str, str] = {}
+    if mode == "human":
+        open_suggestions = suggestions.undecided(suggestions.current(session, run.id, doc_type), fields)
+        if open_suggestions:
+            raise InvalidState("Decide about the language model's suggestions before approval",
+                               fields=[a["field"] for a in open_suggestions])
+        suggested_by = _suggested_by(session, run)
+
     final: dict[str, str | None] = {}
     for f in fields:
         if f.status == "pending":  # unflagged: accepted as predicted on approval
@@ -478,6 +575,8 @@ def approve_internal(
                     ),
                     "extractor_version": f.extractor_version,
                     "confidence": f.confidence,
+                    # A person took this value over from this language model's suggestion.
+                    **({"suggested_by": suggested_by[f.name]} if f.name in suggested_by else {}),
                 }
                 for f in fields
                 if field_spec(doc_type, f.name)
@@ -492,6 +591,8 @@ def approve_internal(
     document.document_type = doc_type
     states.transition(session, document, S.APPROVED, actor, details={"mode": mode})
     drop_readings(session, document)
+    if mode == "human":
+        suggestions.drop(session, document.id)
     run_obj = run
     _decision(
         session, actor, document, run_obj, "approve", "document", None,
@@ -521,6 +622,7 @@ def reject(
     # not in the append-only audit trail.
     states.transition(session, document, S.REJECTED, principal.actor)
     drop_readings(session, document)
+    suggestions.drop(session, document.id)
     _decision(
         session, principal.actor, document, run, "reject", "document", None,
         {"status": "REJECTED"}, reason[:2000],

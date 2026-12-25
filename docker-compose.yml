@@ -5,12 +5,14 @@
 #
 # Optional profiles:
 #   --profile mlops    MLflow tracking server (experiment tracking)
+#   --profile llm      asks a language model you connect (`make up` turns it on with AURORA_LLM_URL)
 #
 # Deployables (see docs/architecture.md):
 #   api               modular monolith (FastAPI)
 #   worker-ocr          OCR worker           (takes OCR stages from the database)
 #   worker-inference    ML inference worker  (takes inference stages from the database)
 #   worker-maintenance  scheduled jobs: recovery, retention, cleanups (timetable in the database)
+#   worker-suggestions  optional: asks the connected language model when a reviewer wants it
 #   web               React SPA served by nginx, proxies /api to the API
 #   backup            one encrypted backup a day, once `make backup-key` has run
 #   certs             one-shot: AURORA's own certificate authority and the servers' certificates
@@ -51,6 +53,7 @@ x-settings: &settings
   AURORA_INFERENCE_DB_ROLE:
   AURORA_MAINTENANCE_DB_ROLE:
   AURORA_BACKUP_DB_ROLE:
+  AURORA_SUGGESTIONS_DB_ROLE:
   AURORA_S3_REGION:
   AURORA_S3_BUCKET_ORIGINALS:
   AURORA_S3_BUCKET_DERIVED:
@@ -93,6 +96,13 @@ x-settings: &settings
   AURORA_FIELD_THRESHOLD_OVERRIDE:
   AURORA_DATE_ORDER:
   AURORA_AUTO_APPROVE_STRAIGHT_THROUGH:
+  AURORA_LLM_URL:
+  AURORA_LLM_MODEL:
+  AURORA_LLM_EXTERNAL:
+  AURORA_LLM_GROUPS:
+  AURORA_LLM_STYLE:
+  AURORA_LLM_OPTIONS:
+  AURORA_LLM_TIMEOUT_SECONDS:
   AURORA_QUALITY_GATES_FILE:
   AURORA_RETENTION_DAYS:
   AURORA_OLD_RUN_FILES_DAYS:
@@ -117,7 +127,8 @@ x-storage-tls: &storage-tls
   AURORA_S3_ENDPOINT_URL: https://minio:9000
   AWS_CA_BUNDLE: /certs/ca.pem
 
-# Who can reach whom. The workers parse untrusted files: their network has no way out to the
+# Who can reach whom. The workers parse untrusted files (the suggestions worker, which parses none,
+# is the exception and has the `llm` network too): their network has no way out to the
 # internet, and they reach only the database, the object storage and each other, not the API or
 # Grafana. Prometheus is there to read their metrics. tests/unit/test_compose_networks.py checks it.
 networks:
@@ -127,6 +138,7 @@ networks:
   data:        # the API and the one-shot jobs -> the database and the object storage
   workers:     # the workers and the backup -> the database and the object storage
     internal: true
+  llm:         # the suggestions worker -> the language model, on this computer or outside
   monitoring:  # Prometheus -> the API; Grafana -> Prometheus and the mail server
   mlops:
 
@@ -364,6 +376,36 @@ services:
       AURORA_SERVICE_NAME: aurora-worker-maintenance
       WORKER_METRICS_PORT: "9103"
     command: ["python", "-m", "workers.runner", "maintenance"]
+    stop_grace_period: 60s
+    volumes: [certs-public:/certs:ro]
+    healthcheck: *worker-health
+    depends_on:
+      <<: *depends-infra
+      init: { condition: service_completed_successfully }
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 512M }
+
+  worker-suggestions:
+    # Only runs while a language model is connected (AURORA_LLM_URL, ADR 0018). It sends the text of
+    # a document to that model when a reviewer asks for it. It parses no files, has no access to the
+    # object storage, and its database role reads page texts and answers requests, nothing else.
+    profiles: [llm]
+    networks: [workers, llm]
+    # Docker's name for this computer, on Linux too.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    <<: *app-base
+    build: { context: ., dockerfile: infrastructure/docker/worker-inference.Dockerfile, target: worker }
+    image: aurora/worker-inference:local
+    environment:
+      <<: [*settings, *database-tls]
+      AURORA_DATABASE_URL: postgresql+psycopg://${AURORA_SUGGESTIONS_DB_ROLE:-aurora_suggestions}:${AURORA_SUGGESTIONS_DB_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-aurora}
+      AURORA_OBJECT_STORAGE: "false"
+      # The only service with the model's key.
+      AURORA_LLM_API_KEY: ${AURORA_LLM_API_KEY:-}
+      AURORA_SERVICE_NAME: aurora-worker-suggestions
+      WORKER_METRICS_PORT: "9105"
+    command: ["python", "-m", "workers.runner", "suggestions"]
     stop_grace_period: 60s
     volumes: [certs-public:/certs:ro]
     healthcheck: *worker-health

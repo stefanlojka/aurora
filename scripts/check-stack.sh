@@ -59,7 +59,7 @@ if problems:
 
 remove() {
     if [ -f "$DIR/docker-compose.yml" ]; then
-        compose down --volumes --remove-orphans
+        compose --profile llm down --volumes --remove-orphans
     fi
     images=$(docker image ls --quiet --filter 'reference=aurora/*:check' | sort -u)
     # shellcheck disable=SC2086 # one argument per image
@@ -72,7 +72,7 @@ command=${1:-}
 case "$command" in
     start)
         copy "$@"
-        compose down --volumes --remove-orphans  # left over from an interrupted run
+        compose --profile llm down --volumes --remove-orphans  # left over from an interrupted run
         compose up --detach --build --wait --wait-timeout 600
         ;;
     compose) compose "$@" ;;

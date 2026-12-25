@@ -40,6 +40,7 @@ sys.path.insert(0, str(ROOT))
 from ml.datasets import build, forms, layout_forms, trial_forms  # noqa: E402
 from ml.evaluation.metrics import _eq  # noqa: E402
 from ml.extraction import suggestions as sg  # noqa: E402
+from ml.extraction.connected_model import DESCRIPTIONS, GENERAL, NAMES  # noqa: E402
 from ml.extraction.extractor import EXTRACTOR_VERSION, FIELDS, RuleBasedExtractor  # noqa: E402
 from scripts.build_forms import blanks  # noqa: E402
 
@@ -85,7 +86,6 @@ class Setting:
     thinking: bool = False
 
 
-GENERAL = "Use only what is filled in on the document. If a value isn't filled in, return null."
 SETTINGS = {
     "plain": Setting(),
     "described": Setting(described=True),
@@ -94,34 +94,6 @@ SETTINGS = {
     "named-as-printed": Setting(named=True, date_kind="verbatim-string"),
     "named-described": Setting(named=True, described=True),
     "named-thinking": Setting(named=True, thinking=True),
-}
-NAMES = {
-    "patient_name": "full_name_of_patient",
-    "physician_name": "full_name_of_physician",
-    "issue_date": "date_signed_by_physician",
-    "incapacity_from": "first_day_unable_to_work",
-    "incapacity_to": "last_day_unable_to_work",
-    "application_number": "number_of_this_application",
-    "applicant_name": "full_name_of_applicant",
-    "application_date": "date_signed_by_applicant",
-    "service_requested": "service_applied_for",
-}
-# What AURORA's fields mean, without naming any form.
-DESCRIPTIONS = {
-    "patient_name": "the person who was examined or is certified; not a family member or an employee "
-                    "who cares for them",
-    "physician_name": "the doctor or examiner who signs the document, without title",
-    "issue_date": "the date next to the doctor's or examiner's signature; not a date of birth, of an "
-                  "examination or of receipt, and not the edition date of the form",
-    "incapacity_from": "the first day of the period in which the patient can't work; null if the "
-                       "document states no such period",
-    "incapacity_to": "the last day of that period; null if the document states no such period",
-    "application_number": "the number given to this application; not the number of the form, of a "
-                          "person or of an account",
-    "applicant_name": "the person who applies; not a spouse, a representative or an official",
-    "application_date": "the date next to the applicant's signature; not a date of birth, and not the "
-                        "edition date of the form",
-    "service_requested": "what is applied for",
 }
 TYPE_INSTRUCTIONS = (
     "document_type is what the document is: an invoice; a contract between two parties; an "

@@ -206,6 +206,41 @@ class TypeReading(TimestampMixin, Base):
     )
 
 
+class SuggestionRequest(TimestampMixin, Base):
+    """A reviewer's question to the connected language model, and its answer (ADR 0018). The answers
+    never become field values by themselves. Kept until the document is decided."""
+
+    __tablename__ = "suggestion_requests"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_id)
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("processing_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
+    document_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    asked: Mapped[list] = mapped_column(JSONB, nullable=False)  # names of the fields
+    # Where the person was told the document goes. A worker set up differently doesn't send it.
+    model: Mapped[str] = mapped_column(String(200), nullable=False)
+    service: Mapped[str] = mapped_column(String(255), nullable=False)
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # pending | running | succeeded | failed
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(String(200))
+    answers: Mapped[list | None] = mapped_column(JSONB)  # [{field, value, page}]
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint("run_id", "document_type"),
+        Index("ix_suggestion_requests_document", "document_id"),
+        Index("ix_suggestion_requests_open", "created_at",
+              postgresql_where=text("status IN ('pending', 'running')")),
+    )
+
+
 class ValidationResult(TimestampMixin, Base):
     __tablename__ = "validation_results"
 

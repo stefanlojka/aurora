@@ -19,7 +19,7 @@ from app.documents.file_validation import validate_upload
 from app.documents.models import Document
 from app.documents.models import DocumentStatus as S
 from app.identity.policy import Permission, Principal
-from app.workflows import states
+from app.workflows import states, suggestions
 from app.workflows.models import ProcessingRun, StageExecution, TypeReading
 from app.workflows.processing.stages import STAGES, enqueue
 
@@ -92,6 +92,7 @@ def start_run(
     # keeps its own.
     document.document_type = None
     session.execute(delete(TypeReading).where(TypeReading.document_id == document.id))
+    suggestions.drop(session, document.id)
     states.transition(
         session, document, S.QUEUED, actor, details={"run_id": str(run.id), "trigger": trigger}
     )
