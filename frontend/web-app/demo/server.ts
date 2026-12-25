@@ -123,7 +123,7 @@ export class DemoServer {
             if (method === "GET" && !fourth && (third === "results" || third === "pages" || third === "history")) return d[third];
             // The demo has no language model.
             if (method === "GET" && third === "review" && fourth === "suggestions") {
-                return { available: false, model: null, service: null, external: false, status: "none", error: null, asked: [], items: [] };
+                return { available: false, model: null, service: null, external: false, status: "none", error: null, asked: [], document_type: null, type_open: false, items: [] };
             }
             if (method === "POST" && third === "review") {
                 if (d.results.document.status !== "IN_REVIEW") throw invalidState(`Document is ${d.results.document.status}, not IN_REVIEW`);

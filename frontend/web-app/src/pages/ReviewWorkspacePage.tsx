@@ -132,10 +132,14 @@ export function ReviewWorkspacePage() {
 
 /** Offers to ask the connected language model, and says what came of it. */
 function SuggestionsPanel({ state, busy, onAsk }: { state: Suggestions; busy: boolean; onAsk: () => void }) {
-    const { status, asked, items, model, service, external } = state;
-    if (status === "none" && asked.length === 0) return null; // nothing is missing or in doubt
+    const { status, items, model, service, external, type_open: typeOpen } = state;
+    const asked = state.asked.filter((name) => name !== "document_type");
+    const askType = asked.length < state.asked.length;
+    const open = items.length + (typeOpen ? 1 : 0);
+    const what = [askType && "the document type", asked.length > 0 && `values for ${asked.length} field(s)`].filter(Boolean).join(" and ");
+    if (status === "none" && state.asked.length === 0) return null; // nothing is missing or in doubt
     const where = external ? `${service}, a service outside this computer` : `${service} on this computer`;
-    const ask = <Button variant="outlined" size="small" disabled={busy} onClick={onAsk} sx={{ ...TOUCH, flexShrink: 0 }}>{status === "failed" ? "Ask again" : "Suggest values"}</Button>;
+    const ask = <Button variant="outlined" size="small" disabled={busy} onClick={onAsk} sx={{ ...TOUCH, flexShrink: 0 }}>{status === "failed" ? "Ask again" : !askType ? "Suggest values" : asked.length ? "Suggest type and values" : "Suggest type"}</Button>;
     return (
         <Paper component="section" aria-label="Suggestions" sx={{ p: 2, mb: 2, display: "flex", gap: 2, alignItems: "center", justifyContent: "space-between", flexWrap: { xs: "wrap", md: "nowrap" } }}>
             <Box aria-live="polite">
@@ -143,12 +147,12 @@ function SuggestionsPanel({ state, busy, onAsk }: { state: Suggestions; busy: bo
                     {status === "none" && "Suggestions from a language model"}
                     {status === "waiting" && `Waiting for ${model}`}
                     {status === "failed" && `No suggestions: ${state.error}`}
-                    {status === "ready" && (items.length ? `${items.length} suggestion(s) need your decision` : "No open suggestions")}
+                    {status === "ready" && (open ? `${open} suggestion(s) need your decision` : "No open suggestions")}
                 </Typography>
                 <Typography variant="body2" color="textSecondary">
-                    {(status === "none" || status === "failed") && `${model} can suggest values for ${asked.length} field(s) that are missing or in doubt. The document's whole text is sent to ${where}.`}
+                    {(status === "none" || status === "failed") && `${model} can suggest ${what}: they are missing or in doubt. The document's whole text is sent to ${where}.`}
                     {status === "waiting" && "You can go on reviewing meanwhile."}
-                    {status === "ready" && (items.length ? `${model} can be wrong. Compare each value with the page before you use it.` : `${model} has nothing to add to what is decided.`)}
+                    {status === "ready" && (typeOpen ? `${model} can be wrong. Decide about the document type first: the fields depend on it.` : items.length ? `${model} can be wrong. Compare each value with the page before you use it.` : `${model} has nothing to add to what is decided.`)}
                 </Typography>
             </Box>
             {(status === "none" || status === "failed") && ask}
@@ -164,6 +168,18 @@ function Suggested({ field, suggestion, busy, onUse }: { field: Field; suggestio
                 Language model suggests <b>{suggestion.value}</b> (p. {suggestion.page})
             </Typography>
             <Button size="small" variant="outlined" sx={{ ...TOUCH, flexShrink: 0, bgcolor: "#fff" }} disabled={busy} aria-label={`use suggestion for ${field.name}`} onClick={onUse}>Use</Button>
+        </Box>
+    );
+}
+
+function SuggestedType({ current, suggestion, busy, onDecide }: { current: string; suggestion: string; busy: boolean; onDecide: (type: string) => void }) {
+    return (
+        <Box data-testid="suggestion-type" sx={{ mt: 1.5, px: 1.25, py: 0.75, borderRadius: 1.5, bgcolor: "#f3eefc", display: "flex", gap: 1, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+            <Typography variant="body2">Language model suggests <b>{humanize(suggestion)}</b></Typography>
+            <Box sx={{ display: "flex", gap: 1 }}>
+                <Button size="small" variant="outlined" sx={{ ...TOUCH, bgcolor: "#fff" }} disabled={busy} aria-label="use suggested type" onClick={() => onDecide(suggestion)}>Use</Button>
+                <Button size="small" sx={TOUCH} disabled={busy} onClick={() => onDecide(current)}>Keep {humanize(current)}</Button>
+            </Box>
         </Box>
     );
 }
@@ -278,6 +294,7 @@ function ReviewWorkspace({ id }: { id: string }) {
     const unresolved = r.fields.filter((f) => flagged.includes(f) || (f.status === "pending" && suggested.has(f.name)));
     const docReasons = r.run?.routing?.document_reasons ?? [];
     const inReview = r.document.status === "IN_REVIEW";
+    const typeOpen = inReview && Boolean(suggestions.data?.type_open);
     const failedRules = r.validation.filter((v) => !v.passed && v.phase === "prediction");
 
     return (
@@ -341,6 +358,10 @@ function ReviewWorkspace({ id }: { id: string }) {
                                 {Object.entries(r.prediction.probabilities).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${humanize(k)} ${(v * 100).toFixed(1)}%`).join(" · ")}
                             </Typography>
                         )}
+                        {typeOpen && <SuggestedType current={docType} suggestion={suggestions.data!.document_type!} busy={reclassify.isPending} onDecide={(type) => reclassify.mutate(type)} />}
+                        {inReview && !r.document.document_type && suggestions.data?.document_type === docType && (
+                            <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>The language model names the same type.</Typography>
+                        )}
                         {docReasons.length > 0 && <Box sx={{ mt: 1 }}><ReasonChips reasons={docReasons} explain={!beside} /></Box>}
                     </Paper>
 
@@ -377,9 +398,10 @@ function ReviewWorkspace({ id }: { id: string }) {
                         <Paper sx={{ p: 2.5, mt: 2 }}>
                             <TextField fullWidth size="small" label="Comment (optional, stored with the decision)" value={comment} onChange={(e) => setComment(e.target.value)} sx={{ mb: 1.5 }} />
                             <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: { xs: "wrap", md: "nowrap" } }}>
-                                <Button variant="contained" sx={TOUCH} disabled={unresolved.length > 0 || approve.isPending} onClick={() => approve.mutate()}>Approve</Button>
+                                <Button variant="contained" sx={TOUCH} disabled={typeOpen || unresolved.length > 0 || approve.isPending} onClick={() => approve.mutate()}>Approve</Button>
                                 <Button color="error" sx={TOUCH} onClick={() => { reject.reset(); setRejectOpen(true); }}>Reject document</Button>
-                                {unresolved.length > 0 && <Typography variant="caption" color="textSecondary">{unresolved.length}{unresolved.length === flagged.length ? " flagged" : ""} field(s) still need a decision</Typography>}
+                                {typeOpen && <Typography variant="caption" color="textSecondary">The document type still needs a decision</Typography>}
+                                {!typeOpen && unresolved.length > 0 && <Typography variant="caption" color="textSecondary">{unresolved.length}{unresolved.length === flagged.length ? " flagged" : ""} field(s) still need a decision</Typography>}
                             </Box>
                         </Paper>
                     )}

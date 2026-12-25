@@ -160,7 +160,9 @@ export interface Suggestions {
     external: boolean;
     status: "none" | "waiting" | "ready" | "failed";
     error: string | null;
-    asked: string[];
+    asked: string[]; // names of fields, and "document_type"
+    document_type: string | null; // the type the model named
+    type_open: boolean; // it differs from the document's and needs a decision
     items: Suggestion[]; // only those that still need a decision
 }
 

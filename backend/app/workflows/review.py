@@ -8,7 +8,7 @@ Approval rules (AI governance):
 * only a human with the review permission can approve (unless straight-through
   auto approval is explicitly enabled by configuration);
 * fields flagged for review must be explicitly resolved first;
-* so must a language model's suggestion that differs from the field's value;
+* so must a language model's suggestion that differs from the field's value or the type;
 * every required field needs a final value;
 * deterministic validation is re-run on the final values and errors block approval.
 
@@ -220,15 +220,26 @@ class Suggestions:
     external: bool = False
     status: str = "none"  # none | waiting | ready | failed
     error: str | None = None
-    asked: tuple[str, ...] = ()  # the fields the question was, or would be, about
+    asked: tuple[str, ...] = ()  # the fields the question was, or would be, about; also "document_type"
+    document_type: str | None = None  # the type the model named
+    type_open: bool = False  # it differs from the document's, and nobody has decided about it
     items: tuple[dict, ...] = ()  # undecided ones: field, value, page
+
+
+def _worth_asking(session: Session, document: Document, run: ProcessingRun) -> list[str]:
+    asked = suggestions.worth_asking(_fields_of(session, run).values())
+    if document.document_type is None:  # nobody has decided about the type
+        prediction = session.scalar(
+            select(ClassificationPrediction).where(ClassificationPrediction.run_id == run.id))
+        if prediction and prediction.confidence < prediction.threshold:
+            return [suggestions.TYPE, *asked]
+    return asked
 
 
 def _suggestions(session: Session, settings: Settings, document: Document) -> Suggestions:
     if document.status != S.IN_REVIEW or not settings.llm_allows(document.access_group):
         return Suggestions(available=False)
     run = _current_run(session, document)
-    fields = _fields_of(session, run).values()
     request = suggestions.current(session, run.id, _effective_type(session, document, run))
     status = suggestions.shown_status(request)
     return Suggestions(
@@ -238,8 +249,12 @@ def _suggestions(session: Session, settings: Settings, document: Document) -> Su
         external=settings.llm_external and not is_this_computer(settings.llm_url),
         status=status,
         error=(request.error or suggestions.NO_ANSWER) if request and status == "failed" else None,
-        asked=tuple(request.asked if request else suggestions.worth_asking(fields)),
-        items=tuple(suggestions.undecided(request, fields)),
+        # After a failure the next question is about what is still open now.
+        asked=tuple(_worth_asking(session, document, run) if request is None or status == "failed"
+                    else request.asked),
+        document_type=suggestions.type_answer(request),
+        type_open=suggestions.type_is_open(request, document),
+        items=tuple(suggestions.undecided(request, _fields_of(session, run).values())),
     )
 
 
@@ -266,15 +281,15 @@ def ask_for_suggestions(
     run = _current_run(session, document)
     document_type = _effective_type(session, document, run)
     if suggestions.shown_status(suggestions.current(session, run.id, document_type)) in {"none", "failed"}:
-        asked = suggestions.worth_asking(_fields_of(session, run).values())
+        asked = _worth_asking(session, document, run)
         if not asked:
-            raise InvalidState("Every field has a value or a decision, so there is nothing to ask")
+            raise InvalidState("Nothing is missing or in doubt, so there is nothing to ask")
         suggestions.add(session, settings, document, document_type, asked, principal.id)
         audit.record(
             session, principal.actor, "suggestions.request", "document", document.id,
             details={"run_id": str(run.id), "model": settings.llm_model, "service": settings.llm_service,
                      "external": settings.llm_external and not is_this_computer(settings.llm_url),
-                     "fields": len(asked)},
+                     "fields": len(asked) - (suggestions.TYPE in asked), "type": suggestions.TYPE in asked},
         )
         session.commit()
     return _suggestions(session, settings, document)
@@ -397,6 +412,15 @@ def _suggested_by(session: Session, run: ProcessingRun) -> dict[str, str]:
     return {name: model for name, model in latest.items() if model}
 
 
+def _type_suggested_by(session: Session, run: ProcessingRun) -> str | None:
+    """The language model whose type a person took over, unless it was changed again later."""
+    latest = session.scalar(
+        select(ReviewDecision)
+        .where(ReviewDecision.run_id == run.id, ReviewDecision.target == "document_type")
+        .order_by(ReviewDecision.created_at.desc()).limit(1))
+    return (latest.after or {}).get("suggested_by") if latest else None
+
+
 def reclassify(
     session: Session,
     principal: Principal,
@@ -416,8 +440,20 @@ def reclassify(
     _check_expected_version(document, expected_run_id, expected_updated_at)
     run = _current_run(session, document)
     previous = _effective_type(session, document, run)
+    request = suggestions.current(session, run.id, previous)
     if previous == document_type:
-        raise ValidationFailed("Document already has this type")
+        if not suggestions.type_is_open(request, document):
+            raise ValidationFailed("Document already has this type")
+        # A decision against the type the language model suggested. The fields stay as they are.
+        document.document_type = document_type
+        document.updated_at = utcnow()
+        _decision(session, principal.actor, document, run, "confirm_type", "document_type",
+                  {"document_type": previous}, {"document_type": document_type}, comment)
+        suggestions.drop(session, document.id)  # the values weren't asked about yet: now they can be
+        session.commit()
+        return document
+    taken_over = (suggestions.type_is_open(request, document)
+                  and suggestions.type_answer(request) == document_type)
     document.document_type = document_type
     document.updated_at = utcnow()
     # The failed checks of the old type go; the new type's come from its reading, if there is one.
@@ -443,7 +479,8 @@ def reclassify(
         "reclassify",
         "document_type",
         {"document_type": previous},
-        {"document_type": document_type},
+        {"document_type": document_type,
+         **({"suggested_by": request.model} if request and taken_over else {})},
         comment,
     )
     session.commit()
@@ -500,12 +537,17 @@ def approve_internal(
 
     # Straight-through approval happens before anybody could ask, with a role that can't look.
     suggested_by: dict[str, str] = {}
+    type_suggested_by: str | None = None
     if mode == "human":
-        open_suggestions = suggestions.undecided(suggestions.current(session, run.id, doc_type), fields)
+        request = suggestions.current(session, run.id, doc_type)
+        if suggestions.type_is_open(request, document):
+            raise InvalidState("Decide about the document type the language model suggests before approval")
+        open_suggestions = suggestions.undecided(request, fields)
         if open_suggestions:
             raise InvalidState("Decide about the language model's suggestions before approval",
                                fields=[a["field"] for a in open_suggestions])
         suggested_by = _suggested_by(session, run)
+        type_suggested_by = _type_suggested_by(session, run)
 
     final: dict[str, str | None] = {}
     for f in fields:
@@ -563,6 +605,8 @@ def approve_internal(
             "predicted_type": pred.label if pred else None,
             "predicted_confidence": pred.confidence if pred else None,
             "type_corrected": bool(pred and pred.label != doc_type),
+            # A person took the type over from this language model's suggestion.
+            **({"type_suggested_by": type_suggested_by} if type_suggested_by else {}),
             "ruleset_version": validation.RULESET_VERSION,
             "fields": {
                 f.name: {

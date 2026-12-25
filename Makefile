@@ -173,7 +173,7 @@ external-registration-eval: ## Compare that reading with VRDU's labelled values 
 language-model-try: ## Ask the local language model about one copy of each training form (SETTING=named-described; ADR 0017), about 5 minutes; needs external-forms and the pinned files in data/models
 	$(PY) scripts/evaluate_language_model.py try --setting $(or $(SETTING),named-described)
 
-llm-check: ## Ask the language model connected in .env about made-up documents and count right and wrong values (COPIES=2 of each layout)
+llm-check: ## Ask the language model connected in .env about made-up documents and count right and wrong types and values (COPIES=2 of each layout)
 	$(PY) scripts/check_language_model.py --copies $(or $(COPIES),2)
 
 hidden-layers: ## Compare the hidden text of scans with our own reading, on training documents (docs/evaluation/scans-with-text-layer.json); run fetch-data and fetch-letters first, takes about 10 minutes

@@ -187,3 +187,18 @@ def test_a_service_without_storage_needs_no_storage_key():
     settings(**strict, object_storage=False)
     with pytest.raises(ValueError, match="AURORA_S3_SECRET_KEY"):
         settings(**strict)
+
+
+@pytest.mark.parametrize("style", ["general", "nuextract"])
+@pytest.mark.parametrize(("said", "kind"), [
+    ("application", "application"), ("Medical certificate", "medical_certificate"), ("poem", None), (None, None)])
+def test_the_type_is_one_of_auroras_or_none(style, said, kind):
+    with service({"document_type": said}) as (url, seen):
+        assert cm.suggest_type(cm.Connection(url=url, model="m", style=style), PAGES) == kind
+    sent = json.dumps(seen[0]["body"])
+    assert all(t in sent for t in cm.TYPES)
+    assert "invoice_number" not in sent  # names of fields would give a type away
+
+
+def test_every_type_can_be_suggested():
+    assert set(cm.TYPES) == set(DOCUMENT_TYPES)

@@ -220,7 +220,7 @@ class SuggestionRequest(TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
     )
     document_type: Mapped[str] = mapped_column(String(50), nullable=False)
-    asked: Mapped[list] = mapped_column(JSONB, nullable=False)  # names of the fields
+    asked: Mapped[list] = mapped_column(JSONB, nullable=False)  # names of the fields, and "document_type"
     # Where the person was told the document goes. A worker set up differently doesn't send it.
     model: Mapped[str] = mapped_column(String(200), nullable=False)
     service: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -230,7 +230,7 @@ class SuggestionRequest(TimestampMixin, Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(String(200))
-    answers: Mapped[list | None] = mapped_column(JSONB)  # [{field, value, page}]
+    answers: Mapped[list | None] = mapped_column(JSONB)  # [{field, value, page}]; the type has no page
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
@@ -273,7 +273,7 @@ class ReviewDecision(TimestampMixin, Base):
     )
     reviewer_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     reviewer_label: Mapped[str] = mapped_column(String(200), nullable=False)
-    # confirm_field | correct_field | reject_field | reclassify | approve | reject
+    # confirm_field | correct_field | reject_field | confirm_type | reclassify | approve | reject
     action: Mapped[str] = mapped_column(String(30), nullable=False)
     target: Mapped[str] = mapped_column(String(60), nullable=False)
     before: Mapped[dict | None] = mapped_column(JSONB)

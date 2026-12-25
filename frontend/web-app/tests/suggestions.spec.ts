@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Field, Suggestions } from "../src/api/types";
-import { field, page as documentPage, reason, results } from "./data";
+import { document, field, page as documentPage, reason, results } from "./data";
 import { expect, image, NO_SUGGESTIONS, ok, problem, test, type MockApi } from "./mock-api";
 
 const DOC = "/documents/doc-1";
@@ -87,4 +87,44 @@ test("on a phone the suggestion and its button are inside the field's card", asy
     const use = page.getByTestId("field-number").getByRole("button", { name: "use suggestion for number" });
     await use.scrollIntoViewIfNeeded();
     expect((await use.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test("another type is suggested, and the reviewer takes it over", async ({ page, api }) => {
+    let type: string | null = null;
+    let state: Suggestions = { ...offer, asked: ["document_type", "number"] };
+    await open(page, api, () => [field("number")], () => state);
+    api.on(`GET ${DOC}/results`, () => ok(results({ document: document({ document_type: type }), fields: [field("number")] })));
+    const panel = page.getByRole("region", { name: "Suggestions" });
+    await expect(panel).toContainText("can suggest the document type and values for 1 field(s)");
+
+    api.on(ASK, () => { state = { ...state, status: "ready", document_type: "contract", type_open: true }; return { status: 202, body: state }; });
+    await panel.getByRole("button", { name: "Suggest type and values" }).click();
+    await expect(page.getByTestId("suggestion-type")).toContainText("Language model suggests Contract");
+    await expect(panel).toContainText("Decide about the document type first");
+    await expect(page.getByLabel("Document type")).toHaveText("Invoice"); // the suggestion isn't the type
+    await expect(page.getByRole("button", { name: "Approve" })).toBeDisabled();
+    await expect(page.getByText("The document type still needs a decision")).toBeVisible();
+
+    api.on(`POST ${DOC}/review/classification`, () => { type = "contract"; state = { ...offer, asked: ["number"] }; return ok(document({ document_type: type })); });
+    await page.getByRole("button", { name: "use suggested type" }).click();
+    await expect(page.getByLabel("Document type")).toHaveText("Contract");
+    await expect(page.getByTestId("suggestion-type")).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "Suggest values" })).toBeVisible(); // now for the new type
+    expect(api.sent(`POST ${DOC}/review/classification`).map((c) => c.body)).toEqual([{ document_type: "contract" }]);
+});
+
+test("the reviewer keeps the type, and can then ask for its values", async ({ page, api }) => {
+    let state: Suggestions = { ...offer, status: "ready", asked: ["document_type"], document_type: "contract", type_open: true };
+    await open(page, api, () => [field("number")], () => state);
+    api.on(`POST ${DOC}/review/classification`, () => { state = offer; return ok(document()); });
+    await page.getByRole("button", { name: "Keep Invoice" }).click();
+    await expect(page.getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(api.sent(`POST ${DOC}/review/classification`).map((c) => c.body)).toEqual([{ document_type: "invoice" }]);
+    await expect(page.getByRole("button", { name: "Suggest values" })).toBeVisible();
+});
+
+test("the same type isn't a decision", async ({ page, api }) => {
+    await open(page, api, () => [field("number")], () => ({ ...offer, status: "ready", asked: ["document_type"], document_type: "invoice" }));
+    await expect(page.getByText("The language model names the same type.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve" })).toBeEnabled();
 });

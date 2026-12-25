@@ -64,13 +64,15 @@ def ask_all(to: connected_model.Connection, docs: list) -> list[dict]:
     for n, doc in enumerate(docs, 1):
         started = time.monotonic()
         try:
+            kind = connected_model.suggest_type(to, doc.pages)
             accepted = connected_model.suggest(to, doc.pages, connected_model.known_fields(doc.label))
             suggested, rejected, error = (
                 {f: s.value for f, s in accepted.suggestions.items()}, accepted.rejected, None)
             failed = 0
         except SuggestionError as exc:
-            suggested, rejected, error, failed = {}, {}, str(exc), failed + 1
-        answers.append({"suggested": suggested, "rejected": rejected, "error": error,
+            kind, suggested, rejected, error = None, {}, {}, str(exc)
+            failed += 1
+        answers.append({"type": kind, "suggested": suggested, "rejected": rejected, "error": error,
                         "seconds": round(time.monotonic() - started, 2)})
         print(f"\r{n} of {len(docs)}", end="", file=sys.stderr, flush=True)
         if failed == STOP_AFTER:
@@ -87,6 +89,13 @@ def summary(name: str, counts: dict) -> str:
     for error, times in counts["errors"].items():
         text += f"\n  {times} without an answer: {error}"
     return text
+
+
+def types(docs: list, answers: list[dict]) -> str:
+    right = sum(a["type"] == d.label for d, a in zip(docs, answers, strict=True))
+    none = sum(a["type"] is None for a in answers)
+    wrong = len(docs) - right - none
+    return f"  Document type: {right} of {len(docs)} right, {wrong} wrong, {none} not named"
 
 
 def main(argv: list[str] | None = None, settings: Settings | None = None) -> int:
@@ -106,7 +115,9 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         if not docs:
             print(f"{name}: not prepared on this computer (make trial-forms), so not checked")
             continue
-        print(summary(name, ev.count(docs, ask_all(to, docs))))
+        answers = ask_all(to, docs)
+        print(summary(name, ev.count(docs, answers)))
+        print(types(docs, answers))
     return 0
 
 

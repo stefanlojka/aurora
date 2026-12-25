@@ -29,10 +29,10 @@ SERVICE = "aurora-worker-suggestions"
 log = logging.getLogger("aurora.worker.suggestions")
 
 
-def connection(settings: Settings) -> connected_model.Connection:
+def connection(settings: Settings, timeout: float) -> connected_model.Connection:
     return connected_model.Connection(
         url=settings.llm_url, model=settings.llm_model, api_key=settings.llm_api_key,
-        style=settings.llm_style, options=settings.llm_option_values, timeout=settings.llm_timeout_seconds)
+        style=settings.llm_style, options=settings.llm_option_values, timeout=timeout)
 
 
 def take() -> SuggestionTicket | None:
@@ -53,14 +53,34 @@ def _pages(ticket: SuggestionTicket) -> list[str]:
         session.close()
 
 
+def _ask(ticket: SuggestionTicket) -> tuple[list[dict], int]:
+    """The answers and how many were dropped. The type comes first: if the model names another one,
+    the fields of this one aren't asked about. Both questions share the time limit."""
+    settings, pages = get_settings(), _pages(ticket)
+    ends = time.monotonic() + settings.llm_timeout_seconds
+    answers: list[dict] = []
+    if suggestions.TYPE in ticket.asked:
+        kind = connected_model.suggest_type(connection(settings, settings.llm_timeout_seconds), pages)
+        if kind:
+            answers.append({"field": suggestions.TYPE, "value": kind, "page": None})
+            if kind != ticket.document_type:
+                return answers, 0
+    fields = [f for f in ticket.asked if f != suggestions.TYPE]
+    if not fields:
+        return answers, 0
+    left = ends - time.monotonic()
+    if left < 1:
+        raise SuggestionError("the language model took too long")
+    accepted = connected_model.suggest(connection(settings, left), pages, fields)
+    answers += [{"field": s.field, "value": s.value, "page": s.page} for s in accepted.suggestions.values()]
+    return answers, len(accepted.rejected)
+
+
 def run(ticket: SuggestionTicket) -> str:
     started = time.perf_counter()
     answers, error, dropped = None, None, 0
     try:
-        accepted = connected_model.suggest(connection(get_settings()), _pages(ticket), ticket.asked)
-        answers = [{"field": s.field, "value": s.value, "page": s.page}
-                   for s in accepted.suggestions.values()]
-        dropped = len(accepted.rejected)
+        answers, dropped = _ask(ticket)
     except SuggestionError as exc:
         error = str(exc)  # holds nothing of the document or the answer
     except StageTimeLimit:

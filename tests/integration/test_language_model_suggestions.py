@@ -16,7 +16,13 @@ from app.core import db_roles
 from app.core.config import get_settings
 from app.core.db import utcnow
 from app.workflows import retention, suggestions
-from app.workflows.models import ApprovedResult, ExtractedField, ReviewDecision, SuggestionRequest
+from app.workflows.models import (
+    ApprovedResult,
+    ClassificationPrediction,
+    ExtractedField,
+    ReviewDecision,
+    SuggestionRequest,
+)
 from tests.integration.helpers import connected_as, process, upload
 from tests.unit.test_connected_model import service
 from workers.suggestions import tasks
@@ -262,6 +268,115 @@ def test_retention_deletes_them_as_the_maintenance_role(
     result = retention.purge_expired(maintenance_sessions, storage, 365)
     assert result.as_dict()["failed"] == 0
     assert session.scalar(select(func.count()).select_from(SuggestionRequest)) == 0
+
+
+@pytest.fixture
+def unsure(document, session):
+    """The same invoice, but AURORA isn't sure about its type."""
+    session.execute(update(ClassificationPrediction).values(confidence=0.4, threshold=0.9))
+    session.commit()
+    return document
+
+
+def settle(client, auth, doc_id):
+    for f in fields(client, auth, doc_id).values():
+        if f["review_reasons"] and f["status"] == "pending":
+            r = decide(client, auth, doc_id, f, "confirm" if f["value"] else "correct", TYPED[f["data_type"]])
+            assert r.status_code == 200, r.text
+
+
+def approve(client, auth, doc_id):
+    return client.post(f"/api/v1/documents/{doc_id}/review/approve", headers=auth("reviewer"), json={})
+
+
+def set_type(client, auth, doc_id, kind):
+    return client.post(f"/api/v1/documents/{doc_id}/review/classification", headers=auth("reviewer"),
+                       json={"document_type": kind})
+
+
+def test_a_suggested_type_is_taken_over(client, auth, connected, unsure, session):
+    doc_id, _ = unsure
+    headers = auth("reviewer")
+    with service({"document_type": "correspondence"}) as (url, seen):
+        connected(url)
+        assert client.get(path(doc_id), headers=headers).json()["asked"][0] == "document_type"
+        client.post(path(doc_id), headers=headers)
+        assert work() == "succeeded"
+        assert len(seen) == 1  # another type: the fields of this one aren't asked about
+    state = client.get(path(doc_id), headers=headers).json()
+    assert (state["document_type"], state["type_open"], state["items"]) == ("correspondence", True, [])
+    # Nothing has changed yet, and approval waits.
+    assert "invoice_number" in fields(client, auth, doc_id)
+    settle(client, auth, doc_id)
+    refused = approve(client, auth, doc_id)
+    assert refused.status_code == 409 and "document type" in refused.text
+
+    assert set_type(client, auth, doc_id, "correspondence").status_code == 200
+    state = client.get(path(doc_id), headers=headers).json()
+    # The values of the new type can be asked for now. The type is decided.
+    assert state["status"] == "none" and "document_type" not in state["asked"] and "sender" in state["asked"]
+    settle(client, auth, doc_id)
+    approved = approve(client, auth, doc_id)
+    assert approved.status_code == 200, approved.text
+    session.expire_all()
+    result = session.scalar(select(ApprovedResult))
+    assert result.document_type == "correspondence"
+    assert result.provenance["type_suggested_by"] == "test-model" and result.provenance["type_corrected"]
+    event = session.scalar(select(AuditEvent).where(AuditEvent.action == "suggestions.request"))
+    assert event.details["type"] is True
+
+
+def test_the_reviewer_keeps_the_type(client, auth, connected, unsure, session):
+    doc_id, _ = unsure
+    assert set_type(client, auth, doc_id, "invoice").status_code == 422  # nothing to decide about yet
+    with service({"document_type": "contract"}) as (url, _):
+        connected(url)
+        client.post(path(doc_id), headers=auth("reviewer"))
+        assert work() == "succeeded"
+    before = fields(client, auth, doc_id)
+    assert set_type(client, auth, doc_id, "invoice").status_code == 200
+    assert fields(client, auth, doc_id) == before
+    state = client.get(path(doc_id), headers=auth("reviewer")).json()
+    assert state["type_open"] is False and state["status"] == "none"  # the values can be asked for now
+    assert "invoice_number" in state["asked"] and "document_type" not in state["asked"]
+    assert client.post(path(doc_id), headers=auth("reviewer")).json()["status"] == "waiting"
+    decision = session.scalar(select(ReviewDecision).where(ReviewDecision.target == "document_type"))
+    assert (decision.action, decision.after) == ("confirm_type", {"document_type": "invoice"})
+    settle(client, auth, doc_id)
+    assert approve(client, auth, doc_id).status_code == 200
+    session.expire_all()
+    assert "type_suggested_by" not in session.scalar(select(ApprovedResult)).provenance
+
+
+def test_a_type_chosen_by_hand_isnt_credited_to_the_model(client, auth, connected, unsure, session):
+    doc_id, _ = unsure
+    with service({"document_type": "contract"}) as (url, _):
+        connected(url)
+        client.post(path(doc_id), headers=auth("reviewer"))
+        assert work() == "succeeded"
+    assert set_type(client, auth, doc_id, "correspondence").status_code == 200
+    decision = session.scalar(select(ReviewDecision).where(ReviewDecision.target == "document_type"))
+    assert decision.after == {"document_type": "correspondence"}
+
+
+def test_with_the_same_type_the_values_come_too(client, auth, connected, unsure):
+    doc_id, number = unsure
+    with service({"document_type": "invoice", "invoice_number": number}) as (url, seen):
+        connected(url)
+        client.post(path(doc_id), headers=auth("reviewer"))
+        assert work() == "succeeded"
+        assert len(seen) == 2
+    state = client.get(path(doc_id), headers=auth("reviewer")).json()
+    assert (state["document_type"], state["type_open"]) == ("invoice", False)
+    assert [i["field"] for i in state["items"]] == ["invoice_number"]
+
+
+def test_a_type_aurora_is_sure_of_isnt_asked_about(client, auth, connected, document, session):
+    doc_id, _ = document
+    session.execute(update(ClassificationPrediction).values(confidence=0.99, threshold=0.9))
+    session.commit()
+    connected()
+    assert "document_type" not in client.get(path(doc_id), headers=auth("reviewer")).json()["asked"]
 
 
 @pytest.mark.parametrize("statement", [

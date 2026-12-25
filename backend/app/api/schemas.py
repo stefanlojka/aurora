@@ -344,7 +344,9 @@ class SuggestionsOut(ORM):
     external: bool  # outside the computer AURORA runs on
     status: str  # none | waiting | ready | failed
     error: str | None
-    asked: list[str]
+    asked: list[str]  # names of fields, and "document_type"
+    document_type: str | None  # the type the model named
+    type_open: bool  # it differs from the document's and needs a decision
     items: list[SuggestionOut]
 
 

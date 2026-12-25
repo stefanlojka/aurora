@@ -22,12 +22,13 @@ def few_documents(monkeypatch):
 
 
 def test_it_counts_and_says_what_wasnt_checked(capsys, few_documents):
-    with service({f: None for d in few_documents for f in d.fields}) as (url, seen):
+    with service({"document_type": None, **{f: None for d in few_documents for f in d.fields}}) as (url, seen):
         assert check.main([], settings(url)) == 0
     out = capsys.readouterr().out
     assert "on this computer" in out and "0 of " in out and "none suggested" in out
     assert "Unknown forms: not prepared" in out
-    assert len(seen) == len(few_documents)
+    assert f"Document type: 0 of {len(few_documents)} right, 0 wrong, {len(few_documents)} not named" in out
+    assert len(seen) == 2 * len(few_documents)  # the type, then the values
 
 
 def test_a_wrong_key_stops_it_soon():

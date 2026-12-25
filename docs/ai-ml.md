@@ -62,16 +62,18 @@ To retrain on approved documents: `app.cli export-feedback`, then `train_classif
 
 ## Connecting a language model
 
-**Optional and off by default.** Forms in unknown layouts are where the rules find little. An operator can connect a language model of their own, and reviewers can then ask it for values (ADR 0018).
+**Optional and off by default.** Forms in unknown layouts are where the rules find little. An operator can connect a language model of their own, and reviewers can then ask it for the document type and values (ADR 0018).
 
 1. In `.env`, set `AURORA_LLM_URL` (with its version, such as `http://host.docker.internal:11434/v1` for Ollama on this computer), `AURORA_LLM_MODEL`, `AURORA_LLM_GROUPS` (whose documents may be sent, or `*`) and, if needed, `AURORA_LLM_API_KEY`.
 2. For a service outside this computer, also set `AURORA_LLM_EXTERNAL=true`. **The whole text of a document then goes to that company.** Whether that is allowed is for the operator to settle first.
-3. `make llm-check` asks the model about made-up documents and counts right and wrong values. **Do this before anybody relies on it:** results of one model say nothing about another.
+3. `make llm-check` asks the model about made-up documents and counts right and wrong types and values. **Do this before anybody relies on it:** results of one model say nothing about another.
 4. `make up`.
 
 - It needs the "chat completions" interface: `POST <address>/chat/completions`. A request holds only the model's name and the messages, because services refuse different options. Add what yours needs in `AURORA_LLM_OPTIONS`, for example `'{"temperature": 0, "max_tokens": 1024}'` for a local model.
 - NuExtract models want their own form of a request: `AURORA_LLM_STYLE=nuextract`.
-- *Suggest values* on the review page asks about fields that are missing or in doubt. A suggestion is shown only if it stands on a page, and never becomes a value until a person uses it. The approved result records which model it came from.
+- **Type:** asked about when the classifier is unsure and nobody has decided. It is a question of its own, before the values. If the model names another type, the reviewer takes it over or keeps the current one, and can then ask for the values. A type can't be checked against the page.
+- **Values:** asked about for fields that are missing or in doubt. A suggestion is shown only if it stands on a page, and never becomes a value until a person uses it. The approved result records which model it came from.
+- The document is sent twice if both type and values are asked for. `AURORA_LLM_TIMEOUT_SECONDS` counts for both together.
 - A model can still pick a wrong value that is on the page: 15.7% of the suggestions in the trial below. Compare each with the page.
 
 ## Language model trial

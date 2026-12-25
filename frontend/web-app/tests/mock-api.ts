@@ -14,7 +14,7 @@ export const ok = (body: unknown = {}): Reply => ({ body });
 export const image: Reply = { picture: true };
 /** Without a connected language model, as in most installations. */
 export const NO_SUGGESTIONS: Suggestions = {
-    available: false, model: null, service: null, external: false, status: "none", error: null, asked: [], items: [],
+    available: false, model: null, service: null, external: false, status: "none", error: null, asked: [], document_type: null, type_open: false, items: [],
 };
 /** An error as the API sends it. */
 export const problem = (status: number, message: string, error = "error", details: Record<string, unknown> = {}): Reply =>

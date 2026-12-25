@@ -30,12 +30,14 @@ MAX_ATTEMPTS = 2
 # Nobody waits longer. A question that old isn't sent any more, for example after an outage.
 GIVE_UP_AFTER = timedelta(minutes=15)
 NO_ANSWER = "no answer came"
+TYPE = "document_type"  # stands among the names of the fields in a question and its answer
 
 
 @dataclass(frozen=True)
 class SuggestionTicket:
     id: uuid.UUID
     run_id: uuid.UUID
+    document_type: str
     asked: tuple[str, ...]
     attempt: int
 
@@ -58,6 +60,19 @@ def worth_asking(fields: Iterable[ExtractedField]) -> list[str]:
     """Undecided fields without a value or with a doubt. A value nothing speaks against isn't
     asked about: a wrong suggestion would only add work."""
     return [f.name for f in fields if f.status == "pending" and (not f.value or f.review_reasons)]
+
+
+def type_answer(request: SuggestionRequest | None) -> str | None:
+    """The document type the model named."""
+    if request is None or request.status != "succeeded":
+        return None
+    return next((a["value"] for a in request.answers or [] if a["field"] == TYPE), None)
+
+
+def type_is_open(request: SuggestionRequest | None, document: Document) -> bool:
+    """The model named another type, and nobody has decided about the type yet."""
+    answer = type_answer(request)
+    return bool(request and answer and answer != request.document_type and document.document_type is None)
 
 
 def undecided(request: SuggestionRequest | None, fields: Iterable[ExtractedField]) -> list[dict]:
@@ -130,7 +145,8 @@ def claim(session: Session, settings: Settings) -> SuggestionTicket | None:
         request.attempts += 1
         # Longer than the worker's own limits allow (workers/suggestions/tasks.py).
         request.locked_until = now + timedelta(seconds=settings.llm_timeout_seconds + 180)
-        ticket = SuggestionTicket(request.id, request.run_id, tuple(request.asked), request.attempts)
+        ticket = SuggestionTicket(
+            request.id, request.run_id, request.document_type, tuple(request.asked), request.attempts)
         session.commit()
         return ticket
 
