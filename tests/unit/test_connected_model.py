@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from app.core.config import Settings
+from app.core.config import DEV_S3_SECRET, Settings
 from app.workflows.schemas import DOCUMENT_TYPES
 from ml.extraction import connected_model as cm
 from ml.extraction.suggestions import SuggestionError
@@ -183,7 +183,7 @@ def test_what_cant_work_is_refused_by_name(changes, named):
 
 
 def test_a_service_without_storage_needs_no_storage_key():
-    strict = {"profile": "demo", "jwt_secret": ""}
+    strict = {"profile": "demo", "jwt_secret": "", "s3_secret_key": DEV_S3_SECRET}
     settings(**strict, object_storage=False)
     with pytest.raises(ValueError, match="AURORA_S3_SECRET_KEY"):
         settings(**strict)
