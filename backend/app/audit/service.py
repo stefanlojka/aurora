@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.audit.models import AuditEvent
+from app.core.db import utcnow
 from app.core.logging import request_id_var
 
 
@@ -28,6 +29,9 @@ class Actor:
 
 
 SYSTEM = Actor(id=None, type="system", label="system")
+
+# Opening a document is several requests at once, and its page asks again while it is processed.
+VIEW_INTERVAL = timedelta(minutes=15)
 
 
 def record(
@@ -53,6 +57,27 @@ def record(
     )
     session.add(event)
     return event
+
+
+def record_view(session: Session, actor: Actor, resource_type: str, resource_id: object) -> None:
+    """Someone read this: one event for each person and resource in VIEW_INTERVAL. Commits, so
+    call it last, when the answer is ready."""
+    def seen() -> bool:
+        return session.scalar(
+            select(AuditEvent.id).where(
+                AuditEvent.resource_type == resource_type, AuditEvent.resource_id == str(resource_id),
+                AuditEvent.action == f"{resource_type}.view", AuditEvent.actor_id == actor.id,
+                AuditEvent.occurred_at > utcnow() - VIEW_INTERVAL,
+            ).limit(1)
+        ) is not None
+
+    if not seen():
+        # The person's other requests for it wait here, and then see the event.
+        session.execute(select(func.pg_advisory_xact_lock(
+            func.hashtextextended(f"view:{actor.id}:{resource_type}:{resource_id}", 0))))
+        if not seen():
+            record(session, actor, f"{resource_type}.view", resource_type, resource_id)
+    session.commit()
 
 
 def query(

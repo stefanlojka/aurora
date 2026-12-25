@@ -30,6 +30,9 @@ class ModelVersion(TimestampMixin, Base):
     artifact_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     metadata_sha256: Mapped[str | None] = mapped_column(String(64))
     dataset_version: Mapped[str] = mapped_column(String(100), nullable=False)
+    # The extraction rules its results were measured with. The rules themselves are part of the
+    # worker's code: a promotion or rollback doesn't change them (ADR 0006).
+    extractor_version: Mapped[str | None] = mapped_column(String(50))
     metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     thresholds: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     quality_gates: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)

@@ -64,7 +64,11 @@ def storage(database):
         if os.environ.get("AURORA_REQUIRE_INTEGRATION"):
             raise
         pytest.skip(f"object storage not reachable: {exc}")
-    return store
+    yield store
+    for bucket in (store.buckets.originals, store.buckets.derived, store.buckets.models):
+        assert bucket.startswith("aurora-test-"), "refusing to empty a bucket that isn't the tests'"
+        store.delete_prefix(bucket, "")
+        store._client.delete_bucket(Bucket=bucket)
 
 
 @pytest.fixture(autouse=True)

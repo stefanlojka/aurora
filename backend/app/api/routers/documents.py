@@ -35,6 +35,7 @@ from app.api.schemas import (
     StageOut,
     UploadResponse,
 )
+from app.audit import service as audit
 from app.core.config import Settings
 from app.core.errors import NotFound
 from app.core.storage import ObjectStorage, StorageError
@@ -121,6 +122,10 @@ def search(
         )
         for h in rows
     ]
+    if items:  # their snippets were shown; the searched words can name a person and aren't kept
+        audit.record(session, principal.actor, "document.search", "document",
+                     details={"documents": [str(item.document.id) for item in items]})
+        session.commit()
     return SearchResults(items=items, total=total)
 
 
@@ -131,12 +136,14 @@ def get_document(
     session: Session = Depends(get_db),
 ) -> DocumentDetail:
     d = queries.document_detail(session, principal, document_id)
-    return DocumentDetail(
+    out = DocumentDetail(
         document=DocumentOut.model_validate(d["document"]),
         run=RunOut.model_validate(d["run"]) if d["run"] else None,
         stages=[StageOut.model_validate(s) for s in d["stages"]],
         prediction=PredictionOut.model_validate(d["prediction"]) if d["prediction"] else None,
     )
+    audit.record_view(session, principal.actor, "document", document_id)
+    return out
 
 
 @router.get("/{document_id}/results", response_model=ResultsOut)
@@ -147,7 +154,7 @@ def get_results(
 ) -> ResultsOut:
     r = queries.results(session, principal, document_id)
     document_type = r["document"].document_type or (r["prediction"].label if r["prediction"] else "")
-    return ResultsOut.model_validate(
+    out = ResultsOut.model_validate(
         {
             "document": r["document"],
             "run": r["run"],
@@ -158,6 +165,8 @@ def get_results(
         },
         from_attributes=True,
     )
+    audit.record_view(session, principal.actor, "document", document_id)
+    return out
 
 
 @router.get("/{document_id}/history", response_model=HistoryOut)
@@ -170,10 +179,12 @@ def get_history(
     stages: dict[str, list[StageOut]] = defaultdict(list)
     for s in h["stages"]:
         stages[str(s.run_id)].append(StageOut.model_validate(s))
-    return HistoryOut.model_validate(
+    out = HistoryOut.model_validate(
         {"runs": h["runs"], "stages": stages, "events": h["events"], "decisions": h["decisions"]},
         from_attributes=True,
     )
+    audit.record_view(session, principal.actor, "document", document_id)
+    return out
 
 
 @router.get("/{document_id}/pages", response_model=list[PageOut])
@@ -187,6 +198,7 @@ def get_pages(
         item = PageOut.model_validate(p)
         item.has_image = bool(p.image_key)
         out.append(item)
+    audit.record_view(session, principal.actor, "document", document_id)
     return out
 
 
@@ -206,9 +218,11 @@ def get_page_image(
     page = queries.page(session, principal, document_id, page_number)
     if not page.image_key:
         raise NotFound("No rendering available for this page")
-    session.commit()  # gives the connection back: the storage can take long
+    image_key = page.image_key
+    # Commits, which gives the connection back: the storage can take long.
+    audit.record_view(session, principal.actor, "document", document_id)
     try:
-        data = storage.get(storage.buckets.derived, page.image_key)
+        data = storage.get(storage.buckets.derived, image_key)
     except StorageError as exc:
         raise documents.StorageUnavailable("Storage unavailable") from exc
     return Response(

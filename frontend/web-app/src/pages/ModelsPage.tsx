@@ -47,6 +47,7 @@ function ReportDialog({ id, onClose }: { id: string; onClose: () => void }) {
                         <Box sx={{ display: "grid", gridTemplateColumns: "136px minmax(0, 1fr)", mb: 2.5, typography: "body2", borderTop: 1, borderColor: "divider", "& > *": { py: 0.625, borderBottom: 1, borderColor: "divider" } }}>
                             <Box sx={{ color: "text.secondary" }}>Artifact sha256</Box><Box sx={{ fontFamily: MONO, fontSize: "0.75rem", overflowWrap: "anywhere", alignSelf: "stretch", display: "flex", alignItems: "center" }}>{m.artifact_sha256}</Box>
                             <Box sx={{ color: "text.secondary" }}>Dataset</Box><Box sx={{ fontFamily: MONO, fontSize: "0.75rem", overflowWrap: "anywhere", alignSelf: "stretch", display: "flex", alignItems: "center" }}>{m.dataset_version}</Box>
+                            {m.extractor_version && <><Box sx={{ color: "text.secondary" }}>Extraction rules</Box><Box sx={{ fontFamily: MONO, fontSize: "0.75rem", overflowWrap: "anywhere", alignSelf: "stretch", display: "flex", alignItems: "center" }}>{m.extractor_version}{otherRules(m) && ` (in use: ${m.extractor_in_use})`}</Box></>}
                         </Box>
                         <Typography variant="subtitle1">Quality gates</Typography>
                         <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>Checked against the current quality gates; the package's own verdict was {m.quality_gates.recorded_passed ? "passed" : "failed"}.</Typography>
@@ -81,6 +82,11 @@ const SHORT: Record<string, string> = {
     test_ece: "ECE", test_review_rate: "Review rate", test_extraction_micro_f1: "Extraction F1",
 };
 
+/** Extraction is done by rules that come with the worker's release, so a model's own measurements can be of older ones. */
+function otherRules(m: ModelVersion) {
+    return !!m.extractor_version && !!m.extractor_in_use && m.extractor_version !== m.extractor_in_use;
+}
+
 /** The version in use, at a glance, above the list of every version. */
 function InProduction({ m }: { m: ModelVersion }) {
     return (
@@ -93,6 +99,12 @@ function InProduction({ m }: { m: ModelVersion }) {
                         trained on <Box component="span" sx={{ fontFamily: MONO, fontSize: "0.8125rem" }}>{m.dataset_version}</Box>
                         {m.promoted_at && <> · promoted {formatDate(m.promoted_at)}{m.promoted_by ? ` by ${m.promoted_by}` : ""}</>}
                     </Typography>
+                    {m.extractor_in_use && (
+                        <Typography variant="body2" color="textSecondary">
+                            Fields are extracted by <Box component="span" sx={{ fontFamily: MONO, fontSize: "0.8125rem" }}>{m.extractor_in_use}</Box>
+                            {otherRules(m) && <>; this model's extraction F1 was measured with <Box component="span" sx={{ fontFamily: MONO, fontSize: "0.8125rem" }}>{m.extractor_version}</Box></>}
+                        </Typography>
+                    )}
                 </Box>
             </Box>
         </Paper>
@@ -119,11 +131,11 @@ export function ModelsPage() {
     const inUse = (name: string) => models.data?.find((m) => m.name === name && m.stage === "production")?.version;
     const askPromote = (m: ModelVersion) => setAsked({
         title: `Promote ${m.name} ${m.version}?`, button: "Promote", go: () => promote.mutate(m),
-        text: `Documents processed from now on use it${inUse(m.name) ? ` instead of ${inUse(m.name)}` : ""}. Earlier results stay as they are.`,
+        text: `Documents processed from now on use it${inUse(m.name) ? ` instead of ${inUse(m.name)}` : ""}. Earlier results and the extraction rules stay as they are.`,
     });
     const askRollback = (name: string) => setAsked({
         title: `Roll back ${name}?`, button: "Roll back", go: () => rollback.mutate(name),
-        text: `Documents processed from now on use the version that was in production before${inUse(name) ? ` ${inUse(name)}` : ""}. Earlier results stay as they are.`,
+        text: `Documents processed from now on use the version that was in production before${inUse(name) ? ` ${inUse(name)}` : ""}. Earlier results and the extraction rules stay as they are.`,
     });
 
     const actions = (m: ModelVersion) => (

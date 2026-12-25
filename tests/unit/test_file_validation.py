@@ -1,11 +1,16 @@
 import io
+import json
 import struct
+import subprocess
+import sys
+import textwrap
 
 import pytest
 from PIL import Image, TiffImagePlugin
 from reportlab.pdfgen import canvas
 
 from app.core.errors import FileTooLarge, UnsupportedFile, ValidationFailed
+from app.documents import file_parser, file_validation
 from app.documents.file_validation import sanitize_filename, validate_upload
 
 LIMITS = {"max_bytes": 2_000_000, "max_pdf_pages": 3, "max_image_pixels": 20_000_000}
@@ -80,13 +85,12 @@ def test_filenames_are_sanitized(raw, expected):
     assert sanitize_filename(raw) == expected
 
 
-def test_pdf_validation_is_safe_under_concurrency():
-    """PDFium is not thread-safe; the API validates uploads from a thread pool."""
+def test_uploads_can_be_checked_at_the_same_time():
     from concurrent.futures import ThreadPoolExecutor
 
     data = pdf(3)
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(lambda _: validate_upload(data, "a.pdf", **LIMITS).page_count, range(64)))
+        results = list(pool.map(lambda _: validate_upload(data, "a.pdf", **LIMITS).page_count, range(12)))
     assert set(results) == {3}
 
 
@@ -117,9 +121,9 @@ def test_a_damaged_later_page_is_malformed(monkeypatch):
         return load(self)
 
     monkeypatch.setattr(TiffImagePlugin.TiffImageFile, "load", damaged)
-    with pytest.raises(ValidationFailed) as info:
-        validate_upload(tiff((400, 300), (400, 300)), "a.tiff", **LIMITS)
-    assert info.value.details["reason"] == "malformed_image"
+    with pytest.raises(file_parser.Refused) as info:
+        file_parser.image_pages(tiff((400, 300), (400, 300)), "TIFF", 3, 20_000_000)
+    assert info.value.reason == "malformed_image"
 
 
 def test_a_picture_that_mentions_a_pdf_is_a_picture():
@@ -151,3 +155,69 @@ def test_cumulative_multi_frame_tiff_and_extreme_dimensions_are_rejected():
     with pytest.raises(ValidationFailed) as info:
         validate_upload(buf.getvalue(), "huge-page.pdf", **LIMITS)
     assert info.value.details["reason"] == "too_large"
+
+
+# --- the parser's own process ------------------------------------------------------------------
+
+
+def _parser(monkeypatch, tmp_path, code: str) -> None:
+    script = tmp_path / "parser.py"
+    script.write_text(textwrap.dedent(code))
+    monkeypatch.setattr(file_validation, "_PARSER", script)
+
+
+def test_the_parser_gets_no_secret(monkeypatch, tmp_path):
+    monkeypatch.setenv("AURORA_JWT_SECRET", "for-the-api-only")
+    # Answers with as many "pages" as it has variables, and at least one.
+    _parser(monkeypatch, tmp_path, """
+        import json, os
+        print(json.dumps({"pages": 1 + sum(k.startswith("AURORA") or v == "for-the-api-only"
+                                           for k, v in os.environ.items())}))
+    """)
+    assert validate_upload(pdf(), "a.pdf", **LIMITS).page_count == 1
+
+
+def test_the_locked_down_parser_can_open_and_start_nothing():
+    code = f"""
+        import json, os, resource, socket, sys
+        sys.path.insert(0, {str(file_validation._PARSER.parent)!r})
+        import file_parser
+        file_parser._lock_down()
+        def works(f):
+            try:
+                f()
+                return True
+            except (OSError, ValueError):
+                return False
+        print(json.dumps({{
+            "file": works(lambda: open("/etc/hosts")),
+            "connection": works(lambda: socket.socket()),
+            "process": works(lambda: os.fork()),
+            "raise": works(lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))),
+        }}))
+    """
+    done = subprocess.run([sys.executable, "-I", "-c", textwrap.dedent(code)],  # noqa: S603
+                          capture_output=True, check=True, env={})
+    assert json.loads(done.stdout) == {"file": False, "connection": False, "process": False,
+                                       "raise": False}
+
+
+@pytest.mark.parametrize(("code", "reason"), [
+    ("import os; os.abort()", "malformed_pdf"),  # a crash ends the parser, not the API
+    ("import time; time.sleep(30)", "too_slow"),
+    ("print('{\"pages\": 4}')", "malformed_pdf"),  # more than it may accept
+    ("print('{\"pages\": true}')", "malformed_pdf"),
+    ("print('{\"refused\": \"<b>made up</b>\"}')", "malformed_pdf"),
+])
+def test_the_parsers_answer_is_not_trusted(monkeypatch, tmp_path, code, reason):
+    monkeypatch.setattr(file_validation, "PARSER_SECONDS", 1 if "sleep" in code else 20)
+    _parser(monkeypatch, tmp_path, code)
+    with pytest.raises(ValidationFailed) as info:
+        validate_upload(pdf(), "a.pdf", **LIMITS)
+    assert info.value.details["reason"] == reason
+
+
+def test_a_broken_parser_is_not_the_files_fault(monkeypatch, tmp_path):
+    _parser(monkeypatch, tmp_path, "import a_missing_library")
+    with pytest.raises(RuntimeError, match="a_missing_library"):
+        validate_upload(pdf(), "a.pdf", **LIMITS)

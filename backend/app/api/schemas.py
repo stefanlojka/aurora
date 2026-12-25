@@ -374,6 +374,8 @@ class ModelVersionOut(ORM):
     algorithm: str
     artifact_sha256: str
     dataset_version: str
+    extractor_version: str | None  # the extraction rules it was measured with
+    extractor_in_use: str | None = None  # the rules the worker last used, whatever the model
     metrics: dict
     thresholds: dict
     quality_gates: dict

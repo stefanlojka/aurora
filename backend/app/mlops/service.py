@@ -49,6 +49,22 @@ def _record_metadata_hash(session: Session, storage: ObjectStorage, actor: Actor
     )
 
 
+def record_extractor_versions(session: Session, storage: ObjectStorage) -> list[ModelVersion]:
+    """Copy the rules version from the stored metadata.json of versions registered before
+    migration 0018, if the file is still the recorded one."""
+    changed = []
+    for mv in session.scalars(select(ModelVersion).where(ModelVersion.extractor_version.is_(None))
+                              .order_by(ModelVersion.created_at)):
+        blob = storage.get(storage.buckets.models, mv.metadata_key)
+        if hashlib.sha256(blob).hexdigest() != mv.metadata_sha256:
+            log.error("metadata.json of %s isn't the recorded file", mv.version)
+            continue
+        mv.extractor_version = json.loads(blob).get("extractor_version")
+        if mv.extractor_version:
+            changed.append(mv)
+    return changed
+
+
 def list_versions(session: Session, name: str | None = None) -> list[ModelVersion]:
     stmt = select(ModelVersion).order_by(ModelVersion.created_at.desc())
     if name:
@@ -107,6 +123,7 @@ def register_package(
         artifact_sha256=digest,
         metadata_sha256=metadata_digest,
         dataset_version=metadata["dataset_version"],
+        extractor_version=metadata.get("extractor_version"),
         metrics=metadata.get("metrics", {}),
         thresholds=metadata.get("thresholds", {}),
         quality_gates=metadata.get("quality_gates", {}),
@@ -207,6 +224,7 @@ def promote(session: Session, actor: Actor, version_id: uuid.UUID) -> ModelVersi
             "version": mv.version,
             "previous_version": current.version if current else None,
             "gates_file_sha256": status["gates_file_sha256"],
+            "extractor_version": mv.extractor_version,
         },
     )
     return mv
@@ -246,6 +264,7 @@ def rollback(session: Session, actor: Actor, name: str) -> ModelVersion:
             "to_version": previous.version,
             "from_version": current.version if current else None,
             "gates_file_sha256": status["gates_file_sha256"],
+            "extractor_version": previous.extractor_version,
         },
     )
     return previous

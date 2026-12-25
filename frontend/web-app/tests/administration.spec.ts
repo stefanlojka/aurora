@@ -82,6 +82,15 @@ test("a locked account can be unlocked", async ({ page, api, signIn }) => {
     await expect(page.getByText(/^Locked until/)).toHaveCount(0);
 });
 
+test("the model in production says which rules extract the fields", async ({ page, api, signIn }) => {
+    await signIn("admin");
+    api.on("GET /models", ok([model("1.1.5", { stage: "production", extractor_version: "rules-1.0.0", extractor_in_use: "rules-1.2.0" })]));
+    await page.goto("/models");
+    await expect(page.getByText("Fields are extracted by rules-1.2.0; this model's extraction F1 was measured with rules-1.0.0")).toBeVisible();
+    await page.getByRole("button", { name: "Roll back production" }).click();
+    await expect(page.getByRole("dialog")).toContainText("the extraction rules stay as they are");
+});
+
 test("a rollback and a promotion are confirmed first", async ({ page, api, signIn }) => {
     await signIn("admin");
     api.on("GET /models", ok([model("1.1.5", { stage: "production" }), model("1.2.0")]))

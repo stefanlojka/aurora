@@ -51,7 +51,7 @@ export function approved(change: Partial<Approved> = {}): Approved {
 export function model(version: string, change: Partial<ModelVersion> = {}): ModelVersion {
     return {
         id: `model-${version}`, name: "document-classifier", version, stage: "candidate", algorithm: "logistic-regression", artifact_sha256: "b".repeat(64),
-        dataset_version: "synthetic-v2", metrics: { test_macro_f1: 0.5 }, thresholds: { classification: 0.6, field: 0.5 },
+        dataset_version: "synthetic-v2", extractor_version: "rules-1.0.0", extractor_in_use: "rules-1.0.0", metrics: { test_macro_f1: 0.5 }, thresholds: { classification: 0.6, field: 0.5 },
         quality_gates: { passed: true, failed: [], results: [], recorded_passed: true }, training_run_id: null, created_at: "2026-12-01T08:00:00Z",
         promoted_at: null, promoted_by: null, ...change,
     };

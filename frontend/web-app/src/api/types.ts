@@ -222,6 +222,9 @@ export interface ModelVersion {
     algorithm: string;
     artifact_sha256: string;
     dataset_version: string;
+    // The extraction rules it was measured with, and those the worker uses, whichever model is in production.
+    extractor_version: string | null;
+    extractor_in_use: string | null;
     metrics: Record<string, number>;
     thresholds: { classification?: number; field?: number };
     // The current check: the recorded results against today's quality gates (recorded_passed: the package's own verdict).

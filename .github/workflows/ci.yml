@@ -55,17 +55,19 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-swe
       - name: Database (PostgreSQL, same image as docker-compose)
         run: |
+          image="$(awk '$1 == "FROM" { print $2 }' infrastructure/docker/postgres.Dockerfile)"
           docker run -d --name postgres -p 5432:5432 \
             -e POSTGRES_USER=aurora -e POSTGRES_PASSWORD=ci-only-password -e POSTGRES_DB=aurora_test \
-            postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+            "$image"
           # Over TCP: while it sets itself up, it answers on its socket only.
           for i in $(seq 1 60); do docker exec postgres pg_isready -h 127.0.0.1 -U aurora && exit 0; sleep 1; done
           docker logs postgres; exit 1
       - name: Object storage (MinIO, same image as docker-compose)
         run: |
+          image="$(awk '$1 == "image:" && $2 ~ /chainguard\/minio@/ { print $2; exit }' docker-compose.yml)"
           docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER=ci-only-access -e MINIO_ROOT_PASSWORD=ci-only-secret-key \
-            cgr.dev/chainguard/minio@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c server /data
+            "$image" server /data
           for i in $(seq 1 30); do curl -sf http://localhost:9000/minio/health/ready && exit 0; sleep 1; done
           docker logs minio; exit 1
       - run: python scripts/install.py --editable dev
