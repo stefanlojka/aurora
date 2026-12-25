@@ -66,8 +66,8 @@ DPI = 200
 FORMS_DIR = "forms"
 FILLED_DIR = "filled"
 OCR_DIR = "ocr"
-INSTANCES = {"train": 40, "validation": 40, "test": 100}
-SPLITS = ("train", "validation", "test")
+INSTANCES = {"train": 40, "validation": 40, "test": 100, "trial": 20}
+SPLITS = ("train", "validation", "test", "trial")  # trial: ml/datasets/trial_forms.py only
 FONT_PT = 10.0
 MIN_FONT_PT = 6.0
 
@@ -1500,6 +1500,12 @@ def instance_seed(set_name: str, split: str, form: Form, i: int) -> str:
     return f"{GENERATOR_VERSION}:{set_name}:{split}:{form.key}:{i}"
 
 
+def fill_copy(set_name: str, split: str, form: Form, i: int) -> Filled:
+    v = Values(random.Random(instance_seed(set_name, split, form, i)))
+    v.copy = i
+    return form.fill(v)
+
+
 # --- files ------------------------------------------------------------------------------
 
 
@@ -1534,8 +1540,7 @@ def build(form_set: FormSet, split: str, data_dir: Path, blanks: dict[str, bytes
     records = []
     for form in form_set.split_forms(split):
         for i in range(INSTANCES[split]):
-            v = Values(random.Random(instance_seed(form_set.name, split, form, i)))
-            widgets, gold, printed, excluded = form.fill(v)
+            widgets, gold, printed, excluded = fill_copy(form_set.name, split, form, i)
             blob = render(blanks[form.key], form, widgets)
             name = f"{form.key}-{i:03d}.pdf"
             (out / name).write_bytes(blob)

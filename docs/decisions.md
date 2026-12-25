@@ -18,4 +18,4 @@ One entry per architecture decision record (ADR). Code comments refer to them by
 - **0014 Scheduled deletion** on a maintenance worker that may only list and delete files.
 - **0015 PostgreSQL is the queue** (`SKIP LOCKED`, `LISTEN`/`NOTIFY`). It replaced Celery and Redis, because the database already held every job's state.
 - **0016 The public demo is a recording,** without a server or uploads.
-- **0017 A local language model may only suggest;** a person decides. Accepted for a trial outside the application. A value must stand on the page, and the model gets no tools. Pass marks are written before a run, and a failed one stays failed ([trial](ai-ml.md#language-model-trial)).
+- **0017 A local language model may only suggest;** a person decides. Accepted for a trial outside the application, which failed both its checks and ended on 2026-12-25; nothing is built in. A value must stand on the page, and the model gets no tools. Pass marks are written before a run, and a failed one stays failed ([trial](ai-ml.md#language-model-trial)).

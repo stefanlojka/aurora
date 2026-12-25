@@ -13,7 +13,7 @@ from datetime import date
 
 import pytest
 
-from ml.datasets import combined, forms, layout_forms, vrdu
+from ml.datasets import combined, forms, layout_forms, trial_forms, vrdu
 from ml.datasets.synthetic import Values
 from scripts import build_forms
 from tests.ml.test_forms import BLANK, FORM, SET
@@ -63,7 +63,7 @@ def test_the_build_script_builds_the_layout_sets_only_when_named(tmp_path, monke
     form = replace(FORM, split="train")
     layout = forms.FormSet("test-layout", "medical_certificate", "Test", "https://example.org",
                            SET.fields, (form,))
-    monkeypatch.setitem(layout_forms.ALL_SETS, "test-layout", layout)
+    monkeypatch.setitem(trial_forms.ALL_SETS, "test-layout", layout)
     monkeypatch.setitem(forms.INSTANCES, "train", 2)
     (tmp_path / "forms").mkdir()
     (tmp_path / "forms" / FORM.file).write_bytes(BLANK)

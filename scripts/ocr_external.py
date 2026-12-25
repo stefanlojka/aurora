@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.datasets import docile, fatura, forms, layout_forms, letters, sroie, vrdu  # noqa: E402
+from ml.datasets import docile, fatura, forms, letters, sroie, trial_forms, vrdu  # noqa: E402
 from ml.preprocessing import ocr  # noqa: E402
 from scripts.fetch_datasets import sha256_of  # noqa: E402
 
@@ -86,7 +86,7 @@ def read_pdf(item: tuple[str, bytes]) -> dict:
 
 def run_forms(name: str, data_dir: Path, split: str, workers: int,
               language: str = ocr.DEFAULT_LANGUAGE, out_dir: Path | None = None) -> Path:
-    form_set = layout_forms.ALL_SETS[name]
+    form_set = trial_forms.ALL_SETS[name]
     items = forms.documents(form_set, split, data_dir)
     gold = forms.gold_path(data_dir, name, split)
     header = {
@@ -248,10 +248,10 @@ def run(source: str, archive: Path, split: str, workers: int,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("source", choices=sorted([*SOURCES, *layout_forms.ALL_SETS, "letters", "docile",
+    parser.add_argument("source", choices=sorted([*SOURCES, *trial_forms.ALL_SETS, "letters", "docile",
                                                   REGISTRATION]))
     parser.add_argument("--split", action="append", choices=(*forms.SPLITS,
-                                                          "reserve", "trial", "development", "check"),
+                                                          "reserve", "development", "check"),
                         help="repeatable; default: test (validation: the form sets only; "
                              "reserve: VRDU only; letters: train and test; docile: test "
                              "or trial, a few training documents; sroie: development or check)")
@@ -275,8 +275,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.source == "sroie":
         if not args.split or set(args.split) - set(sroie.SPLITS):
             parser.error("SROIE's receipts need --split development or check")
-    elif {"trial", "development", "check"} & set(args.split or []):
-        parser.error("only DocILE has a trial, and only SROIE a development and a check half")
+    elif ({"development", "check"} & set(args.split or [])
+          or ("trial" in (args.split or []) and args.source not in trial_forms.TRIAL_SETS)):
+        parser.error("only DocILE and the trial's forms have a trial, and only SROIE a development "
+                     "and a check half")
     if args.source == REGISTRATION:
         if args.split:
             parser.error("the registration forms have one fixed sample and no splits")
@@ -288,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
         for split in args.split or ["test"]:
             run_letters(args.data_dir, split, args.workers, args.language, args.out_dir)
         return 0
-    if args.source in layout_forms.ALL_SETS:
+    if args.source in trial_forms.ALL_SETS:
         for split in args.split or ["test"]:
             run_forms(args.source, args.data_dir, split, args.workers, args.language, args.out_dir)
         return 0

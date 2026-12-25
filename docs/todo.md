@@ -8,7 +8,6 @@ Open items only. What was done is in the git history.
 - [ ] Values that are wrong without a flag: on DocILE 4.6%, two thirds of them totals.
 - [ ] Unnecessary reviews: 41 of 600 synthetic validation documents.
 - [ ] Letters `Å`, `Ä`, `Ö` lost in names on scans, and handwriting. Both need a better OCR engine.
-- [ ] Language model for unknown layouts: [trial](ai-ml.md#language-model-trial).
 - [ ] Try company sign-in with a real provider before relying on it.
 
 ## Operations
@@ -24,4 +23,4 @@ Open items only. What was done is in the git history.
 
 ## Not built
 
-Semantic search, question answering, Kubernetes, multi-tenancy, a demo video.
+Semantic search, question answering, suggestions by a language model ([tried](ai-ml.md#language-model-trial)), Kubernetes, multi-tenancy, a demo video.
