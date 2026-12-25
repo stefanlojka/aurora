@@ -35,7 +35,7 @@ The audit table is append-only (database trigger), and no service's role can cha
 | T8 | Swapped or poisoned model | SHA-256 check before loading, admin-only promotion | Loading a model runs code, so the registry must be trusted |
 | T9 | Unsafe exports | Approved results only, normalised values, every read audited | Receivers must treat values as data |
 | T10 | Overload | Limits on size, time, attempts and requests at once | No upload quota per user |
-| T11 | Instructions hidden in a document | No language model in the application; the trial's model has no tools | Look at again before suggestions are built in |
+| T11 | Instructions hidden in a document | No language model in the application | To be looked at again before one is built in |
 | T12 | Attacks on the web page | HTTPS only, strict policy headers | A first visit over HTTP, unless `AURORA_HSTS_SECONDS` is set |
 | T13 | Data a deletion misses | Announced uploads, daily cleanup | A failed upload's file can stay about 25 hours, and about 5 weeks in backups |
 | T14 | Text a scan hides | Its own text is compared with its picture | Hidden text in PDFs that aren't scans |

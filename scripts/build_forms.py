@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.datasets import forms, layout_forms  # noqa: E402
+from ml.datasets import forms, trial_forms  # noqa: E402
 
 
 class FormMismatch(RuntimeError):
@@ -54,14 +54,14 @@ def blanks(form_set: forms.FormSet, data_dir: Path) -> dict[str, bytes]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("sets", nargs="*", choices=[[], *sorted(layout_forms.ALL_SETS)],
-                        help="default: every scored set (not the layout sets)")
+    parser.add_argument("sets", nargs="*", choices=[[], *sorted(trial_forms.ALL_SETS)],
+                        help="default: every scored set (not the layout and trial sets)")
     parser.add_argument("--split", action="append", choices=forms.SPLITS,
                         help="repeatable; default: all")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "external")
     args = parser.parse_args(argv)
     for name in args.sets or sorted(forms.FORM_SETS):
-        form_set = layout_forms.ALL_SETS[name]
+        form_set = trial_forms.ALL_SETS[name]
         try:
             verified = blanks(form_set, args.data_dir)
         except FormMismatch as exc:

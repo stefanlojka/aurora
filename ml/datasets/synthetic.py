@@ -116,6 +116,8 @@ class SyntheticDocument:
 
 
 class Values:
+    copy = 0  # which copy of a form this is (ml/datasets/forms.py)
+
     def __init__(self, rng: random.Random) -> None:
         self.r = rng
 

@@ -51,6 +51,7 @@ To retrain on approved documents: `app.cli export-feedback`, then `train_classif
 | Learned layout extractors | Too many wrong values, then too few right ones; 19 forms are too few |
 | Recognising receipts (1.8.0, 1.9.0) | 82 of 110 test receipts recognised, 88 needed |
 | New rules for receipt totals on invoices | Wrong totals without a flag: 25 of 346, where 17 were allowed |
+| Local language model for unknown layouts | 37.3%, then 15.7% of the suggestions wrong; 10% allowed ([trial](#language-model-trial)) |
 | Semantic search | Results for 5 of 20, then 4 of 20 questions nothing answers; 2 allowed |
 | Replacing a scan's own text by our reading | Better on US forms, worse on Swedish letters. Differences are flagged instead |
 
@@ -61,6 +62,8 @@ To retrain on approved documents: `app.cli export-feedback`, then `train_classif
 
 ## Language model trial
 
+**Ended on 2026-12-25: both checks failed, and nothing is built into the application.**
+
 NuExtract3 (4B, Apache 2.0) runs locally in llama.cpp, outside the application, and suggests values for fields the rules leave empty. Only values that stand on the page count. Results: `evaluation/language-model-*.json`.
 
 **First check (2026-12-25): failed.** On 240 forms in 6 unseen layouts, 359 of 600 values were right and every type, but 37.3% of the suggestions were wrong where 10% was allowed. 205 of those 214 were the right person with the surname first.
@@ -70,9 +73,19 @@ NuExtract3 (4B, Apache 2.0) runs locally in llama.cpp, outside the application, 
 - **The rule:** a suggested name is turned round if the page prints it in that order and a label before it says that the surname comes first ("Last Name" before "First Name", "Family Name" before "Given Name", "(Last, First, Middle)"). Another "name" label in between ends the earlier one. Without a label, or if labels disagree, the name stays. A surname of two words comes out wrong; the made-up names all have two words in total, so the trial can't show this.
 - **Gate:** the 11 forms of `ml/datasets/layout_forms.py`, 5 copies each, 115 values. At least half right, at most 10% of the suggestions wrong. No setting changes afterwards.
 - **Check, once, if the gate is passed:** the 6 forms of `ml/datasets/trial_forms.py`, 20 copies each, 260 values. All three marks are needed: at least 130 right; at most 10% of the suggestions wrong; at most 10% wrong on at least 5 of the 6 forms taken alone.
-- **How values count:** a value suggested for a field the form doesn't have is wrong. A form without suggestions counts as rarely wrong. The dates on EOIR-42B (under the judge's signature) and DS-5504 (handwritten) are left out. Type, each form, the result without the rule and the rules alone are reported only.
-- **If gate or check fails, the work with NuExtract3 ends.** If both pass, building it in is a new decision.
+- **How values count:** a value suggested for a field the form doesn't have is wrong. The service requested isn't counted. A form without suggestions counts as rarely wrong. The dates on EOIR-42B (under the judge's signature) and DS-5504 (handwritten) are left out. Type, each form, the result without the rule and the rules alone are reported only.
+- **If gate or check fails, the work with NuExtract3 ends.**
 
 **Gate (2026-12-25): passed.** 87 of 115 right, 8 of 95 suggestions wrong (8.4%). The name rule changed nothing on these forms.
 
-**Check:** started on 2026-12-25; its result will be recorded here, whether it passes or fails.
+**Check (2026-12-25): failed, on two of three marks.**
+
+| Mark | Result | |
+|---|---|---|
+| At least 130 of 260 right | 231 (the rules alone: 16) | passed |
+| At most 10% of the suggestions wrong | 43 of 274 (15.7%) | **failed** |
+| At most 10% wrong on 5 of the 6 forms | 2 forms: DS-1843 and DS-6546, with none wrong | **failed** |
+
+- Without the name rule, 208 are right and 24.1% wrong. The rule turned 30 names right and 7 wrong: on EOIR-42B a name with a comma stands twice, one below the other, and the rule read across both.
+- The other wrong ones: 14 times the form's edition ("04-2025") as application number on DS-5504, 16 dates and names on USPP 130-A, and 6 names on NPS 10-930, some with a neighbouring name or company attached.
+- The type was right for all 120.

@@ -1,4 +1,362 @@
 {
+  "check": {
+    "marks": {
+      "right_at_least_130": true,
+      "wrong_at_most_10%": false,
+      "wrong_at_most_10%_on_5_of_6_forms": false
+    },
+    "passed": false,
+    "read_again": {
+      "failed": 0,
+      "pages": 164,
+      "same_first_reading": 164
+    },
+    "rules_alone": {
+      "documents": 120,
+      "errors": {},
+      "missing": 234,
+      "per_field": {
+        "applicant_name": {
+          "missing": 51,
+          "scored": 60,
+          "wrong": 9
+        },
+        "application_date": {
+          "missing": 20,
+          "scored": 20
+        },
+        "application_number": {
+          "scored": 0
+        },
+        "incapacity_from": {
+          "scored": 0
+        },
+        "incapacity_to": {
+          "scored": 0
+        },
+        "issue_date": {
+          "missing": 59,
+          "scored": 60,
+          "wrong": 1
+        },
+        "patient_name": {
+          "missing": 60,
+          "scored": 60
+        },
+        "physician_name": {
+          "missing": 44,
+          "right": 16,
+          "scored": 60
+        }
+      },
+      "per_form": {
+        "DS-1843": {
+          "missing": 53,
+          "right": 6,
+          "scored": 60,
+          "wrong": 1
+        },
+        "DS-5504": {
+          "missing": 20,
+          "scored": 20
+        },
+        "DS-6546": {
+          "missing": 53,
+          "right": 7,
+          "scored": 60
+        },
+        "EOIR-42B": {
+          "missing": 20,
+          "scored": 20
+        },
+        "NPS-10-930": {
+          "missing": 31,
+          "scored": 40,
+          "wrong": 9
+        },
+        "USPP-130-A": {
+          "missing": 57,
+          "right": 3,
+          "scored": 60
+        }
+      },
+      "rejected": {},
+      "right": 16,
+      "scored_values": 260,
+      "seconds_longest": 0,
+      "seconds_median": 0.0,
+      "wrong": 10,
+      "wrong_not_on_form": 0,
+      "wrong_share": 0.3846
+    },
+    "rules_and_model": {
+      "documents": 120,
+      "errors": {},
+      "missing": 0,
+      "per_field": {
+        "applicant_name": {
+          "right": 44,
+          "scored": 60,
+          "wrong": 16
+        },
+        "application_date": {
+          "right": 20,
+          "scored": 20
+        },
+        "application_number": {
+          "scored": 0,
+          "wrong_not_on_form": 14
+        },
+        "incapacity_from": {
+          "scored": 0
+        },
+        "incapacity_to": {
+          "scored": 0
+        },
+        "issue_date": {
+          "right": 48,
+          "scored": 60,
+          "wrong": 12
+        },
+        "patient_name": {
+          "right": 55,
+          "scored": 60,
+          "wrong": 5
+        },
+        "physician_name": {
+          "right": 60,
+          "scored": 60
+        }
+      },
+      "per_form": {
+        "DS-1843": {
+          "right": 59,
+          "scored": 60,
+          "wrong": 1
+        },
+        "DS-5504": {
+          "right": 20,
+          "scored": 20,
+          "wrong_not_on_form": 14
+        },
+        "DS-6546": {
+          "right": 60,
+          "scored": 60
+        },
+        "EOIR-42B": {
+          "right": 13,
+          "scored": 20,
+          "wrong": 7
+        },
+        "NPS-10-930": {
+          "right": 31,
+          "scored": 40,
+          "wrong": 9
+        },
+        "USPP-130-A": {
+          "right": 44,
+          "scored": 60,
+          "wrong": 16
+        }
+      },
+      "rejected": {
+        "not readable": 6
+      },
+      "right": 227,
+      "scored_values": 260,
+      "seconds_longest": 34.87,
+      "seconds_median": 13.4,
+      "wrong": 47,
+      "wrong_not_on_form": 14,
+      "wrong_share": 0.1715
+    },
+    "setting": "named-described",
+    "type_forms": {
+      "answers": {
+        "DS-1843": {
+          "medical_certificate": 20
+        },
+        "DS-5504": {
+          "application": 20
+        },
+        "DS-6546": {
+          "medical_certificate": 20
+        },
+        "EOIR-42B": {
+          "application": 20
+        },
+        "NPS-10-930": {
+          "application": 20
+        },
+        "USPP-130-A": {
+          "medical_certificate": 20
+        }
+      },
+      "documents": 120,
+      "right": 120
+    },
+    "values": {
+      "documents": 120,
+      "errors": {},
+      "missing": 0,
+      "per_field": {
+        "applicant_name": {
+          "right": 47,
+          "scored": 60,
+          "wrong": 13
+        },
+        "application_date": {
+          "right": 20,
+          "scored": 20
+        },
+        "application_number": {
+          "scored": 0,
+          "wrong_not_on_form": 14
+        },
+        "incapacity_from": {
+          "scored": 0
+        },
+        "incapacity_to": {
+          "scored": 0
+        },
+        "issue_date": {
+          "right": 49,
+          "scored": 60,
+          "wrong": 11
+        },
+        "patient_name": {
+          "right": 55,
+          "scored": 60,
+          "wrong": 5
+        },
+        "physician_name": {
+          "right": 60,
+          "scored": 60
+        }
+      },
+      "per_form": {
+        "DS-1843": {
+          "right": 60,
+          "scored": 60
+        },
+        "DS-5504": {
+          "right": 20,
+          "scored": 20,
+          "wrong_not_on_form": 14
+        },
+        "DS-6546": {
+          "right": 60,
+          "scored": 60
+        },
+        "EOIR-42B": {
+          "right": 13,
+          "scored": 20,
+          "wrong": 7
+        },
+        "NPS-10-930": {
+          "right": 34,
+          "scored": 40,
+          "wrong": 6
+        },
+        "USPP-130-A": {
+          "right": 44,
+          "scored": 60,
+          "wrong": 16
+        }
+      },
+      "rejected": {
+        "not readable": 6
+      },
+      "right": 231,
+      "scored_values": 260,
+      "seconds_longest": 34.87,
+      "seconds_median": 13.4,
+      "wrong": 43,
+      "wrong_not_on_form": 14,
+      "wrong_share": 0.1569
+    },
+    "without_name_rule": {
+      "documents": 120,
+      "errors": {},
+      "missing": 0,
+      "per_field": {
+        "applicant_name": {
+          "right": 44,
+          "scored": 60,
+          "wrong": 16
+        },
+        "application_date": {
+          "right": 20,
+          "scored": 20
+        },
+        "application_number": {
+          "scored": 0,
+          "wrong_not_on_form": 14
+        },
+        "incapacity_from": {
+          "scored": 0
+        },
+        "incapacity_to": {
+          "scored": 0
+        },
+        "issue_date": {
+          "right": 49,
+          "scored": 60,
+          "wrong": 11
+        },
+        "patient_name": {
+          "right": 35,
+          "scored": 60,
+          "wrong": 25
+        },
+        "physician_name": {
+          "right": 60,
+          "scored": 60
+        }
+      },
+      "per_form": {
+        "DS-1843": {
+          "right": 40,
+          "scored": 60,
+          "wrong": 20
+        },
+        "DS-5504": {
+          "right": 20,
+          "scored": 20,
+          "wrong_not_on_form": 14
+        },
+        "DS-6546": {
+          "right": 60,
+          "scored": 60
+        },
+        "EOIR-42B": {
+          "right": 10,
+          "scored": 20,
+          "wrong": 10
+        },
+        "NPS-10-930": {
+          "right": 34,
+          "scored": 40,
+          "wrong": 6
+        },
+        "USPP-130-A": {
+          "right": 44,
+          "scored": 60,
+          "wrong": 16
+        }
+      },
+      "rejected": {
+        "not readable": 6
+      },
+      "right": 208,
+      "scored_values": 260,
+      "seconds_longest": 34.87,
+      "seconds_median": 13.4,
+      "wrong": 66,
+      "wrong_not_on_form": 14,
+      "wrong_share": 0.2409
+    }
+  },
   "extractor_version": "rules-1.28.0",
   "gate": {
     "passes_gate": true,
