@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
-    Alert, AlertTitle, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, MenuItem, Paper,
+    Alert, AlertTitle, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, MenuItem, Paper,
     Tab, Tabs, TextField, Tooltip, Typography,
 } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
@@ -11,7 +11,7 @@ import ZoomOutIcon from "@mui/icons-material/ZoomOut";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, isNotFound } from "../api/client";
-import type { Field, FieldSpec, Page, Results } from "../api/types";
+import type { Field, FieldSpec, Page, Results, Suggestion, Suggestions } from "../api/types";
 import { MONO } from "../theme";
 import { humanize, Confidence, ErrorAlert, KnownSupplier, Loading, PageTitle, ReasonChips, lastError, useWide } from "../components/common";
 import { CUTOUT_WIDTH, PageCutout, PageViewer, type Highlight } from "../components/PageViewer";
@@ -130,6 +130,44 @@ export function ReviewWorkspacePage() {
     return <ReviewWorkspace key={id} id={id} />; // another document starts afresh
 }
 
+/** Offers to ask the connected language model, and says what came of it. */
+function SuggestionsPanel({ state, busy, onAsk }: { state: Suggestions; busy: boolean; onAsk: () => void }) {
+    const { status, asked, items, model, service, external } = state;
+    if (status === "none" && asked.length === 0) return null; // nothing is missing or in doubt
+    const where = external ? `${service}, a service outside this computer` : `${service} on this computer`;
+    const ask = <Button variant="outlined" size="small" disabled={busy} onClick={onAsk} sx={{ ...TOUCH, flexShrink: 0 }}>{status === "failed" ? "Ask again" : "Suggest values"}</Button>;
+    return (
+        <Paper component="section" aria-label="Suggestions" sx={{ p: 2, mb: 2, display: "flex", gap: 2, alignItems: "center", justifyContent: "space-between", flexWrap: { xs: "wrap", md: "nowrap" } }}>
+            <Box aria-live="polite">
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    {status === "none" && "Suggestions from a language model"}
+                    {status === "waiting" && `Waiting for ${model}`}
+                    {status === "failed" && `No suggestions: ${state.error}`}
+                    {status === "ready" && (items.length ? `${items.length} suggestion(s) need your decision` : "No open suggestions")}
+                </Typography>
+                <Typography variant="body2" color="textSecondary">
+                    {(status === "none" || status === "failed") && `${model} can suggest values for ${asked.length} field(s) that are missing or in doubt. The document's whole text is sent to ${where}.`}
+                    {status === "waiting" && "You can go on reviewing meanwhile."}
+                    {status === "ready" && (items.length ? `${model} can be wrong. Compare each value with the page before you use it.` : `${model} has nothing to add to what is decided.`)}
+                </Typography>
+            </Box>
+            {(status === "none" || status === "failed") && ask}
+            {status === "waiting" && <CircularProgress size={20} aria-label="waiting for suggestions" />}
+        </Paper>
+    );
+}
+
+function Suggested({ field, suggestion, busy, onUse }: { field: Field; suggestion: Suggestion; busy: boolean; onUse: () => void }) {
+    return (
+        <Box data-testid={`suggestion-${field.name}`} sx={{ mt: 0.5, px: 1.25, py: 0.75, borderRadius: 1.5, bgcolor: "#f3eefc", display: "flex", gap: 1, alignItems: "center", justifyContent: "space-between" }}>
+            <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                Language model suggests <b>{suggestion.value}</b> (p. {suggestion.page})
+            </Typography>
+            <Button size="small" variant="outlined" sx={{ ...TOUCH, flexShrink: 0, bgcolor: "#fff" }} disabled={busy} aria-label={`use suggestion for ${field.name}`} onClick={onUse}>Use</Button>
+        </Box>
+    );
+}
+
 const ZOOMS = [0.75, 1, 1.25, 1.5, 2, 2.5];
 
 /** Smaller, larger, and back to the pane's width. */
@@ -164,8 +202,13 @@ function ReviewWorkspace({ id }: { id: string }) {
     const results = useQuery({ queryKey: ["results", id], queryFn: () => api.get<Results>(`/documents/${id}/results`) });
     const pages = useQuery({ queryKey: ["pages", id], queryFn: () => api.get<Page[]>(`/documents/${id}/pages`) });
     const types = useQuery({ queryKey: ["document-types"], queryFn: () => api.get<Record<string, FieldSpec[]>>("/document-types"), staleTime: Infinity });
+    const suggestions = useQuery({
+        queryKey: ["suggestions", id],
+        queryFn: () => api.get<Suggestions>(`/documents/${id}/review/suggestions`),
+        refetchInterval: (query) => (query.state.data?.status === "waiting" ? 2000 : false),
+    });
     const refresh = () => {
-        for (const queryKey of [["results", id], ["document", id], ["history", id], ["review-queue"], ["documents"], ["overview"]]) {
+        for (const queryKey of [["results", id], ["suggestions", id], ["document", id], ["history", id], ["review-queue"], ["documents"], ["overview"]]) {
             queryClient.invalidateQueries({ queryKey });
         }
     };
@@ -174,6 +217,10 @@ function ReviewWorkspace({ id }: { id: string }) {
         mutationFn: ({ field, action, value }: { field: Field; action: string; value?: string }) =>
             api.post(`/documents/${id}/review/fields/${field.id}`, { action, value }),
         onSuccess: refresh,
+    });
+    const ask = useMutation({
+        mutationFn: () => api.post<Suggestions>(`/documents/${id}/review/suggestions`),
+        onSuccess: (state) => queryClient.setQueryData(["suggestions", id], state),
     });
     const reclassify = useMutation({
         mutationFn: (documentType: string) => api.post(`/documents/${id}/review/classification`, { document_type: documentType }),
@@ -226,7 +273,9 @@ function ReviewWorkspace({ id }: { id: string }) {
     if (results.error) return <ErrorAlert error={results.error} />;
     if (!r) return <Loading />;
     const docType = r.document.document_type ?? r.prediction?.label ?? "";
-    const unresolved = r.fields.filter((f) => f.status === "pending" && f.review_reasons.length > 0);
+    const suggested = new Map((suggestions.data?.items ?? []).map((s) => [s.field, s]));
+    const flagged = r.fields.filter((f) => f.status === "pending" && f.review_reasons.length > 0);
+    const unresolved = r.fields.filter((f) => flagged.includes(f) || (f.status === "pending" && suggested.has(f.name)));
     const docReasons = r.run?.routing?.document_reasons ?? [];
     const inReview = r.document.status === "IN_REVIEW";
     const failedRules = r.validation.filter((v) => !v.passed && v.phase === "prediction");
@@ -238,8 +287,8 @@ function ReviewWorkspace({ id }: { id: string }) {
                 subtitle={<>Model {r.prediction?.model_version} · run #{r.run?.run_number} · <Link component={RouterLink} to={`/documents/${id}`}>document details</Link></>}
             />
             {!inReview && <Alert severity="info" sx={{ mb: 2 }}>This document is {r.document.status.toLowerCase()}; it is not awaiting review.</Alert>}
-            <ErrorAlert error={lastError(fieldAction, reclassify, approve)} />
-            <ErrorAlert error={pages.error ?? types.error} />
+            <ErrorAlert error={lastError(fieldAction, ask, reclassify, approve)} />
+            <ErrorAlert error={pages.error ?? types.error ?? suggestions.error} />
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1.1fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
                 <Box ref={viewer} sx={{ position: { lg: "sticky" }, top: { lg: 24 }, scrollMarginTop: 72, order: { xs: 2, lg: 0 } }}>
                     <Paper sx={{ overflow: "hidden" }}>
@@ -302,11 +351,25 @@ function ReviewWorkspace({ id }: { id: string }) {
                         </Alert>
                     )}
 
+                    {inReview && suggestions.data?.available && (
+                        <SuggestionsPanel state={suggestions.data} busy={ask.isPending} onAsk={() => ask.mutate()} />
+                    )}
+
                     {r.fields.map((f) => (
                         <FieldRow key={f.id} field={f} active={activeField === f.name} busy={!inReview || fieldAction.isPending}
-                            evidence={beside ? null : evidence(f)} note={<KnownSupplier field={f} routing={r.run?.routing} />}
+                            evidence={beside ? null : evidence(f)} note={<>
+                                <KnownSupplier field={f} routing={r.run?.routing} />
+                                {f.status === "pending" && suggested.has(f.name) && (
+                                    <Suggested field={f} suggestion={suggested.get(f.name)!} busy={!inReview || fieldAction.isPending}
+                                        onUse={() => fieldAction.mutate({ field: f, action: "correct", value: suggested.get(f.name)!.value })} />
+                                )}
+                            </>}
                             // Without the page beside it, the page is out of sight, and changing it there would move the fields.
-                            onFocus={() => { setActiveField(f.name); if (beside && f.page_number && f.page_number !== page) setPage(f.page_number); }}
+                            onFocus={() => {
+                                setActiveField(f.name);
+                                const at = f.page_number ?? suggested.get(f.name)?.page;
+                                if (beside && at && at !== page) setPage(at);
+                            }}
                             onAction={(action, value) => fieldAction.mutateAsync({ field: f, action, value })} />
                     ))}
 
@@ -316,7 +379,7 @@ function ReviewWorkspace({ id }: { id: string }) {
                             <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: { xs: "wrap", md: "nowrap" } }}>
                                 <Button variant="contained" sx={TOUCH} disabled={unresolved.length > 0 || approve.isPending} onClick={() => approve.mutate()}>Approve</Button>
                                 <Button color="error" sx={TOUCH} onClick={() => { reject.reset(); setRejectOpen(true); }}>Reject document</Button>
-                                {unresolved.length > 0 && <Typography variant="caption" color="textSecondary">{unresolved.length} flagged field(s) still need a decision</Typography>}
+                                {unresolved.length > 0 && <Typography variant="caption" color="textSecondary">{unresolved.length}{unresolved.length === flagged.length ? " flagged" : ""} field(s) still need a decision</Typography>}
                             </Box>
                         </Paper>
                     )}

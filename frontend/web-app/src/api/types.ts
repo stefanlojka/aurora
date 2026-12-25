@@ -150,6 +150,20 @@ export interface Results {
     approved: Approved | null;
 }
 
+export interface Suggestion { field: string; value: string; page: number }
+
+/** What a connected language model suggests for a document in review. */
+export interface Suggestions {
+    available: boolean;
+    model: string | null;
+    service: string | null;
+    external: boolean;
+    status: "none" | "waiting" | "ready" | "failed";
+    error: string | null;
+    asked: string[];
+    items: Suggestion[]; // only those that still need a decision
+}
+
 export interface Page {
     page_number: number;
     text: string;

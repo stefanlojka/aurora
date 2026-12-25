@@ -30,7 +30,8 @@ MODELS = {
     "ReviewDecision": schemas.ReviewDecisionOut, "QueueItem": schemas.ReviewQueueItem,
     "ModelVersion": schemas.ModelVersionDetail, "UserOut": schemas.UserOut, "ApiKeyInfo": schemas.ApiKeyInfo,
     "SignInOptions": schemas.SignInOptions,
-    "DocumentDetail": schemas.DocumentDetail, "Results": schemas.ResultsOut, "History": schemas.HistoryOut,
+    "DocumentDetail": schemas.DocumentDetail, "Results": schemas.ResultsOut,
+    "Suggestions": schemas.SuggestionsOut, "Suggestion": schemas.SuggestionOut, "History": schemas.HistoryOut,
     "FoundField": schemas.FoundField, "SearchHit": schemas.SearchHit, "SearchResults": schemas.SearchResults, "ReviewQueue": schemas.ReviewQueue,
 }
 

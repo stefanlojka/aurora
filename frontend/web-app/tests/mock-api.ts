@@ -1,5 +1,5 @@
 import { test as base, expect, type Request, type Route } from "@playwright/test";
-import type { Me, Role, UserOut } from "../src/api/types";
+import type { Me, Role, Suggestions, UserOut } from "../src/api/types";
 import permissions from "./permissions.json" with { type: "json" };
 
 export { expect };
@@ -12,6 +12,10 @@ const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="140
 
 export const ok = (body: unknown = {}): Reply => ({ body });
 export const image: Reply = { picture: true };
+/** Without a connected language model, as in most installations. */
+export const NO_SUGGESTIONS: Suggestions = {
+    available: false, model: null, service: null, external: false, status: "none", error: null, asked: [], items: [],
+};
 /** An error as the API sends it. */
 export const problem = (status: number, message: string, error = "error", details: Record<string, unknown> = {}): Reply =>
     ({ status, body: { error, message, details, request_id: "test" } });
@@ -58,7 +62,9 @@ export function user(role: Role): Me & UserOut {
 
 export const test = base.extend<{ api: MockApi; signIn: (role: Role) => Promise<void> }>({
     api: [async ({ page }, use) => {
-        const api = new MockApi().on("GET /auth/options", ok({ password: "all", company: false }));
+        const api = new MockApi().on("GET /auth/options", ok({ password: "all", company: false }))
+            .on("GET /documents/doc-1/review/suggestions", ok(NO_SUGGESTIONS))
+            .on("GET /documents/doc-2/review/suggestions", ok(NO_SUGGESTIONS));
         const errors: string[] = [];
         page.on("pageerror", (error) => errors.push(error.message));
         await page.route("**/api/**", (route) => api.handle(route));
