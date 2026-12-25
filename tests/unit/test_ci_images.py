@@ -1,11 +1,12 @@
 """CI's backend job runs the same infrastructure images as docker-compose.yml.
 
-Dependabot updates docker-compose.yml but not the workflow, so the two drift apart
-unless a test holds them together.
+Dependabot updates docker-compose.yml and the Dockerfiles but not the workflow, so CI reads the
+image from them.
 """
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -29,7 +30,11 @@ def test_ci_starts_the_images_of_compose(name):
     assert len(started) == 1
     image = COMPOSE[name]["image"]
     expected = _base(COMPOSE[name]["build"]["dockerfile"].rsplit("/", 1)[1]) if image.startswith("aurora/") else image
-    assert expected in started[0]
+    line = next(x for x in started[0].splitlines() if x.startswith("image="))
+    found = subprocess.run(["bash", "-c", f'{line}; echo "$image"'], cwd=ROOT,  # noqa: S603, S607
+                           capture_output=True, text=True, check=True)
+    assert found.stdout.strip() == expected
+    assert '"$image"' in started[0]
 
 
 def test_ci_builds_and_scans_every_image_that_compose_builds():

@@ -17,7 +17,7 @@ from app.core.errors import Conflict
 from app.documents.models import Document
 from app.mlops import service as registry
 from app.mlops.models import ModelVersion
-from tests.integration.helpers import queued_again, run_ocr, upload, worker_runs
+from tests.integration.helpers import process, queued_again, run_ocr, upload, worker_runs
 
 pytestmark = pytest.mark.integration
 
@@ -176,6 +176,33 @@ def test_a_version_registered_before_metadata_hashes_gets_one_and_only_then_load
     assert event.resource_id == str(mv.id) and event.details["metadata_sha256"] == expected
     assert ModelCache().get(mv, storage).version == "1.0.0"
     assert registry.record_metadata_hashes(session, storage, SYSTEM) == []
+
+
+def test_the_registry_shows_which_rules_a_version_was_measured_with(
+        client, auth, session, storage, production_model, monkeypatch):
+    """The rules come with the worker, so a promotion or rollback doesn't change them (ADR 0006)."""
+    from ml.extraction.extractor import EXTRACTOR_VERSION
+
+    def shown() -> tuple:
+        [m] = client.get("/api/v1/models", headers=auth("admin")).json()
+        return m["extractor_version"], m["extractor_in_use"]
+
+    assert shown() == (EXTRACTOR_VERSION, None)  # no document yet
+    r = upload(client, auth("finance"), "invoice-digital.pdf").json()
+    monkeypatch.setattr("ml.extraction.extractor.RuleBasedExtractor.version", "rules-99.0.0")
+    process(r["run_id"])
+    assert shown() == (EXTRACTOR_VERSION, "rules-99.0.0")
+
+    # A version registered before migration 0018: filled in from its stored, unchanged metadata.
+    production_model.extractor_version = None
+    session.commit()
+    assert registry.record_extractor_versions(session, storage) == [production_model]
+    session.commit()
+    assert shown()[0] == EXTRACTOR_VERSION
+    production_model.extractor_version = None
+    session.commit()
+    storage.put(storage.buckets.models, production_model.metadata_key, b"{}", "application/json")
+    assert registry.record_extractor_versions(session, storage) == []
 
 
 def test_registering_again_records_a_missing_metadata_hash_and_refuses_other_metadata(

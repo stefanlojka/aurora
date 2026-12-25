@@ -3,17 +3,20 @@
 import logging
 import re
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
+from app.audit import service as audit
 from app.audit.models import AuditEvent
 from app.core.config import get_settings
 from app.core.logging import JsonFormatter
 from app.documents import service as documents
-from tests.integration.helpers import upload
+from tests.integration.helpers import run_ocr, upload
 
 pytestmark = pytest.mark.integration
 
@@ -111,6 +114,46 @@ def test_download_is_audited(client, auth, session):
     assert "attachment" in r.headers["content-disposition"]
     events = session.scalars(select(AuditEvent).where(AuditEvent.action == "document.download")).all()
     assert [e.actor_label for e in events] == ["reader@aurora.example"]
+
+
+def test_reading_a_document_is_audited_once_for_each_person(client, auth, session):
+    r = upload(client, auth("finance"), "invoice-digital.pdf").json()
+    doc_id = r["document"]["id"]
+    run_ocr(r["run_id"])
+    paths = ("", "/results", "/history", "/pages", "/pages/1/image")
+    # As a browser asks: all at once.
+    with ThreadPoolExecutor(len(paths)) as pool:
+        for who in ("reader", "admin", "reader"):
+            answers = list(pool.map(
+                lambda path, who=who: client.get(f"/api/v1/documents/{doc_id}{path}", headers=auth(who)), paths))
+            assert [a.status_code for a in answers] == [200] * len(paths)
+    assert client.get(f"/api/v1/documents/{doc_id}", headers=auth("social")).status_code == 404
+
+    def views() -> list[str]:
+        session.rollback()
+        return sorted(e.actor_label for e in session.scalars(select(AuditEvent).where(
+            AuditEvent.action == "document.view", AuditEvent.resource_id == doc_id)))
+
+    assert views() == ["admin@aurora.example", "reader@aurora.example"]
+    # Who looked at it isn't shown to everyone who may read it.
+    events = client.get(f"/api/v1/documents/{doc_id}/history", headers=auth("reader")).json()["events"]
+    assert events and all(e["action"] != "document.view" for e in events)
+
+
+def test_the_view_is_recorded_again_later(client, auth, session, monkeypatch):
+    doc_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["document"]["id"]
+    monkeypatch.setattr(audit, "VIEW_INTERVAL", timedelta(0))
+    for _ in range(2):
+        client.get(f"/api/v1/documents/{doc_id}", headers=auth("reader"))
+    assert len(session.scalars(select(AuditEvent).where(AuditEvent.action == "document.view")).all()) == 2
+
+
+def test_a_search_is_audited_with_what_it_showed_and_not_its_words(client, auth, session):
+    doc_id = upload(client, auth("finance"), "invoice-digital.pdf").json()["document"]["id"]
+    for words in ("invoice-digital", "nothing-has-this-name"):
+        assert client.post("/api/v1/documents/search", json={"q": words}, headers=auth("reader")).status_code == 200
+    [event] = session.scalars(select(AuditEvent).where(AuditEvent.action == "document.search")).all()
+    assert event.details == {"documents": [doc_id]}
 
 
 def test_security_headers_and_request_id(client):

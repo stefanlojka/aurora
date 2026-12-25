@@ -101,6 +101,9 @@ def record_model_hashes(_args: argparse.Namespace) -> int:
         recorded = registry.record_metadata_hashes(session, get_storage(), SYSTEM)
         for mv in recorded:
             print(f"recorded the metadata hash of {mv.name}:{mv.version}: {mv.metadata_sha256}")
+        session.flush()
+        for mv in registry.record_extractor_versions(session, get_storage()):
+            print(f"recorded the extraction rules of {mv.name}:{mv.version}: {mv.extractor_version}")
     return 0
 
 

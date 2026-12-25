@@ -2,13 +2,15 @@
 
 Integration tests run against real PostgreSQL and S3-compatible storage (MinIO),
 but never against the development database or buckets: a separate `aurora_test`
-database and `aurora-test-*` buckets are used. Configure with
+database is used, and `aurora-test-<run>-*` buckets that each run makes for itself and removes
+at the end (tests/integration/conftest.py). Configure with
 AURORA_TEST_DATABASE_URL, or let the URL be derived from AURORA_DATABASE_URL.
 """
 
 from __future__ import annotations
 
 import os
+import uuid
 from pathlib import Path
 
 # Where `make up` and `make infra` leave the certificate of AURORA's own authority.
@@ -33,8 +35,9 @@ def _configure_test_environment() -> None:
             os.environ.setdefault("AWS_CA_BUNDLE", str(CA))
         else:
             os.environ["AURORA_S3_ENDPOINT_URL"] = "http://localhost:9000"
+    run = uuid.uuid4().hex[:8]  # some tests list a whole bucket: files of earlier runs make them slow
     for kind in ("originals", "derived", "models"):
-        os.environ[f"AURORA_S3_BUCKET_{kind.upper()}"] = f"aurora-test-{kind}"
+        os.environ[f"AURORA_S3_BUCKET_{kind.upper()}"] = f"aurora-test-{run}-{kind}"
 
 
 _configure_test_environment()

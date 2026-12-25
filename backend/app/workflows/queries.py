@@ -145,6 +145,18 @@ def page(
     return row
 
 
+def extractor_in_use(session: Session) -> str | None:
+    """The extraction rules of the last document read, as the worker recorded them
+    (`<model>:<version>+<rules>`). None before the first document."""
+    engine = session.scalar(
+        select(StageExecution.engine)
+        .where(StageExecution.stage == "inference", StageExecution.status == "succeeded",
+               StageExecution.engine.contains("+", autoescape=True))
+        .order_by(StageExecution.finished_at.desc()).limit(1)
+    )
+    return engine.rsplit("+", 1)[1] if engine else None
+
+
 def history(session: Session, principal: Principal, document_id: uuid.UUID) -> dict:
     document = access.get_document_for(session, principal, document_id, Permission.DOCUMENT_READ)
     runs = list(
@@ -165,7 +177,9 @@ def history(session: Session, principal: Principal, document_id: uuid.UUID) -> d
     events = list(
         session.scalars(
             select(AuditEvent)
-            .where(AuditEvent.resource_type == "document", AuditEvent.resource_id == str(document.id))
+            # Who looked at it is for administrators, in the audit log.
+            .where(AuditEvent.resource_type == "document", AuditEvent.resource_id == str(document.id),
+                   AuditEvent.action != "document.view")
             .order_by(AuditEvent.id)
         )
     )

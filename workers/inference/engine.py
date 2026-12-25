@@ -31,6 +31,7 @@ from app.workflows.contracts import (
 )
 from ml import environment as ml_environment
 from ml.extraction.extractor import (
+    EXTRACTOR_VERSION,
     FIELDS,
     RuleBasedExtractor,
     is_letterhead,
@@ -134,7 +135,10 @@ class ModelCache:
                 classifier=classifier,
             )
             self._models = {key: loaded}  # keep only the active version in memory
-            log.info("model loaded", extra={"model": mv.name, "version": mv.version})
+            # The rules are this code's own, whichever model is loaded (ADR 0006).
+            log.info("model loaded", extra={"model": mv.name, "version": mv.version,
+                                            "measured_with": metadata.get("extractor_version"),
+                                            "extractor": EXTRACTOR_VERSION})
             return loaded
 
 
