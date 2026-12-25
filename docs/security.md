@@ -20,7 +20,8 @@ The audit table is append-only (database trigger), and no service's role can cha
 - Logs carry ids, never document text. Emails, IBANs, personal numbers and tokens are masked.
 - Documents are deleted after `AURORA_RETENTION_DAYS`; the audit trail stays.
 - All connections are encrypted except metrics. **Storage isn't encrypted at rest** by AURORA.
-- No outside AI service is used. A model trained on approved documents is confidential: it can hold parts of names.
+- No outside AI service is used unless the operator connects one. Then a document's whole text goes there when a reviewer asks for it. This needs `AURORA_LLM_EXTERNAL=true`, HTTPS and the document's access group in `AURORA_LLM_GROUPS`, and the audit log records who sent which document to which service and model. AURORA can't delete what the service keeps.
+- A model trained on approved documents is confidential: it can hold parts of names.
 
 ## Threats
 
@@ -35,7 +36,8 @@ The audit table is append-only (database trigger), and no service's role can cha
 | T8 | Swapped or poisoned model | SHA-256 check before loading, admin-only promotion | Loading a model runs code, so the registry must be trusted |
 | T9 | Unsafe exports | Approved results only, normalised values, every read audited | Receivers must treat values as data |
 | T10 | Overload | Limits on size, time, attempts and requests at once | No upload quota per user |
-| T11 | Instructions hidden in a document | No language model in the application | To be looked at again before one is built in |
+| T11 | Instructions hidden in a document | Only a connected language model could follow them. It gets no tools, its answer must name values that stand on a page, and a person decides about each | It can be led to a wrong value that is on the page |
+| T15 | The suggestions worker, which can reach outside, leaks documents | It parses no files, has no storage access, and its database role reads page texts and answers questions, nothing else | It can read the page text of every document |
 | T12 | Attacks on the web page | HTTPS only, strict policy headers | A first visit over HTTP, unless `AURORA_HSTS_SECONDS` is set |
 | T13 | Data a deletion misses | Announced uploads, daily cleanup | A failed upload's file can stay about 25 hours, and about 5 weeks in backups |
 | T14 | Text a scan hides | Its own text is compared with its picture | Hidden text in PDFs that aren't scans |

@@ -7,7 +7,7 @@ The point of the project is the part around the model: when a prediction may be 
 | Page | Contents |
 |---|---|
 | [Architecture](architecture.md) | Components, processing, principles |
-| [Decisions](decisions.md) | Why it is built this way (ADR 0001 to 0017) |
+| [Decisions](decisions.md) | Why it is built this way (ADR 0001 to 0018) |
 | [AI and ML](ai-ml.md) | Models, rules, data, results, what failed |
 | [Security](security.md) | Access, audit, data protection, threats |
 | [API](api.md) | Sign-in, permissions, errors, integration |

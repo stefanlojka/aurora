@@ -60,9 +60,23 @@ To retrain on approved documents: `app.cli export-feedback`, then `train_classif
 - `bge-small-en-v1.5` (MIT): revision `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a`, weights `3c9f31665447c8911517620762200d2245a2518d6e7208acc78cd9db317e21ad`
 - `distilbert-base-multilingual-cased` (Apache 2.0): revision `45c032ab32cc946ad88a166f7cb282f58c753c2e`, weights `fcf002be901b9ad708e0df430b8d18deaa4b3fe3519e24e9017a5ee17ca2c228`
 
+## Connecting a language model
+
+**Optional and off by default.** Forms in unknown layouts are where the rules find little. An operator can connect a language model of their own, and reviewers can then ask it for values (ADR 0018).
+
+1. In `.env`, set `AURORA_LLM_URL` (with its version, such as `http://host.docker.internal:11434/v1` for Ollama on this computer), `AURORA_LLM_MODEL`, `AURORA_LLM_GROUPS` (whose documents may be sent, or `*`) and, if needed, `AURORA_LLM_API_KEY`.
+2. For a service outside this computer, also set `AURORA_LLM_EXTERNAL=true`. **The whole text of a document then goes to that company.** Whether that is allowed is for the operator to settle first.
+3. `make llm-check` asks the model about made-up documents and counts right and wrong values. **Do this before anybody relies on it:** results of one model say nothing about another.
+4. `make up`.
+
+- It needs the "chat completions" interface: `POST <address>/chat/completions`. A request holds only the model's name and the messages, because services refuse different options. Add what yours needs in `AURORA_LLM_OPTIONS`, for example `'{"temperature": 0, "max_tokens": 1024}'` for a local model.
+- NuExtract models want their own form of a request: `AURORA_LLM_STYLE=nuextract`.
+- *Suggest values* on the review page asks about fields that are missing or in doubt. A suggestion is shown only if it stands on a page, and never becomes a value until a person uses it. The approved result records which model it came from.
+- A model can still pick a wrong value that is on the page: 15.7% of the suggestions in the trial below. Compare each with the page.
+
 ## Language model trial
 
-**Ended on 2026-12-25: both checks failed, and nothing is built into the application.**
+**Ended on 2026-12-25: both checks failed.** NuExtract3 isn't part of AURORA; ADR 0018 later allowed operators to connect a model themselves.
 
 NuExtract3 (4B, Apache 2.0) runs locally in llama.cpp, outside the application, and suggests values for fields the rules leave empty. Only values that stand on the page count. Results: `evaluation/language-model-*.json`.
 

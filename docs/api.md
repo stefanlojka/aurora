@@ -31,6 +31,8 @@ A document outside your access groups answers 404, like one that doesn't exist.
 | 429 | `too_many_requests`: wait as long as `Retry-After` says |
 | 503 | `overloaded`, `database_unavailable`, `storage_unavailable`, `provider_unavailable` |
 
+**Suggestions:** `GET` and `POST /documents/{id}/review/suggestions` show and ask for a [connected language model's](ai-ml.md#connecting-a-language-model) values. `available` is false when there is none, or the document may not be sent.
+
 Free text (search words, reasons) goes in the request body, never in the address, because web servers log addresses.
 
 ## Integration (`/api/v1/integration/v1`)

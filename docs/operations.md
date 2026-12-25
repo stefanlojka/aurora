@@ -25,6 +25,7 @@ All in `.env`, prefixed `AURORA_`, checked at start. `GET /api/v1/admin/config` 
 | `OCR_SECOND_LANGUAGE`, `OCR_CHECK_TEXT_LAYERS` | The two extra readings that find misread names and hidden text |
 | `OCR_CONCURRENCY`, `INFERENCE_CONCURRENCY`, `API_PROCESSES` | Processes per container |
 | `LOGIN_…` | Sign-in limits. Behind another proxy, raise the limit per address |
+| `LLM_…` | [Connecting a language model](ai-ml.md#connecting-a-language-model). Off without `LLM_URL` |
 | `OIDC_…`, `PASSWORD_SIGN_IN` | [Company sign-in](security.md#access) |
 
 ## HTTPS
@@ -73,6 +74,8 @@ On a Mac, cron can't read `Documents`, `Desktop` or `Downloads` unless `/usr/sbi
 ## Failures
 
 Lost or hung work comes back by itself: the lease ends after 5 minutes and the stage is tried again, at most 3 times. While storage is down, documents wait up to 60 minutes. After that they are `FAILED`: fix the cause and choose **Reprocess** under *Admin → Failed runs*.
+
+**No suggestions:** the review page says why. After a change in `.env`, run `make up`. If no answer comes at all, see `docker compose logs worker-suggestions`. On Linux, a model on this computer must also listen on Docker's network, not only on 127.0.0.1.
 
 To withdraw a wrong published result, reprocess the document and reject it.
 
