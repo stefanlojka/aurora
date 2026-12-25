@@ -1,6 +1,6 @@
 """Real letters from Swedish authorities: consultation responses (remissvar) on regeringen.se.
 
-Plan: docs/evaluation/external-letters.md. Swedish authorities' statements have no copyright
+Plan: docs/ai-ml.md. Swedish authorities' statements have no copyright
 (Copyright Act 1960:729, section 9), so these letters may train a model that is published.
 Only responses whose sender is on SCB's register of state authorities are used; responses from
 companies, associations and municipalities are not.
@@ -151,7 +151,7 @@ def held_out_senders(senders: list[str]) -> set[str]:
 SPLITS = ("train", "test")
 OCR_DIR = "ocr"
 GOLD_DIR = "gold"
-# Hand labels of the test letters (docs/evaluation/external-letters.md, step 2).
+# Hand labels of the test letters (docs/ai-ml.md).
 GOLD_FIELDS = ("letter_date", "reference_number", "subject")
 LABELLER = "the AI assistant that wrote the extraction rules, 2026-12-20"
 # Phase 2, step 1: training letters labelled by hand for developing and checking Swedish rules,
@@ -170,7 +170,7 @@ SOURCE = Source(
     license="no copyright (Copyright Act 1960:729, section 9: statements of Swedish authorities)",
     license_url="https://lagen.nu/1960:729",
     license_evidence="the Copyright Act on riksdagen.se, read 2026-12-19 "
-                     "(docs/evaluation/external-letters.md)",
+                     "(docs/ai-ml.md)",
     homepage=SITE + "/remisser/",
     citation="Consultation responses published by the Government Offices of Sweden on "
              "regeringen.se, 2021 to 2025, from authorities on Statistics Sweden's register of "

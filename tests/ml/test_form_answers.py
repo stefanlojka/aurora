@@ -1,4 +1,4 @@
-"""What somebody typed into a PDF's form fields (docs/adr/0004-ocr-engine.md): it lies on top of the
+"""What somebody typed into a PDF's form fields (docs/decisions.md): it lies on top of the
 page, so without printing it into the page both the text and the picture show an empty form."""
 
 from __future__ import annotations

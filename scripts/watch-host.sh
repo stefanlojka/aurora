@@ -2,7 +2,7 @@
 # Check that Docker, Web, Prometheus and Grafana run, and send an email when one of them has failed
 # twice in a row, and another when all work again. AURORA's alert emails come from Grafana, and
 # Prometheus does not scrape the web server, so nothing else reports these. Runs outside Docker,
-# every 5 minutes as a cron job (docs/operations/runbook.md, "The host watch"). Uses the alert mail
+# every 5 minutes as a cron job (docs/operations.md, "The host watch"). Uses the alert mail
 # settings in .env; without ALERT_EMAIL_TO it only logs, to artifacts/host-watch/watch.log.
 # Usage: scripts/watch-host.sh
 set -uo pipefail
@@ -147,7 +147,7 @@ email=""
 if [ -n "$new" ]; then
     if send "Problem: the monitoring doesn't work" "$lines
 While this lasts, AURORA can't send its own alerts. If Docker doesn't answer, AURORA itself is down too.
-What to do: docs/operations/runbook.md, \"The host watch\"."; then
+What to do: docs/operations.md, \"The host watch\"."; then
         checks=$(printf '%s' "$checks" | awk '{ print $1, $2, ($2 >= 2 ? "yes" : $3) }')
     fi
 elif [ -n "$was_reported" ] && [ -z "$failing" ]; then

@@ -1,6 +1,6 @@
 """A vendor without a label on the invoice isn't flagged once people have approved two earlier
 invoices with the same name and the same valid IBAN, or when the name stands at the top of the page
-and isn't known with another IBAN (docs/evaluation/unnecessary-reviews.md).
+and isn't known with another IBAN (docs/ai-ml.md).
 
 The inference stage runs here as the worker's restricted role, which can't read those approvals.
 """

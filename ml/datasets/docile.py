@@ -2,7 +2,7 @@
 
 Real invoice-like documents in English from two archives: UCSF's tobacco-industry papers
 ("ucsf") and the public inspection files of US broadcasters ("pif"). The split, the gold values
-and the measures were fixed before any document was read (docs/evaluation/external-docile.md).
+and the measures were fixed before any document was read (docs/ai-ml.md).
 The data is read straight from the zip archive, which DocILE gives out on request.
 
 **Split.** DocILE's validation split, all 500 documents, is AURORA's test split. Its training

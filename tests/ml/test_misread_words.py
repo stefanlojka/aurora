@@ -1,4 +1,4 @@
-"""Warnings for letters a scan misread (rules-1.20.0, docs/evaluation/misread-words.md)."""
+"""Warnings for letters a scan misread (rules-1.20.0, docs/ai-ml.md)."""
 
 import gzip
 import re

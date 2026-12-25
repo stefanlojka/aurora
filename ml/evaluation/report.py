@@ -115,7 +115,7 @@ def _source_tests(ev: dict) -> list[str]:
         "### Each third-party source's own test split",
         "",
         "Classification at the threshold above, for the source gates. Extraction doesn't depend "
-        "on the classifier: see `docs/evaluation/external-<source>.md`.",
+        "on the classifier: see `docs/ai-ml.md`.",
         "",
         _table(["source", "n", "accuracy (95% CI)", "auto-accepted", "auto-accepted and wrong"],
                [[name, x["n"], f"{x['accuracy']} ({x['accuracy_ci95'][0]}–{x['accuracy_ci95'][1]})"

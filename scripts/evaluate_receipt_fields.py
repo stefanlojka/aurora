@@ -1,5 +1,5 @@
 """Count how AURORA reads a receipt's shop, date and total, given that it is one
-(docs/architecture/receipts.md, step 2). Counts only: nothing read from a receipt is printed.
+(docs/ai-ml.md). Counts only: nothing read from a receipt is printed.
 
     python scripts/evaluate_receipt_fields.py development   # receipts to write rules on
     python scripts/evaluate_receipt_fields.py opened        # more of them

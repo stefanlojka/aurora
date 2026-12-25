@@ -1,4 +1,4 @@
-"""A tilted page is read straightened (ADR 0004, docs/evaluation/straightened-pages.md)."""
+"""A tilted page is read straightened (ADR 0004, docs/ai-ml.md)."""
 
 import io
 import shutil

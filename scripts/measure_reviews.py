@@ -223,7 +223,7 @@ def render(result: dict) -> str:
         f"Written by `scripts/measure_reviews.py`. It runs the {n} synthetic **{result['split']}** documents "
         f"(`{result['dataset']}`) through the inference worker's code (extractor `{result['extractor']}`), "
         f"the validation rules (`{result['ruleset']}`) and the routing. No test split is read. "
-        "What the numbers mean for the next steps is in the [plan](unnecessary-reviews.md).",
+        "What the numbers mean for the next steps is in [AI and ML](../ai-ml.md).",
         "",
         f"**{flagged} of {n} documents ({flagged / n:.1%}) are flagged for review. On "
         f"{everything['flagged']['nothing_wrong']} of them nothing was wrong. "
@@ -313,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(problems)} difference(s) against {data}")
         if problems:
             print("Run this script without --check, and explain the change in "
-                  "docs/evaluation/unnecessary-reviews.md")
+                  "docs/ai-ml.md")
         return 1 if problems else 0
     args.out.mkdir(parents=True, exist_ok=True)
     for path, text in ((data, json.dumps(result, indent=2) + "\n"), (report, render(result))):

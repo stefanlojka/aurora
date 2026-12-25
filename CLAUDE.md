@@ -18,37 +18,17 @@ to call an LLM API.
 
 Use these documents as the source of truth for their respective topics:
 
-  ---------------------------------------------------------------------------------------
-  Document                                            Contents
-  --------------------------------------------------- -----------------------------------
-  [Product                                            Business scenario, users, use
-  requirements](docs/01-product-requirements.md)      cases, MVP and acceptance criteria
-
-  [Architecture](docs/02-architecture.md)             System boundaries, components,
-                                                      processing flow, stack and
-                                                      repository structure
-
-  [AI and ML](docs/03-ai-ml.md)                       Classification, extraction,
-                                                      semantic search, evaluation and
-                                                      model lifecycle
-
-  [Security and                                       Authentication, authorization,
-  governance](docs/04-security-governance.md)         privacy, auditability and threat
-                                                      considerations
-
-  [Testing and quality](docs/05-testing-quality.md)   Test strategy, evaluation evidence
-                                                      and quality gates
-
-  [Infrastructure and                                 Local deployment, observability,
-  operations](docs/06-infrastructure-operations.md)   reliability and operational
-                                                      concerns
-
-  [Development roadmap](docs/07-roadmap.md)           Eight-week implementation plan and
-                                                      priorities
-
-  [Architecture decisions](docs/adr/README.md)        Required ADR topics and
-                                                      decision-record process
-  ---------------------------------------------------------------------------------------
+| Document | Contents |
+|---|---|
+| [Overview](docs/README.md) | Business scenario, requirements, roles, what isn't shown |
+| [Architecture](docs/architecture.md) | Components, processing flow, principles |
+| [Decisions](docs/decisions.md) | Architecture decisions (ADRs), one entry each |
+| [AI and ML](docs/ai-ml.md) | Models, rules, data, results, language model trial |
+| [Security](docs/security.md) | Access, audit, data protection, threats |
+| [API](docs/api.md) | Permissions, errors, integration |
+| [Operations](docs/operations.md) | Running, alerts, backup, deletion, limitations |
+| [Testing](docs/testing.md) | Test layers, CI, dependencies |
+| [To do](docs/todo.md) | Open items |
 
 ## Instructions for AI coding assistants
 

@@ -1,1 +1,1 @@
-"""Encrypted backups (docs/operations/backups.md)."""
+"""Encrypted backups (docs/operations.md)."""

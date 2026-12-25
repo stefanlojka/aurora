@@ -162,7 +162,7 @@ def test_test_forms_and_their_families_are_held_out(form_set):
 
 
 def test_validation_families_come_from_agencies_in_no_other_split():
-    # Pre-registered for 1.5.0 (docs/evaluation/README.md): validation is whole families, and
+    # Pre-registered for 1.5.0 (docs/ai-ml.md): validation is whole families, and
     # no agency of a validation form has a form in training or test, in either set.
     sets = forms.FORM_SETS.values()
     val = [f for s in sets for f in s.split_forms("validation")]

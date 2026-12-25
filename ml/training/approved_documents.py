@@ -1,4 +1,4 @@
-"""Did training on approved documents help? (`--feedback`, docs/evaluation/approved-documents-and-names.md)
+"""Did training on approved documents help? (`--feedback`, docs/ai-ml.md)
 
 The quality gates use synthetic documents, so they can't tell. Here the approved documents are
 dealt into five groups, and each group is classified by a model trained on everything except that

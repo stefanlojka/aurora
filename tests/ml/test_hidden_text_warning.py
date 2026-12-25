@@ -1,5 +1,5 @@
 """The warning for a scan's text that differs from its picture, on made-up values
-(docs/evaluation/hidden-text-warning.md)."""
+(docs/ai-ml.md)."""
 
 import random
 from types import SimpleNamespace

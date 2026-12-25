@@ -4,7 +4,7 @@
     .venv/bin/python scripts/measure_queue.py artifacts/queue-<name>.json
     scripts/check-stack.sh stop
 
-Written for the move from Celery on Redis to PostgreSQL (docs/architecture/postgres-job-queue.md):
+Written for the move from Celery on Redis to PostgreSQL (docs/architecture.md):
 the same measurements before and after. It reads timestamps the database records itself, so
 the client's polling doesn't count:
 

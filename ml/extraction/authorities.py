@@ -5,7 +5,7 @@ Names of Swedish authorities follow a few forms: a word ending in "-myndigheten"
 "... tingsrätt", "... universitet". The first such name on the first page is proposed as the sender,
 for review only (it may be another body the letter mentions). The forms are general Swedish
 naming, not a list of names. Developed on the development sample of the training letters only
-(ADR 0011, docs/evaluation/external-letters.md, "rules-1.21.0").
+(ADR 0011, docs/ai-ml.md).
 """
 
 from __future__ import annotations

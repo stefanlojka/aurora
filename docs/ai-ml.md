@@ -1,0 +1,78 @@
+# AI and ML
+
+Use the simplest reliable method for each task, and quote measured numbers only.
+
+**Measured on synthetic data unless a source is named. Synthetic results don't predict accuracy on real documents.** Results whose file isn't in `evaluation/` any more are in the git history (commit `9d8b03b`).
+
+## What runs
+
+- **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.28.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Thresholds** come from validation data: type 0.971, field 0.475.
+- **Text:** a PDF's own text, or Tesseract with English and Swedish.
+
+## Results
+
+| Question | Result |
+|---|---|
+| Type, 800 synthetic test documents | All right. All 225 in unseen layouts are flagged, none of the 575 in known ones |
+| Fields, synthetic | Micro-F1 0.9651 on test, 0.9578 on unseen layouts; some fields are never found there |
+| Reviews, 600 synthetic validation documents | 142 flagged (23.7%), 41 of them with nothing wrong; 4 have an error and no flag |
+| Wrong types accepted on 3,002 documents from other sources | 0, but it accepts none of them at all |
+| DocILE: 500 real invoice-like documents, 204 layouts | 77.2% recognised. Values: 27.2% right, 61.4% missing, 4.6% wrong without a flag. All go to review |
+| VRDU: real US TV-station contracts | 145 of 160 values right, 2 wrong without a flag. The rules were written after a first look at this source |
+| US forms in unseen layouts (900) | 67 of 2,100 values found |
+| Receipts, 96 real ones (type set by a person) | 63 totals right, none wrong without a flag |
+| OCR on 450 real US forms | 71.9% of the labelled values read; most misses are handwriting |
+
+## Data
+
+Synthetic documents come from code and a seed (`ml/datasets/synthetic.py`). Third-party data is downloaded into the git-ignored `data/external/`, pinned by SHA-256, and credited with licence and citation in `ml/datasets/sources.py`:
+
+- **CC BY 4.0:** CUAD (contracts), FATURA (invoices), VRDU (TV-station forms), SROIE (receipts).
+- **No copyright:** US federal blank forms, filled with made-up values; Swedish authorities' letters.
+- **Non-commercial only:** DocILE. A model trained on it isn't published.
+
+A test split is used once per question, and rules are written on training data only.
+
+## Quality gates
+
+`ml/training/quality_gates.json` holds the limits. A version that misses one, or has no result for it, can't be promoted. The most important ones allow **no wrong type to be accepted** on layouts, form families, senders or sources left out of training. The limits for calibration were changed after 1.0.0 had been measured, and several gates were added after a model showed the problem; the file says so.
+
+To retrain on approved documents: `app.cli export-feedback`, then `train_classifier --feedback`. Nothing retrains by itself. The export holds personal data, and such a model is confidential.
+
+## Tried and stopped
+
+| Attempt | Why it stopped |
+|---|---|
+| Training on third-party data (1.2.1 to 1.6.0) | The model learns the source instead of the type: 1.2.1 accepted 400 US forms as contracts, 1.6.0 took 200 Swedish test documents for letters |
+| Two fine-tuned transformers | 110 and 26 wrong types accepted on other sources; the linear model accepts none |
+| Embedding guard | 320 of 400 wrong types still accepted |
+| Learned layout extractors | Too many wrong values, then too few right ones; 19 forms are too few |
+| Recognising receipts (1.8.0, 1.9.0) | 82 of 110 test receipts recognised, 88 needed |
+| New rules for receipt totals on invoices | Wrong totals without a flag: 25 of 346, where 17 were allowed |
+| Semantic search | Results for 5 of 20, then 4 of 20 questions nothing answers; 2 allowed |
+| Replacing a scan's own text by our reading | Better on US forms, worse on Swedish letters. Differences are flagged instead |
+
+**The transformers' pins,** fixed before their run on dataset `synthetic-1.1.0-s42-ac3c4a39eb` (`tests/ml/test_transformer.py` compares them):
+
+- `bge-small-en-v1.5` (MIT): revision `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a`, weights `3c9f31665447c8911517620762200d2245a2518d6e7208acc78cd9db317e21ad`
+- `distilbert-base-multilingual-cased` (Apache 2.0): revision `45c032ab32cc946ad88a166f7cb282f58c753c2e`, weights `fcf002be901b9ad708e0df430b8d18deaa4b3fe3519e24e9017a5ee17ca2c228`
+
+## Language model trial
+
+NuExtract3 (4B, Apache 2.0) runs locally in llama.cpp, outside the application, and suggests values for fields the rules leave empty. Only values that stand on the page count. Results: `evaluation/language-model-*.json`.
+
+**First check (2026-12-25): failed.** On 240 forms in 6 unseen layouts, 359 of 600 values were right and every type, but 37.3% of the suggestions were wrong where 10% was allowed. 205 of those 214 were the right person with the surname first.
+
+**New trial,** approved by the project owner on 2026-12-25 before anything of it ran. One change, everything else stays:
+
+- **The rule:** a suggested name is turned round if the page prints it in that order and a label before it says that the surname comes first ("Last Name" before "First Name", "Family Name" before "Given Name", "(Last, First, Middle)"). Another "name" label in between ends the earlier one. Without a label, or if labels disagree, the name stays. A surname of two words comes out wrong; the made-up names all have two words in total, so the trial can't show this.
+- **Gate:** the 11 forms of `ml/datasets/layout_forms.py`, 5 copies each, 115 values. At least half right, at most 10% of the suggestions wrong. No setting changes afterwards.
+- **Check, once, if the gate is passed:** the 6 forms of `ml/datasets/trial_forms.py`, 20 copies each, 260 values. All three marks are needed: at least 130 right; at most 10% of the suggestions wrong; at most 10% wrong on at least 5 of the 6 forms taken alone.
+- **How values count:** a value suggested for a field the form doesn't have is wrong. A form without suggestions counts as rarely wrong. The dates on EOIR-42B (under the judge's signature) and DS-5504 (handwritten) are left out. Type, each form, the result without the rule and the rules alone are reported only.
+- **If gate or check fails, the work with NuExtract3 ends.** If both pass, building it in is a new decision.
+
+**Gate (2026-12-25): passed.** 87 of 115 right, 8 of 95 suggestions wrong (8.4%). The name rule changed nothing on these forms.
+
+**Check:** started on 2026-12-25; its result will be recorded here, whether it passes or fails.

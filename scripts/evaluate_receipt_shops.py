@@ -1,5 +1,5 @@
 """Count how a receipt's shop changes when it is compared with the shops approved before it
-(docs/architecture/receipt-shop-names.md). Counts only: nothing read from a receipt is printed.
+(docs/ai-ml.md). Counts only: nothing read from a receipt is printed.
 
     python scripts/evaluate_receipt_shops.py opened      # the 530 receipts that have been read
     python scripts/evaluate_receipt_shops.py rehearsal   # the other 96, once: writes receipt-shops.json

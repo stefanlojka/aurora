@@ -2,7 +2,7 @@
 
 The check trains on the dataset's documents and on made-up receipts. The classifier behind it
 never sees a receipt, so it stays the one it would be without the check. The cut-off was chosen on
-development data and is fixed (docs/architecture/receipts.md, step 3).
+development data and is fixed (docs/ai-ml.md).
 
     python -m ml.training.receipt_check     # training data only: the left-out-layout gate
 """

@@ -1,5 +1,5 @@
 """Today's full-text search on the semantic-search collections, for comparison (slice 1 of
-docs/architecture/semantic-search.md).
+docs/ai-ml.md).
 
     make infra
     .venv/bin/python scripts/search_baseline.py [--attempt 1|2] dev   # or: check, before the semantic check

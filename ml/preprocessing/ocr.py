@@ -91,7 +91,7 @@ class Page:
     # MIN_TILT). The preview and the boxes show it straightened, and so somewhat larger.
     straightened: float = 0.0
     # Our own reading of a scan whose text came with the file, to show where the two differ
-    # (docs/evaluation/hidden-text-warning.md). The page's text stays the file's.
+    # (docs/ai-ml.md). The page's text stays the file's.
     picture: SecondReading | None = None
 
     def to_artifact(self) -> dict:
@@ -121,7 +121,7 @@ class Page:
 @dataclass
 class SecondReading:
     """The same image read again with other language data, to show where a name was misread
-    (docs/evaluation/approved-documents-and-names.md, part B), or a page's picture read to check
+    (docs/ai-ml.md), or a page's picture read to check
     the text that came with it (Page.picture). Only words and their places are kept. If it failed,
     `error` says why and the page keeps its text."""
 
@@ -195,7 +195,7 @@ def _preprocess(image: Image.Image) -> Image.Image:
 
     No contrast stretching: a percentile cutoff treats the text of a sparse page as an
     outlier and turns background noise into black-and-white speckle (measured CER 0.66 on
-    noisy pages with under 1% ink, against 0.00x without it; see docs/adr/0004-ocr-engine.md).
+    noisy pages with under 1% ink, against 0.00x without it; see docs/decisions.md).
     Tesseract binarizes internally.
     """
     return ImageOps.exif_transpose(image).convert("L")
@@ -240,7 +240,7 @@ def _denoised(image: Image.Image) -> Image.Image:
 # Tesseract reads a page tilted by 2 degrees almost as well as a straight one, and one tilted by 3
 # or 5 degrees badly (5% and 15% of the characters wrong) without being less confident, so its
 # confidence can't choose between the readings. A page tilted by at least MIN_TILT is read
-# straightened instead (docs/evaluation/straightened-pages.md). On blurred, low-resolution
+# straightened instead (docs/ai-ml.md). On blurred, low-resolution
 # development pages tilted by 1.5 degrees, straightening cost more than it gained.
 MIN_TILT = 2.0
 MAX_TILT = 10.0  # tilts are looked for up to this many degrees either way

@@ -1,5 +1,5 @@
 """The comparison of scans' hidden text with AURORA's own reading, with made-up documents
-(docs/evaluation/scans-with-text-layer.md)."""
+(docs/ai-ml.md)."""
 
 import io
 

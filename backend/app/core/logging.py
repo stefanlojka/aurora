@@ -1,6 +1,6 @@
 """Structured JSON logging with sensitive-data redaction.
 
-Rules (docs/04-security-governance.md):
+Rules (docs/security.md):
 * never log raw document content,
 * mask secrets and common personal identifiers that slip into messages.
 """

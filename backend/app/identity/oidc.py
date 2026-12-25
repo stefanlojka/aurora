@@ -1,4 +1,4 @@
-"""Signing in with a company account (OpenID Connect, docs/security/company-sign-in.md).
+"""Signing in with a company account (OpenID Connect, docs/security.md).
 
 The company's provider checks who somebody is. This module sends the browser there (`start`) and
 turns the one-time code it comes back with into a checked identity (`finish`). Which AURORA user

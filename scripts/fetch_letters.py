@@ -1,4 +1,4 @@
-"""Fetch Swedish authorities' consultation responses from regeringen.se (docs/evaluation/external-letters.md).
+"""Fetch Swedish authorities' consultation responses from regeringen.se (docs/ai-ml.md).
 
     python scripts/fetch_letters.py            # everything, resuming where it stopped
     python scripts/fetch_letters.py --no-pdfs  # pages and the choice only
@@ -127,7 +127,7 @@ def main() -> int:
                 "consultation": r.consultation, "url": r.url, "link_text": r.sender}
                for key, rs in chosen.items() for r in rs]
     manifest = {
-        "plan": "docs/evaluation/external-letters.md",
+        "plan": "docs/ai-ml.md",
         "started": started,
         "register": register_files,
         "sitemap_sha256": sha256(sitemap),

@@ -1,5 +1,5 @@
 """Could Swedish only replace English and Swedish as the OCR's language? An experiment on training
-splits and synthetic pages (docs/evaluation/approved-documents-and-names.md, part B).
+splits and synthetic pages (docs/ai-ml.md).
 `scripts/compare_languages.py` runs it. The limits were fixed before any page was read for it.
 """
 

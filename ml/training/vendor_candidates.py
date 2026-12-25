@@ -1,7 +1,7 @@
 """Candidates for an invoice's vendor, and what a small model may know about each of them.
 
 An experiment that failed its criteria; nothing in production uses it. Step 2 of "Vendor names"
-(docs/evaluation/README.md). A candidate is a run of capitalised words on
+(docs/ai-ml.md). A candidate is a run of capitalised words on
 a line, or the beginning or the end of one. Its features are the label words around it, its place
 and size on the page, its form, the OCR's confidence and how often it occurs: never the words of
 the name itself, which would identify the vendors it was trained on.

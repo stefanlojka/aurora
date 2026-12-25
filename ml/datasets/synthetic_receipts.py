@@ -1,5 +1,5 @@
 """Made-up shop receipts that train the check for receipts (ml/training/receipt_check.py;
-docs/architecture/receipts.md, step 3).
+docs/ai-ml.md).
 
 A module of its own, so that the documents of the other types stay exactly as they are. The shops,
 goods and amounts are invented; nothing is taken from SROIE's receipts, which only measure the result.

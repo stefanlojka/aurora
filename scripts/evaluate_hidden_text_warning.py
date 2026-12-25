@@ -5,7 +5,7 @@
     python scripts/evaluate_hidden_text_warning.py develop
     python scripts/evaluate_hidden_text_warning.py check      # once, on the documents set aside
 
-As planned in docs/evaluation/hidden-text-warning.md, on values that pass without a flag today:
+As planned in docs/ai-ml.md, on values that pass without a flag today:
 for development the labelled ones that are right, for the check all of them on the documents that
 development left out. Each is compared with our own reading at its place as it is, replaced by
 another document's value, and with one digit changed. Prints and writes counts only.

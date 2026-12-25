@@ -1,5 +1,5 @@
 """Synthetic Swedish training documents of all five types (phase 3 of the letters plan,
-docs/evaluation/external-letters.md).
+docs/ai-ml.md).
 
 Model 1.6.0 was trained on real letters from Swedish authorities, the only Swedish text it saw,
 and took every Swedish document for a letter. These documents take that shortcut away: 25

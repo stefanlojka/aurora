@@ -1,4 +1,4 @@
-"""A receipt check in front of the classifier (ADR 0005; docs/architecture/receipts.md, step 3).
+"""A receipt check in front of the classifier (ADR 0005; docs/ai-ml.md).
 
 One classifier with receipts as a sixth type called most unfamiliar invoices receipts. So the
 classifier keeps its types, and a second model answers one question before it: is this surely a

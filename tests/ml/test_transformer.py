@@ -1,4 +1,4 @@
-"""The transformer comparison (docs/evaluation/README.md, pre-registered): the parts that need no
+"""The transformer comparison (docs/ai-ml.md, pre-registered): the parts that need no
 download. Fine-tuning itself is tested on a tiny randomly initialised BERT when the
 `transformer` extra is installed (CI installs it in no job)."""
 
@@ -14,7 +14,7 @@ from ml.training.train_classifier import GATES_FILE
 from ml.training.train_transformer import EXPECTED_DATASET, TEST_SOURCES, baseline, criterion
 
 ROOT = Path(__file__).resolve().parents[2]
-PREREGISTRATION = (ROOT / "docs/evaluation/README.md").read_text()
+PREREGISTRATION = (ROOT / "docs/ai-ml.md").read_text()
 
 
 def test_the_pins_and_settings_are_the_pre_registered_ones():

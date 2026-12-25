@@ -1,5 +1,5 @@
 """Check the warning for names a second reading reads differently, through the product's code, on
-the US forms' training splits (docs/evaluation/approved-documents-and-names.md, part B step 2).
+the US forms' training splits (docs/ai-ml.md).
 
     # in the worker-ocr image: production's Tesseract reads each form as the OCR worker does
     docker run --rm -v "$PWD:/src:ro" -v "$PWD/data/ocr-language:/src/data/ocr-language" -w /src \\

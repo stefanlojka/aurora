@@ -1,4 +1,4 @@
-"""What connected systems are told about approved results (docs/api/withdrawn-results.md).
+"""What connected systems are told about approved results (docs/api.md).
 
 `result_changes` holds each document's latest change: approved, or withdrawn with the reason.
 It is written in the transaction of the approval, rejection or deletion itself. The changes

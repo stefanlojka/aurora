@@ -1,4 +1,4 @@
-"""The list of changes that connected systems poll (docs/api/withdrawn-results.md)."""
+"""The list of changes that connected systems poll (docs/api.md)."""
 
 from __future__ import annotations
 

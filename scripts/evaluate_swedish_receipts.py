@@ -1,4 +1,4 @@
-"""Count how AURORA reads made-up Swedish receipts (docs/architecture/swedish-receipts.md).
+"""Count how AURORA reads made-up Swedish receipts (docs/ai-ml.md).
 
     python scripts/evaluate_swedish_receipts.py development  # receipts to write rules on
     python scripts/evaluate_swedish_receipts.py opened       # another author's: the first check, used up

@@ -1,4 +1,4 @@
-"""Back AURORA up every day (docs/operations/backups.md).
+"""Back AURORA up every day (docs/operations.md).
 
 Looks every few minutes whether the newest backup is a day old. A fixed time of day would be
 missed whenever the computer is off or asleep. A failed backup is tried again at the next look.

@@ -22,7 +22,7 @@ from ml.extraction.opening import OPENING
 
 def test_the_extractor_covers_every_field_of_every_type():
     assert set(FIELDS) == set(DOCUMENT_TYPES)
-    # The model doesn't predict a receipt yet: only a reviewer sets that type (docs/architecture/receipts.md).
+    # The model doesn't predict a receipt yet: only a reviewer sets that type (docs/ai-ml.md).
     assert set(LABELS) == set(DOCUMENT_TYPES) - {"receipt"}
     for name, defs in FIELDS.items():
         assert {d.name for d in defs} == {s.name for s in DOCUMENT_TYPES[name]}

@@ -1,4 +1,4 @@
-"""The transformer comparison (pre-registered in docs/evaluation/README.md; ADR 0005).
+"""The transformer comparison (pre-registered in docs/ai-ml.md; ADR 0005).
 
     python -m ml.training.train_transformer --model bge-small-en-v1.5 --report-dir docs/evaluation
     python -m ml.training.train_transformer --model distilbert-base-multilingual-cased ...

@@ -1,7 +1,7 @@
 """1.2.2's pre-registered experiment: 1.2.1 with a novelty guard in an embedding space.
 
 Training and validation data only; the forms' test splits are never loaded here
-(docs/evaluation/README.md, ADR 0012).
+(docs/ai-ml.md, ADR 0012).
 
     python -m ml.training.novelty_guard --stage training     # stage 1: the forms' training splits
     python -m ml.training.novelty_guard --stage validation   # stage 2, once: their validation families

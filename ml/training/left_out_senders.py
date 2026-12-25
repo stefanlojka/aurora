@@ -1,6 +1,6 @@
 """The left-out-sender gate for the letters from Swedish authorities: training data only.
 
-Planned on 2026-12-20 in phase 2 of docs/evaluation/external-letters.md, before any model was
+Planned on 2026-12-20 in phase 2 of the letters plan (git history), before any model was
 trained on the letters. The left-out-layout gate (`ml/training/left_out_layouts.py`), applied to
 senders: the training authorities are divided into `FOLDS` folds with a fixed seed, each fold's
 letters are left out of train and validation in turn, the classifier is trained exactly as a

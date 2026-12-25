@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-# 1.1 (2026-12-22): the type "receipt". Which changes raise it: docs/api/README.md, "A result".
+# 1.1 (2026-12-22): the type "receipt". Which changes raise it: docs/api.md, "A result".
 SCHEMA_VERSION = "1.1"
 
 
@@ -58,7 +58,7 @@ DOCUMENT_TYPES: dict[str, list[FieldSpec]] = {
         FieldSpec("sender", "text", True, "Sender"),
         FieldSpec("subject", "text", False, "Subject"),
     ],
-    # The model doesn't predict it yet: only a reviewer sets it (docs/architecture/receipts.md).
+    # The model doesn't predict it yet: only a reviewer sets it (docs/ai-ml.md).
     "receipt": [
         FieldSpec("vendor_name", "text", True, "Shop"),
         FieldSpec("receipt_date", "date", True, "Receipt date"),

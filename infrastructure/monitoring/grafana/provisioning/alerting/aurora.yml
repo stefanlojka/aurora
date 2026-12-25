@@ -1,7 +1,7 @@
 # Sends an email for every alert that fires in Prometheus (../../../prometheus/alerts.yml), and
 # one more when it is over. The rules stay in Prometheus; the one rule here only passes their
 # result on, so a new Prometheus alert needs no change in this file.
-# The address and the mail server come from .env (docs/operations/runbook.md, "Alert emails").
+# The address and the mail server come from .env (docs/operations.md, "Alerts").
 # scripts/check_alert_email.py tests this file.
 apiVersion: 1
 
@@ -70,5 +70,5 @@ templates:
       {{ range .Alerts.Firing }}PROBLEM ({{ or .Labels.severity "critical" }}): {{ or .Labels.summary "Grafana can't read the alerts from Prometheus" }}
       {{ end }}{{ range .Alerts.Resolved }}SOLVED: {{ or .Labels.summary "Grafana can read the alerts from Prometheus again" }}
       {{ end }}
-      What to do: docs/operations/runbook.md, "Metrics, dashboard, alerts".
+      What to do: docs/operations.md, "Alerts".
       {{ end }}

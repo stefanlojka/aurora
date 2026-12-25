@@ -5,7 +5,7 @@
     python scripts/evaluate_ocr_real.py [--audit DIR]
 
 Compares AURORA's reading with the values people labelled on VRDU's own OCR, as planned in
-docs/evaluation/ocr-real-scans.md, and writes ocr-real-scans.json with counts only. The forms
+docs/ai-ml.md, and writes ocr-real-scans.json with counts only. The forms
 hold real people's names: nothing read from them is printed or written to the report.
 `--audit DIR` writes the 40 drawn values that weren't read, with a picture of each, for the
 error audit by hand. Keep DIR outside the repository.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # AURORA's own certificate authority (CA) and a certificate for each server
-# (docs/security/internal-tls.md). Runs on every `docker compose up`, before the servers: makes
+# (docs/security.md). Runs on every `docker compose up`, before the servers: makes
 # what is missing, and renews a certificate that has less than a year left. A server uses a
 # renewed one from its next start.
 #

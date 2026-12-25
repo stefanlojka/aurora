@@ -1,0 +1,445 @@
+{
+  "extractor_version": "rules-1.28.0",
+  "gate": {
+    "passes_gate": true,
+    "read_again": {
+      "failed": 0,
+      "pages": 60,
+      "same_first_reading": 60
+    },
+    "rules_alone": {
+      "documents": 55,
+      "errors": {},
+      "missing": 89,
+      "per_field": {
+        "applicant_name": {
+          "missing": 29,
+          "right": 9,
+          "scored": 45,
+          "wrong": 7
+        },
+        "application_date": {
+          "missing": 40,
+          "right": 2,
+          "scored": 45,
+          "wrong": 3
+        },
+        "application_number": {
+          "scored": 0
+        },
+        "incapacity_from": {
+          "scored": 0
+        },
+        "incapacity_to": {
+          "scored": 0
+        },
+        "issue_date": {
+          "missing": 10,
+          "scored": 10
+        },
+        "patient_name": {
+          "missing": 5,
+          "right": 2,
+          "scored": 10,
+          "wrong": 3
+        },
+        "physician_name": {
+          "missing": 5,
+          "scored": 5
+        }
+      },
+      "per_form": {
+        "AO-239": {
+          "missing": 10,
+          "scored": 10
+        },
+        "AO-240": {
+          "missing": 5,
+          "right": 2,
+          "scored": 10,
+          "wrong": 3
+        },
+        "B-103A": {
+          "missing": 5,
+          "scored": 10,
+          "wrong": 5
+        },
+        "B-103B": {
+          "missing": 8,
+          "scored": 10,
+          "wrong": 2
+        },
+        "CG-719B": {
+          "missing": 6,
+          "right": 4,
+          "scored": 10
+        },
+        "CJA-23": {
+          "missing": 10,
+          "scored": 10
+        },
+        "DD-2293": {
+          "missing": 10,
+          "scored": 10
+        },
+        "DD-2642": {
+          "missing": 10,
+          "scored": 10
+        },
+        "DD-2697": {
+          "missing": 10,
+          "right": 2,
+          "scored": 15,
+          "wrong": 3
+        },
+        "DD-689": {
+          "missing": 10,
+          "scored": 10
+        },
+        "PCMO-APP": {
+          "missing": 5,
+          "right": 5,
+          "scored": 10
+        }
+      },
+      "rejected": {},
+      "right": 13,
+      "scored_values": 115,
+      "seconds_longest": 0,
+      "seconds_median": 0,
+      "wrong": 13,
+      "wrong_not_on_form": 0,
+      "wrong_share": 0.5
+    },
+    "rules_and_model": {
+      "documents": 55,
+      "errors": {},
+      "missing": 20,
+      "per_field": {
+        "applicant_name": {
+          "right": 34,
+          "scored": 45,
+          "wrong": 11
+        },
+        "application_date": {
+          "missing": 10,
+          "right": 32,
+          "scored": 45,
+          "wrong": 3
+        },
+        "application_number": {
+          "scored": 0
+        },
+        "incapacity_from": {
+          "scored": 0
+        },
+        "incapacity_to": {
+          "scored": 0
+        },
+        "issue_date": {
+          "missing": 10,
+          "scored": 10
+        },
+        "patient_name": {
+          "right": 7,
+          "scored": 10,
+          "wrong": 3
+        },
+        "physician_name": {
+          "right": 4,
+          "scored": 5,
+          "wrong": 1
+        }
+      },
+      "per_form": {
+        "AO-239": {
+          "right": 10,
+          "scored": 10
+        },
+        "AO-240": {
+          "right": 7,
+          "scored": 10,
+          "wrong": 3
+        },
+        "B-103A": {
+          "right": 5,
+          "scored": 10,
+          "wrong": 5
+        },
+        "B-103B": {
+          "right": 8,
+          "scored": 10,
+          "wrong": 2
+        },
+        "CG-719B": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        },
+        "CJA-23": {
+          "right": 10,
+          "scored": 10
+        },
+        "DD-2293": {
+          "missing": 5,
+          "right": 2,
+          "scored": 10,
+          "wrong": 3
+        },
+        "DD-2642": {
+          "missing": 5,
+          "right": 5,
+          "scored": 10
+        },
+        "DD-2697": {
+          "missing": 5,
+          "right": 6,
+          "scored": 15,
+          "wrong": 4
+        },
+        "DD-689": {
+          "missing": 5,
+          "right": 5,
+          "scored": 10
+        },
+        "PCMO-APP": {
+          "right": 10,
+          "scored": 10
+        }
+      },
+      "rejected": {
+        "not on the page": 19,
+        "not readable": 2
+      },
+      "right": 77,
+      "scored_values": 115,
+      "seconds_longest": 22.21,
+      "seconds_median": 11.0,
+      "wrong": 18,
+      "wrong_not_on_form": 0,
+      "wrong_share": 0.1895
+    },
+    "setting": "named-described",
+    "values": {
+      "documents": 55,
+      "errors": {},
+      "missing": 20,
+      "per_field": {
+        "applicant_name": {
+          "right": 38,
+          "scored": 45,
+          "wrong": 7
+        },
+        "application_date": {
+          "missing": 10,
+          "right": 35,
+          "scored": 45
+        },
+        "application_number": {
+          "scored": 0
+        },
+        "incapacity_from": {
+          "scored": 0
+        },
+        "incapacity_to": {
+          "scored": 0
+        },
+        "issue_date": {
+          "missing": 10,
+          "scored": 10
+        },
+        "patient_name": {
+          "right": 10,
+          "scored": 10
+        },
+        "physician_name": {
+          "right": 4,
+          "scored": 5,
+          "wrong": 1
+        }
+      },
+      "per_form": {
+        "AO-239": {
+          "right": 10,
+          "scored": 10
+        },
+        "AO-240": {
+          "right": 10,
+          "scored": 10
+        },
+        "B-103A": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        },
+        "B-103B": {
+          "right": 10,
+          "scored": 10
+        },
+        "CG-719B": {
+          "right": 7,
+          "scored": 10,
+          "wrong": 3
+        },
+        "CJA-23": {
+          "right": 10,
+          "scored": 10
+        },
+        "DD-2293": {
+          "missing": 5,
+          "right": 2,
+          "scored": 10,
+          "wrong": 3
+        },
+        "DD-2642": {
+          "missing": 5,
+          "right": 5,
+          "scored": 10
+        },
+        "DD-2697": {
+          "missing": 5,
+          "right": 9,
+          "scored": 15,
+          "wrong": 1
+        },
+        "DD-689": {
+          "missing": 5,
+          "right": 5,
+          "scored": 10
+        },
+        "PCMO-APP": {
+          "right": 10,
+          "scored": 10
+        }
+      },
+      "rejected": {
+        "not on the page": 19,
+        "not readable": 2
+      },
+      "right": 87,
+      "scored_values": 115,
+      "seconds_longest": 22.21,
+      "seconds_median": 11.0,
+      "wrong": 8,
+      "wrong_not_on_form": 0,
+      "wrong_share": 0.0842
+    },
+    "without_name_rule": {
+      "documents": 55,
+      "errors": {},
+      "missing": 20,
+      "per_field": {
+        "applicant_name": {
+          "right": 38,
+          "scored": 45,
+          "wrong": 7
+        },
+        "application_date": {
+          "missing": 10,
+          "right": 35,
+          "scored": 45
+        },
+        "application_number": {
+          "scored": 0
+        },
+        "incapacity_from": {
+          "scored": 0
+        },
+        "incapacity_to": {
+          "scored": 0
+        },
+        "issue_date": {
+          "missing": 10,
+          "scored": 10
+        },
+        "patient_name": {
+          "right": 10,
+          "scored": 10
+        },
+        "physician_name": {
+          "right": 4,
+          "scored": 5,
+          "wrong": 1
+        }
+      },
+      "per_form": {
+        "AO-239": {
+          "right": 10,
+          "scored": 10
+        },
+        "AO-240": {
+          "right": 10,
+          "scored": 10
+        },
+        "B-103A": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        },
+        "B-103B": {
+          "right": 10,
+          "scored": 10
+        },
+        "CG-719B": {
+          "right": 7,
+          "scored": 10,
+          "wrong": 3
+        },
+        "CJA-23": {
+          "right": 10,
+          "scored": 10
+        },
+        "DD-2293": {
+          "missing": 5,
+          "right": 2,
+          "scored": 10,
+          "wrong": 3
+        },
+        "DD-2642": {
+          "missing": 5,
+          "right": 5,
+          "scored": 10
+        },
+        "DD-2697": {
+          "missing": 5,
+          "right": 9,
+          "scored": 15,
+          "wrong": 1
+        },
+        "DD-689": {
+          "missing": 5,
+          "right": 5,
+          "scored": 10
+        },
+        "PCMO-APP": {
+          "right": 10,
+          "scored": 10
+        }
+      },
+      "rejected": {
+        "not on the page": 19,
+        "not readable": 2
+      },
+      "right": 87,
+      "scored_values": 115,
+      "seconds_longest": 22.21,
+      "seconds_median": 11.0,
+      "wrong": 8,
+      "wrong_not_on_form": 0,
+      "wrong_share": 0.0842
+    }
+  },
+  "model": {
+    "file": "nuextract3/NuExtract3-Q4_K_M.gguf",
+    "name": "NuExtract3",
+    "revision": "28a1aae6288c5d50bdf999ca2e572240966d669b",
+    "sha256": "7ee3c0ee9e5699a4391624ae758487f583f73b3242aa4e73dc2bb33e508d703e",
+    "source": "huggingface.co/numind/NuExtract3-GGUF"
+  },
+  "runner": {
+    "archive": "llama.cpp/b13708.tar.gz",
+    "name": "llama.cpp",
+    "sha256": "9ae6c3eceefd71c26280680c7bfe62ec4d7c881e08d54491541f85057709edf6",
+    "version": "b13708"
+  }
+}

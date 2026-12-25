@@ -4,7 +4,7 @@
     make hidden-layers        # reads the training documents in the OCR worker's image
     python scripts/evaluate_hidden_layers.py compare
 
-The development step of docs/evaluation/scans-with-text-layer.md, on training documents only.
+The development step of docs/ai-ml.md, on training documents only.
 Neither candidate rule passed, so production reads such pages from their layer, as before, and
 the rules live here. `read` keeps production's text and our own reading of each such page under
 data/external/hidden-layers/ (git-ignored); `compare` applies the rules and writes counts only.

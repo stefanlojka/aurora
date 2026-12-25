@@ -1,0 +1,445 @@
+{
+  "extractor_version": "rules-1.28.0",
+  "marks": {
+    "right_at_least_300": true,
+    "type_at_least_80%": true,
+    "wrong_at_most_10%": false
+  },
+  "model": {
+    "file": "nuextract3/NuExtract3-Q4_K_M.gguf",
+    "name": "NuExtract3",
+    "revision": "28a1aae6288c5d50bdf999ca2e572240966d669b",
+    "sha256": "7ee3c0ee9e5699a4391624ae758487f583f73b3242aa4e73dc2bb33e508d703e",
+    "source": "huggingface.co/numind/NuExtract3-GGUF"
+  },
+  "read_again": {
+    "failed": 0,
+    "pages": 308,
+    "same_first_reading": 232
+  },
+  "rules_alone": {
+    "documents": 240,
+    "errors": {},
+    "missing": 581,
+    "per_field": {
+      "applicant_name": {
+        "missing": 120,
+        "scored": 120
+      },
+      "application_date": {
+        "missing": 120,
+        "scored": 120
+      },
+      "application_number": {
+        "scored": 0
+      },
+      "incapacity_from": {
+        "scored": 0
+      },
+      "incapacity_to": {
+        "scored": 0
+      },
+      "issue_date": {
+        "missing": 120,
+        "scored": 120
+      },
+      "patient_name": {
+        "missing": 120,
+        "scored": 120
+      },
+      "physician_name": {
+        "missing": 101,
+        "right": 18,
+        "scored": 120,
+        "wrong": 1
+      }
+    },
+    "per_form": {
+      "FWS-3-200-60": {
+        "missing": 80,
+        "scored": 80
+      },
+      "I-693": {
+        "missing": 120,
+        "scored": 120
+      },
+      "I-90": {
+        "missing": 80,
+        "scored": 80
+      },
+      "NRC-396": {
+        "missing": 109,
+        "right": 11,
+        "scored": 120
+      },
+      "NRC-398": {
+        "missing": 80,
+        "scored": 80
+      },
+      "SF-88": {
+        "missing": 112,
+        "right": 7,
+        "scored": 120,
+        "wrong": 1
+      }
+    },
+    "rejected": {},
+    "right": 18,
+    "scored_values": 600,
+    "seconds_longest": 0,
+    "seconds_median": 0.0,
+    "wrong": 1,
+    "wrong_not_on_form": 0,
+    "wrong_share": 0.0526
+  },
+  "rules_and_model": {
+    "documents": 240,
+    "errors": {},
+    "missing": 27,
+    "per_field": {
+      "applicant_name": {
+        "missing": 12,
+        "right": 52,
+        "scored": 120,
+        "wrong": 56
+      },
+      "application_date": {
+        "missing": 4,
+        "right": 115,
+        "scored": 120,
+        "wrong": 1
+      },
+      "application_number": {
+        "scored": 0
+      },
+      "incapacity_from": {
+        "scored": 0
+      },
+      "incapacity_to": {
+        "scored": 0
+      },
+      "issue_date": {
+        "missing": 10,
+        "right": 109,
+        "scored": 120,
+        "wrong": 1
+      },
+      "patient_name": {
+        "right": 4,
+        "scored": 120,
+        "wrong": 116
+      },
+      "physician_name": {
+        "missing": 1,
+        "right": 78,
+        "scored": 120,
+        "wrong": 41
+      }
+    },
+    "per_form": {
+      "FWS-3-200-60": {
+        "missing": 11,
+        "right": 66,
+        "scored": 80,
+        "wrong": 3
+      },
+      "I-693": {
+        "right": 40,
+        "scored": 120,
+        "wrong": 80
+      },
+      "I-90": {
+        "missing": 5,
+        "right": 61,
+        "scored": 80,
+        "wrong": 14
+      },
+      "NRC-396": {
+        "missing": 1,
+        "right": 83,
+        "scored": 120,
+        "wrong": 36
+      },
+      "NRC-398": {
+        "right": 40,
+        "scored": 80,
+        "wrong": 40
+      },
+      "SF-88": {
+        "missing": 10,
+        "right": 68,
+        "scored": 120,
+        "wrong": 42
+      }
+    },
+    "rejected": {
+      "not on the page": 4,
+      "not readable": 8
+    },
+    "right": 358,
+    "scored_values": 600,
+    "seconds_longest": 42.71,
+    "seconds_median": 13.4,
+    "wrong": 215,
+    "wrong_not_on_form": 0,
+    "wrong_share": 0.3752
+  },
+  "runner": {
+    "archive": "llama.cpp/b13708.tar.gz",
+    "name": "llama.cpp",
+    "sha256": "9ae6c3eceefd71c26280680c7bfe62ec4d7c881e08d54491541f85057709edf6",
+    "version": "b13708"
+  },
+  "setting": "named-described",
+  "type_forms": {
+    "answers": {
+      "FWS-3-200-60": {
+        "application": 10
+      },
+      "I-693": {
+        "application": 1,
+        "medical_certificate": 9
+      },
+      "I-90": {
+        "application": 10
+      },
+      "NRC-396": {
+        "medical_certificate": 10
+      },
+      "NRC-398": {
+        "application": 10
+      },
+      "SF-88": {
+        "medical_certificate": 10
+      }
+    },
+    "documents": 60,
+    "right": 59
+  },
+  "type_synthetic": {
+    "answers": {
+      "application_a": {
+        "application": 20
+      },
+      "application_b": {
+        "application": 20
+      },
+      "application_d": {
+        "application": 20
+      },
+      "contract_a": {
+        "contract": 20
+      },
+      "contract_b": {
+        "contract": 20
+      },
+      "contract_d": {
+        "contract": 20
+      },
+      "invoice_a": {
+        "invoice": 20
+      },
+      "invoice_b": {
+        "invoice": 20
+      },
+      "letter_a": {
+        "correspondence": 20
+      },
+      "letter_b": {
+        "correspondence": 20
+      },
+      "medical_a": {
+        "medical_certificate": 20
+      },
+      "medical_b": {
+        "medical_certificate": 20
+      }
+    },
+    "documents": 240,
+    "right": 240
+  },
+  "values": {
+    "documents": 240,
+    "errors": {},
+    "missing": 27,
+    "per_field": {
+      "applicant_name": {
+        "missing": 12,
+        "right": 52,
+        "scored": 120,
+        "wrong": 56
+      },
+      "application_date": {
+        "missing": 4,
+        "right": 115,
+        "scored": 120,
+        "wrong": 1
+      },
+      "application_number": {
+        "scored": 0
+      },
+      "incapacity_from": {
+        "scored": 0
+      },
+      "incapacity_to": {
+        "scored": 0
+      },
+      "issue_date": {
+        "missing": 10,
+        "right": 109,
+        "scored": 120,
+        "wrong": 1
+      },
+      "patient_name": {
+        "right": 4,
+        "scored": 120,
+        "wrong": 116
+      },
+      "physician_name": {
+        "missing": 1,
+        "right": 79,
+        "scored": 120,
+        "wrong": 40
+      }
+    },
+    "per_form": {
+      "FWS-3-200-60": {
+        "missing": 11,
+        "right": 66,
+        "scored": 80,
+        "wrong": 3
+      },
+      "I-693": {
+        "right": 40,
+        "scored": 120,
+        "wrong": 80
+      },
+      "I-90": {
+        "missing": 5,
+        "right": 61,
+        "scored": 80,
+        "wrong": 14
+      },
+      "NRC-396": {
+        "missing": 1,
+        "right": 83,
+        "scored": 120,
+        "wrong": 36
+      },
+      "NRC-398": {
+        "right": 40,
+        "scored": 80,
+        "wrong": 40
+      },
+      "SF-88": {
+        "missing": 10,
+        "right": 69,
+        "scored": 120,
+        "wrong": 41
+      }
+    },
+    "rejected": {
+      "not on the page": 4,
+      "not readable": 8
+    },
+    "right": 359,
+    "scored_values": 600,
+    "seconds_longest": 42.71,
+    "seconds_median": 13.4,
+    "wrong": 214,
+    "wrong_not_on_form": 0,
+    "wrong_share": 0.3735
+  },
+  "values_without_second_reading": {
+    "documents": 240,
+    "errors": {},
+    "missing": 27,
+    "per_field": {
+      "applicant_name": {
+        "missing": 12,
+        "right": 48,
+        "scored": 120,
+        "wrong": 60
+      },
+      "application_date": {
+        "missing": 4,
+        "right": 115,
+        "scored": 120,
+        "wrong": 1
+      },
+      "application_number": {
+        "scored": 0
+      },
+      "incapacity_from": {
+        "scored": 0
+      },
+      "incapacity_to": {
+        "scored": 0
+      },
+      "issue_date": {
+        "missing": 10,
+        "right": 109,
+        "scored": 120,
+        "wrong": 1
+      },
+      "patient_name": {
+        "right": 4,
+        "scored": 120,
+        "wrong": 116
+      },
+      "physician_name": {
+        "missing": 1,
+        "right": 71,
+        "scored": 120,
+        "wrong": 48
+      }
+    },
+    "per_form": {
+      "FWS-3-200-60": {
+        "missing": 11,
+        "right": 66,
+        "scored": 80,
+        "wrong": 3
+      },
+      "I-693": {
+        "right": 40,
+        "scored": 120,
+        "wrong": 80
+      },
+      "I-90": {
+        "missing": 5,
+        "right": 57,
+        "scored": 80,
+        "wrong": 18
+      },
+      "NRC-396": {
+        "missing": 1,
+        "right": 77,
+        "scored": 120,
+        "wrong": 42
+      },
+      "NRC-398": {
+        "right": 40,
+        "scored": 80,
+        "wrong": 40
+      },
+      "SF-88": {
+        "missing": 10,
+        "right": 67,
+        "scored": 120,
+        "wrong": 43
+      }
+    },
+    "rejected": {
+      "not on the page": 4,
+      "not readable": 8
+    },
+    "right": 347,
+    "scored_values": 600,
+    "seconds_longest": 42.71,
+    "seconds_median": 13.4,
+    "wrong": 226,
+    "wrong_not_on_form": 0,
+    "wrong_share": 0.3944
+  }
+}

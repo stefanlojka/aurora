@@ -1,5 +1,5 @@
 """A reviewer changes the type, and the fields the worker read for that type are there
-(docs/architecture/fields-after-a-type-change.md). The API and the worker run as their database
+(docs/architecture.md). The API and the worker run as their database
 roles (conftest.py, helpers.py)."""
 
 from __future__ import annotations

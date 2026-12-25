@@ -1,6 +1,6 @@
 """A Swedish shortcut probe: 200 synthetic Swedish documents that are not letters.
 
-Phase 2 of the letters plan (docs/evaluation/external-letters.md, step 2) trains a model on
+Phase 2 of the letters plan (docs/ai-ml.md) trains a model on
 Swedish authorities' letters. All other training text is English, so the easiest thing for
 that model to learn is *Swedish means correspondence*, and then it would auto-accept a Swedish
 invoice or contract as a letter. No external test source can show this: they are all English.

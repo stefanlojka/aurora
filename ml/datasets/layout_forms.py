@@ -1,5 +1,5 @@
 """More US federal blank forms, filled with synthetic values: training data for a layout-aware
-extractor only (docs/evaluation/layout-extractor.md, step 3, pre-registered 2026-12-18).
+extractor only (docs/ai-ml.md, pre-registered 2026-12-18).
 
 Two learned extractors stopped in development because the 10 training families of
 `ml/datasets/forms.py` are too few to learn which label holds which field on a form not seen

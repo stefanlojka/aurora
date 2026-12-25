@@ -1,5 +1,5 @@
 """How many examples a new layout needs before its type stops going to review. An experiment on
-training data only, no test split (docs/evaluation/unnecessary-reviews.md, step 4).
+training data only, no test split (docs/ai-ml.md).
 
 Each synthetic training layout is left out in turn, as in `left_out_layouts`, and then some of its
 documents are added to the training split as approved documents (`--feedback`), so their

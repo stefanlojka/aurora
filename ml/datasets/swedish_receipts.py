@@ -1,4 +1,4 @@
-"""Made-up Swedish shop receipts to write rules on (docs/architecture/swedish-receipts.md, A).
+"""Made-up Swedish shop receipts to write rules on (docs/ai-ml.md).
 
 Written before the rules for Swedish totals. The shops, goods and amounts are invented. They show
 whether the rules do what they should, not how well AURORA reads real Swedish receipts, and they are not

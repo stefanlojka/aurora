@@ -1,6 +1,6 @@
 """The second Swedish probe: 250 synthetic Swedish documents of all five types.
 
-Phase 3 of the letters plan (docs/evaluation/external-letters.md). Model 1.6.0 failed the first
+Phase 3 of the letters plan (docs/ai-ml.md). Model 1.6.0 failed the first
 probe (`ml/datasets/swedish_probe.py`), so whoever writes Swedish training documents afterwards
 knows its layouts, and passing it shows less than it did. This one was written and pinned on
 2026-12-22, before any Swedish training document, and isn't measured on any model until 1.7.0's

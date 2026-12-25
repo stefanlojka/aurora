@@ -6,12 +6,12 @@ likely missed, and the extractor adds a review hint. The value isn't proposed: i
 could read it reliably, they would have.
 
 The distance and the wording were chosen on training documents only, with the criteria in
-docs/evaluation/README.md, "Warn about likely misses".
+docs/ai-ml.md.
 
 `find_damaged` does the same where the scan damaged the label or the value, so that no rule could
 read them: "Payment. due: 2026-05-03", "Due date: June 14. 2026", "Our refcrence: REF/2026/0712"
-(docs/evaluation/README.md, "rules-1.12.0"); since rules-1.20.0 also "June 10, 2O23",
-"Subjcct: Change of address" and "IBAN: 5E80 9528 1899 ..." (docs/evaluation/misread-words.md).
+(docs/ai-ml.md); since rules-1.20.0 also "June 10, 2O23",
+"Subjcct: Change of address" and "IBAN: 5E80 9528 1899 ..." (docs/ai-ml.md).
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """How often reviewers changed the type and the values AURORA suggested, as counts without values
-(docs/operations/runbook.md)."""
+(docs/operations.md)."""
 
 from __future__ import annotations
 

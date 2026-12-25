@@ -10,7 +10,7 @@ from ml.datasets import swedish_receipts, swedish_receipts_check, swedish_receip
 from ml.extraction.extractor import Extraction, RuleBasedExtractor
 from scripts import evaluate_swedish_receipts as ev
 
-# Recorded before each count (docs/architecture/swedish-receipts.md).
+# Recorded before each count (docs/ai-ml.md).
 SEALED = {swedish_receipts_check: "8d94b7d013f04b0a970eb827c119c73d96c1521ca23bfe092c8bca14694f192c",
           swedish_receipts_check_2: "1bff9caa1d3584bbf4598c7802ff7e9b8cffe657f4856e32268fae5d8bcc1172"}
 FIELDS = {"vendor_name": "Hittepå", "receipt_date": "2026-03-14", "total_amount": "36.00", "currency": "SEK"}

@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Copy the certificate of AURORA's own certificate authority out of Docker, to
 # artifacts/internal-ca.pem (git-ignored). Programs on this computer need it to check that they
-# talk to the real AURORA (docs/operations/runbook.md, "HTTPS"). It is no secret.
+# talk to the real AURORA (docs/operations.md, "HTTPS"). It is no secret.
 # Usage: scripts/ca-certificate.sh   (while AURORA runs; `make up` and `make infra` do it)
 set -eu
 cd "$(dirname "$0")/.."

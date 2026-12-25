@@ -1,5 +1,5 @@
 """The synthetic Swedish training documents, the second probe and the left-out Swedish layout
-gate (phase 3 of docs/evaluation/external-letters.md)."""
+gate (phase 3 of the letters plan (git history))."""
 
 import ast
 import json

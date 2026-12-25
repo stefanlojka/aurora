@@ -4,7 +4,7 @@ A word in a name or a subject that isn't in the dictionary, but would be if one 
 long word two, were read as text recognition typically misreads it, gets a review hint. The
 dictionary is the OCR's own, for English and Swedish (dictionary/words.txt.gz, see dictionary/NOTICE).
 
-What counts was chosen on development data only (docs/evaluation/misread-words.md): fresh
+What counts was chosen on development data only (docs/ai-ml.md): fresh
 synthetic documents with simulated OCR noise, and the training splits of CUAD, FATURA and the
 filled forms. Two words run together count only when both are lower case ("yourapplication"):
 company names are often written as one ("VerticalNet").

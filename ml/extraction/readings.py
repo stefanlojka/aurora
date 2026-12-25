@@ -1,7 +1,7 @@
 """Does a second OCR reading of a page have the same words where a value was read? Measured in
-docs/evaluation/approved-documents-and-names.md (part B, step 1) and unchanged since. Also used to
+docs/ai-ml.md (part B, step 1) and unchanged since. Also used to
 compare the text that came with a scan with the page's picture
-(docs/evaluation/hidden-text-warning.md).
+(docs/ai-ml.md).
 
 * **The place** of a value is the box around its words. Words of the second reading whose middle
   lies in it, give or take a quarter of the words' height above and below, are what the second
@@ -9,7 +9,7 @@ compare the text that came with a scan with the page's picture
 * **A difference:** the letters and digits differ. Upper and lower case, spaces and punctuation
   don't count; accents do. No word at that place is a difference too.
 * **Marks** (`with_marks`): the Swedish-only reading keeps the marks of å, ä and ö that the first one
-  loses. Used for a Swedish receipt's shop (docs/architecture/swedish-receipts.md).
+  loses. Used for a Swedish receipt's shop (docs/ai-ml.md).
 """
 
 from __future__ import annotations

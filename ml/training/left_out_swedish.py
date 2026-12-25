@@ -1,6 +1,6 @@
 """The left-out Swedish layout gate: training data only.
 
-Planned on 2026-12-22 in phase 3 of docs/evaluation/external-letters.md, after model 1.6.0 took
+Planned on 2026-12-22 in phase 3 of the letters plan (git history), after model 1.6.0 took
 every Swedish document for a letter. Each layout of the synthetic Swedish documents
 (`ml/datasets/swedish_synthetic.py`) is left out of train and validation in turn, the classifier
 is trained exactly as a release is (`ml/training/fitting.py`, everything else unchanged), and the

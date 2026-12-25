@@ -1,6 +1,5 @@
 """Does a second OCR reading of the same page show which names were misread? An experiment on the
-training splits of the filled US forms, no test split (docs/evaluation/approved-documents-and-names.md,
-part B, step 1). `scripts/second_reading.py` runs it.
+training splits of the filled US forms, no test split (docs/ai-ml.md). `scripts/second_reading.py` runs it.
 
 Fixed before any page was read a second time:
 

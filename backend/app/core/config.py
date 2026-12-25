@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     inference_db_password: str | None = None
     maintenance_db_role: str = "aurora_maintenance"
     maintenance_db_password: str | None = None
-    # Read-only, for backups (docs/operations/backups.md).
+    # Read-only, for backups (docs/operations.md).
     backup_db_role: str = "aurora_backup"
     backup_db_password: str | None = None
 
@@ -93,7 +93,7 @@ class Settings(BaseSettings):
     login_max_failures_per_address: int = 20
     login_failure_window_minutes: int = 15
     login_lockout_minutes: int = 15
-    # Signing in with a company account (OpenID Connect, docs/security/company-sign-in.md). Off
+    # Signing in with a company account (OpenID Connect, docs/security.md). Off
     # without an issuer. check_sign_in() says what else is needed.
     oidc_issuer: str = ""  # exactly as the provider writes it, for example https://login.example/realms/a
     oidc_client_id: str = ""
@@ -140,11 +140,11 @@ class Settings(BaseSettings):
     # and ö, which English data drops (ADR 0004). The OCR image has both.
     ocr_language: str = "eng+swe"
     # Scanned pages are read a second time with this language data, and a person's name that
-    # reads differently gets a warning (docs/evaluation/approved-documents-and-names.md, part B).
+    # reads differently gets a warning (docs/ai-ml.md).
     # Empty: no second reading.
     ocr_second_language: str = "swe"
     # A scan can bring a text of its own that nobody sees. Such a page is also read from its
-    # picture, and a value that differs there gets a warning (docs/evaluation/hidden-text-warning.md).
+    # picture, and a value that differs there gets a warning (docs/ai-ml.md).
     ocr_check_text_layers: bool = True
     stuck_run_minutes: int = 10
     # How long a stage waits for unreachable object storage before its document fails. These

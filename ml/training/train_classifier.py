@@ -8,7 +8,7 @@ Produces a model package directory:
     evaluation.json         full evaluation results
     evaluation_report.md    human-readable report
 
-Evaluation protocol (docs/03-ai-ml.md):
+Evaluation protocol (docs/ai-ml.md):
 * train on `train`, calibrate and select thresholds on `validation`,
 * report everything on `test`, which also contains held-out templates.
 """
@@ -382,11 +382,11 @@ def main(argv: list[str] | None = None) -> int:
                              "`make fetch-data external-ocr`")
     parser.add_argument("--letters-per-sender", type=int, default=None,
                         help="train on at most this many letters of each sender (phase 3 of "
-                             "docs/evaluation/external-letters.md)")
+                             "docs/ai-ml.md)")
     parser.add_argument("--data-dir", type=Path, default=Path("data/external"))
     parser.add_argument("--receipts", action="store_true",
                         help="put the receipt check in front of the classifier, which stays "
-                             "the same (docs/architecture/receipts.md); synthetic data only")
+                             "the same (docs/ai-ml.md); synthetic data only")
     parser.add_argument("--left-out-layouts", action="store_true",
                         help="also run the left-out-layout gate for a synthetic-only model "
                              "(always run for a model trained on third-party data)")

@@ -66,7 +66,7 @@ def _per_class(scores: np.ndarray) -> np.ndarray:
 def fit_temperature(scores: np.ndarray, y: np.ndarray) -> float:
     """The temperature T minimizing the log loss of softmax(scores / T) on the class indices
     `y`. Shared by the TF-IDF model's `--calibration temperature` and the transformer
-    comparison (docs/evaluation/README.md)."""
+    comparison (docs/ai-ml.md)."""
     from scipy.optimize import minimize_scalar
 
     scores = _per_class(scores)

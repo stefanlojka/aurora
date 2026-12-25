@@ -6,7 +6,7 @@ Compares every numeric metric in the freshly trained package's evaluation.json w
 the documented one. Timing values are skipped (machine dependent); other values must
 agree within a small tolerance (floating-point differences across BLAS builds).
 Exit code 1 lists the differences: re-export with scripts/export_evaluation.py and
-explain the change in docs/evaluation/README.md.
+explain the change in docs/ai-ml.md.
 """
 
 from __future__ import annotations
