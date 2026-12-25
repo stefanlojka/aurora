@@ -173,6 +173,9 @@ external-registration-eval: ## Compare that reading with VRDU's labelled values 
 language-model-try: ## Ask the local language model about one copy of each training form (SETTING=named-described; ADR 0017), about 5 minutes; needs external-forms and the pinned files in data/models
 	$(PY) scripts/evaluate_language_model.py try --setting $(or $(SETTING),named-described)
 
+llm-check: ## Ask the language model connected in .env about made-up documents and count right and wrong values (COPIES=2 of each layout)
+	$(PY) scripts/check_language_model.py --copies $(or $(COPIES),2)
+
 hidden-layers: ## Compare the hidden text of scans with our own reading, on training documents (docs/evaluation/scans-with-text-layer.json); run fetch-data and fetch-letters first, takes about 10 minutes
 	$(COMPOSE) build worker-ocr
 	$(OCR_RUN) \
@@ -239,4 +242,4 @@ fetch-model: ## Download a pinned pretrained package into artifacts/models (none
 evaluation-check-external: train-external ## Verify the published 1.2.1 evidence is reproduced (needs the third-party data; not run in CI)
 	$(PY) scripts/check_evaluation.py artifacts/models/document-classifier/1.2.1 docs/evaluation/document-classifier-1.2.1.json
 
-.PHONY: language-model-try trial-forms help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms train-letters evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms layout-forms external-eval external-letters-ocr external-letters-eval external-vrdu-eval external-docile-ocr external-docile-eval external-receipts-ocr external-registration-ocr external-registration-eval hidden-layers external-vrdu-reserve-ocr external-vrdu-reserve-eval
+.PHONY: llm-check language-model-try trial-forms help env up down reset ps logs demo backup backup-key watch-host install lock infra lint test failure-test e2e web-test web-build demo-record demo-site samples train train-external train-forms train-letters evaluation-check review-load evaluation-check-external model-release fetch-model ocr-eval fetch-data external-ocr word-list external-vrdu-ocr external-forms layout-forms external-eval external-letters-ocr external-letters-eval external-vrdu-eval external-docile-ocr external-docile-eval external-receipts-ocr external-registration-ocr external-registration-eval hidden-layers external-vrdu-reserve-ocr external-vrdu-reserve-eval
