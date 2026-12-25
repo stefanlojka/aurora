@@ -4,7 +4,7 @@
     python -m workers.runner inference
     python -m workers.runner maintenance
 
-It replaces Celery's prefork pool and beat (docs/architecture/postgres-job-queue.md) and keeps what the
+It replaces Celery's prefork pool and beat (docs/architecture.md) and keeps what the
 workers relied on there (ADR 0002):
 
 - **One stage per child process at a time.** A crash or heap corruption in a native library

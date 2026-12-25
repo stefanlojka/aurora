@@ -3,7 +3,7 @@
     python scripts/evaluate_receipt_check.py artifacts/models/document-classifier/1.8.0
 
 None of them is one. The limit, 1% of each source, was fixed before the first run
-(docs/architecture/receipts.md). Every run is a use of these test splits and is recorded there:
+(docs/ai-ml.md). Every run is a use of these test splits and is recorded there:
 nothing may be tuned on the result (ADR 0011). Writes counts only.
 """
 
@@ -25,7 +25,7 @@ from ml.datasets.sources import SOURCES  # noqa: E402
 
 LIMIT = 0.01
 VRDU = "vrdu"
-# Not the letters: their test split was declared used up (docs/evaluation/external-letters.md).
+# Not the letters: their test split was declared used up (docs/ai-ml.md).
 MEASURED = (*(s for s in TEST_SOURCES if s != LETTERS), VRDU)
 
 

@@ -1,6 +1,6 @@
 """The left-out-family gate: training data only, no test split.
 
-Pre-registered for 1.5.0 on 2026-12-10 (docs/evaluation/README.md). The left-out-layout gate
+Pre-registered for 1.5.0 on 2026-12-10 (docs/ai-ml.md). The left-out-layout gate
 (`ml/training/left_out_layouts.py`), applied to the filled US federal forms: each training
 family of each form set in the training data is left out in turn, the classifier is trained
 exactly as a release is (`ml/training/fitting.py`, everything else unchanged), and the

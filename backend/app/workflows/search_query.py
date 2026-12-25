@@ -1,4 +1,4 @@
-"""What somebody typed, as queries for PostgreSQL (docs/architecture/search.md).
+"""What somebody typed, as queries for PostgreSQL (docs/architecture.md).
 
 PostgreSQL parses the text. This module only changes single words in the result, so quotation
 marks, `or` and `-word` work as `websearch_to_tsquery` defines them, and no input can break the

@@ -1,4 +1,4 @@
-"""Signing in with a company account (docs/security/company-sign-in.md), against a small provider
+"""Signing in with a company account (docs/security.md), against a small provider
 in this process."""
 
 from __future__ import annotations

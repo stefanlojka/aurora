@@ -1,4 +1,4 @@
-"""The vendor experiment's mechanics, on invented invoices (docs/evaluation/README.md)."""
+"""The vendor experiment's mechanics, on invented invoices (docs/ai-ml.md)."""
 
 from ml.training.train_vendor import Invoice, folds, limits
 from ml.training.vendor_candidates import candidates

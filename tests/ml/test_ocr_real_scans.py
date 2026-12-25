@@ -1,4 +1,4 @@
-"""The OCR measurement on real scans (docs/evaluation/ocr-real-scans.md), with made-up forms."""
+"""The OCR measurement on real scans (docs/ai-ml.md), with made-up forms."""
 
 import gzip
 import hashlib

@@ -4,7 +4,7 @@ import type { SignInOptions } from "../api/types";
 
 // Signing in with a company account leaves AURORA for the company's sign-in page, which sends the
 // browser back to /signed-in. The tab remembers the page that was asked for meanwhile.
-// (docs/security/company-sign-in.md)
+// (docs/security.md)
 
 export const SIGN_IN_OPTIONS = "sign-in-options";
 const RETURN_TO = "aurora.return-to";

@@ -1,0 +1,1396 @@
+{
+  "chosen": null,
+  "model": {
+    "file": "nuextract3/NuExtract3-Q4_K_M.gguf",
+    "name": "NuExtract3",
+    "revision": "28a1aae6288c5d50bdf999ca2e572240966d669b",
+    "sha256": "7ee3c0ee9e5699a4391624ae758487f583f73b3242aa4e73dc2bb33e508d703e",
+    "source": "huggingface.co/numind/NuExtract3-GGUF"
+  },
+  "runner": {
+    "archive": "llama.cpp/b13708.tar.gz",
+    "name": "llama.cpp",
+    "sha256": "9ae6c3eceefd71c26280680c7bfe62ec4d7c881e08d54491541f85057709edf6",
+    "version": "b13708"
+  },
+  "second_attempt": {
+    "copies": [
+      6,
+      10
+    ],
+    "documents": 95,
+    "errors": {},
+    "missing": 13,
+    "passes_gate": true,
+    "per_field": {
+      "applicant_name": {
+        "right": 44,
+        "scored": 45,
+        "wrong": 1
+      },
+      "application_date": {
+        "missing": 5,
+        "right": 30,
+        "scored": 35
+      },
+      "application_number": {
+        "scored": 0
+      },
+      "incapacity_from": {
+        "right": 10,
+        "scored": 10,
+        "wrong_not_on_form": 4
+      },
+      "incapacity_to": {
+        "missing": 1,
+        "right": 9,
+        "scored": 10,
+        "wrong_not_on_form": 5
+      },
+      "issue_date": {
+        "missing": 3,
+        "right": 47,
+        "scored": 50
+      },
+      "patient_name": {
+        "missing": 3,
+        "right": 45,
+        "scored": 50,
+        "wrong": 2
+      },
+      "physician_name": {
+        "missing": 1,
+        "right": 45,
+        "scored": 50,
+        "wrong": 4
+      }
+    },
+    "per_form": {
+      "CMS-40B": {
+        "missing": 3,
+        "right": 7,
+        "scored": 10
+      },
+      "CMS-484": {
+        "missing": 1,
+        "right": 11,
+        "scored": 15,
+        "wrong": 3
+      },
+      "CMS-847": {
+        "missing": 1,
+        "right": 12,
+        "scored": 15,
+        "wrong": 2
+      },
+      "DBQ-BACK": {
+        "right": 15,
+        "scored": 15
+      },
+      "DBQ-DIABETES": {
+        "right": 15,
+        "scored": 15
+      },
+      "DBQ-HAND": {
+        "right": 15,
+        "scored": 15
+      },
+      "ED-TPD": {
+        "right": 10,
+        "scored": 10
+      },
+      "OF-178": {
+        "right": 15,
+        "scored": 15
+      },
+      "SBA-1919": {
+        "right": 10,
+        "scored": 10
+      },
+      "SBA-5C": {
+        "right": 10,
+        "scored": 10
+      },
+      "SF-2801": {
+        "right": 10,
+        "scored": 10
+      },
+      "SF-3107": {
+        "right": 10,
+        "scored": 10
+      },
+      "SS-4": {
+        "right": 5,
+        "scored": 5
+      },
+      "SS-5": {
+        "missing": 2,
+        "right": 8,
+        "scored": 10
+      },
+      "VA-21-2680": {
+        "missing": 3,
+        "right": 12,
+        "scored": 15
+      },
+      "W-7": {
+        "right": 4,
+        "scored": 5,
+        "wrong": 1
+      },
+      "WH-380-E": {
+        "missing": 1,
+        "right": 24,
+        "scored": 25
+      },
+      "WH-380-F": {
+        "right": 24,
+        "scored": 25,
+        "wrong": 1
+      },
+      "WH-385": {
+        "missing": 2,
+        "right": 13,
+        "scored": 15,
+        "wrong_not_on_form": 9
+      }
+    },
+    "read_again": {
+      "failed": 0,
+      "pages": 130,
+      "same_first_reading": 73
+    },
+    "rejected": {
+      "not on the page": 7,
+      "not readable": 4
+    },
+    "right": 230,
+    "scored_values": 250,
+    "seconds_longest": 59.71,
+    "seconds_median": 11.3,
+    "setting": "named-described",
+    "without_second_reading": {
+      "documents": 95,
+      "errors": {},
+      "missing": 13,
+      "per_field": {
+        "applicant_name": {
+          "right": 38,
+          "scored": 45,
+          "wrong": 7
+        },
+        "application_date": {
+          "missing": 5,
+          "right": 30,
+          "scored": 35
+        },
+        "application_number": {
+          "scored": 0
+        },
+        "incapacity_from": {
+          "right": 10,
+          "scored": 10,
+          "wrong_not_on_form": 4
+        },
+        "incapacity_to": {
+          "missing": 1,
+          "right": 9,
+          "scored": 10,
+          "wrong_not_on_form": 5
+        },
+        "issue_date": {
+          "missing": 3,
+          "right": 47,
+          "scored": 50
+        },
+        "patient_name": {
+          "missing": 3,
+          "right": 44,
+          "scored": 50,
+          "wrong": 3
+        },
+        "physician_name": {
+          "missing": 1,
+          "right": 44,
+          "scored": 50,
+          "wrong": 5
+        }
+      },
+      "per_form": {
+        "CMS-40B": {
+          "missing": 3,
+          "right": 6,
+          "scored": 10,
+          "wrong": 1
+        },
+        "CMS-484": {
+          "missing": 1,
+          "right": 10,
+          "scored": 15,
+          "wrong": 4
+        },
+        "CMS-847": {
+          "missing": 1,
+          "right": 12,
+          "scored": 15,
+          "wrong": 2
+        },
+        "DBQ-BACK": {
+          "right": 14,
+          "scored": 15,
+          "wrong": 1
+        },
+        "DBQ-DIABETES": {
+          "right": 15,
+          "scored": 15
+        },
+        "DBQ-HAND": {
+          "right": 15,
+          "scored": 15
+        },
+        "ED-TPD": {
+          "right": 8,
+          "scored": 10,
+          "wrong": 2
+        },
+        "OF-178": {
+          "right": 15,
+          "scored": 15
+        },
+        "SBA-1919": {
+          "right": 10,
+          "scored": 10
+        },
+        "SBA-5C": {
+          "right": 10,
+          "scored": 10
+        },
+        "SF-2801": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        },
+        "SF-3107": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        },
+        "SS-4": {
+          "right": 4,
+          "scored": 5,
+          "wrong": 1
+        },
+        "SS-5": {
+          "missing": 2,
+          "right": 8,
+          "scored": 10
+        },
+        "VA-21-2680": {
+          "missing": 3,
+          "right": 12,
+          "scored": 15
+        },
+        "W-7": {
+          "right": 4,
+          "scored": 5,
+          "wrong": 1
+        },
+        "WH-380-E": {
+          "missing": 1,
+          "right": 24,
+          "scored": 25
+        },
+        "WH-380-F": {
+          "right": 24,
+          "scored": 25,
+          "wrong": 1
+        },
+        "WH-385": {
+          "missing": 2,
+          "right": 13,
+          "scored": 15,
+          "wrong_not_on_form": 9
+        }
+      },
+      "rejected": {
+        "not on the page": 7,
+        "not readable": 4
+      },
+      "right": 222,
+      "scored_values": 250,
+      "seconds_longest": 59.71,
+      "seconds_median": 11.3,
+      "wrong": 24,
+      "wrong_not_on_form": 9,
+      "wrong_share": 0.0976
+    },
+    "wrong": 16,
+    "wrong_not_on_form": 9,
+    "wrong_share": 0.065
+  },
+  "settings": {
+    "named-described": {
+      "documents": 95,
+      "errors": {},
+      "missing": 6,
+      "per_field": {
+        "applicant_name": {
+          "right": 40,
+          "scored": 45,
+          "wrong": 5
+        },
+        "application_date": {
+          "right": 35,
+          "scored": 35,
+          "wrong_not_on_form": 1
+        },
+        "application_number": {
+          "scored": 0
+        },
+        "incapacity_from": {
+          "right": 10,
+          "scored": 10,
+          "wrong_not_on_form": 4
+        },
+        "incapacity_to": {
+          "missing": 1,
+          "right": 9,
+          "scored": 10,
+          "wrong_not_on_form": 5
+        },
+        "issue_date": {
+          "missing": 1,
+          "right": 49,
+          "scored": 50
+        },
+        "patient_name": {
+          "missing": 2,
+          "right": 43,
+          "scored": 50,
+          "wrong": 5
+        },
+        "physician_name": {
+          "missing": 2,
+          "right": 41,
+          "scored": 50,
+          "wrong": 7
+        }
+      },
+      "per_form": {
+        "CMS-40B": {
+          "right": 10,
+          "scored": 10
+        },
+        "CMS-484": {
+          "missing": 1,
+          "right": 12,
+          "scored": 15,
+          "wrong": 2
+        },
+        "CMS-847": {
+          "right": 14,
+          "scored": 15,
+          "wrong": 1
+        },
+        "DBQ-BACK": {
+          "right": 13,
+          "scored": 15,
+          "wrong": 2
+        },
+        "DBQ-DIABETES": {
+          "right": 14,
+          "scored": 15,
+          "wrong": 1
+        },
+        "DBQ-HAND": {
+          "right": 13,
+          "scored": 15,
+          "wrong": 2
+        },
+        "ED-TPD": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        },
+        "OF-178": {
+          "right": 14,
+          "scored": 15,
+          "wrong": 1
+        },
+        "SBA-1919": {
+          "right": 10,
+          "scored": 10
+        },
+        "SBA-5C": {
+          "right": 10,
+          "scored": 10
+        },
+        "SF-2801": {
+          "right": 8,
+          "scored": 10,
+          "wrong": 2
+        },
+        "SF-3107": {
+          "right": 10,
+          "scored": 10
+        },
+        "SS-4": {
+          "right": 5,
+          "scored": 5,
+          "wrong_not_on_form": 1
+        },
+        "SS-5": {
+          "right": 10,
+          "scored": 10
+        },
+        "VA-21-2680": {
+          "missing": 2,
+          "right": 12,
+          "scored": 15,
+          "wrong": 1
+        },
+        "W-7": {
+          "right": 3,
+          "scored": 5,
+          "wrong": 2
+        },
+        "WH-380-E": {
+          "missing": 1,
+          "right": 24,
+          "scored": 25
+        },
+        "WH-380-F": {
+          "missing": 1,
+          "right": 24,
+          "scored": 25
+        },
+        "WH-385": {
+          "missing": 1,
+          "right": 12,
+          "scored": 15,
+          "wrong": 2,
+          "wrong_not_on_form": 9
+        }
+      },
+      "rejected": {
+        "not on the page": 4,
+        "not readable": 2
+      },
+      "right": 227,
+      "scored_values": 250,
+      "seconds_longest": 47.56,
+      "seconds_median": 10.6,
+      "setting": {
+        "date_kind": "date",
+        "described": true,
+        "named": true,
+        "thinking": false
+      },
+      "wrong": 27,
+      "wrong_not_on_form": 10,
+      "wrong_share": 0.1063
+    }
+  },
+  "tried": {
+    "described": {
+      "documents": 19,
+      "errors": {},
+      "missing": 3,
+      "per_field": {
+        "applicant_name": {
+          "right": 7,
+          "scored": 9,
+          "wrong": 2
+        },
+        "application_date": {
+          "right": 7,
+          "scored": 7,
+          "wrong_not_on_form": 1
+        },
+        "application_number": {
+          "scored": 0
+        },
+        "incapacity_from": {
+          "right": 2,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "incapacity_to": {
+          "missing": 1,
+          "right": 1,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "issue_date": {
+          "missing": 2,
+          "scored": 10,
+          "wrong": 8
+        },
+        "patient_name": {
+          "right": 8,
+          "scored": 10,
+          "wrong": 2
+        },
+        "physician_name": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        }
+      },
+      "per_form": {
+        "CMS-40B": {
+          "right": 2,
+          "scored": 2
+        },
+        "CMS-484": {
+          "missing": 1,
+          "right": 2,
+          "scored": 3
+        },
+        "CMS-847": {
+          "missing": 1,
+          "right": 1,
+          "scored": 3,
+          "wrong": 1
+        },
+        "DBQ-BACK": {
+          "right": 1,
+          "scored": 3,
+          "wrong": 2
+        },
+        "DBQ-DIABETES": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "DBQ-HAND": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "ED-TPD": {
+          "right": 2,
+          "scored": 2
+        },
+        "OF-178": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "SBA-1919": {
+          "right": 2,
+          "scored": 2
+        },
+        "SBA-5C": {
+          "right": 2,
+          "scored": 2
+        },
+        "SF-2801": {
+          "right": 2,
+          "scored": 2
+        },
+        "SF-3107": {
+          "right": 2,
+          "scored": 2
+        },
+        "SS-4": {
+          "scored": 1,
+          "wrong": 1,
+          "wrong_not_on_form": 1
+        },
+        "SS-5": {
+          "right": 2,
+          "scored": 2
+        },
+        "VA-21-2680": {
+          "right": 1,
+          "scored": 3,
+          "wrong": 2
+        },
+        "W-7": {
+          "scored": 1,
+          "wrong": 1
+        },
+        "WH-380-E": {
+          "right": 4,
+          "scored": 5,
+          "wrong": 1
+        },
+        "WH-380-F": {
+          "missing": 1,
+          "right": 3,
+          "scored": 5,
+          "wrong": 1
+        },
+        "WH-385": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1,
+          "wrong_not_on_form": 2
+        }
+      },
+      "rejected": {
+        "not on the page": 3
+      },
+      "right": 34,
+      "scored_values": 50,
+      "seconds_longest": 127.36,
+      "seconds_median": 32.1,
+      "setting": {
+        "date_kind": "date",
+        "described": true,
+        "thinking": false
+      },
+      "wrong": 16,
+      "wrong_not_on_form": 3,
+      "wrong_share": 0.32
+    },
+    "named": {
+      "documents": 19,
+      "errors": {},
+      "missing": 2,
+      "per_field": {
+        "applicant_name": {
+          "right": 7,
+          "scored": 9,
+          "wrong": 2
+        },
+        "application_date": {
+          "right": 7,
+          "scored": 7,
+          "wrong_not_on_form": 1
+        },
+        "application_number": {
+          "scored": 0
+        },
+        "incapacity_from": {
+          "right": 2,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "incapacity_to": {
+          "missing": 1,
+          "right": 1,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "issue_date": {
+          "right": 10,
+          "scored": 10
+        },
+        "patient_name": {
+          "missing": 1,
+          "right": 8,
+          "scored": 10,
+          "wrong": 1
+        },
+        "physician_name": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        }
+      },
+      "per_form": {
+        "CMS-40B": {
+          "right": 2,
+          "scored": 2
+        },
+        "CMS-484": {
+          "right": 3,
+          "scored": 3
+        },
+        "CMS-847": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "DBQ-BACK": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "DBQ-DIABETES": {
+          "right": 3,
+          "scored": 3
+        },
+        "DBQ-HAND": {
+          "right": 3,
+          "scored": 3
+        },
+        "ED-TPD": {
+          "right": 2,
+          "scored": 2
+        },
+        "OF-178": {
+          "right": 3,
+          "scored": 3
+        },
+        "SBA-1919": {
+          "right": 2,
+          "scored": 2
+        },
+        "SBA-5C": {
+          "right": 2,
+          "scored": 2
+        },
+        "SF-2801": {
+          "right": 2,
+          "scored": 2
+        },
+        "SF-3107": {
+          "right": 2,
+          "scored": 2
+        },
+        "SS-4": {
+          "scored": 1,
+          "wrong": 1,
+          "wrong_not_on_form": 1
+        },
+        "SS-5": {
+          "right": 2,
+          "scored": 2
+        },
+        "VA-21-2680": {
+          "missing": 1,
+          "right": 2,
+          "scored": 3
+        },
+        "W-7": {
+          "scored": 1,
+          "wrong": 1
+        },
+        "WH-380-E": {
+          "right": 5,
+          "scored": 5
+        },
+        "WH-380-F": {
+          "missing": 1,
+          "right": 4,
+          "scored": 5
+        },
+        "WH-385": {
+          "right": 3,
+          "scored": 3,
+          "wrong_not_on_form": 2
+        }
+      },
+      "rejected": {
+        "not on the page": 1,
+        "not readable": 4
+      },
+      "right": 44,
+      "scored_values": 50,
+      "seconds_longest": 42.08,
+      "seconds_median": 12.3,
+      "setting": {
+        "date_kind": "date",
+        "described": false,
+        "named": true,
+        "thinking": false
+      },
+      "wrong": 7,
+      "wrong_not_on_form": 3,
+      "wrong_share": 0.1373
+    },
+    "named-as-printed": {
+      "documents": 19,
+      "errors": {},
+      "missing": 1,
+      "per_field": {
+        "applicant_name": {
+          "right": 7,
+          "scored": 9,
+          "wrong": 2
+        },
+        "application_date": {
+          "right": 7,
+          "scored": 7
+        },
+        "application_number": {
+          "scored": 0,
+          "wrong_not_on_form": 3
+        },
+        "incapacity_from": {
+          "right": 2,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "incapacity_to": {
+          "missing": 1,
+          "right": 1,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "issue_date": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        },
+        "patient_name": {
+          "right": 8,
+          "scored": 10,
+          "wrong": 2
+        },
+        "physician_name": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        }
+      },
+      "per_form": {
+        "CMS-40B": {
+          "right": 2,
+          "scored": 2
+        },
+        "CMS-484": {
+          "right": 3,
+          "scored": 3
+        },
+        "CMS-847": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "DBQ-BACK": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "DBQ-DIABETES": {
+          "right": 3,
+          "scored": 3
+        },
+        "DBQ-HAND": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "ED-TPD": {
+          "right": 2,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "OF-178": {
+          "right": 3,
+          "scored": 3
+        },
+        "SBA-1919": {
+          "right": 2,
+          "scored": 2
+        },
+        "SBA-5C": {
+          "right": 2,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "SF-2801": {
+          "right": 2,
+          "scored": 2
+        },
+        "SF-3107": {
+          "right": 2,
+          "scored": 2
+        },
+        "SS-4": {
+          "scored": 1,
+          "wrong": 1
+        },
+        "SS-5": {
+          "right": 2,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "VA-21-2680": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "W-7": {
+          "scored": 1,
+          "wrong": 1
+        },
+        "WH-380-E": {
+          "right": 5,
+          "scored": 5
+        },
+        "WH-380-F": {
+          "missing": 1,
+          "right": 4,
+          "scored": 5
+        },
+        "WH-385": {
+          "right": 3,
+          "scored": 3,
+          "wrong_not_on_form": 2
+        }
+      },
+      "rejected": {
+        "not on the page": 1,
+        "not readable": 1
+      },
+      "right": 43,
+      "scored_values": 50,
+      "seconds_longest": 47.8,
+      "seconds_median": 12.7,
+      "setting": {
+        "date_kind": "verbatim-string",
+        "described": false,
+        "named": true,
+        "thinking": false
+      },
+      "wrong": 11,
+      "wrong_not_on_form": 5,
+      "wrong_share": 0.2037
+    },
+    "named-described": {
+      "documents": 19,
+      "errors": {},
+      "missing": 2,
+      "per_field": {
+        "applicant_name": {
+          "right": 8,
+          "scored": 9,
+          "wrong": 1
+        },
+        "application_date": {
+          "right": 7,
+          "scored": 7
+        },
+        "application_number": {
+          "scored": 0
+        },
+        "incapacity_from": {
+          "right": 2,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "incapacity_to": {
+          "missing": 1,
+          "right": 1,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "issue_date": {
+          "right": 10,
+          "scored": 10
+        },
+        "patient_name": {
+          "missing": 1,
+          "right": 8,
+          "scored": 10,
+          "wrong": 1
+        },
+        "physician_name": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        }
+      },
+      "per_form": {
+        "CMS-40B": {
+          "right": 2,
+          "scored": 2
+        },
+        "CMS-484": {
+          "right": 3,
+          "scored": 3
+        },
+        "CMS-847": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "DBQ-BACK": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "DBQ-DIABETES": {
+          "right": 3,
+          "scored": 3
+        },
+        "DBQ-HAND": {
+          "right": 3,
+          "scored": 3
+        },
+        "ED-TPD": {
+          "right": 2,
+          "scored": 2
+        },
+        "OF-178": {
+          "right": 3,
+          "scored": 3
+        },
+        "SBA-1919": {
+          "right": 2,
+          "scored": 2
+        },
+        "SBA-5C": {
+          "right": 2,
+          "scored": 2
+        },
+        "SF-2801": {
+          "right": 2,
+          "scored": 2
+        },
+        "SF-3107": {
+          "right": 2,
+          "scored": 2
+        },
+        "SS-4": {
+          "right": 1,
+          "scored": 1
+        },
+        "SS-5": {
+          "right": 2,
+          "scored": 2
+        },
+        "VA-21-2680": {
+          "missing": 1,
+          "right": 2,
+          "scored": 3
+        },
+        "W-7": {
+          "scored": 1,
+          "wrong": 1
+        },
+        "WH-380-E": {
+          "right": 5,
+          "scored": 5
+        },
+        "WH-380-F": {
+          "missing": 1,
+          "right": 4,
+          "scored": 5
+        },
+        "WH-385": {
+          "right": 3,
+          "scored": 3,
+          "wrong_not_on_form": 2
+        }
+      },
+      "rejected": {
+        "not on the page": 1,
+        "not readable": 1
+      },
+      "right": 45,
+      "scored_values": 50,
+      "seconds_longest": 47.56,
+      "seconds_median": 12.5,
+      "setting": {
+        "date_kind": "date",
+        "described": true,
+        "named": true,
+        "thinking": false
+      },
+      "wrong": 5,
+      "wrong_not_on_form": 2,
+      "wrong_share": 0.1
+    },
+    "named-thinking": {
+      "documents": 19,
+      "errors": {},
+      "missing": 2,
+      "per_field": {
+        "applicant_name": {
+          "right": 7,
+          "scored": 9,
+          "wrong": 2
+        },
+        "application_date": {
+          "right": 7,
+          "scored": 7
+        },
+        "application_number": {
+          "scored": 0,
+          "wrong_not_on_form": 3
+        },
+        "incapacity_from": {
+          "right": 1,
+          "scored": 2,
+          "wrong": 1,
+          "wrong_not_on_form": 1
+        },
+        "incapacity_to": {
+          "missing": 1,
+          "right": 1,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "issue_date": {
+          "right": 10,
+          "scored": 10
+        },
+        "patient_name": {
+          "missing": 1,
+          "right": 7,
+          "scored": 10,
+          "wrong": 2
+        },
+        "physician_name": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        }
+      },
+      "per_form": {
+        "CMS-40B": {
+          "right": 2,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "CMS-484": {
+          "right": 3,
+          "scored": 3
+        },
+        "CMS-847": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "DBQ-BACK": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "DBQ-DIABETES": {
+          "right": 3,
+          "scored": 3
+        },
+        "DBQ-HAND": {
+          "right": 3,
+          "scored": 3
+        },
+        "ED-TPD": {
+          "right": 2,
+          "scored": 2
+        },
+        "OF-178": {
+          "right": 3,
+          "scored": 3
+        },
+        "SBA-1919": {
+          "right": 2,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "SBA-5C": {
+          "right": 2,
+          "scored": 2
+        },
+        "SF-2801": {
+          "right": 2,
+          "scored": 2
+        },
+        "SF-3107": {
+          "right": 2,
+          "scored": 2
+        },
+        "SS-4": {
+          "scored": 1,
+          "wrong": 1,
+          "wrong_not_on_form": 1
+        },
+        "SS-5": {
+          "right": 2,
+          "scored": 2
+        },
+        "VA-21-2680": {
+          "missing": 1,
+          "right": 2,
+          "scored": 3
+        },
+        "W-7": {
+          "scored": 1,
+          "wrong": 1
+        },
+        "WH-380-E": {
+          "right": 3,
+          "scored": 5,
+          "wrong": 2
+        },
+        "WH-380-F": {
+          "missing": 1,
+          "right": 4,
+          "scored": 5
+        },
+        "WH-385": {
+          "right": 3,
+          "scored": 3,
+          "wrong_not_on_form": 2
+        }
+      },
+      "rejected": {
+        "not on the page": 1,
+        "not readable": 3
+      },
+      "right": 42,
+      "scored_values": 50,
+      "seconds_longest": 47.93,
+      "seconds_median": 19.6,
+      "setting": {
+        "date_kind": "date",
+        "described": false,
+        "named": true,
+        "thinking": true
+      },
+      "wrong": 11,
+      "wrong_not_on_form": 5,
+      "wrong_share": 0.2075
+    },
+    "plain": {
+      "documents": 19,
+      "errors": {},
+      "missing": 3,
+      "per_field": {
+        "applicant_name": {
+          "right": 7,
+          "scored": 9,
+          "wrong": 2
+        },
+        "application_date": {
+          "right": 7,
+          "scored": 7,
+          "wrong_not_on_form": 1
+        },
+        "application_number": {
+          "scored": 0
+        },
+        "incapacity_from": {
+          "right": 2,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "incapacity_to": {
+          "missing": 1,
+          "right": 1,
+          "scored": 2,
+          "wrong_not_on_form": 1
+        },
+        "issue_date": {
+          "missing": 2,
+          "scored": 10,
+          "wrong": 8
+        },
+        "patient_name": {
+          "right": 8,
+          "scored": 10,
+          "wrong": 2
+        },
+        "physician_name": {
+          "right": 9,
+          "scored": 10,
+          "wrong": 1
+        }
+      },
+      "per_form": {
+        "CMS-40B": {
+          "right": 2,
+          "scored": 2
+        },
+        "CMS-484": {
+          "missing": 1,
+          "right": 2,
+          "scored": 3
+        },
+        "CMS-847": {
+          "missing": 1,
+          "right": 1,
+          "scored": 3,
+          "wrong": 1
+        },
+        "DBQ-BACK": {
+          "right": 1,
+          "scored": 3,
+          "wrong": 2
+        },
+        "DBQ-DIABETES": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "DBQ-HAND": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "ED-TPD": {
+          "right": 2,
+          "scored": 2
+        },
+        "OF-178": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1
+        },
+        "SBA-1919": {
+          "right": 2,
+          "scored": 2
+        },
+        "SBA-5C": {
+          "right": 2,
+          "scored": 2
+        },
+        "SF-2801": {
+          "right": 2,
+          "scored": 2
+        },
+        "SF-3107": {
+          "right": 2,
+          "scored": 2
+        },
+        "SS-4": {
+          "scored": 1,
+          "wrong": 1,
+          "wrong_not_on_form": 1
+        },
+        "SS-5": {
+          "right": 2,
+          "scored": 2
+        },
+        "VA-21-2680": {
+          "right": 1,
+          "scored": 3,
+          "wrong": 2
+        },
+        "W-7": {
+          "scored": 1,
+          "wrong": 1
+        },
+        "WH-380-E": {
+          "right": 4,
+          "scored": 5,
+          "wrong": 1
+        },
+        "WH-380-F": {
+          "missing": 1,
+          "right": 3,
+          "scored": 5,
+          "wrong": 1
+        },
+        "WH-385": {
+          "right": 2,
+          "scored": 3,
+          "wrong": 1,
+          "wrong_not_on_form": 2
+        }
+      },
+      "rejected": {
+        "not on the page": 3,
+        "not readable": 1
+      },
+      "right": 34,
+      "scored_values": 50,
+      "seconds_longest": 129.8,
+      "seconds_median": 35.7,
+      "setting": {
+        "date_kind": "date",
+        "described": false,
+        "thinking": false
+      },
+      "wrong": 16,
+      "wrong_not_on_form": 3,
+      "wrong_share": 0.32
+    }
+  }
+}

@@ -1,6 +1,6 @@
 """The maintenance worker's timetable, kept in the database (table `scheduled_jobs`).
 
-It replaces Celery beat (docs/architecture/postgres-job-queue.md, step 3). Each job has a row with
+It replaces Celery beat (docs/architecture.md). Each job has a row with
 the time of its next run. A worker process takes a due job with SELECT … FOR UPDATE SKIP LOCKED,
 moves its next run on and commits, and only then runs it. So two processes, or two containers,
 never run the same occurrence, and a restart doesn't repeat one. A run that ends early (a crash,

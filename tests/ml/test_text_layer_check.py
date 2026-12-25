@@ -1,5 +1,5 @@
 """A scan with a text of its own is also read from its picture, to check that text
-(docs/evaluation/hidden-text-warning.md)."""
+(docs/ai-ml.md)."""
 
 import io
 import time

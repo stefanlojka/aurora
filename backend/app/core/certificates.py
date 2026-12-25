@@ -1,4 +1,4 @@
-"""When the certificates of AURORA's servers end (docs/security/internal-tls.md).
+"""When the certificates of AURORA's servers end (docs/security.md).
 
 Asks each server for the certificate it shows now, not for the file with a newer one: a server uses
 a renewed certificate only after a restart. Nothing is checked or sent here, so it also works for a

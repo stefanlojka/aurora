@@ -149,7 +149,7 @@ external-letters-ocr: ## Read the authorities' letters with the production OCR (
 	$(OCR_RUN) \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py letters --split $(or $(SPLIT),test)
 
-external-docile-ocr: ## Read DocILE's 500 test invoices as an upload is read (worker-ocr image, WORKERS=4); DocILE's zip file comes on request (docs/evaluation/external-docile.md)
+external-docile-ocr: ## Read DocILE's 500 test invoices as an upload is read (worker-ocr image, WORKERS=4); DocILE's zip file comes on request (docs/ai-ml.md)
 	$(COMPOSE) build worker-ocr
 	$(OCR_RUN) \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py docile --workers $(or $(WORKERS),4)
@@ -157,12 +157,12 @@ external-docile-ocr: ## Read DocILE's 500 test invoices as an upload is read (wo
 external-docile-eval: ## Measure the production model 1.1.20 once on DocILE's test invoices (docs/evaluation/external-docile-1.1.20.*, counts only); run external-docile-ocr first
 	$(PY) scripts/evaluate_docile.py
 
-external-receipts-ocr: ## Read half of SROIE's training receipts with the production OCR (worker-ocr image, SPLIT=development or check; docs/evaluation/receipt-totals.md)
+external-receipts-ocr: ## Read half of SROIE's training receipts with the production OCR (worker-ocr image, SPLIT=development or check; docs/ai-ml.md)
 	$(COMPOSE) build worker-ocr
 	$(OCR_RUN) \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py sroie --split $(or $(SPLIT),development) --workers $(or $(WORKERS),4)
 
-external-registration-ocr: ## Read 450 of VRDU's real registration forms with the production OCR (worker-ocr image, WORKERS=4), only to measure the OCR once (docs/evaluation/ocr-real-scans.md)
+external-registration-ocr: ## Read 450 of VRDU's real registration forms with the production OCR (worker-ocr image, WORKERS=4), only to measure the OCR once (docs/ai-ml.md)
 	$(COMPOSE) build worker-ocr
 	$(OCR_RUN) \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py vrdu-registration --workers $(or $(WORKERS),4)
@@ -176,7 +176,7 @@ hidden-layers: ## Compare the hidden text of scans with our own reading, on trai
 		--entrypoint python aurora/worker-ocr:local -I scripts/evaluate_hidden_layers.py read --workers $(or $(WORKERS),4)
 	$(PY) scripts/evaluate_hidden_layers.py compare
 
-external-vrdu-reserve-ocr: ## Read VRDU's 182 reserve documents with the production OCR (worker-ocr image), only to measure them once (docs/evaluation/README.md, "VRDU's reserve")
+external-vrdu-reserve-ocr: ## Read VRDU's 182 reserve documents with the production OCR (worker-ocr image), only to measure them once (docs/ai-ml.md)
 	$(COMPOSE) build worker-ocr
 	$(OCR_RUN) \
 		--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py vrdu --split reserve
@@ -189,7 +189,7 @@ external-forms: ## Fill the pinned US federal forms (downloaded by hand into dat
 			--entrypoint python aurora/worker-ocr:local -I scripts/ocr_external.py $$set --split test --split train --split validation || exit 1; \
 	done
 
-layout-forms: ## Fill the 11 forms that are training data for a layout-aware extractor only (docs/evaluation/layout-extractor.md, step 3; downloaded by hand into data/external/forms) and read them with the production OCR (worker-ocr image)
+layout-forms: ## Fill the 11 forms that are training data for a layout-aware extractor only (docs/ai-ml.md; downloaded by hand into data/external/forms) and read them with the production OCR (worker-ocr image)
 	$(PY) scripts/build_forms.py us-medical-forms-layout us-application-forms-layout
 	$(COMPOSE) build worker-ocr
 	for set in us-medical-forms-layout us-application-forms-layout; do \

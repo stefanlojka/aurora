@@ -14,7 +14,7 @@ measures groups the model hasn't seen, as the test splits do:
   model trains on missed 1.3.0's failure: its held-out W-7 was an IRS form like SS-4 in
   training. The test forms are other families.
 * The letters from Swedish authorities (`ml/datasets/letters.py`): the training authorities'
-  letters, divided by sender (phase 2 of docs/evaluation/external-letters.md). `combine` can take
+  letters, divided by sender (phase 2 of the letters plan (git history)). `combine` can take
   fewer letters per sender (phase 3).
 
 One source isn't third-party: the synthetic Swedish documents

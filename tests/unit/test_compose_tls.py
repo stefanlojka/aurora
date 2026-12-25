@@ -1,4 +1,4 @@
-"""Encrypted connections between the services (docker-compose.yml, docs/security/internal-tls.md).
+"""Encrypted connections between the services (docker-compose.yml, docs/security.md).
 
 tests/failures/test_encryption.py checks on a running stack that they are what is used.
 """

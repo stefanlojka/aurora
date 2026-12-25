@@ -1,4 +1,4 @@
-"""Count how AURORA did on DocILE's real invoices, as fixed in docs/evaluation/external-docile.md.
+"""Count how AURORA did on DocILE's real invoices, as fixed in docs/ai-ml.md.
 
 `scripts/evaluate_docile.py` runs every document through the application and hands one record per
 document to `summarize`. Nothing here has a value read from a document: the results are counts.

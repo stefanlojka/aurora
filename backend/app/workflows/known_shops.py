@@ -1,5 +1,5 @@
 """The shop of a receipt, compared with the shops on receipts that people have approved
-(docs/architecture/receipt-shop-names.md).
+(docs/ai-ml.md).
 
 A scan often misreads one or two letters of a shop's name. When a reviewer says that a document is a
 receipt, and its shop has a warning or wasn't found, an approved name that stands in the first lines

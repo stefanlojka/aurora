@@ -2,7 +2,7 @@
 
     python -m ml.training.train_vendor --out artifacts/vendor-model
 
-Step 2 of "Vendor names" (docs/evaluation/README.md), which fixes everything here: one
+Step 2 of "Vendor names" (docs/ai-ml.md), which fixes everything here: one
 configuration, the folds, how the limits are set and what passes. It failed on 2026-12-13, so no model
 is released; this file is the record of how it was measured. Needs FATURA and VRDU under
 data/external, and the vendors of VRDU's development invoices labelled by hand there. Prints and

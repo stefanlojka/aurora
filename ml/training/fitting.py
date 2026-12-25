@@ -16,7 +16,7 @@ CLASSIFICATION_TARGET_ACCURACY = 0.99
 # threshold is still selected on all of them.
 # 1.4.0's calibration learned from 40 fills of a single medical form, its only third-party
 # medical certificates in validation, that a middling score means a sure medical certificate
-# (docs/evaluation/README.md).
+# (docs/ai-ml.md).
 CALIBRATIONS = ("validation", "synthetic")
 
 

@@ -6,9 +6,9 @@ The focus is **operationalizing ML inside a secure, reliable, auditable workflow
 
 **Try it:** [demo on Hugging Face](https://huggingface.co/spaces/stefanlojka/aurora) (or [full window](https://stefanlojka-aurora.static.hf.space)), with recorded results of eleven synthetic documents; no installation or sign-in.
 
-**In brief:** what works, what was measured and what isn't shown, on one page: [overview](docs/overview.md).
+**In brief:** what works, what was measured and what isn't shown, on one page: [overview](docs/README.md).
 
-> All data in this repository is **synthetic**. The metrics come from synthetic data unless they name a third-party source (see [evaluation](docs/evaluation/README.md)).
+> All data in this repository is **synthetic**. The metrics come from synthetic data unless they name a third-party source (see [AI and ML](docs/ai-ml.md)).
 
 ## Quick start
 
@@ -24,13 +24,13 @@ The first start runs a one-shot `init` job. It applies migrations, creates the b
 
 | What | Where |
 |---|---|
-| Web UI | https://localhost:8443 (the browser warns until it knows AURORA's certificate authority: [HTTPS](docs/operations/runbook.md#https)) |
+| Web UI | https://localhost:8443 (the browser warns until it knows AURORA's certificate authority: [HTTPS](docs/operations.md#https)) |
 | API (OpenAPI / Swagger UI) | https://localhost:8443/api/v1/docs |
 | Grafana (user `admin`, password `GRAFANA_ADMIN_PASSWORD` in `.env`) | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
 | MinIO console | https://localhost:9001 |
 
-All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-13 lacks `AURORA_API_DB_PASSWORD`, `AURORA_INFERENCE_DB_PASSWORD`, `AURORA_MAINTENANCE_DB_PASSWORD`, and one made before 2026-12-11 also `AURORA_OCR_DB_PASSWORD` and the `AURORA_*_S3_SECRET_KEY` values, and `make up` then stops with an error naming the missing one: see the [runbook](docs/operations/runbook.md#start-stop-upgrade).
+All ports bind to `127.0.0.1` only. If `make up` stops because an older `.env` lacks a password, add the one it names with a random value.
 
 **Demo users.** The password is `AURORA_DEMO_PASSWORD` in `.env` (`grep DEMO_PASSWORD .env`).
 
@@ -53,17 +53,17 @@ All ports bind to `127.0.0.1` only. A `.env` made before 2026-12-13 lacks `AUROR
 3. Confirm or correct the flagged fields, then **Approve**. The **History & audit** tab shows every step: OCR, prediction with model version, validation, routing, and your decisions.
 4. As admin, open **Models**.
    - Version 0.9.0 *failed* its quality gates and can't be promoted.
-   - Version 1.1.20 is the release model (1.1.1's classifier with extractor `rules-1.22.0`, which also warns when the text a scan brings differs from its picture; OCR reads English and Swedish). Version 1.2.1, also trained on third-party data, is built and installed by hand: `make train-external` where the data has been fetched, then register it (see the runbook). It auto-accepts US government forms as contracts, where the production model sends them to review ([evaluation](docs/evaluation/README.md#third-party-data-medical-certificates-and-applications-slice-3)).
+   - Version 1.1.20 is the release model (1.1.1's classifier with extractor `rules-1.22.0`, which also warns when the text a scan brings differs from its picture; OCR reads English and Swedish). Version 1.2.1, also trained on third-party data, is built and installed by hand: `make train-external` where the data has been fetched, then register it ([how](docs/operations.md#models)). It auto-accepts US government forms as contracts, where the production model sends them to review ([evaluation](docs/ai-ml.md#tried-and-stopped)).
    - Each version links to its evaluation report.
 5. Create an API key for `erp-integration` under **Administration → Users & API keys** (**New API key**; it is shown once), then call:
    ```bash
    curl --cacert artifacts/internal-ca.pem -H "X-API-Key: <key>" https://localhost:8443/api/v1/integration/v1/results
    ```
-   Only approved results are returned. Systems that keep copies poll `…/integration/v1/changes` instead, which also says when a result is withdrawn ([API](docs/api/README.md#polling-for-changes)).
+   Only approved results are returned. Systems that keep copies poll `…/integration/v1/changes` instead, which also says when a result is withdrawn ([API](docs/api.md#integration-apiv1integrationv1)).
 
 ## Architecture
 
-The core is a **modular monolith** (FastAPI). Two separately deployable **workers** do the heavy lifting: OCR and ML inference. They communicate only through PostgreSQL, which also holds the job queue ([ADR 0015](docs/adr/0015-postgresql-job-queue.md)); a third worker runs maintenance on a timetable. Originals and derived artifacts live in S3-compatible object storage (MinIO).
+The core is a **modular monolith** (FastAPI). Two separately deployable **workers** do the heavy lifting: OCR and ML inference. They communicate only through PostgreSQL, which also holds the job queue ([ADR 0015](docs/decisions.md)); a third worker runs maintenance on a timetable. Originals and derived artifacts live in S3-compatible object storage (MinIO).
 
 ```
 React SPA (nginx) --/api--> FastAPI monolith ---> PostgreSQL (state, job queue, audit)
@@ -75,15 +75,7 @@ React SPA (nginx) --/api--> FastAPI monolith ---> PostgreSQL (state, job queue, 
                                   +--------> MinIO (originals | derived | models)
 ```
 
-- [Architecture diagrams](docs/architecture/diagrams.md): C4 context and containers, components, processing sequence, deployment, data flow and trust boundaries, data model, state machine.
-- [Architecture decision records](docs/adr/README.md)
-- [API overview](docs/api/README.md)
-- [Threat model](docs/security/threat-model.md)
-- [Operations runbook](docs/operations/runbook.md): configuration, health, metrics and alerts, failure handling, backup and restore, retention, known limitations.
-- [Evaluation evidence](docs/evaluation/README.md)
-- [Case study](docs/case-study.md)
-
-The specification lives in [`docs/01`–`08`](CLAUDE.md#read-the-project-documentation). Each spec document ends with an *Implementation notes* section that links to what was built.
+More: [architecture](docs/architecture.md), [decisions](docs/decisions.md), [AI and ML](docs/ai-ml.md), [security](docs/security.md), [API](docs/api.md), [operations](docs/operations.md), [testing](docs/testing.md), [to do](docs/todo.md).
 
 | Area | Implementation |
 |---|---|
@@ -123,7 +115,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs:
 - the full compose stack with Playwright
 - failure tests: workers killed or frozen, and PostgreSQL (also the queue) or MinIO stopped, on a disposable stack
 
-A second workflow ([`.github/workflows/audit.yml`](.github/workflows/audit.yml)) checks the locked Python and npm dependencies for known vulnerabilities, on every push and every Monday. CI also scans the built images with Trivy; actions are pinned by commit SHA, and Dependabot proposes updates ([testing](docs/05-testing-quality.md#implementation-notes)).
+A second workflow ([`.github/workflows/audit.yml`](.github/workflows/audit.yml)) checks the locked Python and npm dependencies for known vulnerabilities, on every push and every Monday. CI also scans the built images with Trivy; actions are pinned by commit SHA, and Dependabot proposes updates ([testing](docs/testing.md#dependencies)).
 
 ## Repository layout
 
@@ -135,21 +127,21 @@ ml/                 independent ML library: preprocessing (OCR), classification,
 frontend/web-app/   React SPA + Playwright tests; demo/ is the static public demo (ADR 0016)
 infrastructure/     Dockerfiles, nginx, Prometheus rules, Grafana dashboards
 samples/            deterministic synthetic sample documents (scripts/generate_samples.py)
-docs/               specification, ADRs, architecture, operations, evaluation evidence
+docs/               short guides, decisions and the measured results
 scripts/            bootstrap, env generation, backup/restore, evaluation export/check, demo
 tests/              unit, ml, integration
 ```
 
 ## Known limitations
 
-The measured results are summarized here; details are in [evaluation](docs/evaluation/README.md) and the [runbook](docs/operations/runbook.md#known-limitations).
+The measured results are summarized here; details are in [AI and ML](docs/ai-ml.md) and [operations](docs/operations.md#known-limitations).
 
-- **Built on synthetic data, and much weaker on real documents.** On 500 real invoice-like documents in layouts it didn't know, 27% of the labelled values are right, 61% are missing, and 4.6% are wrong without a mark, mostly totals ([result](docs/evaluation/external-docile.md#result-2026-12-22-measured-once)). All 500 go to review, so a person sees each one, but nothing points to those wrong values.
-- **Reviewers confirm many values that are right.** On synthetic documents with known layouts, 24% are flagged, and on more than a quarter of those nothing is wrong. Dates that could be day first or month first cause nearly all of that ([report](docs/evaluation/review-load-1.1.20.md), [plan](docs/evaluation/unnecessary-reviews.md)). Documents with a layout the model hasn't seen go to review because of their type, which is intended: it's often wrong there.
-- **No layout-aware extraction model** is used. A light learned extractor and LiLT were tried on forms they hadn't seen and stopped in development: too many wrong values, then too few right ones ([result](docs/evaluation/layout-extractor.md)). Two fine-tuned transformer classifiers were compared with the TF-IDF model and not adopted; a follow-up with a better calibration failed too ([result](docs/evaluation/README.md#transformer-comparison-pre-registered)).
-- **Passwords without a second factor.** AURORA can be connected to a company's own sign-in, which brings one, but this hasn't been tried with a real provider yet ([details](docs/security/company-sign-in.md)).
-- **Single-node Docker Compose.** No Kubernetes manifests, because there is no concrete need yet ([ADR 0001](docs/adr/0001-modular-monolith-and-workers.md)).
+- **Built on synthetic data, and much weaker on real documents.** On 500 real invoice-like documents in layouts it didn't know, 27% of the labelled values are right, 61% are missing, and 4.6% are wrong without a mark, mostly totals ([result](docs/ai-ml.md#results)). All 500 go to review, so a person sees each one, but nothing points to those wrong values.
+- **Reviewers confirm many values that are right.** On synthetic documents with known layouts, 24% are flagged, and on more than a quarter of those nothing is wrong. Dates that could be day first or month first cause nearly all of that. Documents with a layout the model hasn't seen go to review because of their type, which is intended: it's often wrong there.
+- **No layout-aware extraction model** is used. A light learned extractor and LiLT were tried on forms they hadn't seen and stopped in development: too many wrong values, then too few right ones. Two fine-tuned transformer classifiers were compared with the TF-IDF model and not adopted; a follow-up with a better calibration failed too ([result](docs/ai-ml.md#tried-and-stopped)).
+- **Passwords without a second factor.** AURORA can be connected to a company's own sign-in, which brings one, but this hasn't been tried with a real provider yet ([details](docs/security.md#access)).
+- **Single-node Docker Compose.** No Kubernetes manifests, because there is no concrete need yet ([ADR 0001](docs/decisions.md)).
 
 ## License
 
-[MIT](LICENSE), except the word list in `ml/extraction/dictionary/`: it is derived from Tesseract's language data and stays under the Apache License 2.0 ([notice](ml/extraction/dictionary/NOTICE)). The datasets used for training and evaluation aren't part of this repository and keep their own licenses, listed in [ADR 0011](docs/adr/0011-external-data-sources.md). A release archive of a model trained on third-party data contains a `NOTICE.md` crediting the datasets it was trained on.
+[MIT](LICENSE), except the word list in `ml/extraction/dictionary/`: it is derived from Tesseract's language data and stays under the Apache License 2.0 ([notice](ml/extraction/dictionary/NOTICE)). The datasets used for training and evaluation aren't part of this repository and keep their own licenses, listed in [AI and ML](docs/ai-ml.md#data). A release archive of a model trained on third-party data contains a `NOTICE.md` crediting the datasets it was trained on.

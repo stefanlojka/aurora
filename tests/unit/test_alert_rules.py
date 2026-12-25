@@ -25,7 +25,7 @@ def test_an_alert_has_what_its_email_shows(rule):
 
 @pytest.mark.parametrize("rule", RULES, ids=lambda rule: rule["alert"])
 def test_the_runbook_explains_every_alert(rule):
-    assert f"| `{rule['alert']}` |" in (ROOT / "docs/operations/runbook.md").read_text()
+    assert f"| `{rule['alert']}` |" in (ROOT / "docs/operations.md").read_text()
 
 
 @pytest.mark.parametrize("rule", RULES, ids=lambda rule: rule["alert"])

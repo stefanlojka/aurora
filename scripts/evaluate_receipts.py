@@ -1,4 +1,4 @@
-"""Count how AURORA reads the totals of SROIE's receipts (docs/evaluation/receipt-totals.md).
+"""Count how AURORA reads the totals of SROIE's receipts (docs/ai-ml.md).
 Counts only: nothing read from a receipt is printed.
 
     python scripts/evaluate_receipts.py development   # the half on which rules are written

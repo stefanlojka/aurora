@@ -1,5 +1,5 @@
 """The services' connections are encrypted, and the servers refuse any other
-(docs/security/internal-tls.md)."""
+(docs/security.md)."""
 
 from __future__ import annotations
 

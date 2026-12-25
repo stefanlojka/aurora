@@ -6,7 +6,7 @@
 # Optional profiles:
 #   --profile mlops    MLflow tracking server (experiment tracking)
 #
-# Deployables (see docs/02-architecture.md):
+# Deployables (see docs/architecture.md):
 #   api               modular monolith (FastAPI)
 #   worker-ocr          OCR worker           (takes OCR stages from the database)
 #   worker-inference    ML inference worker  (takes inference stages from the database)
@@ -139,7 +139,7 @@ services:
   # --------------------------------------------------------------- infrastructure
   certs:
     # One-shot: AURORA's own certificate authority, and a certificate for each server. Its key
-    # is in a volume that nothing else mounts (docs/security/internal-tls.md).
+    # is in a volume that nothing else mounts (docs/security.md).
     network_mode: none
     image: python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e  # for its openssl
     <<: *hardening

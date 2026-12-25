@@ -1,6 +1,6 @@
 """the job queue in PostgreSQL
 
-A pending stage may be taken by a worker from `available_at` on (docs/architecture/postgres-job-queue.md).
+A pending stage may be taken by a worker from `available_at` on (docs/architecture.md).
 Stages that are waiting now become ready at once: a retry that was waiting for its delay runs
 a little early, which is harmless.
 

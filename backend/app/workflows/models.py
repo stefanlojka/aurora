@@ -184,7 +184,7 @@ class ExtractedField(TimestampMixin, Base):
 class TypeReading(TimestampMixin, Base):
     """What the rules of one document type found in a run, kept until the document is decided, so
     that the fields are there when a reviewer changes the type
-    (docs/architecture/fields-after-a-type-change.md)."""
+    (docs/architecture.md)."""
 
     __tablename__ = "type_readings"
 

@@ -102,7 +102,7 @@ TEXT = {
                           "organisation's name as regeringen.se's link to the letter gives it "
                           "(`ml/datasets/letters.py`). The letter's date, reference number and "
                           "subject were labelled by hand from the first page (rules in "
-                          "`docs/evaluation/external-letters.md`, step 2). A field the first "
+                          "`docs/ai-ml.md`, step 2). A field the first "
                           "page doesn't show, or shows ambiguously, is left out, never guessed:",
         "unscored_note": "Values are matched exactly, ignoring case and surrounding spaces: an "
                          "abbreviated sender, a reference without its prefix or a subject cut "

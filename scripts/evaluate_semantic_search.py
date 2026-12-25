@@ -1,4 +1,4 @@
-"""Slice 1 of semantic search: measure it outside the application (docs/architecture/semantic-search.md).
+"""Slice 1 of semantic search: measure it outside the application (docs/ai-ml.md).
 
     .venv-search/bin/python -I scripts/evaluate_semantic_search.py [--attempt 1|2] dev
     .venv-search/bin/python -I scripts/evaluate_semantic_search.py [--attempt 1|2] check --model M \

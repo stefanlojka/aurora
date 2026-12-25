@@ -33,7 +33,7 @@ in test, which measures whether a model learned the agency instead of the docume
 With so few forms, the classification evidence is per form, not per instance: 100 instances
 of one form are 100 readings of the same layout and wording.
 
-**Validation**, pre-registered for 1.5.0 on 2026-12-10 (docs/evaluation/README.md): whole
+**Validation**, pre-registered for 1.5.0 on 2026-12-10 (docs/ai-ml.md): whole
 families from agencies in no other split. Medical certificates: GSA's SF 88, USCIS's I-693
 and NRC Form 396; applications: USCIS's I-90, NRC Form 398 and FWS Form 3-200-60. More
 training families came with them: OPM's OF 178 and CMS's certificates of medical necessity
@@ -861,7 +861,7 @@ def fill_fsa2001(v: Values) -> Filled:
         "service_requested": "a farm loan is not in AURORA's list of services"}
 
 
-# --- more families, pre-registered for 1.5.0 (docs/evaluation/README.md, 2026-12-10) -----
+# --- more families, pre-registered for 1.5.0 (docs/ai-ml.md, 2026-12-10) -----
 # Identifiers that could coincide with a real one (Medicare IDs, NPIs, A-Numbers, docket
 # numbers) are left blank, as Social Security numbers are.
 

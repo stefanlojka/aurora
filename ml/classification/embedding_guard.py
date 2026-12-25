@@ -2,7 +2,7 @@
 
 The classifier's answer may be auto-accepted only if the document is also close to the
 classifier's training data in the space of a small, pinned embedding model. The guard can
-send more documents to review, never fewer. Pre-registered in docs/evaluation/README.md
+send more documents to review, never fewer. Pre-registered in docs/ai-ml.md
 (1.2.2): the embedding, the rule and the cut-off below are fixed there.
 
 The embedding model needs the `transformer` extra and the pinned files in

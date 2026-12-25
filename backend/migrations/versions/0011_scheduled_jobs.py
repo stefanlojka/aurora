@@ -1,7 +1,7 @@
 """the maintenance worker's timetable
 
 One row per scheduled job, with the time of its next run (app/core/schedule.py). It replaces
-Celery beat and its schedule file (docs/architecture/postgres-job-queue.md, step 3). The worker
+Celery beat and its schedule file (docs/architecture.md). The worker
 adds the rows itself, so the table starts empty.
 
 Revision ID: 0011

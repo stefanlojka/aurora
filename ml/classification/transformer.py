@@ -1,5 +1,5 @@
 """Fine-tuned transformer document classifier: the comparison with the TF-IDF baseline that
-ADR 0005 leaves open. An experiment, pre-registered in docs/evaluation/README.md (Transformer
+ADR 0005 leaves open. An experiment, pre-registered in docs/ai-ml.md (Transformer
 comparison); nothing here is packaged for the registry or loaded by a worker.
 
 Each model gets its architecture's standard sequence-classification head, all weights are
@@ -34,7 +34,7 @@ class Pin:
     license: str
 
 
-# Pinned in the pre-registration (docs/evaluation/README.md) before any fine-tuning.
+# Pinned in the pre-registration (docs/ai-ml.md) before any fine-tuning.
 MODELS = {
     "bge-small-en-v1.5": Pin(
         "BAAI/bge-small-en-v1.5", "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",

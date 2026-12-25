@@ -139,7 +139,7 @@ def _without_shapes(text: str) -> bytes:
 
 
 def test_words_in_a_font_without_shapes_have_a_height():
-    """Some scanning software hides its text in such a font (docs/evaluation/hidden-text-warning.md)."""
+    """Some scanning software hides its text in such a font (docs/ai-ml.md)."""
     data = _without_shapes("Hidden words of a scan, long enough to be a layer")
     textpage = pdfium.PdfDocument(data)[0].get_textpage()
     _, bottom, _, top = textpage.get_charbox(0)

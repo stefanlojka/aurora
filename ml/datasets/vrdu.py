@@ -2,15 +2,15 @@
 
 641 real documents between US TV stations and political advertisers: contracts, invoices and
 orders, with fields labelled by people. The split, the type rule and the field mapping were
-fixed before any model, extractor or OCR was run on them (docs/evaluation/README.md, "Real
-broadcast documents: VRDU"). The data is read straight from the verified archive.
+fixed before any model, extractor or OCR was run on them (docs/ai-ml.md). The data is read
+straight from the verified archive.
 
 **Split.** VRDU's own unseen-layout split: its training and validation documents are for
 development (read together, as "train"; rules are written on the training documents and checked
 on the validation ones), its test documents are the test split. Test documents that share a
 contract number with a development document are dropped. The 182 documents the split doesn't
-cover are the reserve, measured once by its own plan (docs/evaluation/README.md, "VRDU's
-reserve"); those that share a contract number with a development or test document are dropped.
+cover are the reserve, measured once by its own plan (docs/ai-ml.md); those that share a
+contract number with a development or test document are dropped.
 
 **Text.** The PDFs are read by AURORA's production PDF path (`scripts/ocr_external.py`). The
 OCR text that comes with VRDU is used for the type rule only.
@@ -264,7 +264,7 @@ def load(archive: Path, splits: tuple[str, ...] = ("test",)) -> ExternalSplit:
 
 # --- registration forms: training data for a layout-aware extractor only ----------------
 #
-# docs/evaluation/layout-extractor.md, step 3 (pre-registered 2026-12-18): a fixed sample of
+# docs/ai-ml.md (pre-registered 2026-12-18): a fixed sample of
 # VRDU's registration forms (filings under the Foreign Agents Registration Act, in 3 layouts)
 # is training data for a layout-aware extractor, read with VRDU's own OCR and word boxes. Its
 # six fields are tags of their own and are never scored. The forms carry real people's names
@@ -277,7 +277,7 @@ REGISTRATION_FIELDS = ("file_date", "foreign_principle_name", "registrant_name",
                        "registration_num", "signer_name", "signer_title")
 REGISTRATION_SAMPLE = 100  # per layout
 REGISTRATION_SEED = 42
-# The OCR measurement on real scans (docs/evaluation/ocr-real-scans.md): documents outside the
+# The OCR measurement on real scans (docs/ai-ml.md): documents outside the
 # training sample, drawn with a seed of their own.
 REGISTRATION_IMAGES = REGISTRATION + "main/pdfs/"
 REGISTRATION_OCR_SAMPLE = 150  # per layout

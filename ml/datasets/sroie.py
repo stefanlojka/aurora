@@ -1,4 +1,4 @@
-"""SROIE: scanned shop receipts with labelled totals (CC BY 4.0; docs/evaluation/receipt-totals.md).
+"""SROIE: scanned shop receipts with labelled totals (CC BY 4.0; docs/ai-ml.md).
 
 Only the 626 training receipts are used, divided by shop into `development`, for writing rules, and
 `check`, which was used once. For a second attempt the used half is divided by shop again, into
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ml.datasets.cuad import ExternalDocument
 
-LABEL = "invoice"  # what the rules for totals were measured as (docs/evaluation/receipt-totals.md)
+LABEL = "invoice"  # what the rules for totals were measured as (docs/ai-ml.md)
 IMAGES = ""  # the archive has no folders
 SPLITS = ("development", "check")
 PARTS = ("opened", "rehearsal")  # of the used check half

@@ -55,7 +55,7 @@ class Routing:
 
 
 # Types a person checks whatever the confidence, also with AURORA_AUTO_APPROVE_STRAIGHT_THROUGH
-# (docs/architecture/receipts.md).
+# (docs/ai-ml.md).
 ALWAYS_REVIEWED = {"receipt": "Receipts are always checked by a person"}
 
 # The extractor's hint for a date it read day first although it could be month first.

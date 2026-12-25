@@ -1,7 +1,7 @@
 """what the rules of each document type found, kept until the document is decided
 
 A reviewer who changes a document's type gets the new type's fields filled in from here
-(docs/architecture/fields-after-a-type-change.md). Documents processed before this migration have
+(docs/architecture.md). Documents processed before this migration have
 no readings: their type change leaves the new fields empty, as before.
 
 Revision ID: 0017

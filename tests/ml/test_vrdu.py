@@ -8,7 +8,6 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
-import re
 import zipfile
 
 import numpy as np
@@ -273,14 +272,13 @@ def test_the_criteria_of_the_second_use_are_the_planned_ones(wrong, number, deci
     assert (out["values_wrong_unflagged"], out["labelled_values"]) == (wrong, 160)
 
 
-def test_the_first_report_stays_as_it_was_measured():
-    saved = evaluate_vrdu.REPORTS / "external-vrdu.json"
-    report = json.loads(saved.read_text())
-    # The saved JSON has sorted keys, so kinds and fields come in another order.
-    rows = [sorted(sorted(re.findall(r"[^\s,;()|]+", line)) for line in text.splitlines())
-            for text in (vrdu_eval.render(report), saved.with_suffix(".md").read_text())]
-    assert rows[0] == rows[1]
-    assert [m["model"]["version"] for m in report["models"]] == list(evaluate_vrdu.USES["external-vrdu"][1])
+def test_the_saved_result_still_makes_its_report():
+    report = json.loads((evaluate_vrdu.REPORTS / "external-vrdu-1.1.4.json").read_text())
+    text = vrdu_eval.render(report)
+    assert "157 documents (contract: 48, invoice: 56, order: 24, unclear: 29; 2 dropped" in text
+    assert "This is the second use of these documents" in text
+    assert "## Model 1.1.4, extractor `rules-1.6.0`" in text
+    assert [m["model"]["version"] for m in report["models"]] == list(evaluate_vrdu.USES["external-vrdu-1.1.4"][1])
 
 
 @pytest.mark.parametrize("split", ["train", "validation"])
@@ -294,7 +292,7 @@ def test_the_test_split_is_never_measured_with_unreleased_rules(capsys):
     assert "released rules only" in capsys.readouterr().err
 
 
-# --- the reserve (docs/evaluation/README.md, "VRDU's reserve") ------------------------------
+# --- the reserve (docs/ai-ml.md) ------------------------------
 
 
 def test_the_reserve_is_what_the_split_leaves_without_numbers_seen_elsewhere(tmp_path):

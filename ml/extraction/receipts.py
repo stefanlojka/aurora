@@ -4,7 +4,7 @@ A total stays without a review hint only when something else on the receipt conf
 the change, what a card paid, or the sum before tax and the tax. A receipt prints many amounts called
 "total", and a scan misreads digits, so the amount behind the word alone isn't enough.
 
-Developed on 530 of SROIE's receipts (CC BY 4.0; docs/evaluation/receipt-fields.md). Every pattern
+Developed on 530 of SROIE's receipts (CC BY 4.0; docs/ai-ml.md). Every pattern
 works on one line and has bounded repetitions.
 """
 

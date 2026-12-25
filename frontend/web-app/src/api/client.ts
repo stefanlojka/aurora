@@ -1,6 +1,6 @@
 // Thin fetch wrapper. The access token is kept in sessionStorage: it is cleared
 // when the tab closes and is never sent to any origin but our own API.
-// (Trade-off documented in docs/04-security-governance.md.)
+// (Trade-off documented in docs/security.md.)
 
 const TOKEN_KEY = "aurora.token";
 

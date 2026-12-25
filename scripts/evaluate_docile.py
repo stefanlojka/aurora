@@ -1,4 +1,4 @@
-"""Measure a packaged model on DocILE's real invoices, once (docs/evaluation/external-docile.md).
+"""Measure a packaged model on DocILE's real invoices, once (docs/ai-ml.md).
 
     make external-docile-ocr external-docile-eval
     python scripts/evaluate_docile.py --split trial --out-dir <dir>   # tries it on training documents
@@ -132,7 +132,7 @@ def render(report: dict) -> str:
     lines = [
         f"# DocILE's real invoices: model {m['version']}", "",
         f"Written by `scripts/evaluate_docile.py`; the plan and the reading of these figures are in "
-        f"[external-docile.md](external-docile.md). {report['split']['n']} documents in "
+        f"[AI and ML](../ai-ml.md). {report['split']['n']} documents in "
         f"{report['split']['layouts']} layouts, extractor `{m['extractor_version']}`. Counts only: "
         "nothing read from a document is quoted. Brackets: 95% intervals, resampling documents.", "",
         "## Type and reviews", "", "| | " + " | ".join(n for n, _ in parts) + " |",

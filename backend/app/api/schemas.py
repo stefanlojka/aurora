@@ -62,7 +62,7 @@ class UserOut(ORM):
     access_groups: list[str]
     is_active: bool
     created_at: datetime
-    company_account: bool = False  # connected with one (docs/security/company-sign-in.md)
+    company_account: bool = False  # connected with one (docs/security.md)
     # Set while too many failed sign-ins lock the account.
     locked_until: datetime | None = None
 

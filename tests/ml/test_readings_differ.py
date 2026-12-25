@@ -1,5 +1,5 @@
 """A second OCR reading of a scanned page, and the warning for a person's name it reads
-differently (docs/evaluation/approved-documents-and-names.md, part B step 2)."""
+differently (docs/ai-ml.md)."""
 
 import pytest
 from PIL import Image

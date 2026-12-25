@@ -4,7 +4,7 @@
     python scripts/ocr_external.py fatura --split test   # with the local Tesseract
     python scripts/ocr_external.py us-medical-forms           # filled forms (scripts/build_forms.py)
     python scripts/ocr_external.py letters                    # authorities' letters (make fetch-letters)
-    python scripts/ocr_external.py vrdu-registration          # real scans (docs/evaluation/ocr-real-scans.md)
+    python scripts/ocr_external.py vrdu-registration          # real scans (docs/ai-ml.md)
     python scripts/ocr_external.py docile                     # real invoices (external-docile.md)
 
 `make external-ocr` runs this in the OCR worker's image, so the text comes from the same

@@ -4,7 +4,7 @@ day of March, 2019".
 It says when the agreement was made, which often is when it starts, but not always. So the
 extractor only uses it where nothing states a start date, and always asks a person
 (`start_date_is_agreement_date`). The wordings come from CUAD's training contracts
-(docs/evaluation/README.md, rules-1.13.0).
+(docs/ai-ml.md).
 """
 
 from __future__ import annotations

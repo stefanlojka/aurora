@@ -1,4 +1,4 @@
-"""The job queue in PostgreSQL (docs/architecture/postgres-job-queue.md): stages become ready in
+"""The job queue in PostgreSQL (docs/architecture.md): stages become ready in
 the transaction that makes them so, and workers take them with SKIP LOCKED."""
 
 from __future__ import annotations

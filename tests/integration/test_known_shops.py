@@ -1,5 +1,5 @@
 """A reviewer says that a document is a receipt, and a shop the scan misread gets its name from the
-receipts approved before (docs/architecture/receipt-shop-names.md). The API runs as its database role."""
+receipts approved before (docs/ai-ml.md). The API runs as its database role."""
 
 from __future__ import annotations
 

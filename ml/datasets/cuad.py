@@ -119,7 +119,7 @@ class ExternalSplit:
     # A source's own validation split, where it has one (the filled forms, from 1.5.0's
     # pre-registration); otherwise validation is divided off its training split by group.
     validation: list[ExternalDocument] = field(default_factory=list)
-    # VRDU's documents outside its split, measured once (docs/evaluation/README.md).
+    # VRDU's documents outside its split, measured once (docs/ai-ml.md).
     reserve: list[ExternalDocument] = field(default_factory=list)
 
 

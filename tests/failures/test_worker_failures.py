@@ -2,7 +2,7 @@
 
 Run with `make failure-test`, which starts a disposable stack with a short lease (15 s instead
 of 300 s) and stuck-run limit (1 min instead of 10). The reconciler runs every 60 s, so
-recovery takes up to about 75 s plus the OCR itself. See docs/operations/failure-tests.md.
+recovery takes up to about 75 s plus the OCR itself. See docs/testing.md.
 """
 
 from __future__ import annotations

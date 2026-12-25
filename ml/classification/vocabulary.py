@@ -130,7 +130,7 @@ _NAME_PATTERNS = [re.compile(p) for p in (
 # Where Swedish authorities' letters print names: after a decision or presentation phrase
 # ("Beslut i detta ärende har fattats av generaldirektör ..."), after a job title, before one
 # (a signature block), and after a closing. Written on the training letters (phase 2 of
-# docs/evaluation/external-letters.md). Double first names and double surnames are common. Tried
+# docs/ai-ml.md). Double first names and double surnames are common. Tried
 # on Swedish text only: some titles are English words, too.
 _SWEDISH = re.compile(r"\b(?:och|av|för|på|inte|yttrande)\b", re.IGNORECASE)
 _SV_WORD = rf"[{_UPPER}][{_LOWER}]+(?:-[{_UPPER}]?[{_LOWER}]+)?"

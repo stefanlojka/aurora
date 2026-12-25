@@ -1,4 +1,4 @@
-"""The search finds other forms of a word and ignores accents (docs/architecture/search.md)."""
+"""The search finds other forms of a word and ignores accents (docs/architecture.md)."""
 
 from __future__ import annotations
 

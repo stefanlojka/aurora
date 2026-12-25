@@ -11,7 +11,7 @@ model is of a layout it hasn't seen, and the threshold is selected there. With 1
 training data, leaving out the synthetic application layout for health-related services
 made the model call all 176 such applications medical certificates, 174 of them above its
 threshold; with CUAD and FATURA alone, or the forms alone, it sent them all to review
-(docs/evaluation/README.md).
+(docs/ai-ml.md).
 
     python -m ml.training.left_out_layouts --external cuad,fatura   # a training configuration
     python -m ml.training.left_out_layouts --external ... --threshold-on left-out-layouts
@@ -21,7 +21,7 @@ by no released model): the threshold is selected on validation plus every layout
 out-of-layout predictions, so it reflects how sure the model is of a layout it hasn't seen. The
 gate then gives each left-out layout the threshold selected without its own documents.
 `--template-set`, `--calibrate-on` and `--calibration` reproduce the other configurations
-measured after 1.4.0; none passed (docs/evaluation/README.md).
+measured after 1.4.0; none passed (docs/ai-ml.md).
 """
 
 from __future__ import annotations

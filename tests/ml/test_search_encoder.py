@@ -1,4 +1,4 @@
-"""A passage's vector doesn't depend on the passages computed with it (docs/architecture/semantic-search.md,
+"""A passage's vector doesn't depend on the passages computed with it (docs/ai-ml.md,
 second attempt). Needs the models in the Hugging Face cache and ONNX Runtime (.venv-search):
 
     .venv-search/bin/python -m pytest -q tests/ml/test_search_encoder.py

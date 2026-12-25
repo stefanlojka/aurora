@@ -68,7 +68,7 @@ from ml.extraction.positions import (
 # review hint; "KR" is a currency as "kr" is; a contract period that only fits month first is read
 # so; a name from two boxes no longer covers the labels between them. And the patterns don't slow
 # down on pages with many empty lines. What changed on the training splits and
-# synthetic validation is in docs/evaluation/README.md.
+# synthetic validation is in docs/ai-ml.md.
 # 1.12.0: the hint on an optional field that wasn't found also comes when a scan damaged the label
 # or the value ("Payment. due", "June 14. 2026"), and for a letter's reference number. Values,
 # confidences and the other hints are 1.11.0's.
@@ -90,14 +90,14 @@ from ml.extraction.positions import (
 # 1.19.0: a date with a month name whose comma a scan read as a semicolon or a full stop ("August
 # 15; 2024") is read, with a lower quality. On the development data, 64 dates on degraded scans
 # that were missing or wrong are now right.
-# 1.20.0: review hints for scans with misread letters (docs/evaluation/misread-words.md): a word
+# 1.20.0: review hints for scans with misread letters (docs/ai-ml.md): a word
 # in a name, a company or a subject that the OCR's dictionary only knows with a letter read
 # differently; an amount with a digit-like letter right behind it ("139 0S7,40" read as 139);
 # a number that ends in a digit-like letter ("REF1200O"); and the hint on an empty
 # optional field also for a damaged year ("2O24"), a damaged subject label ("Subjcct:") and a
 # damaged IBAN ("5E80 9528 ..."). Values and confidences are 1.19.0's.
 # 1.21.0: letters from Swedish authorities, from the development sample of the training letters
-# only (docs/evaluation/external-letters.md): Swedish month names; the date by "Datum" and the
+# only (docs/ai-ml.md): Swedish month names; the date by "Datum" and the
 # letterhead's other places for it; the sender's own reference by "Dnr", "Diarienummer" and the
 # like, not the recipient's ("Er beteckning") or one in the Government Offices' format, nor a
 # placeholder date ("2021-04-XX"); a sender proposed for review from the names of Swedish public
@@ -589,7 +589,7 @@ PARSERS: dict[str, Callable[[str], tuple[str | None, float]]] = {
 # hint flagged 105 correct totals to catch 15 wrong ones.
 LOW_WORD_CONFIDENCE = 0.6
 # On a receipt nothing else confirms the shop's name, often printed in large or decorated letters, or a
-# digit of the date (docs/evaluation/receipt-fields.md).
+# digit of the date (docs/ai-ml.md).
 LOW_RECEIPT_CONFIDENCE = {"vendor_name": 0.9, "receipt_date": 0.8}
 WORD_CONFIDENCE_KINDS = {"date", "currency", "iban", "name", "org", "reference", "text", "service"}
 OCR_LOW_CONFIDENCE = "ocr_low_confidence"
@@ -602,20 +602,20 @@ CURRENCY_MARKS_DOUBLED = "currency_marks_doubled"
 TOTAL_FAR_FROM_SUBTOTAL = "total_far_from_subtotal"
 # A second reading of a scanned page, with Swedish data only, has other letters where a person's
 # name was read. On the US forms' training splits it caught 70 of 77 misread names
-# and warned on 3 of 913 right ones (docs/evaluation/approved-documents-and-names.md).
+# and warned on 3 of 913 right ones (docs/ai-ml.md).
 # Only names of people were measured.
 OCR_READINGS_DIFFER = "ocr_readings_differ"
 SECOND_READING_KINDS = {"name"}
 # A scan can bring its own text, which nobody sees: what the picture shows at a value's place is
 # something else. Every kind of value, because the text can differ on purpose. On documents set
 # aside for the check it flagged 12 of 150 values that passed before, and all 149 that were
-# replaced (docs/evaluation/hidden-text-warning.md).
+# replaced (docs/ai-ml.md).
 TEXT_DIFFERS_FROM_PAGE = "text_differs_from_page"
 # The same page, but its picture couldn't be read, so nothing was compared.
 PAGE_NOT_COMPARED = "page_not_compared"
 # Digits right behind a number, after a space or a misread separator: "REF2 7170", "INV-2024.097876",
 # "REF-202 3-66002". Not a date, an amount or a word ("INV-123 10/12/2024"). On the training data it
-# fits behind none of the numbers that were read right (docs/evaluation/README.md).
+# fits behind none of the numbers that were read right (docs/ai-ml.md).
 NUMBER_CUT_OFF = "number_cut_off"
 _MORE_DIGITS = re.compile(r"[.:,]\d|[ \t]{1,2}\d{1,6}(?:-\d+)?(?![\d.,/:]\d)(?!\w)")
 # In a letter, a line of only a few digits right under the reference: its end, wrapped

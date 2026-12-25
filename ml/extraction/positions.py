@@ -2,7 +2,7 @@
 
 A PDF's text can list a form's labels first and its values later, so a pattern on the text finds
 nothing after "Contract #". The word boxes the OCR worker stores show the value right beside it.
-Developed on VRDU's development documents only (ADR 0011, docs/evaluation/README.md, "Step 2" for
+Developed on VRDU's development documents only (ADR 0011, docs/ai-ml.md for
 contracts, "rules-1.16.0" for invoices' numbers and dates, "rules-1.17.0" for whom they are paid to).
 """
 
