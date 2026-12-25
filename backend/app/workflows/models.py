@@ -107,6 +107,9 @@ class DocumentPage(Base):
     width: Mapped[int | None] = mapped_column(Integer)
     height: Mapped[int | None] = mapped_column(Integer)
     image_key: Mapped[str | None] = mapped_column(String(300))
+    # Words whose å, ä, ö or é only a second reading has: {"oberg": "öberg"}. For a warning about a
+    # suggested name (ADR 0018). Null on pages without any, or read before migration 0020.
+    lost_marks: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     search_vector: Mapped[str] = mapped_column(
         TSVECTOR, Computed("to_tsvector('aurora', text)", persisted=True)
     )

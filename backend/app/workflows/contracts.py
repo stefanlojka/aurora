@@ -27,6 +27,8 @@ class PageResult(BaseModel):
     width: int | None = None
     height: int | None = None
     image_key: str | None = None
+    # Words whose å, ä, ö or é only the second reading has: {"oberg": "öberg"}
+    lost_marks: dict[str, str] | None = None
 
 
 class OcrOutput(BaseModel):

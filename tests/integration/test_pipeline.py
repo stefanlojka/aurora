@@ -174,6 +174,9 @@ def test_a_name_a_second_reading_reads_differently_is_flagged(
             "message": 'A second reading of the page has "Tomas Öberg" here; check the name against the '
                        "page"} in patient.review_reasons
     assert _status(session, r["document"]["id"]) == "IN_REVIEW"
+    # Kept with the page's text too, for a warning about a suggested name (ADR 0018).
+    page = session.scalar(select(DocumentPage).where(DocumentPage.run_id == uuid.UUID(r["run_id"])))
+    assert page.lost_marks["oberg"] == "öberg"
 
 
 def _scanned_invoice(shown: str, stored: str) -> bytes:
@@ -252,6 +255,7 @@ def test_a_second_reading_that_times_out_leaves_the_document_as_it_was(
     assert artifact["pages"][0]["second"] == {"language": "swe", "error": "tesseract timed out after 120s"}
     patient = session.scalar(select(ExtractedField).where(
         ExtractedField.run_id == uuid.UUID(r["run_id"]), ExtractedField.name == "patient_name"))
+    assert session.scalar(select(DocumentPage.lost_marks)) is None
     assert patient.value == "Tomas Oberg"
     assert not any("second reading" in reason["message"] for reason in patient.review_reasons)
     assert _status(session, r["document"]["id"]) == "IN_REVIEW"

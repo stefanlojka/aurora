@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from app.core.config import Settings
@@ -44,3 +46,14 @@ def test_without_a_model_it_says_what_to_set():
 
 def test_dockers_name_for_this_computer_is_translated():
     assert check.connection(settings("http://host.docker.internal:11434/v1")).url == "http://localhost:11434/v1"
+
+
+def test_a_date_with_two_readings_is_counted_as_a_choice(capsys, monkeypatch):
+    doc = SimpleNamespace(label="application", pages=["Date 04/11/2023"], group="form",
+                          fields={"application_date": "2023-04-11"})
+    monkeypatch.setattr(check, "known_layouts", lambda copies: [doc])
+    with service({"document_type": "application", "application_date": "04/11/2023"}) as (url, _):
+        assert check.main([], settings(url)) == 0
+    out = capsys.readouterr().out
+    assert "0 of 1 values right, none suggested, 0 missing" in out
+    assert "1 dates offered in two readings, 1 of them with the right one" in out

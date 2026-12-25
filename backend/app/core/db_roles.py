@@ -83,7 +83,7 @@ AUTO_APPROVE_GRANTS: Grants = {
 # its network. It reads page texts, answers requests, and can change nothing else.
 SUGGESTIONS_GRANTS: Grants = {
     "documents": ("SELECT (id, status, access_group, current_run_id, deleted_at)",),
-    "document_pages": ("SELECT (run_id, page_number, text)",),
+    "document_pages": ("SELECT (run_id, page_number, text, lost_marks)",),
     "suggestion_requests": ("SELECT", "UPDATE (status, attempts, locked_until, error, answers, finished_at)"),
 }
 

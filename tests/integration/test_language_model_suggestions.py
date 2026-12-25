@@ -19,6 +19,7 @@ from app.workflows import retention, suggestions
 from app.workflows.models import (
     ApprovedResult,
     ClassificationPrediction,
+    DocumentPage,
     ExtractedField,
     ReviewDecision,
     SuggestionRequest,
@@ -96,7 +97,8 @@ def test_from_the_question_to_the_approved_value(client, auth, connected, docume
 
     state = client.get(path(doc_id), headers=headers).json()
     assert state["status"] == "ready" and state["model"] == "test-model" and state["external"] is False
-    assert state["items"] == [{"field": "invoice_number", "value": number, "page": 1}]
+    assert state["items"] == [{"field": "invoice_number", "value": number, "page": 1,
+                               "other": None, "doubt": None, "printed": None}]
     # The suggestion isn't the field's value, and approval waits for a decision about it.
     current = fields(client, auth, doc_id)
     assert current["invoice_number"]["value"] is None
@@ -153,6 +155,54 @@ def test_a_value_typed_by_hand_isnt_credited_to_the_model(client, auth, connecte
     decide(client, auth, doc_id, fields(client, auth, doc_id)["invoice_number"], "correct", "OTHER-1")
     decision = session.scalar(select(ReviewDecision).where(ReviewDecision.target == "invoice_number"))
     assert decision.after == {"value": "OTHER-1", "status": "corrected"}
+
+
+def answered(session, *answers):
+    session.execute(update(SuggestionRequest).values(status="succeeded", answers=list(answers)))
+    session.commit()
+
+
+@pytest.mark.parametrize("chosen", ["2026-04-03", "2026-03-04"])
+def test_a_date_of_unclear_order_is_the_reviewers_choice(client, auth, connected, document, session, chosen):
+    doc_id, _ = document
+    connected()
+    client.post(path(doc_id), headers=auth("reviewer"))
+    offer = {"field": "invoice_date", "value": "2026-04-03", "page": 1, "other": "2026-03-04",
+             "doubt": "date_order", "printed": "03/04/2026"}
+    answered(session, offer)
+    # Also if the rules read it in one of the two ways: that is no answer to the question.
+    session.execute(update(ExtractedField).where(ExtractedField.name == "invoice_date").values(
+        value="2026-04-03", review_reasons=[{"code": "date_order_unknown", "message": "unclear"}]))
+    session.commit()
+    assert client.get(path(doc_id), headers=auth("reviewer")).json()["items"] == [offer]
+    field = fields(client, auth, doc_id)["invoice_date"]
+    assert decide(client, auth, doc_id, field, "correct", chosen).status_code == 200
+    assert client.get(path(doc_id), headers=auth("reviewer")).json()["items"] == []
+    decision = session.scalar(select(ReviewDecision).where(ReviewDecision.target == "invoice_date"))
+    assert decision.after["value"] == chosen and decision.after["suggested_by"] == "test-model"
+
+
+def test_a_name_that_may_have_lost_a_letter_comes_with_both_spellings(
+        client, auth, connected, document, session):
+    """From the page's stored words, through the worker's own database role, to the reviewer."""
+    doc_id, _ = document
+    vendor = fields(client, auth, doc_id)["vendor_name"]["value"]
+    page = session.scalar(select(DocumentPage).where(DocumentPage.document_id == uuid.UUID(doc_id)))
+    page.text, page.lost_marks = f"{page.text}\nPatient: Ida Oberg", {"oberg": "öberg"}
+    session.execute(update(SuggestionRequest).values(status="failed"))
+    session.commit()
+    with service({"patient_name": "Ida Oberg", "vendor_name": vendor}) as (url, seen):
+        connected(url)
+        client.post(path(doc_id), headers=auth("reviewer"))
+        session.execute(update(SuggestionRequest).values(
+            document_type="medical_certificate", asked=["patient_name"]))
+        session.commit()
+        assert work() == "succeeded"
+        assert "berg" in str(seen[0]["body"]) and "öberg" not in str(seen[0]["body"]).lower()
+    session.expire_all()
+    assert session.scalar(select(SuggestionRequest.answers)) == [
+        {"field": "patient_name", "value": "Ida Oberg", "page": 1, "other": "Ida Öberg",
+         "doubt": "lost_marks", "printed": None}]
 
 
 def test_off_or_not_for_this_group(client, auth, connected, document, session):

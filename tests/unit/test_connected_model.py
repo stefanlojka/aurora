@@ -122,6 +122,22 @@ def test_a_service_that_isnt_there():
         suggest(url)
 
 
+@pytest.mark.parametrize(("lost", "other"), [
+    ([{"oberg": "öberg"}], "Ida Öberg"),
+    ([{"lind": "lïnd"}], None),
+    ([None], None),
+    ([], None),
+    ([None, {"oberg": "öberg"}], None),  # another page
+])
+def test_a_name_that_may_have_lost_marks_comes_with_both_spellings(lost, other):
+    with service({"applicant_name": "Oberg Ida"}) as (url, seen):
+        accepted = cm.suggest(cm.Connection(url=url, model="m"), ["Last Name Oberg First Name Ida"],
+                              ["applicant_name"], lost)
+    s = accepted.suggestions["applicant_name"]
+    assert (s.value, s.other, s.doubt) == ("Ida Oberg", other, "lost_marks" if other else None)
+    assert "Öberg" not in json.dumps(seen[0]["body"], ensure_ascii=False)
+
+
 def test_a_name_printed_with_a_comma_isnt_turned_round():
     page = "1) My present true name is: (Last, First, Middle)\nPetersen, Hanna\n" \
            "3) My name given at birth was: (Last, First, Middle)\nPetersen, Hanna\n"

@@ -161,13 +161,35 @@ function SuggestionsPanel({ state, busy, onAsk }: { state: Suggestions; busy: bo
     );
 }
 
-function Suggested({ field, suggestion, busy, onUse }: { field: Field; suggestion: Suggestion; busy: boolean; onUse: () => void }) {
+const LONG_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+/** One value to use, or two to choose from if the page leaves a doubt about it. */
+function Suggested({ field, suggestion, busy, onUse }: { field: Field; suggestion: Suggestion; busy: boolean; onUse: (value: string) => void }) {
+    const { value, other, doubt, printed, page } = suggestion;
+    if (other) {
+        const isDate = doubt === "date_order";
+        return (
+            <Box data-testid={`suggestion-${field.name}`} sx={{ mt: 0.5, px: 1.25, py: 0.75, borderRadius: 1.5, bgcolor: "#f3eefc" }}>
+                <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
+                    {isDate
+                        ? <>Language model suggests <b>{printed}</b> (p. {page}). The document doesn't show whether day or month comes first.</>
+                        : <>Language model suggests <b>{value}</b> (p. {page}). A second reading of the page has <b>{other}</b>. Compare the letters with the page.</>}
+                </Typography>
+                <Box sx={{ mt: 0.75, display: "flex", gap: 1, flexWrap: "wrap" }}>
+                    {[value, other].map((choice) => {
+                        const label = isDate ? LONG_DATE.format(new Date(`${choice}T00:00:00Z`)) : choice;
+                        return <Button key={choice} size="small" variant="outlined" sx={{ ...TOUCH, bgcolor: "#fff", textTransform: "none" }} disabled={busy} aria-label={`use ${label} for ${field.name}`} onClick={() => onUse(choice)}>{label}</Button>;
+                    })}
+                </Box>
+            </Box>
+        );
+    }
     return (
         <Box data-testid={`suggestion-${field.name}`} sx={{ mt: 0.5, px: 1.25, py: 0.75, borderRadius: 1.5, bgcolor: "#f3eefc", display: "flex", gap: 1, alignItems: "center", justifyContent: "space-between" }}>
             <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                Language model suggests <b>{suggestion.value}</b> (p. {suggestion.page})
+                Language model suggests <b>{value}</b> (p. {page})
             </Typography>
-            <Button size="small" variant="outlined" sx={{ ...TOUCH, flexShrink: 0, bgcolor: "#fff" }} disabled={busy} aria-label={`use suggestion for ${field.name}`} onClick={onUse}>Use</Button>
+            <Button size="small" variant="outlined" sx={{ ...TOUCH, flexShrink: 0, bgcolor: "#fff" }} disabled={busy} aria-label={`use suggestion for ${field.name}`} onClick={() => onUse(value)}>Use</Button>
         </Box>
     );
 }
@@ -382,7 +404,7 @@ function ReviewWorkspace({ id }: { id: string }) {
                                 <KnownSupplier field={f} routing={r.run?.routing} />
                                 {f.status === "pending" && suggested.has(f.name) && (
                                     <Suggested field={f} suggestion={suggested.get(f.name)!} busy={!inReview || fieldAction.isPending}
-                                        onUse={() => fieldAction.mutate({ field: f, action: "correct", value: suggested.get(f.name)!.value })} />
+                                        onUse={(value) => fieldAction.mutate({ field: f, action: "correct", value })} />
                                 )}
                             </>}
                             // Without the page beside it, the page is out of sight, and changing it there would move the fields.

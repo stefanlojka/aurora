@@ -51,6 +51,7 @@ To retrain on approved documents: `app.cli export-feedback`, then `train_classif
 | Learned layout extractors | Too many wrong values, then too few right ones; 19 forms are too few |
 | Recognising receipts (1.8.0, 1.9.0) | 82 of 110 test receipts recognised, 88 needed |
 | New rules for receipt totals on invoices | Wrong totals without a flag: 25 of 346, where 17 were allowed |
+| Claude Opus 5.6, connected, for unknown layouts | 4.7% of the suggestions wrong; 10% allowed ([test](#claude-opus-56-as-the-connected-model)) |
 | Local language model for unknown layouts | 37.3%, then 15.7% of the suggestions wrong; 10% allowed ([trial](#language-model-trial)) |
 | Semantic search | Results for 5 of 20, then 4 of 20 questions nothing answers; 2 allowed |
 | Replacing a scan's own text by our reading | Better on US forms, worse on Swedish letters. Differences are flagged instead |
@@ -73,8 +74,26 @@ To retrain on approved documents: `app.cli export-feedback`, then `train_classif
 - NuExtract models want their own form of a request: `AURORA_LLM_STYLE=nuextract`.
 - **Type:** asked about when the classifier is unsure and nobody has decided. It is a question of its own, before the values. If the model names another type, the reviewer takes it over or keeps the current one, and can then ask for the values. A type can't be checked against the page.
 - **Values:** asked about for fields that are missing or in doubt. A suggestion is shown only if it stands on a page, and never becomes a value until a person uses it. The approved result records which model it came from.
+- **Unclear dates:** if nothing on the document says whether 04/11/2023 is in April or November, the reviewer sees the date as printed and chooses. With `AURORA_DATE_ORDER=day-first` there is no question, unless the document shows the month first.
+- **Lost letters:** if a second reading of a scan has "Öberg" where the page's text has "Oberg", the reviewer chooses between the two. Documents processed before this was added get the warning after reprocessing. The model isn't told.
 - The document is sent twice if both type and values are asked for. `AURORA_LLM_TIMEOUT_SECONDS` counts for both together.
-- A model can still pick a wrong value that is on the page: 15.7% of the suggestions in the trial below. Compare each with the page.
+- A model can still pick a wrong value that is on the page: 4.7% of the suggestions in one test below, 15.7% in the other. Compare each with the page.
+
+### Claude Opus 5.6 as the connected model
+
+**Test on 2026-12-25: all three marks met.** `claude-opus-5-6` over Anthropic's chat completions interface, with AURORA's own requests, on the 120 made-up forms NuExtract3 had failed on. The marks were the same and set before the run. Results: `evaluation/connected-claude-opus-5-6.json`.
+
+| Mark | Claude Opus 5.6 | NuExtract3 (trial below) |
+|---|---|---|
+| At least 130 of 260 right | 243 | 231 |
+| At most 10% of the suggestions wrong | 12 of 255 (4.7%) | 43 of 274 (15.7%) |
+| At most 10% wrong on 5 of the 6 forms | 5 forms | 2 forms |
+
+- The type was right for all 120. 5 values were missing. 3.7 seconds per document (median, type and values).
+- **None of the 12 wrong values was misread by the model.** 8 were "Oberg" for "Öberg", as in the text it was sent. 4 were dates such as 04/11/2023, which AURORA took as day first without saying so.
+- **Changed because of this:** the two choices above. Counted afterwards on the same stored answers, all 12 come with the right value as the second choice, and 2 of the 243 right ones get a needless question. These forms led to the change, so this isn't an independent result.
+- **What it doesn't show:** the forms are made up and of two types only (medical certificates and applications). Real documents still need a test.
+- Anthropic describes this interface as meant for testing and comparing models, not as a long-term solution.
 
 ## Language model trial
 

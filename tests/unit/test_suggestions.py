@@ -217,3 +217,28 @@ def test_the_forms_labels_decide_the_order_of_a_name(page, expected):
 
 def test_a_single_word_has_no_order():
     assert sg.given_name_first("Lund", ["Last Name Lund First Name Leila"]) == "Lund"
+
+
+def offered(answer, *pages, **options):
+    s = sg.accept({"issue_date": answer}, pages, **options).suggestions["issue_date"]
+    return s.value, s.other, s.printed
+
+
+@pytest.mark.parametrize(("answer", "pages", "expected"), [
+    ("04/11/2023", ["Signed 04/11/2023"], ("2023-11-04", "2023-04-11", "04/11/2023")),
+    ("2023-04-11", ["Signed 04/11/2023"], ("2023-04-11", "2023-11-04", "04/11/2023")),  # the model chose
+    ("04 / 11 / 2023", ["Signed 04 / 11 / 2023"], ("2023-11-04", "2023-04-11", "04/11/2023")),
+    ("04/11/2023", ["Signed 04/11/2023, born 04/30/1980"], ("2023-04-11", None, None)),
+    ("04/11/2023", ["Signed 04/11/2023, born 30/04/1980"], ("2023-11-04", None, None)),
+    ("05/05/2023", ["Signed 05/05/2023"], ("2023-05-05", None, None)),
+    ("2023-04-11", ["Signed 2023-04-11"], ("2023-04-11", None, None)),
+    ("2023-11-04", ["Signed 04/11/2023 (4 November 2023)"], ("2023-11-04", None, None)),  # it says so
+])
+def test_a_date_of_unclear_order_comes_with_both_readings(answer, pages, expected):
+    assert offered(answer, *pages) == expected
+
+
+def test_the_operators_date_order_counts_unless_the_document_shows_another():
+    assert offered("04/11/2023", "Signed 04/11/2023", day_first=True) == ("2023-11-04", None, None)
+    american = "Signed 04/11/2023. Printed March 4, 2026"
+    assert offered("04/11/2023", american, day_first=True)[1] == "2023-04-11"

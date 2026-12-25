@@ -15,9 +15,10 @@ import json
 import re
 import ssl
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from urllib.parse import urlsplit
 
+from ml.extraction import readings
 from ml.extraction import suggestions as sg
 from ml.extraction.extractor import FIELDS
 
@@ -212,14 +213,25 @@ def _in_order(name: str, pages: Sequence[str]) -> str:
     return sg.given_name_first(name, pages)
 
 
-def suggest(connection: Connection, pages: Sequence[str], asked: Sequence[str]) -> sg.Accepted:
-    """What the model suggests for the asked fields, as far as it stands on the pages."""
+def _name(s: sg.Suggestion, pages: Sequence[str], lost: Mapping[str, str]) -> sg.Suggestion:
+    """In the usual order, and with the other spelling if the page's text may have lost marks. Both are
+    shown: on 120 made-up forms the other one was right 8 times and wrong twice (docs/ai-ml.md)."""
+    name = _in_order(s.value, pages)
+    marked = readings.restored(name, lost)
+    return replace(s, value=name, **({"other": marked, "doubt": sg.LOST_MARKS} if marked != name else {}))
+
+
+def suggest(connection: Connection, pages: Sequence[str], asked: Sequence[str],
+            lost_marks: Sequence[Mapping[str, str] | None] = (), day_first: bool = False) -> sg.Accepted:
+    """What the model suggests for the asked fields, as far as it stands on the pages. `lost_marks`:
+    for each page, `readings.lost_marks`; the model isn't told about them."""
     content = post(connection, request_body(connection, pages, asked))
     names = {(NAMES.get(f, f) if connection.style == "nuextract" else f): f for f in asked}
     answer = read_answer(content, list(names))
-    accepted = sg.accept({names[name]: value for name, value in answer.items()}, pages)
+    accepted = sg.accept({names[name]: value for name, value in answer.items()}, pages, day_first)
+    lost = dict(enumerate(lost_marks, 1))
     return sg.Accepted({
-        f: sg.Suggestion(f, s.raw, _in_order(s.value, pages) if f in sg.PERSON_FIELDS else s.value, s.page)
+        f: _name(s, pages, lost.get(s.page) or {}) if f in sg.PERSON_FIELDS else s
         for f, s in accepted.suggestions.items()}, accepted.rejected)
 
 

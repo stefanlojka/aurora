@@ -170,8 +170,9 @@ def review_field(
         raise NotFound("Field not found")
     document_type = _effective_type(session, document, run)
     before = _field_state(field)
-    offered = next((a["value"] for a in suggestions.undecided(
-        suggestions.current(session, run.id, document_type), [field])), None)
+    offered = [value for a in suggestions.undecided(
+        suggestions.current(session, run.id, document_type), [field])
+        for value in (a["value"], a.get("other")) if value]
     suggested_by = None
     if action == "confirm":
         if not field.value:
@@ -184,7 +185,7 @@ def review_field(
         normalized = normalize_input(field.data_type, value)
         field.final_value = normalized
         field.status = "corrected" if normalized != field.value else "confirmed"
-        if offered is not None and normalized == normalize_input(field.data_type, offered):
+        if normalized in [normalize_input(field.data_type, value) for value in offered]:
             request = suggestions.current(session, run.id, document_type)
             suggested_by = request.model if request else None
     else:

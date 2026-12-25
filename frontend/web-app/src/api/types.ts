@@ -150,7 +150,15 @@ export interface Results {
     approved: Approved | null;
 }
 
-export interface Suggestion { field: string; value: string; page: number }
+/** With a `doubt` ("date_order" or "lost_marks") the reviewer chooses between `value` and `other`. */
+export interface Suggestion {
+    field: string;
+    value: string;
+    page: number;
+    other: string | null;
+    doubt: string | null;
+    printed: string | null; // a date of unclear order, as it stands on the page
+}
 
 /** What a connected language model suggests for a document in review. */
 export interface Suggestions {

@@ -333,6 +333,9 @@ class SuggestionOut(BaseModel):
     field: str
     value: str
     page: int
+    other: str | None = None  # the value may be this one instead: the person chooses
+    doubt: str | None = None  # why: date_order | lost_marks
+    printed: str | None = None  # a date of unclear order, as it stands on the page
 
 
 class SuggestionsOut(ORM):

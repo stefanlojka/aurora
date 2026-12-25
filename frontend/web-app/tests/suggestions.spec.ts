@@ -8,6 +8,8 @@ const ASK = `POST ${DOC}/review/suggestions`;
 const missing = [reason("field_missing", "Not found")];
 const offer: Suggestions = { ...NO_SUGGESTIONS, available: true, model: "test-model", service: "llm.example", external: true, asked: ["number"] };
 
+const plain = (name: string, value: string, page = 1) => ({ field: name, value, page, other: null, doubt: null, printed: null });
+
 async function open(page: Page, api: MockApi, fields: () => Field[], suggestions: () => Suggestions) {
     api.on(`GET ${DOC}/results`, () => ok(results({ fields: fields() })))
         .on(`GET ${DOC}/review/suggestions`, () => ok(suggestions()))
@@ -39,7 +41,7 @@ test("nothing is sent before the reviewer asks, and the screen says where the te
     await expect(panel).toContainText("Waiting for test-model");
     expect(api.sent(ASK)).toHaveLength(1);
 
-    state = { ...offer, status: "ready", items: [{ field: "number", value: "A-17", page: 2 }] };
+    state = { ...offer, status: "ready", items: [plain("number", "A-17", 2)] };
     await expect(panel).toContainText("1 suggestion(s) need your decision");
     const card = page.getByTestId("field-number");
     await expect(card).toContainText("not found"); // the suggestion isn't the value
@@ -60,7 +62,7 @@ test("nothing is sent before the reviewer asks, and the screen says where the te
 
 test("a suggestion against an unflagged value needs a decision, and the value can be kept", async ({ page, api }) => {
     let total = field("total", { value: "100.00" });
-    const state = () => ({ ...offer, status: "ready" as const, items: total.status === "pending" ? [{ field: "total", value: "80.00", page: 1 }] : [] });
+    const state = () => ({ ...offer, status: "ready" as const, items: total.status === "pending" ? [plain("total", "80.00")] : [] });
     await open(page, api, () => [total], state);
     await expect(page.getByRole("button", { name: "Approve" })).toBeDisabled();
     await expect(page.getByText("1 field(s) still need a decision")).toBeVisible();
@@ -83,7 +85,7 @@ test("a failure says why, and the reviewer can ask again", async ({ page, api })
 test("on a phone the suggestion and its button are inside the field's card", async ({ page, api }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, api, () => [field("number", { value: null, review_reasons: missing })],
-        () => ({ ...offer, status: "ready", items: [{ field: "number", value: "A-17", page: 1 }] }));
+        () => ({ ...offer, status: "ready", items: [plain("number", "A-17")] }));
     const use = page.getByTestId("field-number").getByRole("button", { name: "use suggestion for number" });
     await use.scrollIntoViewIfNeeded();
     expect((await use.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -127,4 +129,34 @@ test("the same type isn't a decision", async ({ page, api }) => {
     await open(page, api, () => [field("number")], () => ({ ...offer, status: "ready", asked: ["document_type"], document_type: "invoice" }));
     await expect(page.getByText("The language model names the same type.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Approve" })).toBeEnabled();
+});
+
+test("a date of unclear order is shown as printed, and the reviewer chooses", async ({ page, api }) => {
+    let date = field("date", { value: null, review_reasons: missing });
+    const item = { field: "date", value: "2023-11-04", page: 1, other: "2023-04-11", doubt: "date_order", printed: "04/11/2023" };
+    await open(page, api, () => [date], () => ({ ...offer, status: "ready", items: date.status === "pending" ? [item] : [] }));
+    const offered = page.getByTestId("suggestion-date");
+    await expect(offered).toContainText("Language model suggests 04/11/2023 (p. 1). The document doesn't show whether day or month comes first.");
+    await expect(offered.getByRole("button")).toHaveCount(2);
+    await expect(offered.getByRole("button", { name: "use 4 November 2023 for date" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve" })).toBeDisabled();
+    api.on(`POST ${DOC}/review/fields/field-date`, () => { date = { ...date, status: "corrected", final_value: "2023-04-11" }; return ok(); });
+    await offered.getByRole("button", { name: "use 11 April 2023 for date" }).click();
+    await expect(page.getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(api.sent(`POST ${DOC}/review/fields/field-date`)[0].body).toEqual({ action: "correct", value: "2023-04-11" });
+});
+
+test("a name that may have lost a letter is offered in both spellings, also on a phone", async ({ page, api }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, api, () => [field("name", { value: null, review_reasons: missing })],
+        () => ({ ...offer, status: "ready", items: [{ field: "name", value: "Ida Oberg", page: 1, other: "Ida Öberg", doubt: "lost_marks", printed: null }] }));
+    api.on(`POST ${DOC}/review/fields/field-name`, ok());
+    const offered = page.getByTestId("suggestion-name");
+    await expect(offered).toContainText("A second reading of the page has Ida Öberg. Compare the letters with the page.");
+    const marked = offered.getByRole("button", { name: "use Ida Öberg for name" });
+    await marked.scrollIntoViewIfNeeded();
+    expect((await marked.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => window.document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await marked.click();
+    expect(api.sent(`POST ${DOC}/review/fields/field-name`)[0].body).toEqual({ action: "correct", value: "Ida Öberg" });
 });

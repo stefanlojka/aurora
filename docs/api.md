@@ -31,7 +31,7 @@ A document outside your access groups answers 404, like one that doesn't exist.
 | 429 | `too_many_requests`: wait as long as `Retry-After` says |
 | 503 | `overloaded`, `database_unavailable`, `storage_unavailable`, `provider_unavailable` |
 
-**Suggestions:** `GET` and `POST /documents/{id}/review/suggestions` show and ask for a [connected language model's](ai-ml.md#connecting-a-language-model) type and values. While `type_open` is true, `POST …/review/classification` with the suggested or the current type decides about it. `available` is false when there is none, or the document may not be sent.
+**Suggestions:** `GET` and `POST /documents/{id}/review/suggestions` show and ask for a [connected language model's](ai-ml.md#connecting-a-language-model) type and values. A value with a `doubt` (`date_order` or `lost_marks`) comes with an `other` one to choose from. While `type_open` is true, `POST …/review/classification` with the suggested or the current type decides about it. `available` is false when there is none, or the document may not be sent.
 
 Free text (search words, reasons) goes in the request body, never in the address, because web servers log addresses.
 

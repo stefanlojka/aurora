@@ -14,6 +14,7 @@ from app.documents.models import Document
 from app.workflows import processing
 from app.workflows.contracts import OcrOutput, PageResult
 from app.workflows.processing import StageTicket
+from ml.extraction import readings
 from ml.preprocessing import ocr
 from workers.common import PermanentError, new_session, stage_job
 
@@ -78,6 +79,8 @@ def extract_text(ticket: StageTicket) -> OcrOutput:
                 width=page.width,
                 height=page.height,
                 image_key=image_key,
+                lost_marks=readings.lost_marks(page.text, [t.text for t in page.second.tokens]) or None
+                if page.second is not None else None,
             )
         )
     artifact_key = ocr_artifact_key(doc_id, run_id)

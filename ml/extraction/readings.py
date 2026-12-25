@@ -10,17 +10,21 @@ compare the text that came with a scan with the page's picture
   don't count; accents do. No word at that place is a difference too.
 * **Marks** (`with_marks`): the Swedish-only reading keeps the marks of å, ä and ö that the first one
   loses. Used for a Swedish receipt's shop (docs/ai-ml.md).
+* **A page's lost marks** (`lost_marks`): the words this happened to, kept with the page's text, so that a
+  person can be warned about a name later without the second reading.
 """
 
 from __future__ import annotations
 
+import re
 import statistics
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 Box = tuple[float, float, float, float]  # x0, y0, x1, y1, relative to the page
 MARKED = "åäöé"
+WORD = re.compile(r"[^\W_]+(?:['’-][^\W_]+)*")
 LINE_SLACK = 0.25  # of the median height of the value's words, above and below
 
 
@@ -66,6 +70,30 @@ def with_marks(first: str, second: str) -> str | None:
         elif unicodedata.normalize("NFD", first[i])[0].casefold() != plain.casefold():
             return None
     return "".join(out) if "".join(out) != first else None
+
+
+def lost_marks(first: str, second: Sequence[str]) -> dict[str, str]:
+    """Words of the first reading whose marks only the second one has: {"oberg": "öberg"}, in lower
+    case. A word isn't there if the second reading has it without marks too, or in two ways."""
+    theirs = {w.lower() for text in second for w in WORD.findall(unicodedata.normalize("NFC", text))}
+    marked = [w for w in theirs if any(c in MARKED for c in w)]
+    plain = {letters(w) for w in theirs}
+    out = {}
+    for word in {w.lower() for w in WORD.findall(first)} if marked else ():
+        ways = {m for w in marked if (m := with_marks(word, w))}
+        if len(ways) == 1 and letters(word) not in plain:
+            out[word] = ways.pop()
+    return dict(sorted(out.items()))
+
+
+def restored(text: str, lost: Mapping[str, str]) -> str:
+    """`text` with the marks from `lost_marks`, in the case of its own letters."""
+    def word(m: re.Match) -> str:
+        there = lost.get(m[0].lower(), "")
+        if len(there) != len(m[0]):
+            return m[0]
+        return "".join(b.upper() if a.isupper() else b for a, b in zip(m[0], there, strict=True))
+    return WORD.sub(word, text)
 
 
 def differs(first: str, second: str) -> bool:

@@ -37,7 +37,7 @@ The audit table is append-only (database trigger), and no service's role can cha
 | T9 | Unsafe exports | Approved results only, normalised values, every read audited | Receivers must treat values as data |
 | T10 | Overload | Limits on size, time, attempts and requests at once | No upload quota per user |
 | T11 | Instructions hidden in a document | Only a connected language model could follow them. It gets no tools, its answer must name values that stand on a page or one of AURORA's types, and a person decides about each | It can be led to a wrong type, or a wrong value that is on the page |
-| T15 | The suggestions worker, which can reach outside, leaks documents | It parses no files, has no storage access, and its database role reads page texts and answers questions, nothing else | It can read the page text of every document |
+| T15 | The suggestions worker, which can reach outside, leaks documents | It parses no files, has no storage access, and its database role reads page texts, with the words that may have lost å, ä, ö or é, and answers questions, nothing else | It can read the page text of every document |
 | T12 | Attacks on the web page | HTTPS only, strict policy headers | A first visit over HTTP, unless `AURORA_HSTS_SECONDS` is set |
 | T13 | Data a deletion misses | Announced uploads, daily cleanup | A failed upload's file can stay about 25 hours, and about 5 weeks in backups |
 | T14 | Text a scan hides | Its own text is compared with its picture | Hidden text in PDFs that aren't scans |

@@ -75,13 +75,22 @@ def type_is_open(request: SuggestionRequest | None, document: Document) -> bool:
     return bool(request and answer and answer != request.document_type and document.document_type is None)
 
 
+def _adds_nothing(answer: dict, value: str | None) -> bool:
+    """The answer is the field's value. With a doubt about the date's order it never is: the person
+    still has to choose. A name that has its marks already needs no warning about them."""
+    if answer.get("doubt") == "date_order":
+        return False
+    return value == (answer.get("other") or answer["value"])
+
+
 def undecided(request: SuggestionRequest | None, fields: Iterable[ExtractedField]) -> list[dict]:
     """The suggestions a person still has to decide about: the field is undecided, and the
-    suggestion says something else than its value."""
+    suggestion says something else than its value, or leaves a choice."""
     if request is None or request.status != "succeeded":
         return []
     values = {f.name: f.value for f in fields if f.status == "pending"}
-    return [a for a in request.answers or [] if a["field"] in values and a["value"] != values[a["field"]]]
+    return [a for a in request.answers or []
+            if a["field"] in values and not _adds_nothing(a, values[a["field"]])]
 
 
 def add(session: Session, settings: Settings, document: Document, document_type: str,

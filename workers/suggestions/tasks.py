@@ -43,12 +43,14 @@ def take() -> SuggestionTicket | None:
         session.close()
 
 
-def _pages(ticket: SuggestionTicket) -> list[str]:
+def _pages(ticket: SuggestionTicket) -> tuple[list[str], list[dict | None]]:
+    """The texts, which are sent, and the words that may have lost marks, which stay here."""
     session = new_session()
     try:
-        return list(session.scalars(
-            select(DocumentPage.text).where(DocumentPage.run_id == ticket.run_id)
-            .order_by(DocumentPage.page_number)))
+        rows = session.execute(
+            select(DocumentPage.text, DocumentPage.lost_marks).where(DocumentPage.run_id == ticket.run_id)
+            .order_by(DocumentPage.page_number)).all()
+        return [r.text for r in rows], [r.lost_marks for r in rows]
     finally:
         session.close()
 
@@ -56,7 +58,8 @@ def _pages(ticket: SuggestionTicket) -> list[str]:
 def _ask(ticket: SuggestionTicket) -> tuple[list[dict], int]:
     """The answers and how many were dropped. The type comes first: if the model names another one,
     the fields of this one aren't asked about. Both questions share the time limit."""
-    settings, pages = get_settings(), _pages(ticket)
+    settings = get_settings()
+    pages, lost_marks = _pages(ticket)
     ends = time.monotonic() + settings.llm_timeout_seconds
     answers: list[dict] = []
     if suggestions.TYPE in ticket.asked:
@@ -71,8 +74,11 @@ def _ask(ticket: SuggestionTicket) -> tuple[list[dict], int]:
     left = ends - time.monotonic()
     if left < 1:
         raise SuggestionError("the language model took too long")
-    accepted = connected_model.suggest(connection(settings, left), pages, fields)
-    answers += [{"field": s.field, "value": s.value, "page": s.page} for s in accepted.suggestions.values()]
+    accepted = connected_model.suggest(connection(settings, left), pages, fields, lost_marks,
+                                       day_first=settings.date_order == "day-first")
+    answers += [{"field": s.field, "value": s.value, "page": s.page}
+                | ({"other": s.other, "doubt": s.doubt, "printed": s.printed} if s.doubt else {})
+                for s in accepted.suggestions.values()]
     return answers, len(accepted.rejected)
 
 

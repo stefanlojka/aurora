@@ -9,6 +9,9 @@ which are wrong, and what is missing. Two kinds of documents:
 - forms the rules don't know, if they were prepared on this computer (`make trial-forms`). They
   matter more, because suggestions are for documents like these.
 
+A date that can be read in two ways counts as a choice, neither right nor wrong. The warning about names
+with lost letters needs a second reading of the page, which these documents don't have here.
+
 NuExtract3 had 15.7% wrong suggestions on such forms, where 10% was allowed (docs/ai-ml.md). A
 service outside this computer may charge for the requests. Nothing is stored.
 """
@@ -66,14 +69,15 @@ def ask_all(to: connected_model.Connection, docs: list) -> list[dict]:
         try:
             kind = connected_model.suggest_type(to, doc.pages)
             accepted = connected_model.suggest(to, doc.pages, connected_model.known_fields(doc.label))
-            suggested, rejected, error = (
-                {f: s.value for f, s in accepted.suggestions.items()}, accepted.rejected, None)
+            suggested = {f: s.value for f, s in accepted.suggestions.items() if not s.doubt}
+            choices = {f: (s.value, s.other) for f, s in accepted.suggestions.items() if s.doubt}
+            rejected, error = accepted.rejected, None
             failed = 0
         except SuggestionError as exc:
-            kind, suggested, rejected, error = None, {}, {}, str(exc)
+            kind, suggested, choices, rejected, error = None, {}, {}, {}, str(exc)
             failed += 1
-        answers.append({"type": kind, "suggested": suggested, "rejected": rejected, "error": error,
-                        "seconds": round(time.monotonic() - started, 2)})
+        answers.append({"type": kind, "suggested": suggested, "choices": choices, "rejected": rejected,
+                        "error": error, "seconds": round(time.monotonic() - started, 2)})
         print(f"\r{n} of {len(docs)}", end="", file=sys.stderr, flush=True)
         if failed == STOP_AFTER:
             raise SystemExit(f"\nstopped: {error}")
@@ -81,11 +85,20 @@ def ask_all(to: connected_model.Connection, docs: list) -> list[dict]:
     return answers
 
 
-def summary(name: str, counts: dict) -> str:
+def choices(docs: list, answers: list[dict]) -> tuple[int, int]:
+    """How many values the reviewer would choose from two, and how often the right one is there."""
+    offered = [(doc.fields.get(f), two) for doc, a in zip(docs, answers, strict=True)
+               for f, two in a["choices"].items() if doc.fields.get(f)]
+    return len(offered), sum(truth in two for truth, two in offered)
+
+
+def summary(name: str, counts: dict, offered: int = 0, with_right: int = 0) -> str:
     share = "none suggested" if counts["wrong_share"] is None else (
         f"{counts['wrong']} wrong ({counts['wrong_share']:.1%} of the suggestions)")
     text = (f"{name}: {counts['right']} of {counts['scored_values']} values right, {share}, "
-            f"{counts['missing']} missing; {counts['seconds_median']} s per document")
+            f"{counts['missing'] - offered} missing; {counts['seconds_median']} s per document")
+    if offered:
+        text += f"\n  {offered} dates offered in two readings, {with_right} of them with the right one"
     for error, times in counts["errors"].items():
         text += f"\n  {times} without an answer: {error}"
     return text
@@ -116,7 +129,7 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
             print(f"{name}: not prepared on this computer (make trial-forms), so not checked")
             continue
         answers = ask_all(to, docs)
-        print(summary(name, ev.count(docs, answers)))
+        print(summary(name, ev.count(docs, answers), *choices(docs, answers)))
         print(types(docs, answers))
     return 0
 

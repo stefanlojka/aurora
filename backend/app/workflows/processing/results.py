@@ -65,6 +65,7 @@ def complete_ocr(session: Session, ticket: StageTicket, output: OcrOutput) -> bo
                 width=page.width,
                 height=page.height,
                 image_key=page.image_key,
+                lost_marks=page.lost_marks,
             )
         )
     finish_stage(row, output.engine)

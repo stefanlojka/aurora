@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 from ml.extraction import parsers as p
 from ml.extraction import readings
-from ml.extraction.extractor import FIELDS, REF, date_order
+from ml.extraction.extractor import FIELDS, REF, date_order, shows_month_first
 
 MAX_CHARACTERS = 60_000  # a longer document isn't sent: cutting it could hide the right value
 MAX_ANSWER_BYTES = 65_536
@@ -32,6 +32,10 @@ NAME_WINDOW = 20  # words: first and last name may stand in boxes with their lab
 DOCUMENT_TYPES = ("invoice", "contract", "application", "medical_certificate", "correspondence")
 PERSON_FIELDS = frozenset({"patient_name", "physician_name", "applicant_name"})
 KINDS = {f.name: f.kind for fields in FIELDS.values() for f in fields}
+
+# Why a suggestion comes with a second possible value.
+DATE_ORDER = "date_order"  # nothing on the document says whether day or month comes first
+LOST_MARKS = "lost_marks"  # another reading of the page has the word with the marks of å, ä, ö or é
 
 ORDER_WINDOW = 25  # words and labels before a name, and between its two words
 # Labels that say in which order a form prints a name, in the order they are tried.
@@ -58,6 +62,10 @@ class Suggestion:
     raw: str
     value: str
     page: int
+    # For a person to choose from: the value may be this one instead, because of `doubt`.
+    other: str | None = None
+    doubt: str | None = None
+    printed: str | None = None  # a date of unclear order, as it stands on the page
 
 
 @dataclass(frozen=True)
@@ -165,12 +173,7 @@ def _name_on_page(name: str, page: str) -> bool:
 def with_lost_marks(name: str, second: Sequence[str]) -> str:
     """The name with the marks of å, ä, ö and é that only the page's second reading has ("Oberg"
     and "Öberg"). A word stays as it is if the second reading has it too, or isn't sure."""
-    there = {readings.letters(w) for w in second}
-    out = []
-    for word in name.split():
-        marked = {m for w in second if (m := readings.with_marks(word, w))}
-        out.append(marked.pop() if len(marked) == 1 and readings.letters(word) not in there else word)
-    return " ".join(out)
+    return readings.restored(name, readings.lost_marks(name, second))
 
 
 def _surname_first(name: Sequence[str], page: str) -> set[bool]:
@@ -206,16 +209,24 @@ def given_name_first(name: str, pages: Sequence[str]) -> str:
     return " ".join([*words[1:], words[0]])
 
 
-def _dates_on_page(page: str, order: str | None) -> set[str]:
-    """Every date the page shows. Where nothing on the document says whether day or month comes
-    first, both readings count: the reviewer sees the page."""
+def _dates_on_page(page: str, order: str | None) -> list[tuple[str, set[str]]]:
+    """Every date the page shows, as printed, and what it can mean: two dates where nothing on the
+    document says whether day or month comes first."""
     raws = [m[0] for m in p.DATE_RE.finditer(page)]
     # Printed into separate boxes, whose edges the OCR reads as marks: "03 /21 _ / 2023",
     # "07 -— 16 — 2025", "04) |29) 2026)"
-    raws += [f"{m[1]}/{m[2]}/{m[3]}" for m in
-             _BOXED_DATE.finditer(page)]
+    raws += [f"{m[1]}/{m[2]}/{m[3]}" for m in _BOXED_DATE.finditer(page)]
     orders = [order] if order else p.DATE_ORDERS
-    return {iso for raw in raws for o in orders if (iso := p.parse_date(raw, o)[0])}
+    return [(raw, {iso for o in orders if (iso := p.parse_date(raw, o)[0])}) for raw in raws]
+
+
+def _unclear_date(value: str, page: str, order: str | None) -> tuple[str, str] | None:
+    """The date as printed and its other meaning, unless the page also shows it without a doubt."""
+    found = [(printed, meanings) for printed, meanings in _dates_on_page(page, order) if value in meanings]
+    if not found or any(len(meanings) == 1 for _, meanings in found):
+        return None
+    printed, meanings = found[0]
+    return printed, (meanings - {value}).pop()
 
 
 def _parse(field: str, raw: str, order: str | None) -> str | None:
@@ -242,13 +253,16 @@ def _on_page(field: str, raw: str, value: str, page: str, order: str | None) -> 
     if field in PERSON_FIELDS:
         return _name_on_page(value, page)
     if KINDS[field] == "date":
-        return value in _dates_on_page(page, order)
+        return any(value in meanings for _, meanings in _dates_on_page(page, order))
     return " ".join(raw.split()).casefold() in " ".join(page.split()).casefold()
 
 
-def accept(answer: Mapping[str, str | None], pages: Sequence[str]) -> Accepted:
-    """The answers that can be parsed and stand on a page."""
+def accept(answer: Mapping[str, str | None], pages: Sequence[str], day_first: bool = False) -> Accepted:
+    """The answers that can be parsed and stand on a page. `day_first`: the operator says that dates
+    are, which counts where the document shows nothing else."""
     order = date_order(list(pages))
+    if order is None and day_first and not shows_month_first(list(pages)):
+        order = "dmy"
     suggestions: dict[str, Suggestion] = {}
     rejected: dict[str, str] = {}
     for field, raw in answer.items():
@@ -262,5 +276,8 @@ def accept(answer: Mapping[str, str | None], pages: Sequence[str]) -> Accepted:
         elif page is None:
             rejected[field] = "not on the page"
         else:
-            suggestions[field] = Suggestion(field, raw, value, page)
+            unclear = _unclear_date(value, pages[page - 1], order) if KINDS[field] == "date" else None
+            suggestions[field] = (
+                Suggestion(field, raw, value, page, other=unclear[1], doubt=DATE_ORDER, printed=unclear[0])
+                if unclear else Suggestion(field, raw, value, page))
     return Accepted(suggestions, rejected)

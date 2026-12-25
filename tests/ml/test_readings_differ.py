@@ -145,3 +145,22 @@ def _png():
     out = io.BytesIO()
     Image.new("RGB", (1700, 2200), "white").save(out, "PNG")
     return out.getvalue()
+
+
+@pytest.mark.parametrize(("first", "second", "lost"), [
+    ("Ida Oberg, Malmo", ["Ida", "Öberg,", "Malmö"], {"malmo": "malmö", "oberg": "öberg"}),
+    ("IDA OBERG", ["IDA", "ÖBERG"], {"oberg": "öberg"}),
+    ("Ida Oberg", ["Ida", "Öberg", "Oberg"], {}),        # the second reading has both
+    ("Ida Oberg", ["Öberg", "Obérg"], {}),               # it isn't sure where the mark is
+    ("Ida Öberg", ["Ida", "Oberg"], {}),                 # nothing is lost
+    ("Ida Oberg", ["Ida", "Öbergs"], {}),
+    ("Ida Oberg", [], {}),
+])
+def test_the_words_of_a_page_that_lost_their_marks(first, second, lost):
+    assert readings.lost_marks(first, second) == lost
+
+
+@pytest.mark.parametrize(("name", "expected"), [
+    ("Ida Oberg", "Ida Öberg"), ("IDA OBERG", "IDA ÖBERG"), ("Ida Oberg-Lind", "Ida Oberg-Lind"), ("Ida", "Ida")])
+def test_marks_are_put_back_in_the_names_own_case(name, expected):
+    assert readings.restored(name, {"oberg": "öberg"}) == expected
