@@ -83,6 +83,18 @@ def normalize_input(data_type: str, value: str) -> str:
     return re.sub(r"\s+", " ", value)
 
 
+def _as_entered(data_type: str, values: list[str]) -> list[str]:
+    """The values as `normalize_input` stores them, without those that nobody could enter: a
+    suggestion comes from the page, where an amount above the limit may be printed."""
+    entered = []
+    for value in values:
+        try:
+            entered.append(normalize_input(data_type, value))
+        except ValidationFailed:
+            continue
+    return entered
+
+
 def _current_run(session: Session, document: Document) -> ProcessingRun:
     if document.current_run_id is None:
         raise InvalidState("Document has no processing run")
@@ -185,7 +197,7 @@ def review_field(
         normalized = normalize_input(field.data_type, value)
         field.final_value = normalized
         field.status = "corrected" if normalized != field.value else "confirmed"
-        if normalized in [normalize_input(field.data_type, value) for value in offered]:
+        if normalized in _as_entered(field.data_type, offered):
             request = suggestions.current(session, run.id, document_type)
             suggested_by = request.model if request else None
     else:

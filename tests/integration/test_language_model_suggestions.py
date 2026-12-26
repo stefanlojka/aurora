@@ -182,6 +182,23 @@ def test_a_date_of_unclear_order_is_the_reviewers_choice(client, auth, connected
     assert decision.after["value"] == chosen and decision.after["suggested_by"] == "test-model"
 
 
+def test_a_suggested_amount_above_the_limit_doesnt_stop_the_reviewer(client, auth, connected, document, session):
+    doc_id, _ = document
+    connected()
+    client.post(path(doc_id), headers=auth("reviewer"))
+    answered(session, {"field": "total_amount", "value": "9999999999999.00", "page": 1})
+    session.execute(update(ExtractedField).where(ExtractedField.name == "total_amount").values(
+        review_reasons=[{"code": "low_confidence", "message": "unsure"}]))
+    session.commit()
+    field = fields(client, auth, doc_id)["total_amount"]
+    taken = decide(client, auth, doc_id, field, "correct", "9999999999999.00")
+    assert taken.status_code == 422 and "below" in taken.json()["message"]
+    assert decide(client, auth, doc_id, field, "correct", "1154.00").status_code == 200
+    assert client.get(path(doc_id), headers=auth("reviewer")).json()["items"] == []
+    decision = session.scalar(select(ReviewDecision).where(ReviewDecision.target == "total_amount"))
+    assert decision.after == {"value": "1154.00", "status": "corrected"}
+
+
 def test_a_name_that_may_have_lost_a_letter_comes_with_both_spellings(
         client, auth, connected, document, session):
     """From the page's stored words, through the worker's own database role, to the reviewer."""
