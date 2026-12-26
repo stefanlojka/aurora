@@ -48,6 +48,7 @@ _NAME_LABELS = re.compile(
     r"|(?P<given>(?:first|given)\s+name|forename)"
     r"|(?P<middle>\bmiddle\s+name)|(?P<name>\bnames?\b)|(?P<word>[^\W_]+)", re.IGNORECASE)
 
+_AMOUNT = re.compile(p.AMOUNT_NUM)
 _BOXED_DATE = re.compile(r"(?<!\d)(\d{2})[\s_|/),}\-–—]{1,8}(\d{2})[\s_|/),}\-–—]{1,8}((?:19|20)\d{2})(?!\d)")
 # Marks with a meaning for the model. In a document they are only characters, and could end the
 # document early for the model.
@@ -252,12 +253,36 @@ def _parse(field: str, raw: str, order: str | None) -> str | None:
     return p.clean_name(raw)[0]
 
 
+def _printed_whole(kind: str, raw: str, value: str, page: str) -> bool:
+    """The answer as printed, and not cut out of a longer word or number: "INV-123" doesn't stand
+    on a page that shows "INV-12345"."""
+    needle, text = (" ".join(s.split()).casefold() for s in (raw, page))
+    if not needle:
+        return False
+    # A currency's mark may touch its amount ("100kr"): only a letter beside it makes a longer word.
+    beside = r"[^\W\d_]" if kind == "currency" else r"[^\W_]"
+    before, after = rf"(?<!{beside})", rf"(?!{beside})"
+    if kind == "reference":  # "INV-2025" out of "INV-2025-0012"
+        before, after = rf"{before}(?<!{beside}[-/])", rf"{after}(?![-/]{beside})"
+    if kind == "iban" and p.normalize_iban(value)[1] < 1.0:
+        # Cut after a group ("SE45 5000 0000 0583 9825" out of "... 9825 7466"), which the checksum
+        # shows: with a wrong one, no further group may follow.
+        after += r"(?! [^\W_]{0,3}\d)"
+    pattern = ((before if re.match(beside, needle[0]) else "") + re.escape(needle)
+               + (after if re.match(beside, needle[-1]) else ""))
+    return re.search(pattern, text) is not None
+
+
 def _on_page(field: str, raw: str, value: str, page: str, order: str | None) -> bool:
     if field in PERSON_FIELDS:
         return _name_on_page(value, page)
-    if KINDS[field] == "date":
-        return any(value in meanings for _, meanings in _dates_on_page(page, order))
-    return " ".join(raw.split()).casefold() in " ".join(page.split()).casefold()
+    match KINDS[field]:
+        case "date":
+            return any(value in meanings for _, meanings in _dates_on_page(page, order))
+        case "money":
+            # A whole amount as the rules read it: "54.00" isn't one where the page shows "1 154.00".
+            return any(p.parse_amount(m[0])[0] == value for m in _AMOUNT.finditer(page))
+    return _printed_whole(KINDS[field], raw, value, page)
 
 
 def accept(answer: Mapping[str, str | None], pages: Sequence[str], day_first: bool = False) -> Accepted:
