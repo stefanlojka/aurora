@@ -48,7 +48,18 @@ _NAME_LABELS = re.compile(
     r"|(?P<given>(?:first|given)\s+name|forename)"
     r"|(?P<middle>\bmiddle\s+name)|(?P<name>\bnames?\b)|(?P<word>[^\W_]+)", re.IGNORECASE)
 
-_AMOUNT = re.compile(p.AMOUNT_NUM)
+# An amount as printed, whole: also "100.5", "1'154.00" and "12,34,567.00", and not a part of a longer
+# one or of a date. A lone number before it can be its thousands ("2 154.00"), as the rules read it,
+# but not one with a zero in front ("2025-01-02 154.00").
+_AMOUNT = re.compile(
+    r"(?<!\d)(?<!\d[.,:'’/\-])"
+    r"(?:[1-9]\d{0,2}(?P<mark>[ \u00a0\u2009\u202f.,'’])\d{3}(?:(?P=mark)\d{3})*(?:[.,]\d{1,2})?"
+    r"|[1-9]\d?(?:,\d{2})+,\d{3}(?:\.\d{1,2})?"
+    r"|\d+(?:[.,]\d{1,2})?)"
+    r"(?!\d|[.,:'’/\-]\d)")
+# Right before a number without decimals, this makes it a part of a code ("INV-12345", "A4").
+_CODE_BEFORE = re.compile(r"[^\W\d_][-/]?$")
+_CURRENCY_BEFORE = re.compile(rf"(?:{'|'.join(p.CURRENCY_CODES)}|kr)[-/]?$", re.IGNORECASE)
 _BOXED_DATE = re.compile(r"(?<!\d)(\d{2})[\s_|/),}\-–—]{1,8}(\d{2})[\s_|/),}\-–—]{1,8}((?:19|20)\d{2})(?!\d)")
 # Marks with a meaning for the model. In a document they are only characters, and could end the
 # document early for the model.
@@ -253,24 +264,51 @@ def _parse(field: str, raw: str, order: str | None) -> str | None:
     return p.clean_name(raw)[0]
 
 
-def _printed_whole(kind: str, raw: str, value: str, page: str) -> bool:
+def _amounts_on_page(page: str) -> set[str | None]:
+    """Every amount the page shows whole."""
+    found = set()
+    for m in _AMOUNT.finditer(page):
+        before = page[max(0, m.start() - 5):m.start()]
+        if (re.search(r"[.,]\d{1,2}$", m[0]) or not _CODE_BEFORE.search(before)
+                or _CURRENCY_BEFORE.search(before)):
+            found.add(p.parse_amount(m[0])[0])
+    return found
+
+
+def _iban_on_page(iban: str, page: str) -> bool:
+    """With or without the spaces between its groups. An IBAN with a wrong checksum counts too: the
+    rules report it. But not if the groups after it make the checksum right, as in "SE45 5000 0000
+    0583 9825" where "7466" follows: then the model left them out."""
+    for m in re.finditer(rf"(?<![^\W_]){' ?'.join(iban)}(?![^\W_])", page, re.IGNORECASE):
+        more = re.match(r"(?: [A-Z0-9]{1,4}(?![^\W_])){0,8}", page[m.end():], re.IGNORECASE)
+        groups = more[0].split() if more else []
+        if p.normalize_iban(iban)[1] == 1.0 or not any(
+                p.normalize_iban(iban + "".join(groups[:n]))[1] == 1.0 for n in range(1, len(groups) + 1)):
+            return True
+    return False
+
+
+def _printed_whole(kind: str, raw: str, page: str) -> bool:
     """The answer as printed, and not cut out of a longer word or number: "INV-123" doesn't stand
     on a page that shows "INV-12345"."""
-    needle, text = (" ".join(s.split()).casefold() for s in (raw, page))
+    needle, text = " ".join(raw.split()), " ".join(page.split())
     if not needle:
         return False
     # A currency's mark may touch its amount ("100kr"): only a letter beside it makes a longer word.
     beside = r"[^\W\d_]" if kind == "currency" else r"[^\W_]"
-    before, after = rf"(?<!{beside})", rf"(?!{beside})"
-    if kind == "reference":  # "INV-2025" out of "INV-2025-0012"
-        before, after = rf"{before}(?<!{beside}[-/])", rf"{after}(?![-/]{beside})"
-    if kind == "iban" and p.normalize_iban(value)[1] < 1.0:
-        # Cut after a group ("SE45 5000 0000 0583 9825" out of "... 9825 7466"), which the checksum
-        # shows: with a wrong one, no further group may follow.
-        after += r"(?! [^\W_]{0,3}\d)"
-    pattern = ((before if re.match(beside, needle[0]) else "") + re.escape(needle)
-               + (after if re.match(beside, needle[-1]) else ""))
-    return re.search(pattern, text) is not None
+    before = rf"(?<!{beside})" if re.match(beside, needle[0]) else ""
+    after = rf"(?!{beside})" if re.match(beside, needle[-1]) else ""
+    if kind == "reference":  # "INV-2025" out of "INV-2025-0012", "INV-123" out of "INV-123.45"
+        after = rf"(?!{beside}|[-/_]{beside}|\.\d)"
+    for m in re.finditer(before + re.escape(needle) + after, text, re.IGNORECASE):
+        joined = None
+        if kind == "reference":
+            joined = re.search(r"([^\W_]+)[-/_]$", text[max(0, m.start() - 40):m.start()])
+        # "2025-0012" is a part of "ORD-2025-0012", but whole in "Invoice-2025-0012": a word in
+        # small letters is a label.
+        if joined is None or (re.fullmatch(r"[^\W\d_]{3,}", joined[1]) and not joined[1].isupper()):
+            return True
+    return False
 
 
 def _on_page(field: str, raw: str, value: str, page: str, order: str | None) -> bool:
@@ -280,9 +318,10 @@ def _on_page(field: str, raw: str, value: str, page: str, order: str | None) -> 
         case "date":
             return any(value in meanings for _, meanings in _dates_on_page(page, order))
         case "money":
-            # A whole amount as the rules read it: "54.00" isn't one where the page shows "1 154.00".
-            return any(p.parse_amount(m[0])[0] == value for m in _AMOUNT.finditer(page))
-    return _printed_whole(KINDS[field], raw, value, page)
+            return value in _amounts_on_page(page)
+        case "iban":
+            return _iban_on_page(value, page)
+    return _printed_whole(KINDS[field], raw, page)
 
 
 def accept(answer: Mapping[str, str | None], pages: Sequence[str], day_first: bool = False) -> Accepted:
