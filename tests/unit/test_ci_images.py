@@ -47,6 +47,22 @@ def test_ci_builds_and_scans_every_image_that_compose_builds():
         assert f" {image}:ci" in next(r for r in runs.splitlines() if "scan-images.sh aurora/" in r), image
 
 
+def test_ci_loads_and_starts_every_worker_also_the_optional_one():
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"]
+    imports = next(s["run"] for s in jobs["images"]["steps"] if "can import what it runs" in s.get("name", ""))
+    workers = [name.removeprefix("worker-") for name in COMPOSE if name.startswith("worker-")]
+    assert "suggestions" in workers
+    for worker in workers:
+        image = COMPOSE[f"worker-{worker}"]["image"].split(":")[0]
+        assert any(f"{image}:ci" in line and f"workers.{worker}.tasks" in line for line in imports.splitlines()), worker
+    # `docker compose up` starts no service that has a profile: each needs a step of its own.
+    e2e = "\n".join(s.get("run", "") for s in jobs["e2e"]["steps"])
+    for name, service in COMPOSE.items():
+        if name.startswith("worker-") and service.get("profiles"):
+            (profile,) = service["profiles"]
+            assert f"docker compose --profile {profile} up -d --wait --wait-timeout 300 {name}" in e2e, name
+
+
 def test_the_ocr_check_expects_the_language_data_the_ocr_evaluation_recorded():
     import json
     import sys

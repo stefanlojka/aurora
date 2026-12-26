@@ -184,7 +184,7 @@ jobs:
         run: |
           docker run --rm --entrypoint python aurora/api:ci -c "import app.main"
           docker run --rm --entrypoint python aurora/worker-ocr:ci -c "import workers.ocr.tasks, workers.runner"
-          docker run --rm --entrypoint python aurora/worker-inference:ci -c "import workers.inference.tasks, workers.runner, workers.maintenance.tasks"
+          docker run --rm --entrypoint python aurora/worker-inference:ci -c "import workers.inference.tasks, workers.runner, workers.maintenance.tasks, workers.suggestions.tasks"
           docker run --rm --entrypoint python aurora/ops:ci -c "import app.cli, ml.training.train_classifier"
           docker run --rm --entrypoint python aurora/backup:ci -c "import workers.backup.service"
           docker run --rm --entrypoint sh aurora/backup:ci -c "age --version && pg_dump --version"
@@ -248,9 +248,15 @@ jobs:
           npx playwright test
       - name: An alert is sent as an email (to a mail server in a container)
         run: python3 scripts/check_alert_email.py
+      # Last, so that the screens were tested as most installations run: without a language model.
+      # Nothing listens at the address, and nothing is sent there: a reviewer would have to ask.
+      - name: The worker of a connected language model starts (as its own database role)
+        run: |
+          printf '%s\n' 'AURORA_LLM_URL=http://host.docker.internal:9/v1' 'AURORA_LLM_MODEL=none' 'AURORA_LLM_GROUPS=*' >> .env
+          docker compose --profile llm up -d --wait --wait-timeout 300 worker-suggestions
       - name: Service logs on failure
         if: failure()
-        run: docker compose logs --tail 200 storage-users api worker-ocr worker-inference worker-maintenance backup
+        run: docker compose logs --tail 200 storage-users init api worker-ocr worker-inference worker-maintenance worker-suggestions backup
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: failure()
         with:
