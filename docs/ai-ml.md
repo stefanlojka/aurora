@@ -253,6 +253,21 @@ One of the first two must be among them, unless a label names somebody else as t
 
 **Corrected in `rules-1.35.0` (2026-12-26):** on the slip that comes back with the payment, "From" names the customer, and "REMITTANCE" alone is the heading of such a slip too. On the 290 invoices already used, one changes: the one above, which a person now checks. AURORA then proposes the customer from the top of the page, flagged, because the slip spells it differently. That isn't a proof on new invoices.
 
+### An office's own papers
+
+**Plan, written on 2026-12-26 before anybody looked for the documents.** How does AURORA do on everything that reaches a small office, and do the corrections and the switched-off rule hold on new invoices? No intended user has given documents yet. The nearest public thing is the papers that small councils publish for their meetings. They don't replace an intended user's documents.
+
+- **Documents:** meeting papers and packs of payments, split into single documents before AURORA reads them, and single invoices. Files used before are left out.
+  - **Office:** every paper in the chosen packs that came from outside or went out: invoices, letters, contracts, statements, quotations, receipts. Not the council's own agendas, minutes and reports. At least 60, none left out for being hard.
+  - **Left out and deleted:** payslips, applications and letters from private people. The test doesn't need them.
+  - **Invoices:** at least 60, at most three per supplier, none from a supplier used before. Those among the office's papers count too.
+- **Right answers:** the type of every document, and the printed values of every invoice, written before AURORA runs on them.
+- **Compared:** `rules-1.35.0` with the rule that confirms the supplier switched off and on; model 1.1.20, the same readings. Once.
+- **Marks for the office, all needed:** no document gets a wrong type without review; no invoice skips review with a wrong or missing value. Reported without a mark: the share sent to review, the share of types recognised, and why people were asked.
+- **Marks for the corrections:** no invoice skips review with a wrong supplier name or total.
+- **Marks for the rule, all needed:** at least 10 names settled, and none of them wrong; no more invoices skip review with a wrong or missing value than without it; fewer invoices sent to review.
+- **If a mark is missed:** the result is published all the same, and the rule stays switched off.
+
 ## Quality gates
 
 `ml/training/quality_gates.json` holds the limits. A version that misses one, or has no result for it, can't be promoted. The most important ones allow **no wrong type to be accepted** on layouts, form families, senders or sources left out of training. The limits for calibration were changed after 1.0.0 had been measured, and several gates were added after a model showed the problem; the file says so.
