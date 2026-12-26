@@ -18,7 +18,9 @@ A third set, a test split only, is in `data/external/council-third/council-invoi
 `data/external/council-third-others/council-invoices/` holds documents that aren't invoices; its
 `kinds.json` says what each one is.
 
-A fourth set, a test split only, is in `data/external/council-fourth/council-invoices/`.
+A fourth, a fifth and a sixth set, test splits only, are in `data/external/council-fourth/`,
+`council-fifth/` and `council-sixth/`, each with its `council-invoices/`. `council-office/` and
+`council-office-others/` hold every paper of ten meeting packs, invoices and other documents.
 
 **Split.** `development` may be looked at to write rules. `test` holds other suppliers; it was
 opened only after the rules were finished, and is used once.

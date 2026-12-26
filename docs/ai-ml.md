@@ -274,6 +274,24 @@ One of the first two must be among them, unless a label names somebody else as t
 - **Marks for the rule, all needed:** at least 10 names settled, and none of them wrong; no more invoices skip review with a wrong or missing value than without it; fewer invoices sent to review.
 - **If a mark is missed:** the result is published all the same, and the rule stays switched off.
 
+**Result, 2026-12-26: the marks for the office are met, the other two parts are missed.** 61 papers from ten packs of six small councils: 34 invoices and 27 others ([report](evaluation/external-council-office-rules-1.35.0.json), [with the rule](evaluation/external-council-office-rules-1.35.0-supplier-confirmed.json)). 99 invoices from 61 new suppliers, 24 of them also among the office's papers ([report](evaluation/external-council-sixth-rules-1.35.0.json), [with the rule](evaluation/external-council-sixth-rules-1.35.0-supplier-confirmed.json)).
+
+| Marks | Result | |
+|---|---|---|
+| Office: no wrong type without review | 0 of 61 | met |
+| Office: no invoice skips review with a wrong or missing value | 0 of 34 | met |
+| Corrections: no invoice skips review with a wrong supplier name or total | 1 of 99 | **missed** |
+| Rule: at least 10 names settled | 2, both right | **missed** |
+| Rule: no more invoices skip review with something wrong | 1, and 1 without it | met |
+| Rule: fewer invoices sent to review | 89, and 91 without it | met |
+
+- **For the office AURORA was careful, but saved almost no work:** 58 of 61 papers went to a person. The three that didn't were invoices with every value right. The proposed type was right for 34 of the 40 papers that have one.
+- **The biggest cause is a fault:** AURORA didn't read 17 of the 99 invoices at all, 14 of the office's 34. Each is a picture on a page that also has a printed footer with the name of the meeting. The footer has 43 or 44 characters, 40 are enough to count as the page's own text, and the picture is then left unread. A person was asked about all of them, but nothing told them that the page hadn't been read.
+- **The one that skipped review** has the supplier's name on two lines; AURORA took the second line only.
+- **Values:** 61.6% right; without the 17 unread invoices 74.1% (80.9% on PDFs with text, 47.1% on scans, several of them handwritten).
+- **Nine more values are wrong without a flag** on invoices that a person checks for another reason: six totals, two dates, one invoice number.
+- **What it doesn't show:** councils aren't the intended user, and one person's reading made the right answers.
+
 ## Quality gates
 
 `ml/training/quality_gates.json` holds the limits. A version that misses one, or has no result for it, can't be promoted. The most important ones allow **no wrong type to be accepted** on layouts, form families, senders or sources left out of training. The limits for calibration were changed after 1.0.0 had been measured, and several gates were added after a model showed the problem; the file says so.
