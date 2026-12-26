@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.34.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.35.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -250,6 +250,8 @@ One of the first two must be among them, unless a label names somebody else as t
 - **The corrections changed one invoice of 53.** They put the question about a line of the address taken as the supplier. So this test says little about them, for or against.
 - **The other five values wrong without a flag** are on invoices that a person checks for another reason: two invoice numbers, a date and two totals. One of the totals is the balance after a payment on account; the answer is the full charge.
 - **Values:** 77.3% right; 141 of 161 on PDFs with text, 84 of 130 on scans.
+
+**Corrected in `rules-1.35.0` (2026-12-26):** on the slip that comes back with the payment, "From" names the customer, and "REMITTANCE" alone is the heading of such a slip too. On the 290 invoices already used, one changes: the one above, which a person now checks. AURORA then proposes the customer from the top of the page, flagged, because the slip spells it differently. That isn't a proof on new invoices.
 
 ## Quality gates
 

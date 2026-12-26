@@ -125,7 +125,8 @@ from ml.extraction.positions import (
 # name at the top of the page needs a legal form or a second sign (Layout.backs_letterhead); "payable
 # to ... and sent to"; "Total Invoice"; "TOTALE:"; the smaller of several totals, and an amount whose
 # VAT and sum are printed too, are checked by a person. 1.33.0 was never released.
-EXTRACTOR_VERSION = "rules-1.34.0"
+# 1.35.0: "From" on the slip that comes back with the payment is the customer, not the supplier.
+EXTRACTOR_VERSION = "rules-1.35.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"

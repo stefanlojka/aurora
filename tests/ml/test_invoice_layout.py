@@ -465,3 +465,24 @@ def test_the_smaller_of_several_totals_is_checked():
 def test_an_amount_whose_vat_and_sum_are_printed_is_checked():
     layout = Layout(*([x] for x in _totals(("Plants", "150.00"), ("20 % (H) over 150.00", "30.00"), ("To pay", "180.00"))))
     assert layout.before_vat("150.00") and not layout.before_vat("180.00")
+
+
+# --- rules-1.35.0: "From" on a payment slip -----------------------------------------------
+
+SLIP_FROM = (("From", 0.1, 0.83), ("Amberfield Town Counil", 0.2, 0.83))  # misspelt, as on the invoice that showed it
+
+
+@pytest.mark.parametrize("heading", ["REMITTANCE", "Remittance Advice", "PAYMENT SLIP"])
+def test_from_on_a_payment_slip_names_the_customer(heading):
+    found = read(page(*CUSTOMER, (heading, 0.1, 0.8), *SLIP_FROM))["vendor_name"]
+    assert found.value is None
+    paid = ("Please make cheques payable to Quarry Lane Works", 0.1, 0.7)
+    found = read(page(*CUSTOMER, paid, (heading, 0.1, 0.8), *SLIP_FROM))["vendor_name"]
+    assert found.value == "Quarry Lane Works"
+    assert VENDOR_UNLABELLED in found.review_hints
+
+
+@pytest.mark.parametrize("heading", ["Invoice/Remittance Advice", "Send your remittance with the invoice", "INVOICE"])
+def test_from_under_any_other_heading_names_the_supplier(heading):
+    found = read(page((heading, 0.1, 0.05), ("From", 0.1, 0.1), ("Quarry Lane Works", 0.2, 0.1), *CUSTOMER))
+    assert found["vendor_name"].value == "Quarry Lane Works"

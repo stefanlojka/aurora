@@ -5,7 +5,7 @@ PDF's own text often has the two far apart. Here the words are put back into the
 
 * number, dates and total: a label, then a fitting value right of it, else right under it;
 * the total is compared with the VAT: an amount before VAT isn't the total, whatever its label says;
-* the supplier: named by a label ("From", the "To:" of a payment slip), or by several signs that agree:
+* the supplier: named by a label ("From", but on a payment slip "To:"), or by several signs that agree:
   the letterhead, whom to pay, the registered company, the e-mail and web address.
 
 Written on the councils' invoices (ml/datasets/council.py): first on the development half only, later
@@ -519,7 +519,9 @@ class Layout:
         for line in self.lines:
             for at, cell in line.cells():
                 m = _CUSTOMER.match(cell)
-                if m and not (_SLIP_TO.match(cell) and self._is_slip(line)):
+                if m and _SLIP_TO.match(cell) and self._is_slip(line):
+                    continue
+                if m := m or self._slip_sender(line, cell):
                     out |= {_key(c) for _, _, c in self._named(line, at, cell, m.end())
                             if c[:1] == " " or c[:1].isupper()}
         return out - {""}
@@ -536,9 +538,18 @@ class Layout:
         return any(o.page == line.page and _SLIP.search(o.text) and 0 <= y - o.words[0].box[1] < 0.12
                    for o in self.lines)
 
+    def _slip_sender(self, line: Line, cell: str) -> re.Match[str] | None:
+        """"From" on that slip names who pays, the customer."""
+        y = line.words[0].box[1]
+        under = any(o.page == line.page and 0 <= y - o.words[0].box[1] < 0.12
+                    and any(_SLIP_HEADING.fullmatch(c) for _, c in o.cells()) for o in self.lines)
+        return _FROM.match(cell) if under else None
+
     def _labelled_suppliers(self) -> Iterator[Found]:
         for line in self.lines:
             for at, cell in line.cells():
+                if self._slip_sender(line, cell):
+                    continue
                 m = _FROM.match(cell) or (_SLIP_TO.match(cell) if self._is_slip(line) else None)
                 if m and (named := self._named(line, at, cell, m.end())):
                     where, start, text = named[0]
@@ -679,6 +690,8 @@ _CUSTOMER = re.compile(
     r"client(?:[ ]name)?|recipient|invoice[ ]for|buyer|advertiser|attention|f\.?a\.?o\.?)\b[ ]*[:.\-]*", _I)
 _FROM = re.compile(r"(?:from|sender|issued by)\b(?=[ ]*(?:[:.]|$)|[ ](?-i:[A-Z]))[ .:]*", _I)
 _SLIP = re.compile(r"\b(?:payment|remittance)[ ](?:advice|slip)\b", _I)
+# The same, or only "REMITTANCE", as the heading of a slip. Not "Invoice/Remittance Advice": the whole page.
+_SLIP_HEADING = re.compile(r"\W*(?:payment[ ](?:advice|slip)|remittance(?:[ ](?:advice|slip))?)\W*", _I)
 _SLIP_TO = re.compile(r"to[ ]*:[ ]*", _I)
 # How much each sign says that a name is the supplier's.
 _WEIGHT = {"pay": 2, "account": 2, "registered": 2, "site": 2, "printed": 1, "top": 1}
