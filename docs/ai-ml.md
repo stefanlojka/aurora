@@ -65,7 +65,7 @@ New rules by field: invoice number 51 of 56, invoice date 56 of 62, due date 34 
 - **Limits:** British invoices in pounds, few scans, up to three invoices per supplier, answers read by Claude and not checked by a second person. File names and the first lines of most test files had been seen while sorting them by supplier.
 - **These invoices are used up.** The mistakes were looked at after the run, so a fix needs new invoices to prove itself.
 
-**`rules-1.30.0` corrects both mistakes; it hasn't been tested on new invoices yet.** It joins a supplier name printed over two lines, or asks a person when it can't tell, and it no longer takes a VAT or net total as the total. On the used-up test invoices it gets 318 of 343 values (92.7%) with 5 wrong, all flagged, and none skips review with a mistake. That isn't an independent result: the rules were written with these mistakes in view. On the development half the count stays at 271 of 282.
+**`rules-1.30.0` corrects both mistakes; it was tested on new invoices in the second test below.** It joins a supplier name printed over two lines, or asks a person when it can't tell, and it no longer takes an amount labelled "VAT total" or "net total" as the total. On the used-up test invoices it gets 318 of 343 values (92.7%) with 5 wrong, all flagged, and none skips review with a mistake. That isn't an independent result: the rules were written with these mistakes in view. On the development half the count stays at 271 of 282.
 
 ### Second test, for the corrected rules
 
@@ -76,6 +76,23 @@ New rules by field: invoice number 51 of 56, invoice date 56 of 62, due date 34 
 - **Compared:** `rules-1.30.0` with `rules-1.28.0`, the rules in use, on the same readings with model 1.1.20. Once. `rules-1.29.0` runs too, for information.
 - **Marks for `rules-1.30.0`, all needed:** at least 75% of the printed values right; at most 3% wrong without a flag; more values right than with `rules-1.28.0`; no invoice skips review with a wrong or missing value; no cut-off supplier name and no VAT as the total without a flag.
 - **If a mark is missed:** the result is published all the same, and `rules-1.30.0` doesn't go into use.
+
+**Result, 2026-12-26: all five marks met, but the corrections themselves weren't put to the test** ([new rules](evaluation/external-council-second-rules-1.30.0.json), [rules in use](evaluation/external-council-second-rules-1.28.0.json)). 28 invoices of 20 suppliers with 143 printed values, 2 of them scans. Left out before the run: four invoices of suppliers used before, a purchase order, a quotation, a donation request, e-mails, and a fourth invoice of one supplier.
+
+| | Mark | `rules-1.28.0` | `rules-1.30.0` |
+|---|---|---|---|
+| Printed values right | at least 75% | 90 (62.9%) | **120 (83.9%)** |
+| Wrong without a flag | at most 3% | 4 (2.8%) | **3 (2.1%)** |
+| Wrong with a flag / missing | | 4 / 45 | 3 / 17 |
+| Skipped review with a wrong or missing value | none | 0 | **0** |
+| Cut-off name or VAT as the total, without a flag | none | not looked at | **0** |
+| Invoices with every value right | | 4 of 28 | 12 of 28 |
+| Invoices sent to review | | 28 of 28 | 25 of 28 |
+
+- **`rules-1.29.0` gets the same counts as `rules-1.30.0`.** No invoice here needed the corrections, so the test shows that they do no harm, not that they work on new suppliers.
+- **The total is the weak field: 17 of 28 right.** Eight are missing, five of them on invoices that call it "Gross". Three, all from one supplier, are wrong without a flag: the amount before VAT, labelled "Invoice Value", was taken. The type was unsure, so a person was asked anyway.
+- **The three that skipped review were right,** but all come from one supplier.
+- **Limits:** as in the first test, and smaller. These invoices are used up too.
 
 ## Quality gates
 

@@ -11,6 +11,9 @@ and nothing read from them is committed, only counts.
     gold-<split>.json   the right values, read from the page by a person or by Claude
     ocr/<split>.jsonl   the text, read as production reads an upload (scripts/ocr_external.py)
 
+A second set from seven other councils, a test split only, has the same files in
+`data/external/council-second/council-invoices/`.
+
 **Split.** `development` may be looked at to write rules. `test` holds other suppliers; it was
 opened only after the rules were finished, and is used once.
 

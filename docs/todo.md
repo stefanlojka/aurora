@@ -5,7 +5,7 @@ Open items only. What was done is in the git history.
 ## Needs real documents or a decision
 
 - [ ] Real, labelled documents from an intended user. Without them nothing shows how AURORA does in an office, and the rules stay fitted to what they have seen.
-- [ ] Before `rules-1.30.0` goes into use: test it on invoices from other councils and suppliers. It corrects supplier names cut off over two lines and the VAT taken as the total, but has only been measured on invoices already used ([result](ai-ml.md#real-invoices-of-small-british-suppliers)).
+- [ ] Invoice totals: read the one labelled "Gross", and never take the amount before VAT ("Invoice Value") as the total without a flag ([result](ai-ml.md#second-test-for-the-corrected-rules)). `rules-1.30.0` met its marks but isn't in use yet.
 - [ ] Values that are wrong without a flag: on DocILE 4.6%, two thirds of them totals.
 - [ ] Unnecessary reviews: 41 of 600 synthetic validation documents.
 - [ ] Letters `Å`, `Ä`, `Ö` lost in names on scans, and handwriting. Both need a better OCR engine.
