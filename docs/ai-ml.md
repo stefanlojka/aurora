@@ -47,6 +47,24 @@ A test split is used once per question, and rules are written on training data o
 - **Marks for the new rules, all needed:** at least 75% of the printed values right; at most 3% wrong without a flag; more values right than with the old rules.
 - **If a mark is missed:** the result is published all the same, and these invoices can't be used for another test.
 
+**Result, 2026-12-26: all three marks met** ([new rules](evaluation/external-council-rules-1.29.0.json), [old rules](evaluation/external-council-rules-1.28.0.json)). 63 invoices of 36 suppliers with 343 printed values, 7 of them scans. Two files were left out before the run: an account statement, and an invoice whose supplier is also in the development half.
+
+| | Mark | `rules-1.28.0` | `rules-1.29.0` |
+|---|---|---|---|
+| Printed values right | at least 75% | 201 (58.6%) | **310 (90.4%)** |
+| Wrong without a flag | at most 3% | 14 (4.1%) | **5 (1.5%)** |
+| Wrong with a flag / missing | | 18 / 110 | 8 / 20 |
+| Invoices with every value right | | 3 of 63 | 36 of 63 |
+| Invoices sent to review | | 63 of 63 | 60 of 63 |
+
+New rules by field: invoice number 51 of 56, invoice date 56 of 62, due date 34 of 37, supplier 46 of 62, total 58 of 60, currency 60 of 61, IBAN 5 of 5. On the development half they get 271 of 282 (96.1%), the old ones 140; those invoices shaped the rules.
+
+- **New risk: 2 of the 3 invoices that skipped review had a wrong supplier name.** A name printed over two lines lost its first line, without a flag. With the old rules every invoice went to review.
+- **Two totals were wrong without a flag,** both from one supplier: "Invoice total" stands on two lines, and the VAT above it was taken. The old rules make the same mistake.
+- **No work saved yet:** 60 of 63 still go to review, 51 of them because the model isn't sure of the type.
+- **Limits:** British invoices in pounds, few scans, up to three invoices per supplier, answers read by Claude and not checked by a second person. File names and the first lines of most test files had been seen while sorting them by supplier.
+- **These invoices are used up.** The mistakes were looked at after the run, so a fix needs new invoices to prove itself.
+
 ## Quality gates
 
 `ml/training/quality_gates.json` holds the limits. A version that misses one, or has no result for it, can't be promoted. The most important ones allow **no wrong type to be accepted** on layouts, form families, senders or sources left out of training. The limits for calibration were changed after 1.0.0 had been measured, and several gates were added after a model showed the problem; the file says so.
