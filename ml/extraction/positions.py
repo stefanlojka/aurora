@@ -55,6 +55,9 @@ _NEXT_COLUMN = re.compile(r".*:|invoice|date|page|order|terms|due", re.IGNORECAS
 _STAMP = re.compile(r"duplicate|copy|original|reprint|\W+", re.IGNORECASE)
 # A name starts with a letter. A postcode or a post box's number is an address, not a name.
 _PAYEE = re.compile(r"[A-Za-z](?!.*\d{4}).{1,59}")
+# The rest of a sentence, or a heading: "Remittance Address as per above", "For Payment by Transfer:".
+_NO_PAYEE = re.compile(r"(?:as|at|below|by|for|if|is|on|per|please|see|shown|the address|via|with)\b|"
+                       r".*\(invoice\b", re.IGNORECASE)
 # A broadcaster's call sign and what may follow it: "KQZX", "WQZX-TV12", "WQZX TV", "KQZX7".
 _CALL_SIGN = re.compile(r"[KW][A-Z]{2,3}(?:[-_ ]?(?:TV|DT|LP|CD|MT)?\d{0,2})?")
 # A name under a payment label is the vendor's, but weaker than "Vendor:". A call sign or another
@@ -116,12 +119,14 @@ def _run(first: _Word, words: list[_Word]) -> list[_Word]:
 def _first(word: _Word, label: _Word, words: list[_Word]) -> _Word:
     """The first word of a name, from one of its words. The one under the label can be the second:
     "PLEASE REMIT TO:" starts before its label. But if a word lines up with the label, the name starts
-    there; what a scan has left of it is a stray mark."""
+    there; what a scan has left of it is a stray mark, unless it has words of its own."""
     row = _run(word, words)
     while before := [w for w in words if w not in row and _same_line(w.box, row[0].box)
                      and w.box[0] < row[0].box[0] and -0.005 <= row[0].box[0] - w.box[2] <= 0.02]:
         row.insert(0, max(before, key=lambda w: w.box[0]))
-    return next((w for w in row if abs(w.box[0] - label.box[0]) < 0.005), row[0])
+    lined_up = next((w for w in row if abs(w.box[0] - label.box[0]) < 0.005), row[0])
+    words_before = any(re.search(r"[^\W\d_]{4}", w.text) for w in row[:row.index(lined_up)])
+    return row[0] if words_before else lined_up
 
 
 def _label(word: _Word, words: list[_Word]) -> _Word | None:
@@ -166,6 +171,9 @@ def payees(text: str, boxes: Boxes) -> list[Placed]:
             if all(_STAMP.fullmatch(w.text) for w in run):
                 continue
             raw = " ".join(w.text for w in run)
+            after = _right_of(run[-1], words, 0.02)
+            if _NO_PAYEE.match(raw) or (after and after.text.endswith(":") and len(run) > 1):
+                continue
             if _PAYEE.fullmatch(raw):
                 strength = SHORT_STRENGTH if is_short(raw) else PAYEE_STRENGTH
                 placed.append(Placed(raw, run[0].start, run[-1].end, strength,

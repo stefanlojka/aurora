@@ -407,3 +407,61 @@ def test_a_name_nothing_supports_is_not_shown():
 def test_and_is_the_same_word_as_the_sign():
     assert shown(("Please make cheques payable to Quarry and Lane", 0.1, 0.8),
                  ("Quarry & Lane", 0.6, 0.05), ("office@quarrylane.co.uk", 0.6, 0.07), name="Quarry & Lane")
+
+
+# --- rules-1.34.0: names and totals nobody was asked about --------------------------------
+
+@pytest.mark.parametrize("beside", ["as per above", "For Payment by Credit Transfer:", "Bank Payment Details:"])
+def test_words_beside_a_payment_label_are_not_the_supplier(beside):
+    found = read(page(("Remittance Address", 0.1, 0.7), (beside, 0.3, 0.7), ("Quarry Lane Works", 0.1, 0.715)))
+    assert found["vendor_name"].value == "Quarry Lane Works"
+
+
+def test_a_payee_whose_second_word_stands_under_the_label_is_whole():
+    found = read(page(("Remit To:", 0.1594, 0.7), ("Quarry Lane Works", 0.1, 0.715)))
+    assert found["vendor_name"].value == "Quarry Lane Works"
+
+
+@pytest.mark.parametrize("rest", ["and sent to the address below", "within 30 days", "quoting the number"])
+def test_the_rest_of_the_sentence_is_no_part_of_the_payee(rest):
+    names = [f.value for f, sign in Layout(*([x] for x in page((f"payable to Quarry and Lane {rest}", 0.1, 0.8))))._names()
+             if sign == "pay"]
+    assert names == ["Quarry and Lane"]
+
+
+def backed(*placed: tuple[str, float, float], name: str = "Quarry Lane Works") -> bool:
+    return Layout(*([x] for x in page((name, 0.1, 0.05), *placed))).backs_letterhead(name)
+
+
+@pytest.mark.parametrize("sign", [PAID, SITE, ("Account Name: Quarry Lane Works", 0.1, 0.8)])
+def test_a_name_at_the_top_needs_a_second_sign(sign):
+    assert backed(sign)
+    assert not backed() and not backed(("Hazel Way 4", 0.1, 0.07))
+    assert not backed(sign, name="Rowan Hall")
+
+
+@pytest.mark.parametrize("name", ["Quarry Lane Ltd", "Quarry Group", "Quarry & Sons"])
+def test_a_company_at_the_top_needs_none_unless_somebody_else_is_paid(name):
+    assert backed(name=name)
+    assert not backed(("Please make cheques payable to Rowan Hill", 0.1, 0.8), name=name)
+    assert not backed(("Invoice To", 0.6, 0.2), (name, 0.6, 0.22), name=name)
+
+
+def test_a_total_whose_pound_sign_the_scan_read_as_a_letter():
+    found = read(_totals(("Total plants:", "150.00"), ("Subtotal:", "150.00"), ("TOTALE:", "180.00")))
+    assert found["total_amount"].value == "180.00"
+
+
+def test_total_invoice_is_the_total():
+    found = read(_totals(("Total Net Amount", "150.00"), ("Total Invoice", "180.00"), ("Total", "6.00")))
+    assert found["total_amount"].value == "180.00"
+
+
+def test_the_smaller_of_several_totals_is_checked():
+    assert read(_totals(("Total", "150.00"), ("Total", "6.00")))["total_amount"].confidence < 0.475
+    assert read(_totals(("Total", "6.00"), ("Total", "150.00")))["total_amount"].confidence > 0.475
+
+
+def test_an_amount_whose_vat_and_sum_are_printed_is_checked():
+    layout = Layout(*([x] for x in _totals(("Plants", "150.00"), ("20 % (H) over 150.00", "30.00"), ("To pay", "180.00"))))
+    assert layout.before_vat("150.00") and not layout.before_vat("180.00")

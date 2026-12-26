@@ -1,6 +1,6 @@
 {
   "model": "document-classifier 1.1.20",
-  "extractor": "rules-1.33.0",
+  "extractor": "rules-1.34.0",
   "ruleset": "2026.4",
   "dataset": "synthetic-1.1.0-s42-ac3c4a39eb",
   "split": "validation",
@@ -13,17 +13,18 @@
     "all": {
       "documents": 600,
       "flagged": {
-        "nothing_wrong": 41,
+        "nothing_wrong": 60,
         "something_wrong": 101
       },
       "not_flagged": {
-        "nothing_wrong": 454,
+        "nothing_wrong": 435,
         "something_wrong": 4
       },
       "unnecessary_by_reasons": {
         "date_order_unknown": 39,
+        "vendor_unlabelled": 19,
         "number_cut_off": 1,
-        "validation_error": 1
+        "validation_error + vendor_unlabelled": 1
       },
       "reasons": {
         "validation_error": {
@@ -55,6 +56,12 @@
           "documents_something_wrong": 24,
           "values_right": 0,
           "values_wrong": 26
+        },
+        "vendor_unlabelled": {
+          "documents_nothing_wrong": 20,
+          "documents_something_wrong": 4,
+          "values_right": 24,
+          "values_wrong": 0
         },
         "validation_warning": {
           "documents_nothing_wrong": 0,
@@ -91,22 +98,29 @@
     "clean": {
       "documents": 448,
       "flagged": {
-        "nothing_wrong": 36,
+        "nothing_wrong": 51,
         "something_wrong": 0
       },
       "not_flagged": {
-        "nothing_wrong": 412,
+        "nothing_wrong": 397,
         "something_wrong": 0
       },
       "unnecessary_by_reasons": {
         "date_order_unknown": 35,
-        "validation_error": 1
+        "vendor_unlabelled": 15,
+        "validation_error + vendor_unlabelled": 1
       },
       "reasons": {
         "date_order_unknown": {
           "documents_nothing_wrong": 35,
           "documents_something_wrong": 0,
           "values_right": 37,
+          "values_wrong": 0
+        },
+        "vendor_unlabelled": {
+          "documents_nothing_wrong": 16,
+          "documents_something_wrong": 0,
+          "values_right": 16,
           "values_wrong": 0
         },
         "validation_error": {
@@ -120,15 +134,16 @@
     "ocr_noise": {
       "documents": 152,
       "flagged": {
-        "nothing_wrong": 5,
+        "nothing_wrong": 9,
         "something_wrong": 101
       },
       "not_flagged": {
-        "nothing_wrong": 42,
+        "nothing_wrong": 38,
         "something_wrong": 4
       },
       "unnecessary_by_reasons": {
         "date_order_unknown": 4,
+        "vendor_unlabelled": 4,
         "number_cut_off": 1
       },
       "reasons": {
@@ -168,6 +183,12 @@
           "values_right": 10,
           "values_wrong": 0
         },
+        "vendor_unlabelled": {
+          "documents_nothing_wrong": 4,
+          "documents_something_wrong": 4,
+          "values_right": 8,
+          "values_wrong": 0
+        },
         "amount_unclear": {
           "documents_nothing_wrong": 0,
           "documents_something_wrong": 6,
@@ -198,17 +219,18 @@
   "with_day_first_setting": {
     "documents": 600,
     "flagged": {
-      "nothing_wrong": 7,
+      "nothing_wrong": 26,
       "something_wrong": 101
     },
     "not_flagged": {
-      "nothing_wrong": 488,
+      "nothing_wrong": 469,
       "something_wrong": 4
     },
     "unnecessary_by_reasons": {
+      "vendor_unlabelled": 19,
       "date_order_unknown": 5,
       "number_cut_off": 1,
-      "validation_error": 1
+      "validation_error + vendor_unlabelled": 1
     },
     "reasons": {
       "validation_error": {
@@ -234,6 +256,12 @@
         "documents_something_wrong": 24,
         "values_right": 0,
         "values_wrong": 26
+      },
+      "vendor_unlabelled": {
+        "documents_nothing_wrong": 20,
+        "documents_something_wrong": 4,
+        "values_right": 24,
+        "values_wrong": 0
       },
       "validation_warning": {
         "documents_nothing_wrong": 0,
@@ -277,17 +305,18 @@
     "3": {
       "documents": 600,
       "flagged": {
-        "nothing_wrong": 26,
+        "nothing_wrong": 45,
         "something_wrong": 101
       },
       "not_flagged": {
-        "nothing_wrong": 469,
+        "nothing_wrong": 450,
         "something_wrong": 4
       },
       "unnecessary_by_reasons": {
         "date_order_unknown": 24,
+        "vendor_unlabelled": 19,
         "number_cut_off": 1,
-        "validation_error": 1
+        "validation_error + vendor_unlabelled": 1
       },
       "reasons": {
         "validation_error": {
@@ -319,6 +348,12 @@
           "documents_something_wrong": 24,
           "values_right": 0,
           "values_wrong": 26
+        },
+        "vendor_unlabelled": {
+          "documents_nothing_wrong": 20,
+          "documents_something_wrong": 4,
+          "values_right": 24,
+          "values_wrong": 0
         },
         "validation_warning": {
           "documents_nothing_wrong": 0,
@@ -355,17 +390,18 @@
     "30": {
       "documents": 600,
       "flagged": {
-        "nothing_wrong": 26,
+        "nothing_wrong": 45,
         "something_wrong": 101
       },
       "not_flagged": {
-        "nothing_wrong": 469,
+        "nothing_wrong": 450,
         "something_wrong": 4
       },
       "unnecessary_by_reasons": {
         "date_order_unknown": 24,
+        "vendor_unlabelled": 19,
         "number_cut_off": 1,
-        "validation_error": 1
+        "validation_error + vendor_unlabelled": 1
       },
       "reasons": {
         "validation_error": {
@@ -397,6 +433,12 @@
           "documents_something_wrong": 24,
           "values_right": 0,
           "values_wrong": 26
+        },
+        "vendor_unlabelled": {
+          "documents_nothing_wrong": 20,
+          "documents_something_wrong": 4,
+          "values_right": 24,
+          "values_wrong": 0
         },
         "validation_warning": {
           "documents_nothing_wrong": 0,
@@ -433,17 +475,18 @@
     "90": {
       "documents": 600,
       "flagged": {
-        "nothing_wrong": 32,
+        "nothing_wrong": 51,
         "something_wrong": 101
       },
       "not_flagged": {
-        "nothing_wrong": 463,
+        "nothing_wrong": 444,
         "something_wrong": 4
       },
       "unnecessary_by_reasons": {
         "date_order_unknown": 30,
+        "vendor_unlabelled": 19,
         "number_cut_off": 1,
-        "validation_error": 1
+        "validation_error + vendor_unlabelled": 1
       },
       "reasons": {
         "validation_error": {
@@ -475,6 +518,12 @@
           "documents_something_wrong": 24,
           "values_right": 0,
           "values_wrong": 26
+        },
+        "vendor_unlabelled": {
+          "documents_nothing_wrong": 20,
+          "documents_something_wrong": 4,
+          "values_right": 24,
+          "values_wrong": 0
         },
         "validation_warning": {
           "documents_nothing_wrong": 0,

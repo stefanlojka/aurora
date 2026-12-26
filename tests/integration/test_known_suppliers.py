@@ -27,6 +27,7 @@ from app.workflows import processing, retention
 from app.workflows.models import ApprovedResult
 from tests.integration.helpers import connected_as, run_ocr, upload
 from tests.integration.test_result_changes import decide, decide_fields
+from workers.inference import engine
 from workers.inference import tasks as inference_tasks
 
 pytestmark = pytest.mark.integration
@@ -235,14 +236,25 @@ def test_other_suppliers_and_departments_do_not_make_an_iban_new(receive, approv
     assert vendor(receive(top=True, iban=OTHER_IBAN, **other)) == (False, 0)
 
 
-def test_signs_that_agree_answer_the_question(receive, vendor, session):
+@pytest.fixture
+def signs_count(monkeypatch):
+    monkeypatch.setattr(engine, "SIGNS_CONFIRM_SUPPLIER", True)
+
+
+def test_signs_answer_nothing_until_the_rule_is_in_use(receive, vendor, session):
+    agreed = receive(signs=True)
+    assert (vendor(agreed)[0], settled_by("signs", session, agreed)) == (True, False)
+
+
+def test_signs_that_agree_answer_the_question(receive, vendor, session, signs_count):
     agreed, plain = receive(signs=True), receive()
     assert (vendor(agreed)[0], settled_by("signs", session, agreed)) == (False, True)
     assert (vendor(plain)[0], settled_by("signs", session, plain)) == (True, False)
 
 
 @pytest.mark.parametrize("iban", [OTHER_IBAN, None])
-def test_signs_do_not_answer_for_a_known_supplier_with_a_new_iban(receive, approve, vendor, session, iban):
+def test_signs_do_not_answer_for_a_known_supplier_with_a_new_iban(
+        receive, approve, vendor, session, signs_count, iban):
     approve(receive(signs=True))
     changed = receive(signs=True, iban=iban)
     assert (vendor(changed)[0], settled_by("signs", session, changed)) == (True, False)

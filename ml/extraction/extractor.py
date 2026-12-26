@@ -121,7 +121,11 @@ from ml.extraction.positions import (
 # Values and confidences are 1.31.0's.
 # 1.33.0: whether an invoice shows by itself that an unlabelled name is its supplier
 # (Layout.shows_supplier); "Quarry and Lane" is "Quarry & Lane".
-EXTRACTOR_VERSION = "rules-1.33.0"
+# 1.34.0: neither the rest of a sentence nor a heading beside "Remittance Address" is the supplier; a
+# name at the top of the page needs a legal form or a second sign (Layout.backs_letterhead); "payable
+# to ... and sent to"; "Total Invoice"; "TOTALE:"; the smaller of several totals, and an amount whose
+# VAT and sum are printed too, are checked by a person. 1.33.0 was never released.
+EXTRACTOR_VERSION = "rules-1.34.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"

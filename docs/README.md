@@ -38,7 +38,7 @@ All of this is built. Not built: semantic search, question answering, Kubernetes
 
 ## What isn't shown
 
-- Nothing shows how AURORA does on the documents of an actual office. On the real documents tried, everything goes to review.
+- Nothing shows how AURORA does on the documents of an actual office. On the real invoices tried, most go to review, and a few skipped it with a wrong value.
 - Extraction is rules. They fit the wording and layouts they were written for.
 - Some wrong values carry no flag ([results](ai-ml.md#results)).
 - It runs on one host, and no load test of the whole pipeline has been run.

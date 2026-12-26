@@ -35,7 +35,7 @@ _BELOW = 4.0
 BESIDE, UNDER = 0.95, 0.9
 # Without a label, or a name that only the letterhead has: below every field threshold, so a person
 # always checks it.
-UNLABELLED_DATE = ONLY_AMOUNT = ONLY_LETTERHEAD = 0.45
+UNLABELLED_DATE = ONLY_AMOUNT = ONLY_LETTERHEAD = ONE_OF_SEVERAL = 0.45
 
 
 @dataclass(frozen=True)
@@ -196,15 +196,17 @@ _INCLUDING_VAT = r"\(?inc(?:l(?:uding|usive)?)?\.?[ ]*(?:of[ ])?(?:vat|tax)\)?"
 _TOTAL_LABEL = re.compile(
     rf"(?:\binvoice[ ]total(?:[ ]{_INCLUDING_VAT})?|\btotal[ ]invoice[ ](?:value|amount|total)|"
     rf"\binvoice[ ](?:value|amount)|"
-    rf"\btotal[ ](?:amount[ ])?{_INCLUDING_VAT}|\bgrand[ ]total|\btotal[ ]cost)"
+    rf"\btotal[ ](?:amount[ ])?{_INCLUDING_VAT}|\btotal[ ]invoice\b|\bgrand[ ]total|\btotal[ ]cost)"
     r"(?![ ]\(?(?:net|vat|ex))", _I)
 # What is left to pay; the same unless something was paid already.
 _PAYABLE_LABEL = re.compile(
     r"\b(?:please[ ]pay|amount[ ]outstanding|total[ ](?:sum[ ]|amount[ ])?(?:payable|due|to[ ]pay)|"
     r"(?:amount|balance)[ ](?:payable|due|to[ ]pay))"
     r"(?:[ ](?:on|for)[ ]this[ ]invoice)?\b", _I)
+# A scan's "TOTAL£" can read "TOTALE".
 _PLAIN_TOTAL_LABEL = re.compile(
-    r"(?<!sub )(?<!sub-)(?<!net )(?<!nett )(?<!vat )(?<!tax )(?<!line )(?<!goods )(?<!item )(?<![\w-])total\b"
+    r"(?<!sub )(?<!sub-)(?<!net )(?<!nett )(?<!vat )(?<!tax )(?<!line )(?<!goods )(?<!item )"
+    r"(?<![\w-])total(?:[e€£](?=[ ]?:))?(?!\w)"
     r"(?![ \t]*(?:net|vat|v\.a\.t|tax|ex\b|exc|goods|discount|parts|labour|hours|hrs|qty|quantity|days))", _I)
 _VAT_LABEL = re.compile(
     r"(?<![\w])(?:total[ ])?(?:vat|v\.a\.t\.?|tax)(?:[ ](?:total|amount))?"
@@ -324,6 +326,9 @@ class Layout:
         if not plain:
             return None, False
         agreed = 0.9 if len({f.value for f in plain}) == 1 else 0.75
+        # The last of several is one part's if another is larger.
+        if any(not f.unclear and Decimal(f.value) > Decimal(plain[-1].value) for f in plain):
+            agreed = ONE_OF_SEVERAL
         return replace(plain[-1], strength=plain[-1].strength * agreed), False
 
     def _two_row_total(self) -> Found | None:
@@ -380,8 +385,12 @@ class Layout:
         and nothing on the pages is `total` less the VAT, as it would be if the VAT were in it."""
         value = Decimal(total)
         printed = {Decimal(a) for line in self.lines for a in _amounts(line.text)}
-        return any(value - v not in printed for v in self._values(_VAT_LABEL)
-                   if v > 0 and any(abs(value * rate - v) <= Decimal("0.01") for rate in _VAT_RATES))
+        if any(value - v not in printed for v in self._values(_VAT_LABEL)
+               if v > 0 and any(abs(value * rate - v) <= Decimal("0.01") for rate in _VAT_RATES)):
+            return True
+        # Or both the VAT on it and their sum are printed, whatever stands beside them.
+        return value > 0 and any(abs(value * rate - v) <= Decimal("0.01") and value + v in printed
+                                 for rate in _VAT_RATES for v in printed if v > 0)
 
     def only_amount(self) -> Found | None:
         """The only amount with a currency on the document, for a person to check: "membership: £12"."""
@@ -482,6 +491,17 @@ class Layout:
         kinds = paid + registered + ("site" in own) + ("top" in own)
         somebody_else = any(len(c.split()) >= 2 and not re.search(r"\d", c) for c in customers)
         return bool(key) and (paid or registered or somebody_else) and kinds >= 2 and not (others or cut)
+
+    def backs_letterhead(self, name: str) -> bool:
+        """Whether a name at the top of the page is more than a place or the customer, who can stand there
+        too: it has a legal form, or whom to pay, the registered company or the web address says the
+        same, and none of these names somebody else."""
+        customers, key = self._customers(), _key(name)
+        own = {sign for f, sign in self._names() if _key(f.value) == key} - {"printed", "top"}
+        site = any(_fits_host(key, h) for h in _hosts("\n".join(self.pages)))
+        others = any(signs - {"printed", "top"} and all(not _same(_key(f.value), key) for f in found)
+                     for found, signs in self._signs(customers).values())
+        return key not in customers and not others and bool(own or site or _BUSINESS.search(name))
 
     def _named(self, line: Line, at: int, cell: str, label_end: int) -> list[tuple[Line, int, str]]:
         """What a label in this cell names: the rest of the cell, the next cell, or what is under it."""
@@ -649,6 +669,7 @@ def _amounts(text: str) -> list[str]:
 
 _LEGAL = r"(?:Ltd|LTD|ltd|Limited|LIMITED|LLP|PLC|Plc|plc|CIC|CIO|Inc|LLC|GmbH|AB)"
 _FORM = re.compile(rf"\b{_LEGAL}\b")
+_BUSINESS = re.compile(rf"\b(?:{_LEGAL}|Group)\b|(?:\band|&) (?:Sons|Co)\b")
 _WORD = r"(?:[A-Z0-9][\w'’&.\-]*|\([A-Z][\w ]*\)|&|and|of|the|for|at)"
 _COMPANY = re.compile(rf"[A-Z][\w'’&.\-]*(?: {_WORD}){{0,7}} {_LEGAL}\b")
 _TITLE_CASE = re.compile(rf"[A-Z][\w'’&\-]*(?: {_WORD}){{1,5}}")
@@ -700,7 +721,8 @@ def _name(text: str) -> tuple[int, str] | None:
         s = company[0]
     else:
         s = re.split(r"[\t,;:”\"]|’(?!\w)|"
-                     r"[ ](?:t/a|trading|and[ ](?:send|quote)|sort|account|acc|a/c|or|with|to|is|was)\b|"
+                     r"[ ](?:t/a|trading|and[ ](?!(?:of|the|for|at)\b)[a-z]+|within|quoting|"
+                     r"sort|account|acc|a/c|or|with|to|is|was)\b|"
                      r"[ ][–-][ ]|\.[ ]|[ ]\d{4,}", s)[0].rstrip(" .")
     if (not 3 <= len(s) <= 70 or (not s[0].isupper() and " " in s) or _BANK.search(s)
             or re.search(r"\d{3}", s) or _CUSTOMER.fullmatch(s) or _HEADING.fullmatch(s)

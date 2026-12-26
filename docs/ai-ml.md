@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.33.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.34.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -197,6 +197,29 @@ One of the first two must be among them, unless a label names somebody else as t
 - **The new rule let one more error through.** The total before VAT was taken as the total, and only the question about the name had made a person look.
 - **The other four skip review with the rules in use too.** Each has a wrong supplier name that AURORA took for a labelled one, so nobody was asked: words after "Remittance Address", a heading in the payment slip (twice) and the customer. The 181 invoices before had no such case. Of the 9 invoices that skipped review here, 4 were wrong.
 - **Values:** 238 of 297 right (80.1%) with both.
+
+### Names and totals nobody was asked about
+
+`rules-1.34.0` (2026-12-26) corrects these mistakes. The rule above is in the code but switched off (`SIGNS_CONFIRM_SUPPLIER` in `workers/inference/engine.py`).
+
+- **Beside "Remit to":** the rest of a sentence or another heading isn't the supplier. This place had been wrong for 4 of 5 council invoices.
+- **At the top of the page:** a name there needs a company form ("Ltd", "Group", "& Sons") or a second sign, such as whom to pay or the web address. Otherwise a person checks it. It had been wrong for 4 of 36: a customer, a department and two buildings.
+- **"Payable to … and sent to …":** the name ends before the rest of the sentence.
+- **Totals:** "Total Invoice" and a misread "TOTAL£" count as labels. A person checks the smaller of several totals, and an amount whose VAT and sum are printed too.
+
+**Measured on invoices already used, among them those that showed the mistakes, so this isn't an independent result:**
+
+| | `rules-1.32.0` | `rules-1.34.0` |
+|---|---|---|
+| 56 invoices of the last test: values right | 238 of 297 | 247 of 297 |
+| Wrong without a flag | 8 | 0 |
+| Skipped review with a wrong or missing value | 4 | 1 |
+| Sent to review | 47 | 50 |
+| 181 invoices before: sent to review | 164 | 164 |
+| Skipped review with a wrong or missing value | 0 | 0 |
+
+- **The one left** lacks its due date, which the scan's text doesn't have.
+- **The price:** more needless questions. On the made-up validation documents, 60 of 600 are questioned with nothing wrong, 41 before.
 
 ## Quality gates
 

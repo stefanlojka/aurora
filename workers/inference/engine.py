@@ -46,6 +46,9 @@ from workers.runner import StageTimeLimit
 
 log = logging.getLogger("aurora.worker.inference")
 
+# Off until a test on new invoices is passed (ADR 0020).
+SIGNS_CONFIRM_SUPPLIER = False
+
 
 class ModelUnavailable(Exception):
     retryable = True
@@ -249,9 +252,11 @@ def infer(
         vendor = next((f for f in fields if f.name == "vendor_name"), None)
         name = vendor.value if vendor else None
         asked = document_type == "invoice" and name and VENDOR_UNLABELLED in vendor.review_hints
-        return TypeReading(document_type=document_type, fields=fields,
-                           vendor_in_letterhead=is_letterhead(texts, name),
-                           vendor_is_shown=bool(asked) and Layout(texts, page_boxes).shows_supplier(name))
+        layout = Layout(texts, page_boxes) if asked else None
+        at_top = bool(layout) and is_letterhead(texts, name) and layout.backs_letterhead(name)
+        return TypeReading(
+            document_type=document_type, fields=fields, vendor_in_letterhead=at_top,
+            vendor_is_shown=bool(layout) and SIGNS_CONFIRM_SUPPLIER and layout.shows_supplier(name))
 
     started = time.perf_counter()
     chosen = read(label)
