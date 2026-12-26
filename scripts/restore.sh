@@ -74,23 +74,28 @@ links=$(find "$source_dir" -type l)
 APP_SERVICES="api worker-ocr worker-inference worker-maintenance web"
 # The worker of a connected language model has a compose profile of its own, and runs only where
 # one is connected. Naming it is enough for compose to stop it and to start it again.
+OPTIONAL_WORKER=
 if [ -n "$(docker compose ps -q worker-suggestions 2>/dev/null)" ]; then
-    APP_SERVICES="$APP_SERVICES worker-suggestions"
+    OPTIONAL_WORKER=worker-suggestions
 fi
 # `up` also runs `init` again, which migrates an older backup and gives the services' database
 # roles their rights back: the restore replaced the tables together with their access rights.
 restart() {
     echo "[restore] starting application services"
     docker compose up -d --wait $APP_SERVICES >/dev/null
-    # A problem with the backups must not look like a failed restore.
+    # A problem with the backups or with the language model must not look like a failed restore.
     docker compose up -d --no-deps backup >/dev/null ||
         echo "[restore] the backup service didn't start: see docker compose logs backup" >&2
+    if [ -n "$OPTIONAL_WORKER" ]; then
+        docker compose up -d --no-deps --wait --wait-timeout 120 "$OPTIONAL_WORKER" >/dev/null ||
+            echo "[restore] the language model's worker didn't start: see docker compose logs $OPTIONAL_WORKER" >&2
+    fi
 }
 
 echo "[restore] stopping application services"
 stopped=1
 # The backup service too: it would back up a half-restored system.
-docker compose stop $APP_SERVICES backup >/dev/null 2>&1
+docker compose stop $APP_SERVICES $OPTIONAL_WORKER backup >/dev/null 2>&1
 
 echo "[restore] database"
 # Restore into a fresh staging database via pg_restore directly (never piping SQL through psql,

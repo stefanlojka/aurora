@@ -6,8 +6,10 @@ tests/failures/test_encryption.py checks on a running stack that they are what i
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -125,8 +127,27 @@ def test_restore_stops_every_service_that_writes_to_the_database():
     assert writers - set(always) == {"worker-suggestions"}
     assert {name for name in writers if SERVICES[name].get("profiles")} == {"worker-suggestions"}
     assert 'if [ -n "$(docker compose ps -q worker-suggestions 2>/dev/null)" ]; then' in script
-    assert 'APP_SERVICES="$APP_SERVICES worker-suggestions"' in script
-    assert "docker compose stop $APP_SERVICES backup" in script
+    assert "OPTIONAL_WORKER=worker-suggestions" in script
+    assert "docker compose stop $APP_SERVICES $OPTIONAL_WORKER backup" in script
+
+
+@pytest.mark.parametrize("failing", ["", "backup", "worker-suggestions"])
+@pytest.mark.parametrize("optional", ["", "worker-suggestions"])
+def test_after_a_restore_neither_backups_nor_the_optional_worker_stop_the_rest(tmp_path, optional, failing):
+    """The script's own function, with a stand-in for docker."""
+    script = (ROOT / "scripts/restore.sh").read_text()
+    function = re.search(r"^restart\(\) \{\n.*?^\}\n", script, re.M | re.S)[0]
+    log = tmp_path / "log"
+    simulated = f"""set -euo pipefail
+        docker() {{ echo "${{@: -1}}" >> "{log}"; [ "${{@: -1}}" != "{failing or 'none'}" ]; }}
+        APP_SERVICES="api web"; OPTIONAL_WORKER="{optional}"
+        {function}
+        trap restart EXIT"""
+    run = subprocess.run(["bash", "-c", simulated],  # noqa: S603, S607
+                         capture_output=True, text=True, check=False)
+    assert run.returncode == 0
+    assert log.read_text().split() == ["web", "backup", *([optional] if optional else [])]
+    assert ("didn't start" in run.stderr) == (failing != "" and failing in {"backup", optional})
 
 
 def test_restore_does_not_pipe_sql_through_psql_or_untar_unvalidated_on_host():
