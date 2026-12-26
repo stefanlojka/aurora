@@ -221,6 +221,16 @@ One of the first two must be among them, unless a label names somebody else as t
 - **The one left** lacks its due date, which the scan's text doesn't have.
 - **The price:** more needless questions. On the made-up validation documents, 60 of 600 are questioned with nothing wrong, 41 before.
 
+**Plan of the test, written on 2026-12-26 before anybody looked for the invoices.** Do the corrections hold on suppliers they weren't written on, and may the switched-off rule go into use?
+
+- **Documents:** invoices from websites not used so far, chosen by file name only, at most three per supplier, none from a supplier used before. At least 60, most of them PDFs with text.
+  - Changed the same day after the search, before any file was opened, because few councils publish single invoices. Files from websites used before are allowed if the file and the supplier are new. A pack with several invoices is split into its invoices at the page breaks, before AURORA reads it.
+- **Right answers:** written before AURORA runs on them, with every form of the supplier's name that is printed ("Ltd" and "Limited").
+- **Compared:** `rules-1.32.0`, `rules-1.34.0`, and `rules-1.34.0` with the rule switched on; model 1.1.20, the same readings. Once.
+- **Marks for the corrections, all needed:** no invoice skips review with a wrong supplier name or total; fewer values wrong without a flag than with `rules-1.32.0`; at least as many values right.
+- **Marks for the rule, all needed:** at least 10 names settled, and none of them wrong; no more invoices skip review with a wrong or missing value than without it; fewer invoices sent to review.
+- **If a mark is missed:** the result is published all the same. The rule then stays switched off.
+
 ## Quality gates
 
 `ml/training/quality_gates.json` holds the limits. A version that misses one, or has no result for it, can't be promoted. The most important ones allow **no wrong type to be accepted** on layouts, form families, senders or sources left out of training. The limits for calibration were changed after 1.0.0 had been measured, and several gates were added after a model showed the problem; the file says so.
