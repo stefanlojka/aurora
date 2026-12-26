@@ -4,11 +4,12 @@ Accounting programs print a label with its value beside it, or under it in a tab
 PDF's own text often has the two far apart. Here the words are put back into the rows a person sees:
 
 * number, dates and total: a label, then a fitting value right of it, else right under it;
-* the total is compared with the VAT: an amount before VAT isn't the total;
+* the total is compared with the VAT: an amount before VAT isn't the total, whatever its label says;
 * the supplier: named by a label ("From", the "To:" of a payment slip), or by several signs that agree:
   the letterhead, whom to pay, the registered company, the e-mail and web address.
 
-Written on the development half of the councils' invoices only (ml/datasets/council.py, docs/ai-ml.md).
+Written on the councils' invoices (ml/datasets/council.py): first on the development half only, later
+also on the mistakes in test invoices that were used up (docs/ai-ml.md).
 """
 
 from __future__ import annotations
@@ -213,6 +214,12 @@ _NET_LABEL = re.compile(
     r"\b(?:sub[ -]?total|total[ ]nett?(?:[ ](?:amount|value))?|nett?[ ](?:total|amount)|"
     r"total[ ]ex(?:c|cl|cluding)?\.?[ ]vat|"
     r"goods[ ](?:total|value)|total[ ]goods)\b", _I)
+# "Net", "VAT" and "Gross" over or beside three amounts, each a cell of its own.
+_CELL_ENDS = r"(?=[ ]?:?[ ]?(?:[\t£€$\d]|$))"
+_NET_CELL = re.compile(rf"(?:^|(?<=\t))nett?(?:[ ](?:total|amount|value))?{_CELL_ENDS}", _I)
+_GROSS_CELL = re.compile(rf"(?:^|(?<=\t))gross(?:[ ](?:total|amount|value))?{_CELL_ENDS}", _I)
+# The usual rates, British and Swedish.
+_VAT_RATES = tuple(map(Decimal, ("0.05", "0.06", "0.12", "0.20", "0.25")))
 
 
 class Layout:
@@ -311,7 +318,7 @@ class Layout:
         for label, under in ((_TOTAL_LABEL, True), (_PAYABLE_LABEL, True)):
             if found := self.labelled(label, _amount, under):
                 return _agreed(found), True
-        if found := self._two_row_total():
+        if found := self._two_row_total() or self._gross():
             return found, True
         plain = self.labelled(_PLAIN_TOTAL_LABEL, _amount, under=False) or self._total_column()
         if not plain:
@@ -335,6 +342,47 @@ class Layout:
                                 or self._beside(upper.page, both, _amount, upper, lower))
         return None
 
+    def _gross(self) -> Found | None:
+        """"Net", "VAT" and "Gross", beside their amounts or over them, if the amounts add up. Without
+        that a gross amount can be anything, such as a broadcaster's before the agency's commission."""
+        beside = self.labelled(_GROSS_CELL, _amount, under=False)
+        if beside:
+            net = self._values(_NET_CELL) | self._values(_NET_LABEL)
+            sums = {n + v for n in net for v in self._values(_VAT_LABEL)}
+            return _agreed([f for f in beside if not f.unclear and Decimal(f.value) in sums])
+        for line in reversed(self.lines):
+            m = _GROSS_CELL.search(line.text)
+            if (m and _NET_CELL.search(line.text) and _VAT_LABEL.search(line.text)
+                    and (f := self._under(line, m, _amount)) and not f.unclear):
+                row = next(o for o in self.lines if o.page == f.page and any(
+                    w.start <= f.parts[0][0] < w.start + len(w.text) for w in o.words))
+                amounts = [Decimal(a) for a in _amounts(row.text)]
+                # A row with words is one of several items, and not the sum of them.
+                if (len(amounts) == 3 and not re.search(r"[^\W\d_]", row.text)
+                        and Decimal(f.value) == amounts[0] + amounts[1]):
+                    return f
+        return None
+
+    def _values(self, label: re.Pattern[str]) -> set[Decimal]:
+        """The clear amounts beside a label."""
+        return {Decimal(f.value) for f in self.labelled(label, _amount, under=False) if not f.unclear}
+
+    def more_than(self, total: str) -> Found | None:
+        """The total, if `total` is the amount before VAT although its label sounds like the sum
+        ("Invoice Value"): the amount beside another label for the total is `total` and the VAT."""
+        sums = {Decimal(total) + v for v in self._values(_VAT_LABEL) if v > 0}
+        labels = (_TOTAL_LABEL, _PAYABLE_LABEL, _PLAIN_TOTAL_LABEL, _GROSS_CELL)
+        return _agreed([f for label in labels for f in self.labelled(label, _amount, under=False)
+                        if not f.unclear and Decimal(f.value) in sums])
+
+    def before_vat(self, total: str) -> bool:
+        """Whether `total` is probably the amount before VAT: the VAT printed is a usual share of it,
+        and nothing on the pages is `total` less the VAT, as it would be if the VAT were in it."""
+        value = Decimal(total)
+        printed = {Decimal(a) for line in self.lines for a in _amounts(line.text)}
+        return any(value - v not in printed for v in self._values(_VAT_LABEL)
+                   if v > 0 and any(abs(value * rate - v) <= Decimal("0.01") for rate in _VAT_RATES))
+
     def only_amount(self) -> Found | None:
         """The only amount with a currency on the document, for a person to check: "membership: £12"."""
         found = [f for line in self.lines for m in re.finditer(_CURRENCY, line.text)
@@ -357,7 +405,7 @@ class Layout:
     def with_vat(self, total: str | None) -> Found | None:
         """The amount on the page that is `total` and its VAT, or without a total the net amount and
         its VAT: `total` is then the amount before VAT."""
-        vat = {Decimal(f.value) for f in self.labelled(_VAT_LABEL, _amount, under=False) if not f.unclear}
+        vat = self._values(_VAT_LABEL)
         net = ({Decimal(total)} if total else
                {Decimal(f.value) for f in self.labelled(_NET_LABEL, _amount, under=False)})
         sums = {n + v for n in net for v in vat if 0 < v <= n * Decimal("0.3")}

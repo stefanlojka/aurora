@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.30.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.31.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -93,6 +93,18 @@ New rules by field: invoice number 51 of 56, invoice date 56 of 62, due date 34 
 - **The total is the weak field: 17 of 28 right.** Eight are missing, five of them on invoices that call it "Gross". Three, all from one supplier, are wrong without a flag: the amount before VAT, labelled "Invoice Value", was taken. The type was unsure, so a person was asked anyway.
 - **The three that skipped review were right,** but all come from one supplier.
 - **Limits:** as in the first test, and smaller. These invoices are used up too.
+
+**`rules-1.31.0` corrects the totals; it hasn't been tested on new invoices yet.** "Gross" is the total if net and VAT add up to it. An amount such as "Invoice Value" gives way to the total that has the VAT in it, and if none is printed, a person checks it. On all 145 invoices used so far, which isn't an independent result:
+
+| | `rules-1.30.0` | `rules-1.31.0` |
+|---|---|---|
+| Development half: values right, of 282 | 271 | 271 |
+| First test: values right, of 343 | 318 | 318 |
+| Second test: values right, of 143 | 120 | 129 (90.2%) |
+| Second test: totals right, of 28 | 17 | 26 |
+| Second test: wrong without a flag | 3 | 0 |
+
+Price: on FATURA's training sample, 2 of 616 right totals now get a flag they don't need.
 
 ## Quality gates
 

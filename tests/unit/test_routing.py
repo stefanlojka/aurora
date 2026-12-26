@@ -158,6 +158,7 @@ def test_a_value_the_picture_does_not_show_says_what_is_there(shown, words):
     ("ocr_low_confidence", "low confidence"),
     ("currency_marks_doubled", "misread digit"),
     ("total_far_from_subtotal", "subtotal"),
+    ("total_before_vat", "VAT"),
     ("name_role_unclear", "employee"),
     ("name_implausible", "misread"),
     ("date_order_unknown", "month-first"),

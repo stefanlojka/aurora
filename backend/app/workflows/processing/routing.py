@@ -77,6 +77,9 @@ REVIEW_HINT_MESSAGES = {
     "total_far_from_subtotal": (
         "The total is under half or over twice the subtotal on the same page; a digit may be misread"
     ),
+    "total_before_vat": (
+        "The VAT on the page doesn't seem to be in this amount; check that it is the total to pay"
+    ),
     "currency_marks_doubled": (
         "The amount has a currency symbol before it and a code after it; the symbol may be a misread "
         "digit"

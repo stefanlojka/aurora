@@ -115,7 +115,9 @@ from ml.extraction.positions import (
 # 1.30.0: a supplier's name over two lines of a letterhead; a name under a line that could be its
 # first half is no longer taken for a whole letterhead, so a person checks it; "VAT TOTAL" isn't the
 # total; "INVOICE" over "TOTAL" with the amount between them. 1.29.0 was never released.
-EXTRACTOR_VERSION = "rules-1.30.0"
+# 1.31.0: an invoice's total labelled "Gross", if net and VAT add up to it; "Invoice Value" isn't the
+# total if the VAT comes on top of it, or a person checks it. 1.30.0 was never released.
+EXTRACTOR_VERSION = "rules-1.31.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -608,6 +610,8 @@ CURRENCY_MARKS_DOUBLED = "currency_marks_doubled"
 # OCR had dropped or changed the total's first digit ("795.13" read as "95.13") or read a
 # trailing "$" as a digit ("197.10 $" as "197.108"). Discounts and tax stay well inside.
 TOTAL_FAR_FROM_SUBTOTAL = "total_far_from_subtotal"
+# The VAT printed beside the total isn't in it ("Invoice Value 200.00", "VAT 40.00").
+TOTAL_BEFORE_VAT = "total_before_vat"
 # A second reading of a scanned page, with Swedish data only, has other letters where a person's
 # name was read. On the US forms' training splits it caught 70 of 77 misread names
 # and warned on 3 of 913 right ones (docs/ai-ml.md).
@@ -1165,8 +1169,12 @@ class RuleBasedExtractor:
             put("total_amount", total, (AMOUNT_UNCLEAR,) if total.unclear else ())
         if not known and (gross := layout.with_vat(results["total_amount"].value)):
             put("total_amount", gross)
+        elif known and (more := layout.more_than(results["total_amount"].value)):
+            put("total_amount", more)
         if not results["total_amount"].value and (only := layout.only_amount()):
             put("total_amount", only)
+        if (found := results["total_amount"]).value and layout.before_vat(found.value):
+            found.review_hints = (*found.review_hints, TOTAL_BEFORE_VAT)
 
         vendor = results["vendor_name"]
         if vendor.value and VENDOR_UNLABELLED not in vendor.review_hints:

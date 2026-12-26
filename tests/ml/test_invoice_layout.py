@@ -10,6 +10,7 @@ import pytest
 from ml.extraction.extractor import (
     DATE_ORDER_UNKNOWN,
     NAME_IMPLAUSIBLE,
+    TOTAL_BEFORE_VAT,
     VENDOR_UNLABELLED,
     RuleBasedExtractor,
 )
@@ -280,3 +281,58 @@ def test_a_vat_total_is_never_the_total(label):
     text = f"GOODS\n150.00\n{label} 30.00\n"
     found = {e.name: e.value for e in RuleBasedExtractor().extract("invoice", [text])}
     assert found["total_amount"] is None
+
+
+# --- rules-1.31.0: "Gross", and an amount before VAT with a total's label ------------------------
+
+
+def _totals(*rows: tuple[str, str]) -> tuple[str, list]:
+    return page(*(x for i, (label, amount) in enumerate(rows)
+                  for x in ((label, 0.6, 0.7 + 0.03 * i), (amount, 0.85, 0.7 + 0.03 * i))))
+
+
+@pytest.mark.parametrize("label", ["Gross", "GROSS:", "Gross Amount"])
+def test_gross_is_the_total_if_net_and_vat_add_up_to_it(label):
+    total = read(_totals(("Net", "150.00"), ("VAT", "30.00"), (label, "180.00")))["total_amount"]
+    assert (total.value, total.review_hints) == ("180.00", ())
+
+
+def test_gross_without_vat():
+    assert read(_totals(("Net", "60.00"), ("VAT", "0.00"), ("Gross", "60.00")))["total_amount"].value == "60.00"
+
+
+def test_a_gross_amount_before_a_commission_isnt_the_total():
+    found = read(_totals(("Gross", "1000.00"), ("Commission", "150.00"), ("Net", "850.00")))
+    assert found["total_amount"].value != "1000.00"
+
+
+HEADINGS = (("Net", 0.5, 0.7), ("VAT", 0.65, 0.7), ("Gross", 0.8, 0.7))
+
+
+def test_gross_over_its_amount():
+    amounts = (("150.00", 0.5, 0.72), ("30.00", 0.65, 0.72), ("180.00", 0.8, 0.72))
+    assert read(page(*HEADINGS, *amounts))["total_amount"].value == "180.00"
+
+
+def test_the_gross_amount_of_one_item_isnt_the_total():
+    items = (("Hedge", 0.1, 0.72), ("150.00", 0.5, 0.72), ("30.00", 0.65, 0.72), ("180.00", 0.8, 0.72),
+             ("Lawn", 0.1, 0.74), ("50.00", 0.5, 0.74), ("10.00", 0.65, 0.74), ("60.00", 0.8, 0.74))
+    assert read(page(*HEADINGS, *items))["total_amount"].value is None
+
+
+@pytest.mark.parametrize("label", ["Invoice Value", "Invoice Amount"])
+def test_the_total_has_the_vat_in_it_whatever_the_label_says(label):
+    total = read(_totals((label, "150.00"), ("Sub Total:", "150.00"), ("VAT:", "30.00"),
+                         ("Total:", "180.00")))["total_amount"]
+    assert (total.value, total.review_hints) == ("180.00", ())
+
+
+def test_an_amount_before_vat_is_checked_if_the_total_isnt_printed():
+    assert TOTAL_BEFORE_VAT in read(_totals(("Invoice Value", "150.00"), ("VAT", "30.00")))["total_amount"].review_hints
+
+
+@pytest.mark.parametrize("net, vat, total", [("150.00", "30.00", "180.00"), ("100.00", "25.00", "125.00")])
+def test_a_total_with_its_vat_isnt_doubted(net, vat, total):
+    """25 of 125 is a fifth, as a VAT of 20% on 125 would be; the net amount shows which it is."""
+    found = read(_totals(("Net", net), ("VAT", vat), ("Invoice Total", total)))["total_amount"]
+    assert (found.value, found.review_hints) == (total, ())
