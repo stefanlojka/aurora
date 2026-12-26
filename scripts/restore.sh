@@ -72,6 +72,11 @@ links=$(find "$source_dir" -type l)
 [ -z "$links" ] || { printf 'the backup has links instead of files:\n%s\n' "$links" >&2; exit 1; }
 
 APP_SERVICES="api worker-ocr worker-inference worker-maintenance web"
+# The worker of a connected language model has a compose profile of its own, and runs only where
+# one is connected. Naming it is enough for compose to stop it and to start it again.
+if [ -n "$(docker compose ps -q worker-suggestions 2>/dev/null)" ]; then
+    APP_SERVICES="$APP_SERVICES worker-suggestions"
+fi
 # `up` also runs `init` again, which migrates an older backup and gives the services' database
 # roles their rights back: the restore replaced the tables together with their access rights.
 restart() {

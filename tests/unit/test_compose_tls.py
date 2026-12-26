@@ -116,6 +116,19 @@ def test_http_redirect_uses_configured_public_host_not_request_host():
     assert SERVICES["web"]["environment"]["AURORA_PUBLIC_HOST"] == "${AURORA_PUBLIC_HOST:-localhost}"
 
 
+def test_restore_stops_every_service_that_writes_to_the_database():
+    """Also the optional worker, where it runs: nothing may write while the database is swapped."""
+    script = (ROOT / "scripts/restore.sh").read_text()
+    always = re.search(r'^APP_SERVICES="([^"]+)"$', script, re.M)[1].split()
+    writers = {name for name, s in SERVICES.items()
+               if "AURORA_DATABASE_URL" in (s.get("environment") or {}) and s.get("restart") != "no"}
+    assert writers - set(always) == {"worker-suggestions"}
+    assert {name for name in writers if SERVICES[name].get("profiles")} == {"worker-suggestions"}
+    assert 'if [ -n "$(docker compose ps -q worker-suggestions 2>/dev/null)" ]; then' in script
+    assert 'APP_SERVICES="$APP_SERVICES worker-suggestions"' in script
+    assert "docker compose stop $APP_SERVICES backup" in script
+
+
 def test_restore_does_not_pipe_sql_through_psql_or_untar_unvalidated_on_host():
     script = (ROOT / "scripts/restore.sh").read_text()
     assert "workers.backup.extract" in script
