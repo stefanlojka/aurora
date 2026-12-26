@@ -259,6 +259,7 @@ One of the first two must be among them, unless a label names somebody else as t
 
 - **Documents:** meeting papers and packs of payments, split into single documents before AURORA reads them, and single invoices. Files used before are left out.
   - **Office:** every paper in the chosen packs that came from outside or went out: invoices, letters, contracts, statements, quotations, receipts. Not the council's own agendas, minutes and reports. At least 60, none left out for being hard.
+    - Added after the download, before any page was read: the packs have 3,141 pages, too many to split them all. So the packs count from the newest back, one per office in turn, until there are 60 papers; the last pack is used whole. Invoices for the other part come from all packs, the newest first.
   - **Left out and deleted:** payslips, applications and letters from private people. The test doesn't need them.
   - **Invoices:** at least 60, at most three per supplier, none from a supplier used before. Those among the office's papers count too.
 - **Right answers:** the type of every document, and the printed values of every invoice, written before AURORA runs on them.
