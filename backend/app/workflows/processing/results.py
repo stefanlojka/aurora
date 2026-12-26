@@ -121,7 +121,8 @@ def complete_inference(
         else output.field_threshold
     )
     chosen = Reading(document_type=cls.label, fields=output.fields,
-                     vendor_in_letterhead=output.vendor_in_letterhead)
+                     vendor_in_letterhead=output.vendor_in_letterhead,
+                     vendor_is_shown=output.vendor_is_shown)
 
     def judge(reading: Reading) -> tuple[list[validation.RuleOutcome], Routing]:
         return _judge(session, settings, document, output, reading, cls_threshold, fld_threshold)
@@ -164,6 +165,8 @@ def _judge(
     received = document.created_at.date()  # so that processing it again later gives the same answer
     found = {f.name: f.value for f in fields}
     outcomes = validation.validate(label, {spec.name: found.get(spec.name) for spec in fields_for(label)})
+    other_iban = ((reading.vendor_in_letterhead or reading.vendor_is_shown)
+                  and _known_with_another_iban(session, document, fields))
     routing = route(
         output.classification.model_copy(update={"label": label}), fields, outcomes,
         classification_threshold=classification_threshold,
@@ -174,8 +177,8 @@ def _judge(
         day_first_fits_terms=day_first_fits(label, fields, received, output.payment_days),
         day_first_fits_usual_terms=day_first_fits_usual_terms(
             label, fields, received, output.payment_days),
-        vendor_in_letterhead=reading.vendor_in_letterhead
-        and not _known_with_another_iban(session, document, fields),
+        vendor_in_letterhead=reading.vendor_in_letterhead and not other_iban,
+        vendor_is_shown=reading.vendor_is_shown and not other_iban,
         supplier_approvals=_supplier_approvals(session, document, fields),
         ocr_checks_skipped=output.ocr_checks_skipped,
         type_is_shown=output.type_is_shown and label == output.classification.label,
@@ -331,6 +334,7 @@ def _record_decision(
             "dates_settled_by_terms": sorted(routing.dates_settled_by_terms),
             "dates_settled_by_usual_terms": sorted(routing.dates_settled_by_usual_terms),
             "vendor_settled_by_letterhead": routing.vendor_settled_by_letterhead,
+            "vendor_settled_by_signs": routing.vendor_settled_by_signs,
             "known_supplier_invoices": routing.known_supplier_invoices,
             "type_settled_by_evidence": routing.type_settled_by_evidence,
         },

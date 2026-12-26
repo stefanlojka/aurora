@@ -53,7 +53,8 @@ def receive(client, auth, production_model, worker):
     at the top."""
     numbers = itertools.count(1001)
 
-    def make(vendor="Nordvik Bygg AB", iban=IBAN, group="finance", labelled=False, top=False) -> str:
+    def make(vendor="Nordvik Bygg AB", iban=IBAN, group="finance", labelled=False, top=False,
+             signs=False) -> str:
         pdf = io.BytesIO()
         page = canvas.Canvas(pdf)
         name = f"Vendor: {vendor}" if labelled else vendor
@@ -62,7 +63,8 @@ def receive(client, auth, production_model, worker):
                 "Invoice date: 2026-12-01", "Due date: 2026-12-31", *([] if top else [name]),
                 "Bill to: Lakeside County",
                 "Description Quantity Price", "Subtotal: 800.00 EUR", "Total amount due: 870.74 EUR",
-                f"IBAN: {iban}" if iban else "Payment by card")):
+                f"IBAN: {iban}" if iban else "Payment by card",
+                *([f"Payable to {vendor}", "office@nordvikbygg.co.uk"] if signs else []))):
             page.drawString(60, 780 - 22 * i, line)
         page.save()
         r = upload(client, auth("reviewer"), "invoice.pdf", group, pdf.getvalue())
@@ -188,28 +190,28 @@ def test_an_approval_that_no_longer_counts(client, auth, receive, reprocess, app
     assert vendor(receive()) == (True, 0)
 
 
-def letterhead(session, doc_id: str) -> bool:
+def settled_by(what: str, session, doc_id: str) -> bool:
     event = session.scalar(select(AuditEvent).where(
         AuditEvent.action == "routing.decided", AuditEvent.resource_id == doc_id))
-    return event.details["vendor_settled_by_letterhead"]
+    return event.details[f"vendor_settled_by_{what}"]
 
 
 def test_a_name_at_the_top_is_not_questioned(receive, approve, vendor, session):
     first = receive(top=True)
-    assert vendor(first) == (False, 0) and letterhead(session, first)
+    assert vendor(first) == (False, 0) and settled_by("letterhead", session, first)
     approve(first)
     again = receive(top=True)
-    assert vendor(again) == (False, 0) and letterhead(session, again)
+    assert vendor(again) == (False, 0) and settled_by("letterhead", session, again)
     approve(again)
     known = receive(top=True)
-    assert vendor(known) == (False, 2) and not letterhead(session, known)  # the stronger reason is given
+    assert vendor(known) == (False, 2) and not settled_by("letterhead", session, known)  # the stronger reason is given
 
 
 @pytest.mark.parametrize("iban", [OTHER_IBAN, INVALID_IBAN, None])
 def test_a_known_supplier_with_a_new_iban_is_questioned_at_the_top_too(receive, approve, vendor, session, iban):
     approve(receive())  # one approved invoice is enough to know the name
     changed = receive(top=True, iban=iban, vendor="NORDVIK  Bygg AB")
-    assert vendor(changed) == (True, 0) and not letterhead(session, changed)
+    assert vendor(changed) == (True, 0) and not settled_by("letterhead", session, changed)
 
 
 def test_a_new_iban_is_known_once_approved(receive, approve, vendor):
@@ -231,6 +233,19 @@ def test_a_supplier_without_an_iban_stays_the_same_supplier(receive, approve, ve
 def test_other_suppliers_and_departments_do_not_make_an_iban_new(receive, approve, vendor, other):
     approve(receive())
     assert vendor(receive(top=True, iban=OTHER_IBAN, **other)) == (False, 0)
+
+
+def test_signs_that_agree_answer_the_question(receive, vendor, session):
+    agreed, plain = receive(signs=True), receive()
+    assert (vendor(agreed)[0], settled_by("signs", session, agreed)) == (False, True)
+    assert (vendor(plain)[0], settled_by("signs", session, plain)) == (True, False)
+
+
+@pytest.mark.parametrize("iban", [OTHER_IBAN, None])
+def test_signs_do_not_answer_for_a_known_supplier_with_a_new_iban(receive, approve, vendor, session, iban):
+    approve(receive(signs=True))
+    changed = receive(signs=True, iban=iban)
+    assert (vendor(changed)[0], settled_by("signs", session, changed)) == (True, False)
 
 
 def test_a_document_does_not_vouch_for_itself(receive, reprocess, approve, vendor):

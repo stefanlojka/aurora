@@ -336,3 +336,74 @@ def test_a_total_with_its_vat_isnt_doubted(net, vat, total):
     """25 of 125 is a fifth, as a VAT of 20% on 125 would be; the net amount shows which it is."""
     found = read(_totals(("Net", net), ("VAT", vat), ("Invoice Total", total)))["total_amount"]
     assert (found.value, found.review_hints) == (total, ())
+
+
+# --- does the invoice itself show who the supplier is? ------------------------------------
+
+PAID = ("Please make cheques payable to Quarry Lane Works", 0.1, 0.8)
+SITE = ("accounts@quarrylaneworks.co.uk", 0.6, 0.07)
+TOP = (("Quarry Lane Works", 0.6, 0.05), SITE)
+REGISTERED = ("Quarry Lane Works Ltd registered in England no. 1234", 0.1, 0.95)
+
+
+def shown(*placed: tuple[str, float, float], name: str = "Quarry Lane Works") -> bool:
+    text, boxes = page(*placed)
+    return Layout([text], [boxes]).shows_supplier(name)
+
+
+@pytest.mark.parametrize("signs", [
+    (PAID, SITE),
+    (("Acc. Name", 0.1, 0.8), ("Quarry Lane Works", 0.3, 0.8), SITE),
+    (REGISTERED, SITE),
+    (REGISTERED, ("Thank you", 0.1, 0.9), PAID),
+])
+def test_two_kinds_of_signs_show_the_supplier(signs):
+    assert shown(*signs) and shown(*CUSTOMER, *signs)
+
+
+@pytest.mark.parametrize("signs", [
+    (PAID,),
+    (PAID, ("Acc. Name", 0.1, 0.85), ("Quarry Lane Works", 0.3, 0.85)),  # both are about the money
+    (REGISTERED,),
+    (("Quarry Lane Works", 0.6, 0.05), ("Hazel Way 4", 0.6, 0.07)),
+])
+def test_one_kind_of_sign_does_not(signs):
+    assert not shown(*CUSTOMER, *signs)
+
+
+def test_a_letterhead_with_its_web_address_counts_only_if_the_customer_is_somebody_else():
+    """Without "Invoice To", the name at the top can be the customer's, with the customer's e-mail."""
+    assert shown(*TOP, *CUSTOMER)
+    assert not shown(*TOP)
+    assert not shown(*TOP, ("Invoice To", 0.1, 0.2), ("Quarry Lane Works", 0.1, 0.22), name="Quarry Lane Works")
+    assert not shown(*TOP, ("Customer: 4711", 0.1, 0.2))
+
+
+@pytest.mark.parametrize("other", [
+    ("Account Name: Hazel Insurance Brokers", 0.1, 0.85),
+    ("Payee: Hazel Factoring", 0.1, 0.85),
+    ("Hazel Trading Ltd registered in England no. 5678", 0.1, 0.9),
+])
+def test_a_sign_for_another_name_leaves_it_to_a_person(other):
+    assert shown(*CUSTOMER, *TOP) and not shown(*CUSTOMER, *TOP, other)
+
+
+def test_a_cut_off_name_does_not_borrow_the_signs_of_the_whole_one():
+    signs = (*CUSTOMER, ("Quarry Lane", 0.6, 0.05), ("accounts@quarrylane.co.uk", 0.6, 0.07),
+             ("Please make cheques payable to Quarry Lane Works", 0.1, 0.8))
+    assert shown(*signs) and not shown(*signs[:-1], ("Payee: Quarry Lane Works", 0.1, 0.8), name="Quarry")
+    paid = (*CUSTOMER, ("Please make cheques payable to Quarry Lane", 0.1, 0.8), signs[4])
+    assert shown(*paid, name="Quarry Lane")
+    assert not shown(*paid, ("Quarry Lane Works Ltd", 0.6, 0.05), name="Quarry Lane")
+
+
+def test_a_name_nothing_supports_is_not_shown():
+    assert not shown(*CUSTOMER, PAID, SITE, name="Amberfield Town Council")
+    assert not shown(*CUSTOMER, PAID, SITE, name="Rowan Hill Ltd")
+    assert not shown(*CUSTOMER, PAID, SITE, name="Ltd")
+    assert not Layout(["Quarry Lane Works"], [None]).shows_supplier("Quarry Lane Works")
+
+
+def test_and_is_the_same_word_as_the_sign():
+    assert shown(("Please make cheques payable to Quarry and Lane", 0.1, 0.8),
+                 ("Quarry & Lane", 0.6, 0.05), ("office@quarrylane.co.uk", 0.6, 0.07), name="Quarry & Lane")

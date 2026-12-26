@@ -119,7 +119,9 @@ from ml.extraction.positions import (
 # total if the VAT comes on top of it, or a person checks it. 1.30.0 was never released.
 # 1.32.0: whether the document shows by itself that it is an invoice (ml/extraction/invoice_evidence.py).
 # Values and confidences are 1.31.0's.
-EXTRACTOR_VERSION = "rules-1.32.0"
+# 1.33.0: whether an invoice shows by itself that an unlabelled name is its supplier
+# (Layout.shows_supplier); "Quarry and Lane" is "Quarry & Lane".
+EXTRACTOR_VERSION = "rules-1.33.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"

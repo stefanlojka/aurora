@@ -34,11 +34,13 @@ from ml.extraction import invoice_evidence
 from ml.extraction.extractor import (
     EXTRACTOR_VERSION,
     FIELDS,
+    VENDOR_UNLABELLED,
     RuleBasedExtractor,
     is_letterhead,
     payment_days,
     shows_month_first,
 )
+from ml.extraction.invoice_layout import Layout
 from ml.extraction.readings import Picture
 from workers.runner import StageTimeLimit
 
@@ -244,9 +246,12 @@ def infer(
                     second_reading=e.second_reading,
                 )
             )
-        vendor = next((f.value for f in fields if f.name == "vendor_name"), None)
+        vendor = next((f for f in fields if f.name == "vendor_name"), None)
+        name = vendor.value if vendor else None
+        asked = document_type == "invoice" and name and VENDOR_UNLABELLED in vendor.review_hints
         return TypeReading(document_type=document_type, fields=fields,
-                           vendor_in_letterhead=is_letterhead(texts, vendor))
+                           vendor_in_letterhead=is_letterhead(texts, name),
+                           vendor_is_shown=bool(asked) and Layout(texts, page_boxes).shows_supplier(name))
 
     started = time.perf_counter()
     chosen = read(label)
@@ -272,6 +277,7 @@ def infer(
         shows_month_first=shows_month_first(texts),
         payment_days=payment_days(texts),
         vendor_in_letterhead=chosen.vendor_in_letterhead,
+        vendor_is_shown=chosen.vendor_is_shown,
         type_is_shown=label == "invoice" and invoice_evidence.is_shown(
             texts, {f.name: f.value for f in chosen.fields},
             frozenset(f.name for f in chosen.fields if f.review_hints)),

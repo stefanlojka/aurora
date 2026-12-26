@@ -72,6 +72,7 @@ class TypeReading(BaseModel):
     document_type: str
     fields: list[FieldOutput]
     vendor_in_letterhead: bool = False
+    vendor_is_shown: bool = False
 
 
 class InferenceOutput(BaseModel):
@@ -85,6 +86,8 @@ class InferenceOutput(BaseModel):
     payment_days: int | None = None
     # The vendor's name stands at the top of the document, where an invoice names its sender.
     vendor_in_letterhead: bool = False
+    # Several signs on an invoice agree that this name is its supplier (Layout.shows_supplier).
+    vendor_is_shown: bool = False
     # The document itself shows that it is of the type the model chose (ml/extraction/invoice_evidence.py).
     type_is_shown: bool = False
     # The OCR's word confidences, positions and second reading were missing or damaged.

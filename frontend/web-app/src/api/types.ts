@@ -67,6 +67,8 @@ export interface Routing {
     known_supplier_invoices?: number;
     /** Missing in runs from before 2026-12-16. */
     vendor_settled_by_letterhead?: boolean;
+    /** Several signs on the invoice agree that the unlabelled vendor's name is the supplier's. */
+    vendor_settled_by_signs?: boolean;
     /** Missing in runs from before rules-1.32.0. */
     type_settled_by_evidence?: boolean;
 }

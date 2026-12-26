@@ -212,10 +212,10 @@ for (const [name, path] of [["review page", "/review/doc-1"], ["document page", 
         }
     });
 
-    test(`the ${name} says when the vendor's name comes from the top of the page`, async ({ page, api }) => {
-        const note = page.getByText("No label names the vendor: this name stands at the top of the page");
+    for (const [reason, words] of [["vendor_settled_by_letterhead", "this name stands at the top of the page"], ["vendor_settled_by_signs", "several signs on the invoice agree on this name"]]) test(`the ${name} says why a vendor without a label raises no question: ${reason}`, async ({ page, api }) => {
+        const note = page.getByText(`No label names the vendor: ${words}`);
         const routing = { review_required: false, decision: "straight_through", document_reasons: [], field_reasons: {}, classification_threshold: 0.6, field_threshold: 0.5 };
-        for (const [extra, shown] of [[{ vendor_settled_by_letterhead: true }, 1], [{ vendor_settled_by_letterhead: false }, 0], [{}, 0]] as const) {
+        for (const [extra, shown] of [[{ [reason]: true }, 1], [{ [reason]: false }, 0], [{}, 0]] as const) {
             const current = run({ routing: { ...routing, ...extra } });
             api.on(`GET ${DOC}`, ok({ document: document(), run: current, stages: [], prediction: null }))
                 .on(`GET ${DOC}/results`, ok(results({ run: current, fields: [field("vendor_name"), field("iban")] })))

@@ -34,6 +34,8 @@ class Routing:
     dates_settled_by_usual_terms: list[str] = field(default_factory=list)
     # The vendor was left unflagged because the name stands at the top of the document.
     vendor_settled_by_letterhead: bool = False
+    # Or because several signs on the invoice agree that the name is the supplier's.
+    vendor_settled_by_signs: bool = False
     # The approved invoices because of which the vendor was left unflagged; 0 if that isn't why.
     known_supplier_invoices: int = 0
     # The model was unsure of the type, but the document itself shows it.
@@ -52,6 +54,7 @@ class Routing:
             "dates_settled_by_terms": self.dates_settled_by_terms,
             "dates_settled_by_usual_terms": self.dates_settled_by_usual_terms,
             "vendor_settled_by_letterhead": self.vendor_settled_by_letterhead,
+            "vendor_settled_by_signs": self.vendor_settled_by_signs,
             "known_supplier_invoices": self.known_supplier_invoices,
             "type_settled_by_evidence": self.type_settled_by_evidence,
         }
@@ -263,6 +266,7 @@ def route(
     day_first_fits_terms: bool = False,
     day_first_fits_usual_terms: bool = False,
     vendor_in_letterhead: bool = False,
+    vendor_is_shown: bool = False,
     supplier_approvals: int = 0,
     ocr_checks_skipped: bool = False,
     type_is_shown: bool = False,
@@ -274,6 +278,7 @@ def route(
     `day_first_fits_usual_terms`: nor then, because of `day_first_fits_usual_terms`.
     `vendor_in_letterhead`: a vendor without a label needs none, because the name stands at the top
     and no approved invoice of this name has another IBAN.
+    `vendor_is_shown`: nor then, because several signs agree, under the same condition.
     `supplier_approvals`: the earlier invoices with this vendor and IBAN that people approved.
     `type_is_shown`: an unsure type needs no review, because the document itself shows it."""
     routing = Routing(
@@ -340,6 +345,9 @@ def route(
                 continue
             if hint == VENDOR_UNLABELLED and vendor_in_letterhead:
                 routing.vendor_settled_by_letterhead = True
+                continue
+            if hint == VENDOR_UNLABELLED and vendor_is_shown:
+                routing.vendor_settled_by_signs = True
                 continue
             add(spec.name, "extraction_uncertain", _hint_message(hint, out))
         if out.confidence is not None and out.confidence < field_threshold:

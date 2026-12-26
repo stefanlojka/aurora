@@ -232,6 +232,16 @@ def test_a_vendor_at_the_top_is_not_questioned():
     assert route_dates([], vendor_in_letterhead=True).vendor_settled_by_letterhead is False  # it had a label
 
 
+def test_signs_that_agree_settle_a_vendor_without_a_label():
+    r = route_dates(["vendor_unlabelled"], vendor_is_shown=True)
+    assert not r.review_required and r.as_dict()["vendor_settled_by_signs"] is True
+    assert route_dates(["vendor_unlabelled", "ocr_low_confidence"], vendor_is_shown=True).review_required
+    assert route_dates(["vendor_unlabelled"], confidence=0.4, vendor_is_shown=True).review_required
+    top = route_dates(["vendor_unlabelled"], vendor_is_shown=True, vendor_in_letterhead=True)
+    assert top.vendor_settled_by_letterhead and not top.vendor_settled_by_signs  # one reason is given
+    assert route_dates([], vendor_is_shown=True).vendor_settled_by_signs is False  # it had a label
+
+
 def test_an_unsure_type_that_the_document_shows_is_not_questioned():
     def routed(confidence, shown, read=None):
         return route(classification(confidence), read or fields(), [], classification_threshold=0.9,

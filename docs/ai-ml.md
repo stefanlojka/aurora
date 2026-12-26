@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.32.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.33.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -152,6 +152,37 @@ The model's confidence stays as it is, and the run and the audit record say when
 - **The nine invoices the page confirms all have the right total.** Three other totals are wrong without a flag, all on scans. The unsure type was one of the reasons a person saw them.
 - **Scans are the weak spot:** 63 of 115 values right (54.8%), against 55 of 62 (88.7%) on PDFs with text. Several are filled in by hand, which the OCR can't read.
 - **Limits:** nearly all of the other documents are quotations. There was one statement and no credit note. 35 of the 36 invoices went to two councils, 30 of them to one. The answers were read by Claude and not checked by a second person. These documents are used up.
+
+### When the invoice itself shows who the supplier is
+
+Few invoices have a label such as "Supplier:". AURORA then asks a person whether the name is the supplier's, and on the 181 invoices used so far this was the most common question left. Since `rules-1.33.0` it isn't asked if signs of two different kinds agree on the full name ([rule](../ml/extraction/invoice_layout.py), `shows_supplier`, ADR 0020):
+
+- the money goes to it ("payable to", the account's name);
+- it is the registered company;
+- it stands in the letterhead, with an address under it;
+- the web or e-mail address fits it.
+
+One of the first two must be among them, unless a label names somebody else as the customer. A person is still asked if any of these signs speaks for another name, if a longer form of the name is printed, or if people approved this supplier with another IBAN before.
+
+**Measured on 2026-12-26 on invoices already used, so this isn't an independent result:**
+
+| 181 invoices | `rules-1.32.0` | `rules-1.33.0` |
+|---|---|---|
+| Sent to review | 164 | 147 |
+| Skipped review with a wrong or missing value | 0 | 0 |
+
+- **36 names without a label are settled this way, all of them right.** 103 are still asked about, among them all 19 wrong ones.
+- **The first draft settled two cut-off names.** The short form had borrowed the signs of the whole name. Now a name needs the signs itself.
+- **Little else tests it:** on 800 FATURA and 62 VRDU invoices it settles no name, right or wrong.
+- **Not covered: a changed bank account without an IBAN.** AURORA doesn't read sort codes and account numbers, which most British invoices have instead. Until now, the question about the name made a person look at such an invoice.
+
+**Plan of the test, written on 2026-12-26 before anybody looked for the invoices.** Are the settled names right on suppliers the rule wasn't written on?
+
+- **Documents:** invoices from councils not used so far, chosen by file name only, at most three per supplier, none from a supplier used before. At least 60, because the rule settles about one name in five, and most of them PDFs with text.
+- **Right answers:** as in the first test, written before AURORA runs on them.
+- **Compared:** `rules-1.33.0` with `rules-1.32.0`, model 1.1.20, on the same readings. Once.
+- **Marks, all needed:** at least 10 names settled, and none of them wrong; no invoice skips review with a wrong or missing value; fewer invoices sent to review.
+- **If a mark is missed:** the result is published all the same, and the rule doesn't go into use.
 
 ## Quality gates
 

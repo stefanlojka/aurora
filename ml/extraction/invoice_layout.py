@@ -427,20 +427,9 @@ class Layout:
         labelled = [f for f in self._labelled_suppliers() if _key(f.value) not in customers]
         if labelled:
             return labelled[0], True
-        hosts = _hosts("\n".join(self.pages))
-        groups: dict[str, list[tuple[Found, str]]] = {}
-        for f, sign in self._names():
-            key = _key(f.value)
-            if key and key not in customers:
-                same = next((k for k in groups if _same(k, key)), key)
-                groups.setdefault(same, []).append((f, sign))
-        scored = []
-        for key, found in groups.items():
-            signs = {sign for _, sign in found}
-            if any(_fits_host(_key(f.value), h) for f, _ in found for h in hosts):
-                signs.add("site")
-            if signs != {"printed"}:
-                scored.append((sum(_WEIGHT[x] for x in signs), "pay" in signs, key))
+        groups = self._signs(customers)
+        scored = [(sum(_WEIGHT[x] for x in signs), "pay" in signs, key)
+                  for key, (_, signs) in groups.items() if signs != {"printed"}]
         scored.sort(reverse=True)
         if not scored or scored[0][0] < 2:
             return None, False
@@ -449,12 +438,50 @@ class Layout:
         if (len(scored) > 1 and scored[0][:2] == scored[1][:2]
                 and scored[0][2].split()[0] != scored[1][2].split()[0]):
             return None, False
-        best = [f for f, _ in groups[scored[0][2]]]
+        best, signs = groups[scored[0][2]]
         # With its legal form if it is printed with it, and no more than the name.
         name = max(best, key=lambda f: (bool(_FORM.search(f.value)), -len(f.value)))
-        if {sign for _, sign in groups[scored[0][2]]} <= {"printed", "top"} and scored[0][0] == 2:
+        if signs <= {"printed", "top"} and scored[0][0] == 2:
             name = replace(name, strength=ONLY_LETTERHEAD)
         return name, False
+
+    def _signs(self, customers: set[str]) -> dict[str, tuple[list[Found], set[str]]]:
+        """The names that could be the supplier's, by key, each with every sign for it."""
+        hosts = _hosts("\n".join(self.pages))
+        groups: dict[str, tuple[list[Found], set[str]]] = {}
+        for f, sign in self._names():
+            key = _key(f.value)
+            if key and key not in customers:
+                found, signs = groups.setdefault(next((k for k in groups if _same(k, key)), key), ([], set()))
+                found.append(f)
+                signs.add(sign)
+        for found, signs in groups.values():
+            if any(_fits_host(_key(f.value), h) for f in found for h in hosts):
+                signs.add("site")
+        return groups
+
+    def shows_supplier(self, name: str) -> bool:
+        """Whether the invoice itself shows that this unlabelled name is the supplier's: the money goes to
+        it, or it is the registered company, and a second sign of another kind says the same. A
+        letterhead with its own web address is enough if a label names somebody else as the customer.
+        Not when any sign but its being printed speaks for another name: a broker, a marketplace, a
+        customer whose address stands at the top."""
+        customers = self._customers()
+        key = _key(name)
+        # Of this name in full: "Hazel" isn't paid if "Hazel Heating" is.
+        names = [(_key(f.value), sign) for f, sign in self._names()]
+        own = {sign for k, sign in names if k == key and key not in customers}
+        if any(_fits_host(key, h) for h in _hosts("\n".join(self.pages))):
+            own.add("site")
+        others = any(signs != {"printed"} and all(_key(f.value) != key for f in found)
+                     for found, signs in self._signs(customers).values())
+        # An account may be called "Hazel Heating Fund", but a longer name elsewhere is the whole one.
+        cut = any(k.startswith(key + " ") and sign not in ("pay", "account") for k, sign in names)
+        paid = bool(own & {"pay", "account"})
+        registered = "registered" in own
+        kinds = paid + registered + ("site" in own) + ("top" in own)
+        somebody_else = any(len(c.split()) >= 2 and not re.search(r"\d", c) for c in customers)
+        return bool(key) and (paid or registered or somebody_else) and kinds >= 2 and not (others or cut)
 
     def _named(self, line: Line, at: int, cell: str, label_end: int) -> list[tuple[Line, int, str]]:
         """What a label in this cell names: the rest of the cell, the next cell, or what is under it."""
@@ -684,7 +711,7 @@ def _name(text: str) -> tuple[int, str] | None:
 
 def _key(name: str) -> str:
     words = re.findall(r"[a-z0-9]+", re.sub(r"['’]", "", name.casefold()))
-    return " ".join(w for w in words if w not in ("ltd", "limited", "llp", "plc", "cic", "the"))
+    return " ".join(w for w in words if w not in ("ltd", "limited", "llp", "plc", "cic", "the", "and"))
 
 
 def _same(a: str, b: str) -> bool:

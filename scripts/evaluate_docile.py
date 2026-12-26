@@ -80,6 +80,7 @@ def routed(model: LoadedModel, output: InferenceOutput, received: date = RECEIVE
                  day_first_fits_terms=day_first_fits(*terms),
                  day_first_fits_usual_terms=day_first_fits_usual_terms(*terms),
                  vendor_in_letterhead=output.vendor_in_letterhead,
+                 vendor_is_shown=output.vendor_is_shown,
                  ocr_checks_skipped=output.ocr_checks_skipped,
                  type_is_shown=output.type_is_shown)
 
