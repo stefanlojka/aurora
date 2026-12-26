@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.31.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.32.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -105,6 +105,37 @@ New rules by field: invoice number 51 of 56, invoice date 56 of 62, due date 34 
 | Second test: wrong without a flag | 3 | 0 |
 
 Price: on FATURA's training sample, 2 of 616 right totals now get a flag they don't need.
+
+### When the page itself shows that it is an invoice
+
+The model is seldom sure of a real invoice: it learned from made-up documents. That alone was a reason to review 120 of the 145 invoices. Since `rules-1.32.0` its first choice "invoice" needs no question if the page shows it ([rule](../ml/extraction/invoice_evidence.py), ADR 0019). **All** of this must hold:
+
+- the first page with text says "Invoice" as a heading or a label;
+- the rules found a number, a date and a total, and doubt neither the number nor the total;
+- the total is net plus VAT, or stands there twice;
+- nothing names another kind of document (a quotation, order, credit note, statement, reminder, receipt), and there is no second invoice number and no till's "cash" or "change".
+
+The model's confidence stays as it is, and the run and the audit record say when the page settled the type. Every other question is asked as before.
+
+**Measured on 2026-12-26 on documents already used, so this isn't an independent result:**
+
+| 145 invoices | `rules-1.31.0` | `rules-1.32.0` |
+|---|---|---|
+| Asked about the type | 120 | 54 |
+| Sent to review | 140 | 128 |
+| Skipped review with a wrong or missing value | 0 | 0 |
+
+- **None of 1,501 other documents is taken for an invoice:** 277 receipts, 102 contracts, 250 letters, 300 US forms, 138 US TV-station orders and contracts, 434 synthetic documents. The model calls 530 of them invoices. Four receipts headed "Tax Invoice" passed the first draft, and the words of a till were added because of them.
+- **Why most invoices still go to review:** no label names the supplier on 78 of them. That question ends after two approved invoices with the same name and IBAN.
+- **Not measured: real British quotations, statements, credit notes and orders.** They look most like invoices, and only made-up ones are in the tests.
+
+**Plan of the test, written on 2026-12-26 before anybody looked for the documents.** Does the evidence hold on new suppliers, and on the documents that look most like invoices?
+
+- **Documents:** PDFs from councils not used so far, chosen by file name only. At least 25 invoices, at most three per supplier, none from a supplier used before; and at least 25 other business documents (quotations, statements, credit notes, orders, reminders, receipts).
+- **Right answers:** as in the first test, and the kind of every document, written before AURORA runs on them.
+- **Compared:** `rules-1.32.0` with `rules-1.31.0`, model 1.1.20, on the same readings. Once.
+- **Marks, all needed:** no other document is accepted as an invoice; no invoice skips review with a wrong or missing value; fewer invoices are asked about the type.
+- **If a mark is missed:** the result is published all the same, and the evidence doesn't go into use.
 
 ## Quality gates
 

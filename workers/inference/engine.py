@@ -30,6 +30,7 @@ from app.workflows.contracts import (
     TypeReading,
 )
 from ml import environment as ml_environment
+from ml.extraction import invoice_evidence
 from ml.extraction.extractor import (
     EXTRACTOR_VERSION,
     FIELDS,
@@ -271,6 +272,9 @@ def infer(
         shows_month_first=shows_month_first(texts),
         payment_days=payment_days(texts),
         vendor_in_letterhead=chosen.vendor_in_letterhead,
+        type_is_shown=label == "invoice" and invoice_evidence.is_shown(
+            texts, {f.name: f.value for f in chosen.fields},
+            frozenset(f.name for f in chosen.fields if f.review_hints)),
         ocr_checks_skipped=checks_skipped,
         other_readings=others,
     )

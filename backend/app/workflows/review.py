@@ -244,7 +244,8 @@ def _worth_asking(session: Session, document: Document, run: ProcessingRun) -> l
     if document.document_type is None:  # nobody has decided about the type
         prediction = session.scalar(
             select(ClassificationPrediction).where(ClassificationPrediction.run_id == run.id))
-        if prediction and prediction.confidence < prediction.threshold:
+        shown = (run.routing or {}).get("type_settled_by_evidence")
+        if prediction and prediction.confidence < prediction.threshold and not shown:
             return [suggestions.TYPE, *asked]
     return asked
 

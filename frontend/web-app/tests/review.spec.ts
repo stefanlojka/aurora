@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Results } from "../src/api/types";
-import { approved, document, field, page as documentPage, reason, results, run } from "./data";
+import { approved, document, field, page as documentPage, prediction, reason, results, run } from "./data";
 import { expect, image, ok, problem, test, type MockApi } from "./mock-api";
 
 const DOC = "/documents/doc-1";
@@ -219,6 +219,23 @@ for (const [name, path] of [["review page", "/review/doc-1"], ["document page", 
             const current = run({ routing: { ...routing, ...extra } });
             api.on(`GET ${DOC}`, ok({ document: document(), run: current, stages: [], prediction: null }))
                 .on(`GET ${DOC}/results`, ok(results({ run: current, fields: [field("vendor_name"), field("iban")] })))
+                .on(`GET ${DOC}/pages`, ok([documentPage(1)])).on("GET /document-types", ok({ invoice: [] })).on(`GET ${DOC}/pages/1/image`, image);
+            await page.goto(path);
+            await expect(page.getByText("vendor_name").first()).toBeVisible();
+            await expect(note).toHaveCount(shown);
+        }
+    });
+}
+
+for (const [name, path] of [["review page", "/review/doc-1"], ["document page", "/documents/doc-1"]]) {
+    test(`the ${name} says why a type the model is unsure of raises no question`, async ({ page, api }) => {
+        const note = page.getByText("The page itself shows the type");
+        const routing = { review_required: false, decision: "straight_through", document_reasons: [], field_reasons: {}, classification_threshold: 0.6, field_threshold: 0.5 };
+        for (const [extra, shown] of [[{ type_settled_by_evidence: true }, 1], [{ type_settled_by_evidence: false }, 0], [{}, 0]] as const) {
+            const current = run({ routing: { ...routing, ...extra } });
+            const unsure = { ...prediction, confidence: 0.4 };
+            api.on(`GET ${DOC}`, ok({ document: document(), run: current, stages: [], prediction: unsure }))
+                .on(`GET ${DOC}/results`, ok(results({ run: current, prediction: unsure, fields: [field("vendor_name")] })))
                 .on(`GET ${DOC}/pages`, ok([documentPage(1)])).on("GET /document-types", ok({ invoice: [] })).on(`GET ${DOC}/pages/1/image`, image);
             await page.goto(path);
             await expect(page.getByText("vendor_name").first()).toBeVisible();

@@ -21,6 +21,7 @@ from app.workflows.models import (
     ClassificationPrediction,
     DocumentPage,
     ExtractedField,
+    ProcessingRun,
     ReviewDecision,
     SuggestionRequest,
 )
@@ -337,10 +338,16 @@ def test_retention_deletes_them_as_the_maintenance_role(
     assert session.scalar(select(func.count()).select_from(SuggestionRequest)) == 0
 
 
+def _type_is_shown(session, shown: bool) -> None:
+    for run in session.scalars(select(ProcessingRun)):
+        run.routing = {**(run.routing or {}), "type_settled_by_evidence": shown}
+
+
 @pytest.fixture
 def unsure(document, session):
-    """The same invoice, but AURORA isn't sure about its type."""
+    """The same invoice, but AURORA isn't sure about its type, and the page doesn't show it."""
     session.execute(update(ClassificationPrediction).values(confidence=0.4, threshold=0.9))
+    _type_is_shown(session, False)
     session.commit()
     return document
 
@@ -436,6 +443,14 @@ def test_with_the_same_type_the_values_come_too(client, auth, connected, unsure)
     state = client.get(path(doc_id), headers=auth("reviewer")).json()
     assert (state["document_type"], state["type_open"]) == ("invoice", False)
     assert [i["field"] for i in state["items"]] == ["invoice_number"]
+
+
+def test_a_type_the_page_shows_isnt_asked_about(client, auth, connected, unsure, session):
+    doc_id, _ = unsure
+    _type_is_shown(session, True)
+    session.commit()
+    connected()
+    assert "document_type" not in client.get(path(doc_id), headers=auth("reviewer")).json()["asked"]
 
 
 def test_a_type_aurora_is_sure_of_isnt_asked_about(client, auth, connected, document, session):

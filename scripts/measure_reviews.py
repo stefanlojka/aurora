@@ -132,7 +132,8 @@ def judge(model: LoadedModel, document: SyntheticDocument, date_order: str = "un
                     day_first_fits_usual_terms=day_first_fits_usual_terms(
                         label, output.fields, arrival(document, delay), output.payment_days),
                     # Without approved invoices, no supplier is known by another IBAN.
-                    vendor_in_letterhead=output.vendor_in_letterhead)
+                    vendor_in_letterhead=output.vendor_in_letterhead,
+                    type_is_shown=output.type_is_shown)
     wrong = wrong_fields(document.fields, values)
     return {"flagged": routing.review_required, "reasons": reasons(routing), "wrong": wrong,
             "faulty": bool(wrong) or label != document.label}

@@ -36,6 +36,8 @@ class Routing:
     vendor_settled_by_letterhead: bool = False
     # The approved invoices because of which the vendor was left unflagged; 0 if that isn't why.
     known_supplier_invoices: int = 0
+    # The model was unsure of the type, but the document itself shows it.
+    type_settled_by_evidence: bool = False
 
     def as_dict(self) -> dict:
         return {
@@ -51,6 +53,7 @@ class Routing:
             "dates_settled_by_usual_terms": self.dates_settled_by_usual_terms,
             "vendor_settled_by_letterhead": self.vendor_settled_by_letterhead,
             "known_supplier_invoices": self.known_supplier_invoices,
+            "type_settled_by_evidence": self.type_settled_by_evidence,
         }
 
 
@@ -262,6 +265,7 @@ def route(
     vendor_in_letterhead: bool = False,
     supplier_approvals: int = 0,
     ocr_checks_skipped: bool = False,
+    type_is_shown: bool = False,
 ) -> Routing:
     """`dates_are_day_first`: unclear dates need no review, because the operator says so and the
     document shows nothing else. The extractor reads them day first already.
@@ -270,14 +274,17 @@ def route(
     `day_first_fits_usual_terms`: nor then, because of `day_first_fits_usual_terms`.
     `vendor_in_letterhead`: a vendor without a label needs none, because the name stands at the top
     and no approved invoice of this name has another IBAN.
-    `supplier_approvals`: the earlier invoices with this vendor and IBAN that people approved."""
+    `supplier_approvals`: the earlier invoices with this vendor and IBAN that people approved.
+    `type_is_shown`: an unsure type needs no review, because the document itself shows it."""
     routing = Routing(
         review_required=False,
         classification_threshold=classification_threshold,
         field_threshold=field_threshold,
     )
 
-    if classification.confidence < classification_threshold:
+    unsure = classification.confidence < classification_threshold
+    routing.type_settled_by_evidence = unsure and type_is_shown
+    if unsure and not type_is_shown:
         routing.document_reasons.append(
             {
                 "code": "classification_low_confidence",

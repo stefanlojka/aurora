@@ -209,3 +209,20 @@ def test_a_failure_with_another_types_rules_does_not_stop_the_document(monkeypat
     types = [t for t in engine.FIELDS if t != "invoice"]
     # After the time limit, no further type is read.
     assert read == ([t for t in types if t not in missing] if missing else types[:types.index("contract")])
+
+
+def test_the_worker_reports_whether_the_page_shows_the_type():
+    page = ("Nordvik Bygg AB\nINVOICE\nInvoice number: INV-4711\nInvoice date: 2026-12-01\nSubtotal: 100.00 EUR\n"
+            "VAT 25%: 25.00\nTotal amount due: 125.00 EUR\n")
+
+    class Letter(FakeClassifier):
+        def predict(self, text):
+            return "correspondence", 0.5, {"correspondence": 0.5}, 1.0
+
+    def shown(text, classifier=FakeClassifier):
+        model = LoadedModel("id", "m", "1", "d", 0.9, 0.5, classifier())
+        return infer(model, [(1, text, 0.9)], FakeStorage(None), "doc", "run").type_is_shown
+
+    assert shown(page) is True
+    assert shown(page.replace("INVOICE", "QUOTATION")) is False
+    assert shown(page, Letter) is False  # it confirms the model's choice and never makes another

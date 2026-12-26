@@ -178,6 +178,7 @@ def _judge(
         and not _known_with_another_iban(session, document, fields),
         supplier_approvals=_supplier_approvals(session, document, fields),
         ocr_checks_skipped=output.ocr_checks_skipped,
+        type_is_shown=output.type_is_shown and label == output.classification.label,
     )
     return outcomes, routing
 
@@ -331,6 +332,7 @@ def _record_decision(
             "dates_settled_by_usual_terms": sorted(routing.dates_settled_by_usual_terms),
             "vendor_settled_by_letterhead": routing.vendor_settled_by_letterhead,
             "known_supplier_invoices": routing.known_supplier_invoices,
+            "type_settled_by_evidence": routing.type_settled_by_evidence,
         },
     }
     for action, details in events.items():

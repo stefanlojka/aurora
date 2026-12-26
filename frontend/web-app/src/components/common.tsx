@@ -75,6 +75,12 @@ export function KnownSupplier({ field, routing }: { field: Field; routing?: Rout
     return why ? <Typography variant="caption" color="textSecondary" component="div">{why}</Typography> : null;
 }
 
+/** Why a type the model is unsure of isn't flagged. */
+export function TypeShown({ routing }: { routing?: Routing | null }) {
+    if (!routing?.type_settled_by_evidence) return null;
+    return <Typography variant="caption" color="textSecondary" component="div">The page itself shows the type: it says invoice, and has a number, a date and a total that adds up</Typography>;
+}
+
 export function ErrorAlert({ error }: { error: unknown }) {
     if (!error) return null;
     return <Alert severity="error" sx={{ my: 1 }}>{errorMessage(error)}</Alert>;

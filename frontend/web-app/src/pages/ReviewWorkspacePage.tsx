@@ -13,7 +13,7 @@ import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, isNotFound } from "../api/client";
 import type { Field, FieldSpec, Page, Results, Suggestion, Suggestions } from "../api/types";
 import { MONO } from "../theme";
-import { humanize, Confidence, ErrorAlert, KnownSupplier, Loading, PageTitle, ReasonChips, lastError, useWide } from "../components/common";
+import { humanize, Confidence, ErrorAlert, KnownSupplier, Loading, PageTitle, ReasonChips, TypeShown, lastError, useWide } from "../components/common";
 import { CUTOUT_WIDTH, PageCutout, PageViewer, type Highlight } from "../components/PageViewer";
 import { DocumentNotFoundPage } from "./MessagePages";
 
@@ -376,7 +376,7 @@ function ReviewWorkspace({ id }: { id: string }) {
                                 onChange={(e) => reclassify.mutate(e.target.value)}>
                                 {Object.keys(types.data ?? { [docType]: [] }).map((t) => <MenuItem key={t} value={t}>{humanize(t)}</MenuItem>)}
                             </TextField>
-                            {r.prediction && <Box><Typography variant="overline" component="div">Model confidence</Typography><Confidence value={r.prediction.confidence} threshold={r.prediction.threshold} /></Box>}
+                            {r.prediction && <Box><Typography variant="overline" component="div">Model confidence</Typography><Confidence value={r.prediction.confidence} threshold={r.prediction.threshold} /><TypeShown routing={r.run?.routing} /></Box>}
                         </Box>
                         {r.prediction && (
                             <Typography variant="caption" color="textSecondary" component="div" sx={{ mt: 1.5 }}>

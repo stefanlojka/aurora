@@ -117,7 +117,9 @@ from ml.extraction.positions import (
 # total; "INVOICE" over "TOTAL" with the amount between them. 1.29.0 was never released.
 # 1.31.0: an invoice's total labelled "Gross", if net and VAT add up to it; "Invoice Value" isn't the
 # total if the VAT comes on top of it, or a person checks it. 1.30.0 was never released.
-EXTRACTOR_VERSION = "rules-1.31.0"
+# 1.32.0: whether the document shows by itself that it is an invoice (ml/extraction/invoice_evidence.py).
+# Values and confidences are 1.31.0's.
+EXTRACTOR_VERSION = "rules-1.32.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"

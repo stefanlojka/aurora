@@ -85,6 +85,8 @@ class InferenceOutput(BaseModel):
     payment_days: int | None = None
     # The vendor's name stands at the top of the document, where an invoice names its sender.
     vendor_in_letterhead: bool = False
+    # The document itself shows that it is of the type the model chose (ml/extraction/invoice_evidence.py).
+    type_is_shown: bool = False
     # The OCR's word confidences, positions and second reading were missing or damaged.
     ocr_checks_skipped: bool = False
     # The same document read with the rules of the other types, for a reviewer who changes the type.

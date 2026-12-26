@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, isNotFound } from "../api/client";
 import type { DocumentDetail, History, Page, Results } from "../api/types";
-import { humanize, Confidence, Details, ErrorAlert, Fact, KnownSupplier, Loading, NOWRAP, PROCESSING, PageTitle, ReasonChips, StatusChip, formatDate, lastError } from "../components/common";
+import { humanize, Confidence, Details, ErrorAlert, Fact, KnownSupplier, Loading, NOWRAP, PROCESSING, PageTitle, ReasonChips, StatusChip, TypeShown, formatDate, lastError } from "../components/common";
 import { PageViewer } from "../components/PageViewer";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { MONO } from "../theme";
@@ -105,7 +105,7 @@ function DocumentDetailView({ id }: { id: string }) {
             {d.prediction && (
                 <Paper sx={{ p: 2.5, mb: 3, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 3, alignItems: "start" }}>
                     <Fact label="Predicted type"><Typography variant="h6" component="span">{humanize(d.prediction.label)}</Typography></Fact>
-                    <Fact label="Confidence"><Confidence value={d.prediction.confidence} threshold={d.prediction.threshold} /></Fact>
+                    <Fact label="Confidence"><Confidence value={d.prediction.confidence} threshold={d.prediction.threshold} /><TypeShown routing={routing} /></Fact>
                     <Fact label="Model">{d.prediction.model_name} {d.prediction.model_version}<Typography variant="caption" color="textSecondary" sx={{ display: "block", overflowWrap: "anywhere" }}>{d.prediction.dataset_version}</Typography></Fact>
                     {doc.document_type && doc.document_type !== d.prediction.label && <Fact label="Reviewer type"><Typography variant="h6" component="span">{humanize(doc.document_type)}</Typography></Fact>}
                     <Fact label="Routing">

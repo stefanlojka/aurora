@@ -9,6 +9,7 @@ import uuid
 import pytest
 from sqlalchemy import delete, func, select
 
+from app.audit.models import AuditEvent
 from app.core.config import get_settings
 from app.core.db import get_session_factory
 from app.workflows import processing
@@ -68,13 +69,13 @@ def uploaded(client, auth, production_model):
 
 
 class Says:
-    """The production model's classifier, but sure of one type."""
+    """The production model's classifier, but sure of one type, or not."""
 
-    def __init__(self, label: str):
-        self.label = label
+    def __init__(self, label: str, confidence: float = 0.99):
+        self.label, self.confidence = label, confidence
 
     def predict(self, text):
-        return self.label, 0.99, {self.label: 0.99}, 1.0
+        return self.label, self.confidence, {self.label: self.confidence}, 1.0
 
 
 @pytest.mark.parametrize("name", ["invoice-digital.pdf", "contract-service-agreement.pdf"])
@@ -101,6 +102,35 @@ def test_the_fields_are_those_of_a_model_that_chose_the_type(client, auth, produ
         results = _results(client, auth, document_id)
         assert results["prediction"]["label"] == document_type
         assert seen == _content(results), document_type
+
+
+@pytest.mark.parametrize(("name", "said", "asks"), [
+    ("invoice-digital.pdf", "invoice", False),  # it says invoice, and its total adds up
+    ("invoice-digital.pdf", "correspondence", True),  # the evidence never changes the type
+    ("contract-service-agreement.pdf", "invoice", True),
+])
+def test_an_unsure_type_isnt_asked_about_if_the_page_shows_it(client, auth, production_model, monkeypatch, session,
+                                                             name, said, asks):
+    real = inference_tasks.MODELS.get
+
+    def unsure(*args):
+        model = real(*args)
+        return type(model)(**{**vars(model), "classifier": Says(said, 0.5)})
+
+    monkeypatch.setattr(inference_tasks.MODELS, "get", unsure)
+    r = upload(client, auth("reviewer"), name).json()
+    process(r["run_id"])
+    document_id = r["document"]["id"]
+    results = _results(client, auth, document_id)
+    routing = results["run"]["routing"]
+    assert results["prediction"]["label"] == said and results["prediction"]["confidence"] == 0.5
+    assert ("classification_low_confidence" in [x["code"] for x in routing["document_reasons"]]) is asks
+    assert routing["type_settled_by_evidence"] is not asks
+    event = session.scalar(select(AuditEvent).where(
+        AuditEvent.action == "routing.decided", AuditEvent.resource_id == document_id))
+    assert event.details["type_settled_by_evidence"] is not asks
+    _retype(client, auth, document_id, "receipt")
+    assert _results(client, auth, document_id)["run"]["routing"]["type_settled_by_evidence"] is False
 
 
 def test_a_decided_field_stays_as_decided_and_the_others_are_replaced(client, auth, uploaded):

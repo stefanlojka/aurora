@@ -232,6 +232,18 @@ def test_a_vendor_at_the_top_is_not_questioned():
     assert route_dates([], vendor_in_letterhead=True).vendor_settled_by_letterhead is False  # it had a label
 
 
+def test_an_unsure_type_that_the_document_shows_is_not_questioned():
+    def routed(confidence, shown, read=None):
+        return route(classification(confidence), read or fields(), [], classification_threshold=0.9,
+                     field_threshold=0.9, type_is_shown=shown)
+
+    r = routed(0.5, True)
+    assert not r.review_required and r.as_dict()["type_settled_by_evidence"] is True
+    assert routed(0.5, False).review_required and not routed(0.5, False).type_settled_by_evidence
+    assert routed(0.95, True).type_settled_by_evidence is False  # the model was sure
+    assert codes(routed(0.5, True, fields(0.5))).count("field_low_confidence") == 4  # it settles nothing else
+
+
 def test_a_vendor_at_the_top_settles_nothing_else():
     r = route_dates(["vendor_unlabelled", "ocr_low_confidence"], confidence=0.4, vendor_in_letterhead=True)
     assert [x["code"] for x in r.field_reasons["letter_date"]] == ["extraction_uncertain", "field_low_confidence"]
