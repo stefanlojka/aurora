@@ -254,7 +254,8 @@ services:
 
   # ------------------------------------------------------------------ application
   init:
-    # The only service with the whole .env (see x-settings). It runs once and exits.
+    # The only service with the whole .env (see x-settings), apart from the language model's key,
+    # which it doesn't use. It runs once and exits.
     networks: [data]
     <<: *app-base
     build: { context: ., dockerfile: infrastructure/docker/worker-inference.Dockerfile, target: ops }
@@ -263,6 +264,7 @@ services:
     environment:
       <<: [*database-tls, *storage-tls]
       AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aurora}
+      AURORA_LLM_API_KEY: ""  # instead of the one in .env: only the suggestions worker gets it (ADR 0018)
     volumes: [certs-public:/certs:ro]
     command: ["/app/scripts/bootstrap.sh"]
     restart: "no"

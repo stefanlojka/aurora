@@ -1,7 +1,7 @@
 """Which credentials each container gets (docker-compose.yml, infrastructure/minio/).
 
 Every service gets the non-secret settings by name plus the credentials it uses. Only the
-one-shot `init` job gets the whole .env.
+one-shot `init` job gets the whole .env, without the language model's key.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ HOLDERS = {
     "AURORA_MAINTENANCE_S3_SECRET_KEY": {"storage-users", "init", "worker-maintenance"},
     # Optional: used only while a language model is connected.
     "AURORA_SUGGESTIONS_DB_PASSWORD": {"init", "worker-suggestions"},
-    "AURORA_LLM_API_KEY": {"init", "worker-suggestions"},
+    "AURORA_LLM_API_KEY": {"worker-suggestions"},
     # Optional: without them there is no backup account and no backup (`make backup-key`).
     "AURORA_BACKUP_DB_PASSWORD": {"init", "backup"},
     "AURORA_BACKUP_S3_SECRET_KEY": {"storage-users", "init", "backup"},
@@ -67,8 +67,10 @@ def test_every_credential_reaches_only_the_services_that_use_it():
     for secret, expected in HOLDERS.items():
         holders = set()
         for name, service in SERVICES.items():
-            text = json.dumps([service.get("environment") or {}, service.get("command") or []])
-            if "env_file" in service or "${" + secret + "}" in text or "${" + secret + ":" in text:
+            env = service.get("environment") or {}
+            text = json.dumps([env, service.get("command") or []])
+            from_file = "env_file" in service and env.get(secret) != ""  # an empty value replaces the file's
+            if from_file or "${" + secret + "}" in text or "${" + secret + ":" in text:
                 holders.add(name)
         assert holders == expected, secret
 
@@ -106,8 +108,10 @@ def test_the_suggestions_worker_is_optional_and_has_no_access_to_the_storage():
     # Compose reads every variable, also for services it doesn't start.
     text = (ROOT / "docker-compose.yml").read_text()
     assert "${AURORA_SUGGESTIONS_DB_PASSWORD:-}" in text and "${AURORA_LLM_API_KEY:-}" in text
-    assert not any("AURORA_LLM_API_KEY" in (s.get("environment") or {})
-                   for name, s in SERVICES.items() if name != "worker-suggestions")
+    # No other service gets the key: `init`, which has the whole .env, gets an empty one instead.
+    assert {name: s["environment"]["AURORA_LLM_API_KEY"] for name, s in SERVICES.items()
+            if "AURORA_LLM_API_KEY" in (s.get("environment") or {}) and name != "worker-suggestions"} == {"init": ""}
+    assert SERVICES["init"]["env_file"] == ".env"
 
 
 def test_the_backup_uses_read_only_accounts_and_never_the_private_key():
