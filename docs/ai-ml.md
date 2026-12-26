@@ -67,6 +67,16 @@ New rules by field: invoice number 51 of 56, invoice date 56 of 62, due date 34 
 
 **`rules-1.30.0` corrects both mistakes; it hasn't been tested on new invoices yet.** It joins a supplier name printed over two lines, or asks a person when it can't tell, and it no longer takes a VAT or net total as the total. On the used-up test invoices it gets 318 of 343 values (92.7%) with 5 wrong, all flagged, and none skips review with a mistake. That isn't an independent result: the rules were written with these mistakes in view. On the development half the count stays at 271 of 282.
 
+### Second test, for the corrected rules
+
+**Plan, written on 2026-12-26 before anybody opened the new invoices.** Do the corrections in `rules-1.30.0` hold on suppliers they weren't written on?
+
+- **Documents:** 37 PDFs from seven other councils, chosen by file name only. At most three per supplier. Left out: suppliers of the first 220 files' two halves, and files with a quote, several invoices or no invoice.
+- **Right answers:** as in the first test, written before AURORA runs on them. The rules stay as committed in `e69f81d`.
+- **Compared:** `rules-1.30.0` with `rules-1.28.0`, the rules in use, on the same readings with model 1.1.20. Once. `rules-1.29.0` runs too, for information.
+- **Marks for `rules-1.30.0`, all needed:** at least 75% of the printed values right; at most 3% wrong without a flag; more values right than with `rules-1.28.0`; no invoice skips review with a wrong or missing value; no cut-off supplier name and no VAT as the total without a flag.
+- **If a mark is missed:** the result is published all the same, and `rules-1.30.0` doesn't go into use.
+
 ## Quality gates
 
 `ml/training/quality_gates.json` holds the limits. A version that misses one, or has no result for it, can't be promoted. The most important ones allow **no wrong type to be accepted** on layouts, form families, senders or sources left out of training. The limits for calibration were changed after 1.0.0 had been measured, and several gates were added after a model showed the problem; the file says so.
