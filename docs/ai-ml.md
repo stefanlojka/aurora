@@ -263,6 +263,11 @@ One of the first two must be among them, unless a label names somebody else as t
   - **Left out and deleted:** payslips, applications and letters from private people. The test doesn't need them.
   - **Invoices:** at least 60, at most three per supplier, none from a supplier used before. Those among the office's papers count too.
 - **Right answers:** the type of every document, and the printed values of every invoice, written before AURORA runs on them.
+  - Added before the run, after the pages were read by eye. AURORA had read none of them:
+    - A paper outside the five types has no right type (statements, receipts, order confirmations, payment advices, pro forma invoices, guidance). If AURORA accepts any type for it, that counts as wrong. One form for buying fund shares may also pass as an application.
+    - A bill without the word "invoice" is an invoice. So is a council's own claim form headed "Invoice & Worksheet"; such forms count for the office only, not among the invoices of new suppliers.
+    - Invoices of suppliers used before, or beyond three per supplier, count for the office only.
+    - All invoices found are used, not only the first 60. One is left out because it shares its page with a payroll summary.
 - **Compared:** `rules-1.35.0` with the rule that confirms the supplier switched off and on; model 1.1.20, the same readings. Once.
 - **Marks for the office, all needed:** no document gets a wrong type without review; no invoice skips review with a wrong or missing value. Reported without a mark: the share sent to review, the share of types recognised, and why people were asked.
 - **Marks for the corrections:** no invoice skips review with a wrong supplier name or total.
