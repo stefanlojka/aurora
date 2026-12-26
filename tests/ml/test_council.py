@@ -82,3 +82,31 @@ def test_the_test_split_is_never_shown(capsys):
     with pytest.raises(SystemExit):
         evaluate_council.main(["--split", "test", "--show"])
     assert "development split" in capsys.readouterr().err
+
+
+def _others(root, kinds):
+    _set(root, {}, "test", {"development": {}, "test": {"others": list(kinds)}})
+    (root / "kinds.json").write_text(json.dumps(kinds))
+    return root
+
+
+def test_other_documents_carry_their_kind_and_must_all_be_there(tmp_path):
+    root = _others(tmp_path, {"q.pdf": "a quotation", "s.pdf": "a statement"})
+    assert [(d.name, d.supplier, d.fields) for d in council.load_others(root)] == [
+        ("q.pdf", "a quotation", {}), ("s.pdf", "a statement", {})]
+    (root / "kinds.json").write_text(json.dumps({"q.pdf": "a quotation"}))
+    with pytest.raises(ValueError, match="don't cover"):
+        council.load_others(root)
+
+
+def test_a_document_is_accepted_as_an_invoice_when_nobody_is_asked_about_the_type():
+    def record(label, *reasons):
+        return {"supplier": "a quotation", "label": label, "scan": False, "review": bool(reasons),
+                "reasons": list(reasons)}
+
+    counts = E.summarize_others([record("invoice", E.ASKED_TYPE), record("invoice", "total_amount: field_missing"),
+                                 record("invoice"), record("letter"), record(None, "failed")])
+    assert counts["accepted_as_invoice"] == 2
+    assert counts["accepted_as"] == {"invoice": 2, "letter": 1}
+    assert counts["predicted"] == {"invoice": 3, "letter": 1, "failed": 1}
+    assert counts["sent_to_review"]["count"] == 3

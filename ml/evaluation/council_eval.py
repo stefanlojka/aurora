@@ -55,6 +55,23 @@ def summarize(records: Sequence[dict]) -> dict:
     }
 
 
+ASKED_TYPE = "classification_low_confidence"
+
+
+def summarize_others(records: Sequence[dict]) -> dict:
+    """Documents that aren't invoices. One is accepted as a type if nobody is asked about the type."""
+    accepted = [r for r in records if r["label"] and ASKED_TYPE not in r["reasons"]]
+    return {
+        "documents": len(records), "scans": sum(r["scan"] for r in records),
+        "kinds": dict(Counter(r["supplier"] for r in records).most_common()),
+        "predicted": dict(Counter(r["label"] or "failed" for r in records).most_common()),
+        "accepted_as": dict(Counter(r["label"] for r in accepted).most_common()),
+        "accepted_as_invoice": sum(r["label"] == LABEL for r in accepted),
+        "accepted_as_invoice_kinds": dict(Counter(r["supplier"] for r in accepted if r["label"] == LABEL)),
+        "sent_to_review": share(records, lambda r: (bool(r["review"]), 1)),
+    }
+
+
 def render(report: dict) -> str:
     r = report["results"]
     lines = [f"{report['split']}: {r['documents']} invoices, {r['suppliers']} suppliers, {r['scans']} scans, "
@@ -72,4 +89,5 @@ def render(report: dict) -> str:
         f"wrong type accepted: {r['wrong_type_accepted']}",
         f"sent to review: {r['sent_to_review']['count']}; not reviewed with something wrong: "
         f"{r['without_review_and_something_wrong']}",
-        f"found though not printed: {r['found_but_not_printed']}", f"reasons: {r['reasons']}"])
+        f"found though not printed: {r['found_but_not_printed']}", f"reasons: {r['reasons']}",
+        *([f"other documents: {report['others']}"] if "others" in report else [])])

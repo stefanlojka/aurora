@@ -6,7 +6,8 @@ Open items only. What was done is in the git history.
 
 - [ ] Real, labelled documents from an intended user. Without them nothing shows how AURORA does in an office, and the rules stay fitted to what they have seen.
 - [ ] The corrections to names and totals in `rules-1.31.0` (in use since 2026-12-26) haven't been proven on new suppliers, so people keep checking totals at first ([results](ai-ml.md#second-test-for-the-corrected-rules)).
-- [ ] Test on new documents whether the page may confirm an invoice (`rules-1.32.0`), before it goes into use ([plan](ai-ml.md#when-the-page-itself-shows-that-it-is-an-invoice)).
+- [ ] Statements and credit notes: the test of the page's evidence had one statement and no credit note ([result](ai-ml.md#when-the-page-itself-shows-that-it-is-an-invoice)).
+- [ ] Scanned invoices: 54.8% of the values right on 23 of them, and three totals wrong without a flag.
 - [ ] Values that are wrong without a flag: on DocILE 4.6%, two thirds of them totals.
 - [ ] Unnecessary reviews: 41 of 600 synthetic validation documents.
 - [ ] Letters `Å`, `Ä`, `Ö` lost in names on scans, and handwriting. Both need a better OCR engine.

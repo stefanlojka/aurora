@@ -14,6 +14,10 @@ and nothing read from them is committed, only counts.
 A second set from seven other councils, a test split only, has the same files in
 `data/external/council-second/council-invoices/`.
 
+A third set, a test split only, is in `data/external/council-third/council-invoices/`. Beside it,
+`data/external/council-third-others/council-invoices/` holds documents that aren't invoices; its
+`kinds.json` says what each one is.
+
 **Split.** `development` may be looked at to write rules. `test` holds other suppliers; it was
 opened only after the rules were finished, and is used once.
 
@@ -73,6 +77,19 @@ def pdf(root: Path, name: str) -> bytes:
 
 def ocr_path(root: Path, split: str) -> Path:
     return root / "ocr" / f"{split}.jsonl"
+
+
+def load_others(root: Path) -> list[CouncilInvoice]:
+    """Documents that aren't invoices: `kinds.json` says what each one is, and `supplier` holds that."""
+    kinds = json.loads((root / "kinds.json").read_text())
+    _header, *records = map(json.loads, ocr_path(root, "test").read_text().splitlines())
+    if set(names(root, "test")) != set(kinds) or {r["doc"] for r in records} != set(kinds):
+        raise ValueError("the kinds or the reading don't cover the other documents")
+    for r in records:
+        if hashlib.sha256(pdf(root, r["doc"])).hexdigest() != r["sha256"]:
+            raise ValueError(f"{r['doc']} was read from a different file")
+    return [CouncilInvoice(r["doc"], kinds[r["doc"]], {}, r["pages"], r["seconds"], r.get("error"))
+            for r in sorted(records, key=lambda r: r["doc"])]
 
 
 def load(root: Path, split: str) -> tuple[list[CouncilInvoice], dict[str, str]]:

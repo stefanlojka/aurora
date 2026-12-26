@@ -61,6 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--package", type=Path, default=PACKAGE)
     parser.add_argument("--data", type=Path, default=DATA)
+    parser.add_argument("--others", type=Path, help="a folder of documents that aren't invoices")
     parser.add_argument("--split", choices=council.SPLITS, required=True)
     parser.add_argument("--out", type=Path, help="write the counts there as JSON")
     parser.add_argument("--show", action="store_true", help="print every value that isn't right")
@@ -73,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     report = {"source": council.NAME, "split": args.split, "extractor": EXTRACTOR_VERSION,
               "model": model.version, "received": RECEIVED.isoformat(), "left_out": len(left_out),
               "results": E.summarize(records)}
+    if args.others:
+        report["others"] = E.summarize_others([judge(model, d) for d in council.load_others(args.others)])
     if args.show:
         for record, doc in zip(records, docs, strict=True):
             for n, o in record["fields"].items():

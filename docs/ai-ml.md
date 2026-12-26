@@ -94,7 +94,7 @@ New rules by field: invoice number 51 of 56, invoice date 56 of 62, due date 34 
 - **The three that skipped review were right,** but all come from one supplier.
 - **Limits:** as in the first test, and smaller. These invoices are used up too.
 
-**`rules-1.31.0` corrects the totals; it hasn't been tested on new invoices yet.** "Gross" is the total if net and VAT add up to it. An amount such as "Invoice Value" gives way to the total that has the VAT in it, and if none is printed, a person checks it. On all 145 invoices used so far, which isn't an independent result:
+**`rules-1.31.0` corrects the totals; no test on new invoices had marks for that.** On the new invoices of the test further down, 23 of 35 totals are right and 3 wrong without a flag, all on scans. "Gross" is the total if net and VAT add up to it. An amount such as "Invoice Value" gives way to the total that has the VAT in it, and if none is printed, a person checks it. On all 145 invoices used so far, which isn't an independent result:
 
 | | `rules-1.30.0` | `rules-1.31.0` |
 |---|---|---|
@@ -136,6 +136,22 @@ The model's confidence stays as it is, and the run and the audit record say when
 - **Compared:** `rules-1.32.0` with `rules-1.31.0`, model 1.1.20, on the same readings. Once.
 - **Marks, all needed:** no other document is accepted as an invoice; no invoice skips review with a wrong or missing value; fewer invoices are asked about the type.
 - **If a mark is missed:** the result is published all the same, and the evidence doesn't go into use.
+
+**Result, 2026-12-26: all three marks met** ([new rules](evaluation/external-council-third-rules-1.32.0.json), [rules in use](evaluation/external-council-third-rules-1.31.0.json)). From 15 councils: 36 invoices of 24 suppliers with 177 printed values, 23 of them scans; and 49 other documents: 39 quotations and estimates, a pro forma invoice, a statement, a receipt, an order confirmation, a renewal reminder, two letters (one with a paid bill behind it) and three files of several papers. Left out: one invoice of a supplier used before.
+
+| | Mark | `rules-1.31.0` | `rules-1.32.0` |
+|---|---|---|---|
+| Other documents accepted as an invoice | none | 0 of 49 | **0 of 49** |
+| Skipped review with a wrong or missing value | none | 0 | **0** |
+| Invoices asked about the type | fewer | 35 of 36 | **26 of 36** |
+| Invoices sent to review | | 36 of 36 | 36 of 36 |
+| Printed values right | | 118 (66.7%) | 118 (66.7%) |
+
+- **The page confirms none of the 49, whatever the model says.** The model calls 12 of them invoices, the pro forma invoice and the statement among them, up to a confidence of 0.94.
+- **No review is saved yet.** Every invoice still has another question, mostly about the supplier's name. So the second mark was met without being put to the test: nothing skipped review.
+- **The nine invoices the page confirms all have the right total.** Three other totals are wrong without a flag, all on scans. The unsure type was one of the reasons a person saw them.
+- **Scans are the weak spot:** 63 of 115 values right (54.8%), against 55 of 62 (88.7%) on PDFs with text. Several are filled in by hand, which the OCR can't read.
+- **Limits:** nearly all of the other documents are quotations. There was one statement and no credit note. 35 of the 36 invoices went to two councils, 30 of them to one. The answers were read by Claude and not checked by a second person. These documents are used up.
 
 ## Quality gates
 
