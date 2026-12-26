@@ -5,7 +5,7 @@ Open items only. What was done is in the git history.
 ## Needs real documents or a decision
 
 - [ ] Real, labelled documents from an intended user. Without them nothing shows how AURORA does in an office, and the rules stay fitted to what they have seen.
-- [ ] Put `rules-1.31.0` into use (production runs `rules-1.28.0`). Its corrections to names and totals haven't been proven on new suppliers, so people keep checking totals at first ([results](ai-ml.md#second-test-for-the-corrected-rules)).
+- [ ] The corrections to names and totals in `rules-1.31.0` (in use since 2026-12-26) haven't been proven on new suppliers, so people keep checking totals at first ([results](ai-ml.md#second-test-for-the-corrected-rules)).
 - [ ] Values that are wrong without a flag: on DocILE 4.6%, two thirds of them totals.
 - [ ] Unnecessary reviews: 41 of 600 synthetic validation documents.
 - [ ] Letters `Å`, `Ä`, `Ö` lost in names on scans, and handwriting. Both need a better OCR engine.

@@ -189,3 +189,9 @@ def test_a_package_of_other_code_is_refused_before_it_is_loaded(tmp_path, monkey
         {"extractor_version": R.EXTRACTOR_VERSION, "environment": ml_environment.current()} | change))
     with pytest.raises(SystemExit, match=re.escape(message)):
         R.load(tmp_path)
+
+
+def test_the_published_report_is_from_the_current_rules():
+    """CI compares every number after training the model. This finds a forgotten report before that."""
+    published = json.loads((R.REPORTS / "review-load-1.1.20.json").read_text())
+    assert published["extractor"] == R.EXTRACTOR_VERSION
