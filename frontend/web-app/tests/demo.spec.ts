@@ -117,10 +117,12 @@ test("a Swedish receipt's short date is read year first, and its total after the
 });
 
 test("a visitor asks for suggestions, and decides about each", async ({ demo }) => {
+    await expect(demo.getByRole("dialog")).toContainText("Claude from Anthropic was used only to record this demo");
     await demo.getByRole("button", { name: "Open the review queue" }).click();
     await demo.getByRole("link", { name: "medical-form-scan.png" }).click();
     const panel = demo.getByRole("region", { name: "Suggestions" });
-    await expect(panel).toContainText("This demo sends nothing: it replays what ");
+    await expect(panel).toContainText("It is only this demo's example");
+    await expect(panel).toContainText("nothing is sent. In AURORA you connect a model of your choice, local or from a provider");
     await panel.getByRole("button", { name: /^Suggest/ }).click();
     await expect(panel).toContainText("Waiting for");
     await expect(panel).toContainText("need your decision");
@@ -160,6 +162,13 @@ test("every page of the demo opens, and starting over forgets the decisions", as
         await demo.getByRole("button", { name: "Look around" }).click();
         await expect(demo.getByRole("button", { name: "Approved results (0)" })).toBeVisible();
     }
+});
+
+test("the introduction and its button fit into a low window, as on Hugging Face", async ({ demo }) => {
+    await demo.setViewportSize({ width: 1200, height: 720 });
+    const dialog = demo.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Open the review queue" })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole("link", { name: "source and documentation" })).toBeInViewport({ ratio: 1 }); // the last line
 });
 
 test("the demo works inside another site when the browser forbids it storage", async ({ page }) => {

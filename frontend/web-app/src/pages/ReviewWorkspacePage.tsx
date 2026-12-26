@@ -140,7 +140,7 @@ function SuggestionsPanel({ state, busy, onAsk }: { state: Suggestions & { recor
     if (status === "none" && state.asked.length === 0) return null; // nothing is missing or in doubt
     // Only in the public demo, which replays an answer (ADR 0016).
     const sent = state.recorded_on
-        ? `This demo sends nothing: it replays what ${model} answered on ${state.recorded_on}. In AURORA, the document's whole text would go to ${service}.`
+        ? `It is only this demo's example, recorded on ${state.recorded_on}, and nothing is sent. In AURORA you connect a model of your choice, local or from a provider, and the document's whole text goes there.`
         : `The document's whole text is sent to ${external ? `${service}, a service outside this computer` : `${service} on this computer`}.`;
     const ask = <Button variant="outlined" size="small" disabled={busy} onClick={onAsk} sx={{ ...TOUCH, flexShrink: 0 }}>{status === "failed" ? "Ask again" : !askType ? "Suggest values" : asked.length ? "Suggest type and values" : "Suggest type"}</Button>;
     return (

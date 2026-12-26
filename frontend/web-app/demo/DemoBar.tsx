@@ -39,13 +39,18 @@ export function DemoBar() {
                         <li>Correct the IBAN, for example to <code>SE45 5000 0000 0583 9825 7466</code>, or reject the field. Then approve.</li>
                         <li>See your decisions under <b>History &amp; audit</b>, and what another system would receive under <b>Approved results</b>.</li>
                         <li>Open <b>receipt-bakery-scan.png</b>, which AURORA takes for an invoice. Change its type to Receipt: the fields are filled in again, some of them with a warning. <b>receipt-swedish-scan.png</b> works the same way.</li>
-                        {languageModel && <li>Open <b>medical-form-scan.png</b>, whose layout AURORA doesn't know, and click <b>Suggest type and values</b>. A language model suggests them, and you decide about each: its date can be read in two ways, and the scan lost a letter of the name.</li>}
+                        {languageModel && <li>Open <b>medical-form-scan.png</b>, whose layout AURORA doesn't know, and click <b>Suggest type and values</b>. A language model suggests them, and you decide about each.</li>}
                     </Typography>
-                    <Box sx={{ mt: 2.5, pt: 2, borderTop: 1, borderColor: "divider", "& p": { fontSize: "0.8125rem", color: "#475569" } }}>
+                    {languageModel && (
+                        <Typography variant="body2" sx={{ mt: 1.5, px: 1.5, py: 1, borderRadius: 1.5, bgcolor: "#f3eefc" }}>
+                            <b>You choose the language model:</b> a local one, one from a provider, or none. Claude from Anthropic was used only to record this demo.
+                        </Typography>
+                    )}
+                    <Box sx={{ mt: 1.5, pt: 1.5, borderTop: 1, borderColor: "divider", "& p": { fontSize: "0.8125rem", color: "#475569" } }}>
                         <Typography variant="body2" color="textSecondary">
                             The documents are synthetic. AURORA processed them on {recordedOn}; this page replays that recording and needs no server.
                             So it can't take your own documents, and its search is simpler.
-                            {languageModel && <> The suggestions are recorded too: {languageModel.model} gave them on {languageModel.recorded_on}, and nothing is sent to it from here.</>}
+                            {languageModel && <> The suggestions are recorded too, and nothing is sent to a language model.</>}
                         </Typography>
                         <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
                             The sign-in, the workers, the database and the monitoring aren't shown.
