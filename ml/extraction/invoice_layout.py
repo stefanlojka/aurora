@@ -238,9 +238,11 @@ class Layout:
 
     def _shifted(self, line: Line, label: re.Match[str], read: Reader) -> Found | None:
         """Beside the label, but printed a little higher or lower, so that it is a row of its own."""
-        box = line.box(*label.span())
-        for other, at, _, there in self._near(line.page, box[1], box[3]):
-            if (other is not line and 0 <= there[0] - box[2] < _REACH and _overlap(box, there) > 0.05
+        return self._beside(line.page, line.box(*label.span()), read, line)
+
+    def _beside(self, page: int, box: Box, read: Reader, *but: Line) -> Found | None:
+        for other, at, _, there in self._near(page, box[1], box[3]):
+            if (other not in but and 0 <= there[0] - box[2] < _REACH and _overlap(box, there) > 0.05
                     and (found := self._at(other, at, read, UNDER))):
                 return found
         return None
@@ -326,8 +328,11 @@ class Layout:
                 for a, c in upper.cells():
                     if (re.fullmatch(r"invoice|grand", c, _I)
                             and abs(upper.box(a, a + len(c))[0] - lower.box(at, at + len(cell))[0]) < 0.01):
+                        first, second = upper.box(a, a + len(c)), lower.box(at, at + len(cell))
+                        both = (first[0], first[1], max(first[2], second[2]), second[3])
                         return (self._at(upper, a + len(c), _amount, UNDER)
-                                or self._at(lower, at + len(cell), _amount, UNDER))
+                                or self._at(lower, at + len(cell), _amount, UNDER)
+                                or self._beside(upper.page, both, _amount, upper, lower))
         return None
 
     def only_amount(self) -> Found | None:
@@ -452,6 +457,7 @@ class Layout:
 
     def _names(self) -> Iterator[tuple[Found, str]]:
         """Names on the invoice that could be the supplier's, each with the sign for it."""
+        second_halves = set()
         for line, following in zip(self.lines, [*self.lines[1:], None], strict=False):
             for pattern, sign in _SIGNS:
                 for m in pattern.finditer(line.text):
@@ -464,6 +470,13 @@ class Layout:
             if line.page == 0:
                 top = line.words[0].box[1] < 0.4
                 for at, cell in line.cells():
+                    if (line, at) in second_halves:
+                        continue
+                    if joined := self._two_line_name(line, at, cell):
+                        whole, below = joined
+                        second_halves.add(below)
+                        yield whole, "printed"
+                        continue
                     company = _COMPANY.match(cell)
                     alone = company and (not cell[company.end():].strip(" .") or cell[company.end()] in ",.")
                     if (alone or (top and _TITLE_CASE.fullmatch(cell))) and (name := _name(cell)):
@@ -478,14 +491,58 @@ class Layout:
             for at, cell in line.cells():
                 if _TITLE.fullmatch(cell.strip()) or not (name := _name(cell)):
                     continue
-                whole = _TITLE_CASE.fullmatch(cell) or _COMPANY.fullmatch(cell)
+                joined = self._two_line_name(line, at, cell)
+                whole = joined or _TITLE_CASE.fullmatch(cell) or _COMPANY.fullmatch(cell)
                 if line.words[0].box[1] > 0.2 or not whole:
                     return None
-                under = self._column_under(0, line.box(at, at + len(cell)), 5)
-                if any(_CONTACT.search(c) for _, _, c in under):
-                    return self._found(line, at + name[0], name[1])
-                return None
+                under = self._column_under(0, line.box(at, at + len(cell)), 6 if joined else 5)
+                if not any(_CONTACT.search(c) for _, _, c in under):
+                    return None
+                if joined:
+                    return joined[0]
+                # "Rowan Hill" / "Quarry Lane Ltd": the company is the supplier, not who works there.
+                other, start, below = under[0]
+                if not _FORM.search(cell) and _COMPANY.fullmatch(below.rstrip(" .")):
+                    return self._found(other, start, below.rstrip(" ."))
+                return self._found(line, at + name[0], name[1])
         return None
+
+    def completed(self, name: str) -> Found | None:
+        """The whole name of which this is only the second line, for a person to check."""
+        for line in self.lines:
+            for at, cell in line.cells():
+                if (line.page == 0 and (joined := self._two_line_name(line, at, cell))
+                        and _key(joined[0].value).endswith(" " + _key(name))):
+                    return replace(joined[0], strength=ONLY_LETTERHEAD)
+        return None
+
+    def _two_line_name(self, line: Line, at: int, cell: str) -> tuple[Found, tuple[Line, int]] | None:
+        """A name that goes on in the line under it, and where: it ends in "of" or "&", or the next
+        line has the legal form, and both are the larger print of a letterhead, or a long name and only
+        its last word ("Quarry Lane Heating and Plumbing" / "Services Ltd")."""
+        if line.words[0].box[1] > 0.2 or _FORM.search(cell) or not _TITLE_CASE.fullmatch(cell):
+            return None
+        box = line.box(at, at + len(cell))
+        under = self._column_under(line.page, box, 2)
+        if not under or not _name(cell):
+            return None
+        below, start, rest = under[0]
+        rest = rest.rstrip(" .")
+        there = below.box(start, start + len(rest))
+        height, other = box[3] - box[1], there[3] - there[1]
+        if (abs(there[0] - box[0]) > 0.01 or there[1] - box[3] > height
+                or not rest[:1].isupper() or re.search(r"[\d,:@]", rest)):
+            return None
+        if not re.search(r" (?:of|and|&|for|the)$", cell):
+            after = under[1][0].box(under[1][1], under[1][1] + len(under[1][2])) if len(under) > 1 else None
+            larger = after and min(height, other) >= 1.2 * (after[3] - after[1])
+            last_word = len(cell.split()) >= 3 and len(rest.split()) == 2
+            if not _COMPANY.fullmatch(rest) or not 0.7 < other / height < 1.43 or not (larger or last_word):
+                return None
+        value, quality = p.clean_name(f"{cell} {rest}")
+        found = Found(f"{cell} {rest}", value or f"{cell} {rest}", 0.92 * quality, line.page,
+                      (*line.parts(at, at + len(cell)), *below.parts(start, start + len(rest))))
+        return found, (below, start)
 
     def _wrapped(self, found: Found, following: Line) -> Found:
         """A company whose legal form is on the next line: "payable to Hedlund" / "Heating Ltd."."""

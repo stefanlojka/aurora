@@ -1124,6 +1124,7 @@ def test_the_days_an_invoice_gives_for_paying(text, days):
     ("Acme Inc\nINVOICE\nRemit to:\nNordvik Bygg AB", "Acme Inc", False),  # either could be the sender
     ("Acme Inc\nINVOICE\nBill to: Nordvik Bygg AB\nACME INC", "Acme Inc", True),
     ("> Yoder LLC\nINVOICE", "> Yoder LLC", False),
+    ("Quarry & Lane Ground\nMaintenance Ltd\n4 Hazel Way", "Maintenance Ltd", False),  # half a name
     ("INVOICE", None, False),
     ("", "Acme Inc", False),
 ])

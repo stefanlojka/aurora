@@ -113,6 +113,17 @@ def _run(first: _Word, words: list[_Word]) -> list[_Word]:
     return run
 
 
+def _first(word: _Word, label: _Word, words: list[_Word]) -> _Word:
+    """The first word of a name, from one of its words. The one under the label can be the second:
+    "PLEASE REMIT TO:" starts before its label. But if a word lines up with the label, the name starts
+    there; what a scan has left of it is a stray mark."""
+    row = _run(word, words)
+    while before := [w for w in words if w not in row and _same_line(w.box, row[0].box)
+                     and w.box[0] < row[0].box[0] and -0.005 <= row[0].box[0] - w.box[2] <= 0.02]:
+        row.insert(0, max(before, key=lambda w: w.box[0]))
+    return next((w for w in row if abs(w.box[0] - label.box[0]) < 0.005), row[0])
+
+
 def _label(word: _Word, words: list[_Word]) -> _Word | None:
     """The label's last word, if a payment label starts with this word."""
     if not word.text[:1].isupper():
@@ -150,7 +161,7 @@ def payees(text: str, boxes: Boxes) -> list[Placed]:
         beside = _right_of(label, words, _NEAR)
         under = sorted((w for w in words if word.box[1] + 0.6 * height < w.box[1] < word.box[1] + 3.2 * height
                         and abs(w.box[0] - word.box[0]) < 0.06), key=lambda w: (round(w.box[1], 3), w.box[0]))
-        for start in ([beside] if beside else []) + under:
+        for start in ([beside] if beside else []) + [_first(w, word, words) for w in under]:
             run = _run(start, words)
             if all(_STAMP.fullmatch(w.text) for w in run):
                 continue

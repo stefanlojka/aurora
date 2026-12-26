@@ -112,7 +112,10 @@ from ml.extraction.positions import (
 # 1.28.0: a Swedish receipt's shop gets the marks of å, ä and ö from the second reading.
 # 1.29.0: an invoice's number, dates, total and supplier from their places on the page
 # (ml/extraction/invoice_layout.py); "11th May 2023"; the currency from the only sign on the pages.
-EXTRACTOR_VERSION = "rules-1.29.0"
+# 1.30.0: a supplier's name over two lines of a letterhead; a name under a line that could be its
+# first half is no longer taken for a whole letterhead, so a person checks it; "VAT TOTAL" isn't the
+# total; "INVOICE" over "TOTAL" with the amount between them. 1.29.0 was never released.
+EXTRACTOR_VERSION = "rules-1.30.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -146,6 +149,8 @@ _ITEM = r"^[ \t]*(?:\(?\d{1,2}[A-Za-z]?[.)]?[ \t]+)?"
 MULTI = re.MULTILINE
 # Not right after "sub " or "sub-": "SUB TOTAL" is a subtotal ("SUB_TOTAL" never matches \btotal).
 _NOT_SUB = r"(?<!sub )(?<!sub-)"
+# "VAT TOTAL 30.00", "GOODS TOTAL 150.00": a part of the total.
+_NOT_PART = r"(?<!vat )(?<!tax )(?<!goods )(?<!net )(?<!nett )"
 # One stray mark OCR may put before a date ("to .06/17/2026").
 _STRAY = r"[.,:;'`‘’]?"
 # One date of a sick-leave period, where the other can't be read. Only directly beside the wording
@@ -354,10 +359,10 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
               rf"due[ _]amount|total due|grand total)\s*[:.]?\s*(?P<v>{p.MONEY_PATTERN})", 0.95),
             # "TOTAL : 870.74 USD": the word on its own as a label ("SUB_TOTAL", "SUB TOTAL" as
             # OCR with Swedish data reads it, and "Total in words:" don't match).
-            R(rf"{_NOT_SUB}\btotal\s*:\s*(?P<v>{p.MONEY_PATTERN})", 0.92),
+            R(rf"{_NOT_SUB}{_NOT_PART}\btotal\s*:\s*(?P<v>{p.MONEY_PATTERN})", 0.92),
             # Anything else near "total", but not a subtotal, a number of days or a percentage
             # ("Total payment due in 14 days").
-            R(rf"{_NOT_SUB}\btotal\b(?!\s*(?:net|vat|tax)\b)[^\n\d]{{0,20}}(?P<v>{p.MONEY_PATTERN})(?!\s*(?:days?\b|%))", 0.7),
+            R(rf"{_NOT_SUB}{_NOT_PART}\btotal\b(?!\s*(?:net|vat|tax)\b)[^\n\d]{{0,20}}(?P<v>{p.MONEY_PATTERN})(?!\s*(?:days?\b|%))", 0.7),
         )),
         FieldDef("currency", "currency", ()),  # derived from total_amount
         FieldDef("iban", "iban", (
@@ -835,16 +840,22 @@ _DATE_LINE = re.compile(rf"^[ \t]*(?P<v>{D})[ \t]*$", re.IGNORECASE | re.MULTILI
 _COMPANY_LINE = re.compile(rf"^(?![^\n]*:)(?P<v>[^\n]{{3,80}}?\b(?:{COMPANY_FORMS}))\.?[^\S\n]*$", re.MULTILINE)
 
 
+# Words, not a number, a date or the document's title.
+_COULD_START_A_NAME = re.compile(rf"(?!\s*{_TITLE}\s*$)[^\d\n:]*[A-Za-zÅÄÖåäöÉéÜü]{{2}}[^\d\n:]*")
+
+
 def is_letterhead(pages: list[str], name: str | None) -> bool:
     """Whether a company stands alone on one of the first three lines of the document, where an
     invoice names its sender. Not when another company has a line of its own, which could be the
-    sender, with the customer's address at the top, or when the name starts with a stray mark.
+    sender, with the customer's address at the top, when the name starts with a stray mark, or when
+    the line above could be its first half ("Quarry Lane Ground" / "Maintenance Ltd").
     Not used to read a name: the routing asks less about such a vendor."""
     if not name or not name[0].isalnum():
         return False
     lines = [line for line in pages[0].splitlines() if line.strip()][:3] if pages else []
     key = _name_key(name)
-    return (any(_name_key(line) == key for line in lines)
+    at = next((i for i, line in enumerate(lines) if _name_key(line) == key), None)
+    return (at is not None and not (at and _COULD_START_A_NAME.fullmatch(lines[at - 1]))
             and all(_name_key(m["v"]) == key for t in pages for m in _COMPANY_LINE.finditer(t)))
 
 
@@ -1163,6 +1174,8 @@ class RuleBasedExtractor:
         supplier, labelled = layout.supplier()
         if supplier:
             put("vendor_name", supplier, () if labelled else (VENDOR_UNLABELLED,))
+        elif vendor.value and (whole := layout.completed(vendor.value)):
+            put("vendor_name", whole, (VENDOR_UNLABELLED,))
 
     @staticmethod
     def _iban(pages: list[str], confs: list[float | None], results: dict[str, Extraction]) -> None:
@@ -1252,7 +1265,7 @@ class RuleBasedExtractor:
         hints: tuple[str, ...] = ()
         if is_call_sign(value):
             quality = 1.0  # a call sign may have a channel number
-        elif v.strength == SHORT_STRENGTH:
+        elif v.strength == SHORT_STRENGTH or v.raw.count("(") != v.raw.count(")"):
             hints = (NAME_IMPLAUSIBLE,)
         confidence = round(v.strength * quality * _ocr_factor(confs[page_index]), 4)
         results["vendor_name"] = Extraction("vendor_name", v.raw, value, confidence, page_index + 1, v.start,

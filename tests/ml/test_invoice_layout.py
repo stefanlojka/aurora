@@ -7,7 +7,12 @@ import time
 
 import pytest
 
-from ml.extraction.extractor import DATE_ORDER_UNKNOWN, VENDOR_UNLABELLED, RuleBasedExtractor
+from ml.extraction.extractor import (
+    DATE_ORDER_UNKNOWN,
+    NAME_IMPLAUSIBLE,
+    VENDOR_UNLABELLED,
+    RuleBasedExtractor,
+)
 from ml.extraction.invoice_layout import Layout
 
 WIDTH, HEIGHT = 0.009, 0.012  # of a character, of a line
@@ -197,3 +202,81 @@ def test_a_long_page_is_searched_quickly():
     layout = Layout([text], [boxes])
     layout.number(), layout.invoice_date(None), layout.due_date(None), layout.total(), layout.supplier()
     assert time.perf_counter() - started < 3
+
+
+# --- rules-1.30.0: names over two lines, and totals beside "VAT TOTAL" -------------------------
+
+
+def _large(text: str, boxes: list, phrases: tuple[str, ...]) -> tuple[str, list]:
+    """The same page with these phrases printed twice as high."""
+    out = []
+    for start, end, box in boxes:
+        line = text[text.rfind("\n", 0, start) + 1:text.find("\n", start)]
+        out.append((start, end, (*box[:3], box[1] + 2 * HEIGHT) if line in phrases else box))
+    return text, out
+
+
+LETTERHEAD = (("Quarry & Lane Ground", 0.5, 0.03), ("Maintenance Ltd", 0.5, 0.057), ("4 Hazel Way, Amberfield", 0.5, 0.085),
+              ("AB1 2CD", 0.5, 0.1))
+
+
+def test_a_letterhead_over_two_lines_is_one_name():
+    found = read(_large(*page(*LETTERHEAD, *CUSTOMER), ("Quarry & Lane Ground", "Maintenance Ltd")))["vendor_name"]
+    assert found.value == "Quarry & Lane Ground Maintenance Ltd"
+    assert VENDOR_UNLABELLED in found.review_hints
+
+
+def test_half_a_name_is_completed_when_nothing_else_supports_it():
+    """No address or phone number under the letterhead."""
+    found = read(_large(*page(*LETTERHEAD[:3], *CUSTOMER), ("Quarry & Lane Ground", "Maintenance Ltd")))["vendor_name"]
+    assert found.value == "Quarry & Lane Ground Maintenance Ltd"
+    assert found.confidence < 0.475
+
+
+def test_the_last_word_of_a_long_name_belongs_to_it_in_any_size():
+    found = read(page(("Quarry Lane Heating and Plumbing", 0.1, 0.03), ("Services Ltd.", 0.1, 0.045), ("AB1 2CD", 0.1, 0.06),
+                      ("Invoice To", 0.1, 0.3), ("Amberfield Town Council", 0.1, 0.32)))["vendor_name"]
+    assert found.value == "Quarry Lane Heating and Plumbing Services Ltd"
+
+
+def test_the_line_above_a_company_is_only_joined_in_a_letterhead():
+    """In the size of the text it can be a contact or a department."""
+    found = read(page(("Rowan Hill", 0.5, 0.03), ("Quarry Lane Ltd", 0.5, 0.045), ("AB1 2CD", 0.5, 0.06), *CUSTOMER))
+    assert found["vendor_name"].value == "Quarry Lane Ltd"
+
+
+def test_a_name_that_ends_in_of_goes_on_in_the_next_line():
+    found = read(page(("Amber & Hazel Association of", 0.1, 0.03), ("Local Clubs", 0.1, 0.045), ("AB1 2CD", 0.1, 0.06),
+                      ("office@amberhazel.example.org", 0.1, 0.075), ("Invoice To", 0.1, 0.3),
+                      ("Amberfield Town Council", 0.1, 0.32)))["vendor_name"]
+    assert found.value == "Amber & Hazel Association of Local Clubs"
+
+
+def test_the_payee_under_a_label_keeps_its_first_word():
+    """The label starts at "REMIT", and the second word of the name is nearer to it."""
+    text, boxes = page(("PLEASE REMIT TO:", 0.05, 0.7), ("Elm Association of Local Clubs", 0.05, 0.715))
+    assert read((text, boxes))["vendor_name"].value == "Elm Association of Local Clubs"
+
+
+def test_a_stray_mark_before_the_payee_is_no_part_of_its_name():
+    found = read(page(("Remit To:", 0.1, 0.7), ("AGG", 0.065, 0.715), ("Quarry Lane Works", 0.1, 0.715)))
+    assert found["vendor_name"].value == "Quarry Lane Works"
+
+
+def test_a_payee_with_half_a_bracket_is_checked():
+    found = read(page(("Remit To:", 0.1, 0.7), ("Quarry La)ne Works", 0.1, 0.715)))["vendor_name"]
+    assert NAME_IMPLAUSIBLE in found.review_hints
+
+
+@pytest.mark.parametrize("amount_at", [0.83, 0.845])
+def test_a_total_over_two_lines_with_its_amount_between_them(amount_at):
+    found = read(page(("GOODS TOTAL", 0.6, 0.78), ("150.00", 0.85, 0.78), ("VAT TOTAL", 0.6, 0.8), ("30.00", 0.85, 0.8),
+                      ("INVOICE", 0.6, 0.82), ("TOTAL", 0.6, 0.845), ("£", 0.75, amount_at), ("180.00", 0.85, amount_at)))
+    assert found["total_amount"].value == "180.00"
+
+
+@pytest.mark.parametrize("label", ["VAT TOTAL", "Tax Total", "VAT total:"])
+def test_a_vat_total_is_never_the_total(label):
+    text = f"GOODS\n150.00\n{label} 30.00\n"
+    found = {e.name: e.value for e in RuleBasedExtractor().extract("invoice", [text])}
+    assert found["total_amount"] is None

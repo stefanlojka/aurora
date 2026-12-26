@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.29.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.30.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -64,6 +64,8 @@ New rules by field: invoice number 51 of 56, invoice date 56 of 62, due date 34 
 - **No work saved yet:** 60 of 63 still go to review, 51 of them because the model isn't sure of the type.
 - **Limits:** British invoices in pounds, few scans, up to three invoices per supplier, answers read by Claude and not checked by a second person. File names and the first lines of most test files had been seen while sorting them by supplier.
 - **These invoices are used up.** The mistakes were looked at after the run, so a fix needs new invoices to prove itself.
+
+**`rules-1.30.0` corrects both mistakes; it hasn't been tested on new invoices yet.** It joins a supplier name printed over two lines, or asks a person when it can't tell, and it no longer takes a VAT or net total as the total. On the used-up test invoices it gets 318 of 343 values (92.7%) with 5 wrong, all flagged, and none skips review with a mistake. That isn't an independent result: the rules were written with these mistakes in view. On the development half the count stays at 271 of 282.
 
 ## Quality gates
 
