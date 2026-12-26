@@ -8,7 +8,9 @@ Open items only. What was done is in the git history.
 - [ ] The corrections to names and totals in `rules-1.31.0` (in use since 2026-12-26) haven't been proven on new suppliers, so people keep checking totals at first ([results](ai-ml.md#second-test-for-the-corrected-rules)).
 - [ ] Statements and credit notes: the test of the page's evidence had one statement and no credit note ([result](ai-ml.md#when-the-page-itself-shows-that-it-is-an-invoice)).
 - [ ] Scanned invoices: 54.8% of the values right on 23 of them, and three totals wrong without a flag.
-- [ ] Test on new invoices whether the invoice may confirm its supplier (`rules-1.33.0`), before it goes into use ([plan](ai-ml.md#when-the-invoice-itself-shows-who-the-supplier-is)).
+- [ ] **Wrong supplier names that nobody is asked about**, also with the rules in use: 4 of the 9 new invoices that skipped review ([result](ai-ml.md#when-the-invoice-itself-shows-who-the-supplier-is)). A label must not take a heading, an address line or the customer as the supplier.
+- [ ] The total before VAT taken as the total, without a flag, when the scan's "TOTAL£:" is read as "TOTALE:".
+- [ ] Correct the rule by which an invoice confirms its supplier (`rules-1.33.0`, missed its test), and test it on other new invoices before it goes into use.
 - [ ] Compare the sort code and account number with the supplier's earlier invoices. Only the IBAN is compared, and most British invoices have none.
 - [ ] Values that are wrong without a flag: on DocILE 4.6%, two thirds of them totals.
 - [ ] Unnecessary reviews: 41 of 600 synthetic validation documents.

@@ -184,6 +184,20 @@ One of the first two must be among them, unless a label names somebody else as t
 - **Marks, all needed:** at least 10 names settled, and none of them wrong; no invoice skips review with a wrong or missing value; fewer invoices sent to review.
 - **If a mark is missed:** the result is published all the same, and the rule doesn't go into use.
 
+**Result, 2026-12-26: missed, so the rule isn't in use.** 56 invoices from 36 suppliers, 14 of them scans, from 11 websites ([`rules-1.32.0`](evaluation/external-council-fourth-rules-1.32.0.json), [`rules-1.33.0`](evaluation/external-council-fourth-rules-1.33.0.json)). Of 72 files, 16 were left out before the run: 10 from suppliers used before, 5 that call themselves a quotation or a request for payment, and one that can't be opened. That is fewer than the 60 planned.
+
+| Mark | `rules-1.32.0` | `rules-1.33.0` | |
+|---|---|---|---|
+| At least 10 names settled | – | 14 | met |
+| None of them wrong | – | 2 scored wrong | **missed** |
+| No invoice skips review with a wrong or missing value | 4 | 5 | **missed** |
+| Fewer invoices sent to review | 47 | 45 | met |
+
+- **One settled name is wrong:** the rest of the sentence "payable to … and sent to" was taken as part of the name. The other is right: the page prints "Ltd" and "Limited", and the answers written beforehand had only one of them.
+- **The new rule let one more error through.** The total before VAT was taken as the total, and only the question about the name had made a person look.
+- **The other four skip review with the rules in use too.** Each has a wrong supplier name that AURORA took for a labelled one, so nobody was asked: words after "Remittance Address", a heading in the payment slip (twice) and the customer. The 181 invoices before had no such case. Of the 9 invoices that skipped review here, 4 were wrong.
+- **Values:** 238 of 297 right (80.1%) with both.
+
 ## Quality gates
 
 `ml/training/quality_gates.json` holds the limits. A version that misses one, or has no result for it, can't be promoted. The most important ones allow **no wrong type to be accepted** on layouts, form families, senders or sources left out of training. The limits for calibration were changed after 1.0.0 had been measured, and several gates were added after a model showed the problem; the file says so.
