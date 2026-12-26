@@ -138,6 +138,15 @@ def test_a_name_that_may_have_lost_marks_comes_with_both_spellings(lost, other):
     assert "Öberg" not in json.dumps(seen[0]["body"], ensure_ascii=False)
 
 
+def test_a_shop_that_lost_its_marks_comes_with_both_spellings_and_a_number_never_does():
+    page = "Angsladans Tradgard\nReceipt no AO-2231"
+    with service({"vendor_name": "Angsladans Tradgard", "invoice_number": "AO-2231"}) as (url, _):
+        accepted = cm.suggest(cm.Connection(url=url, model="m"), [page], ["vendor_name", "invoice_number"],
+                              [{"angsladans": "ängsladans", "tradgard": "trädgård", "ao-2231": "aö-2231"}])
+    assert accepted.suggestions["vendor_name"].other == "Ängsladans Trädgård"
+    assert accepted.suggestions["invoice_number"].other is None
+
+
 def test_a_name_printed_with_a_comma_isnt_turned_round():
     page = "1) My present true name is: (Last, First, Middle)\nPetersen, Hanna\n" \
            "3) My name given at birth was: (Last, First, Middle)\nPetersen, Hanna\n"

@@ -32,6 +32,8 @@ NAME_WINDOW = 20  # words: first and last name may stand in boxes with their lab
 DOCUMENT_TYPES = ("invoice", "contract", "application", "medical_certificate", "correspondence")
 PERSON_FIELDS = frozenset({"patient_name", "physician_name", "applicant_name"})
 KINDS = {f.name: f.kind for fields in FIELDS.values() for f in fields}
+# Written in words, which can lose the marks of å, ä, ö and é: people, companies, subjects.
+WORD_FIELDS = frozenset(name for name, kind in KINDS.items() if kind in {"name", "org", "service", "text"})
 
 # Why a suggestion comes with a second possible value.
 DATE_ORDER = "date_order"  # nothing on the document says whether day or month comes first

@@ -75,7 +75,7 @@ To retrain on approved documents: `app.cli export-feedback`, then `train_classif
 - **Type:** asked about when the classifier is unsure and nobody has decided. It is a question of its own, before the values. If the model names another type, the reviewer takes it over or keeps the current one, and can then ask for the values. A type can't be checked against the page.
 - **Values:** asked about for fields that are missing or in doubt. A suggestion is shown only if it stands on a page, and never becomes a value until a person uses it. The approved result records which model it came from.
 - **Unclear dates:** if nothing on the document says whether 04/11/2023 is in April or November, the reviewer sees the date as printed and chooses. With `AURORA_DATE_ORDER=day-first` there is no question, unless the document shows the month first.
-- **Lost letters:** if a second reading of a scan has "Öberg" where the page's text has "Oberg", the reviewer chooses between the two. Documents processed before this was added get the warning after reprocessing. The model isn't told.
+- **Lost letters:** if a second reading of a scan has "Öberg" where the page's text has "Oberg", the reviewer chooses between the two. This goes for people, companies and other words. Documents processed before this was added get the warning after reprocessing. The model isn't told.
 - The document is sent twice if both type and values are asked for. `AURORA_LLM_TIMEOUT_SECONDS` counts for both together.
 - A model can still pick a wrong value that is on the page: 4.7% of the suggestions in one test below, 15.7% in the other. Compare each with the page.
 
@@ -91,7 +91,7 @@ To retrain on approved documents: `app.cli export-feedback`, then `train_classif
 
 - The type was right for all 120. 5 values were missing. 3.7 seconds per document (median, type and values).
 - **None of the 12 wrong values was misread by the model.** 8 were "Oberg" for "Öberg", as in the text it was sent. 4 were dates such as 04/11/2023, which AURORA took as day first without saying so.
-- **Changed because of this:** the two choices above. Counted afterwards on the same stored answers, all 12 come with the right value as the second choice, and 2 of the 243 right ones get a needless question. These forms led to the change, so this isn't an independent result.
+- **Changed because of this:** the two choices above. Counted afterwards on the same stored answers, all 12 come with the right value as the second choice, and 2 of the 243 right ones get a needless question. These forms led to the change, so this isn't an independent result. For companies and other words the number of needless questions wasn't measured.
 - **What it doesn't show:** the forms are made up and of two types only (medical certificates and applications). Real documents still need a test.
 - Anthropic describes this interface as meant for testing and comparing models, not as a long-term solution.
 

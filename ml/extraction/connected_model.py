@@ -213,12 +213,13 @@ def _in_order(name: str, pages: Sequence[str]) -> str:
     return sg.given_name_first(name, pages)
 
 
-def _name(s: sg.Suggestion, pages: Sequence[str], lost: Mapping[str, str]) -> sg.Suggestion:
-    """In the usual order, and with the other spelling if the page's text may have lost marks. Both are
-    shown: on 120 made-up forms the other one was right 8 times and wrong twice (docs/ai-ml.md)."""
-    name = _in_order(s.value, pages)
-    marked = readings.restored(name, lost)
-    return replace(s, value=name, **({"other": marked, "doubt": sg.LOST_MARKS} if marked != name else {}))
+def _in_words(s: sg.Suggestion, pages: Sequence[str], lost: Mapping[str, str]) -> sg.Suggestion:
+    """A person's name in the usual order, and any words with their other spelling if the page's text may
+    have lost marks. Both are shown: for people's names on 120 made-up forms, the other one was right 8
+    times and wrong twice (docs/ai-ml.md)."""
+    value = _in_order(s.value, pages) if s.field in sg.PERSON_FIELDS else s.value
+    marked = readings.restored(value, lost)
+    return replace(s, value=value, **({"other": marked, "doubt": sg.LOST_MARKS} if marked != value else {}))
 
 
 def suggest(connection: Connection, pages: Sequence[str], asked: Sequence[str],
@@ -231,7 +232,7 @@ def suggest(connection: Connection, pages: Sequence[str], asked: Sequence[str],
     accepted = sg.accept({names[name]: value for name, value in answer.items()}, pages, day_first)
     lost = dict(enumerate(lost_marks, 1))
     return sg.Accepted({
-        f: _name(s, pages, lost.get(s.page) or {}) if f in sg.PERSON_FIELDS else s
+        f: _in_words(s, pages, lost.get(s.page) or {}) if f in sg.WORD_FIELDS else s
         for f, s in accepted.suggestions.items()}, accepted.rejected)
 
 
