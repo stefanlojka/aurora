@@ -232,7 +232,10 @@ def offered(answer, *pages, **options):
     ("04/11/2023", ["Signed 04/11/2023, born 30/04/1980"], ("2023-11-04", None, None)),
     ("05/05/2023", ["Signed 05/05/2023"], ("2023-05-05", None, None)),
     ("2023-04-11", ["Signed 2023-04-11"], ("2023-04-11", None, None)),
-    ("2023-11-04", ["Signed 04/11/2023 (4 November 2023)"], ("2023-11-04", None, None)),  # it says so
+    ("4 November 2023", ["Signed 4 November 2023, sent 04/11/2023"], ("2023-11-04", None, None)),
+    # The same day in another line proves nothing about this one.
+    ("04/11/2023", ["Away from 4 November 2023. Signed 04/11/2023"], ("2023-11-04", "2023-04-11", "04/11/2023")),
+    ("2023-11-04", ["Away from 4 November 2023. Signed 04/11/2023"], ("2023-11-04", "2023-04-11", "04/11/2023")),
 ])
 def test_a_date_of_unclear_order_comes_with_both_readings(answer, pages, expected):
     assert offered(answer, *pages) == expected

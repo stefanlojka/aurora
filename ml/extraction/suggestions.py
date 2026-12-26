@@ -220,13 +220,14 @@ def _dates_on_page(page: str, order: str | None) -> list[tuple[str, set[str]]]:
     return [(raw, {iso for o in orders if (iso := p.parse_date(raw, o)[0])}) for raw in raws]
 
 
-def _unclear_date(value: str, page: str, order: str | None) -> tuple[str, str] | None:
-    """The date as printed and its other meaning, unless the page also shows it without a doubt."""
-    found = [(printed, meanings) for printed, meanings in _dates_on_page(page, order) if value in meanings]
-    if not found or any(len(meanings) == 1 for _, meanings in found):
+def _unclear_date(raw: str, value: str, page: str, order: str | None) -> tuple[str, str] | None:
+    """The date as printed and its other meaning. None if what the model quoted is clear and stands on
+    the page. The same day in another line ("First day away 5 March") proves nothing about this one."""
+    quoted = {iso for o in p.DATE_ORDERS if (iso := p.parse_date(raw, o)[0])}
+    if len(quoted) == 1 and " ".join(raw.split()).casefold() in " ".join(page.split()).casefold():
         return None
-    printed, meanings = found[0]
-    return printed, (meanings - {value}).pop()
+    return next(((printed, (meanings - {value}).pop()) for printed, meanings in _dates_on_page(page, order)
+                 if value in meanings and len(meanings) == 2), None)
 
 
 def _parse(field: str, raw: str, order: str | None) -> str | None:
@@ -276,7 +277,7 @@ def accept(answer: Mapping[str, str | None], pages: Sequence[str], day_first: bo
         elif page is None:
             rejected[field] = "not on the page"
         else:
-            unclear = _unclear_date(value, pages[page - 1], order) if KINDS[field] == "date" else None
+            unclear = _unclear_date(raw, value, pages[page - 1], order) if KINDS[field] == "date" else None
             suggestions[field] = (
                 Suggestion(field, raw, value, page, other=unclear[1], doubt=DATE_ORDER, printed=unclear[0])
                 if unclear else Suggestion(field, raw, value, page))
