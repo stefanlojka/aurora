@@ -164,11 +164,15 @@ test("every page of the demo opens, and starting over forgets the decisions", as
     }
 });
 
-test("the introduction and its button fit into a low window, as on Hugging Face", async ({ demo }) => {
+test("a low window shows the introduction's button and whose choice the model is without scrolling", async ({ demo }) => {
     await demo.setViewportSize({ width: 1200, height: 720 });
     const dialog = demo.getByRole("dialog");
-    await expect(dialog.getByRole("button", { name: "Open the review queue" })).toBeInViewport({ ratio: 1 });
-    await expect(dialog.getByRole("link", { name: "source and documentation" })).toBeInViewport({ ratio: 1 }); // the last line
+    for (const font of ["", "* { font-family: Verdana, 'DejaVu Sans', sans-serif !important }"]) { // text is wider on some computers
+        if (font) await demo.addStyleTag({ content: font });
+        await expect(dialog.getByRole("button", { name: "Open the review queue" })).toBeInViewport({ ratio: 1 });
+        await expect(dialog.getByText("You choose the language model:")).toBeInViewport({ ratio: 1 });
+        await expect(dialog.getByText("Claude from Anthropic was used only to record this demo")).toBeInViewport({ ratio: 1 });
+    }
 });
 
 test("the demo works inside another site when the browser forbids it storage", async ({ page }) => {
