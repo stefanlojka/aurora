@@ -231,6 +231,26 @@ One of the first two must be among them, unless a label names somebody else as t
 - **Marks for the rule, all needed:** at least 10 names settled, and none of them wrong; no more invoices skip review with a wrong or missing value than without it; fewer invoices sent to review.
 - **If a mark is missed:** the result is published all the same. The rule then stays switched off.
 
+**Result, 2026-12-26: both missed by one invoice or name, so the rule stays switched off.** 53 invoices from 43 suppliers, 24 of them scans, from 16 websites ([`rules-1.32.0`](evaluation/external-council-fifth-rules-1.32.0.json), [`rules-1.34.0`](evaluation/external-council-fifth-rules-1.34.0.json), [with the rule](evaluation/external-council-fifth-rules-1.34.0-supplier-confirmed.json)). That is fewer than the 60 planned: suppliers used before, copies of used invoices and pages that aren't invoices were left out before the run.
+
+| Marks for the corrections | `rules-1.32.0` | `rules-1.34.0` | |
+|---|---|---|---|
+| No invoice skips review with a wrong supplier name or total | 2 | 1 | **missed** |
+| Fewer values wrong without a flag | 7 | 6 | met |
+| At least as many values right | 225 of 291 | 225 of 291 | met |
+
+| Marks for the rule | Switched off | Switched on | |
+|---|---|---|---|
+| At least 10 names settled | – | 9 | **missed** |
+| None of them wrong | – | 0 wrong | met |
+| No more invoices skip review with a wrong or missing value | 1 | 1 | met |
+| Fewer invoices sent to review | 48 | 43 | met |
+
+- **The one that still skips review** has a payment slip with "From" and the customer's name on it, misspelt there. AURORA takes "From" for the supplier's label.
+- **The corrections changed one invoice of 53.** They put the question about a line of the address taken as the supplier. So this test says little about them, for or against.
+- **The other five values wrong without a flag** are on invoices that a person checks for another reason: two invoice numbers, a date and two totals. One of the totals is the balance after a payment on account; the answer is the full charge.
+- **Values:** 77.3% right; 141 of 161 on PDFs with text, 84 of 130 on scans.
+
 ## Quality gates
 
 `ml/training/quality_gates.json` holds the limits. A version that misses one, or has no result for it, can't be promoted. The most important ones allow **no wrong type to be accepted** on layouts, form families, senders or sources left out of training. The limits for calibration were changed after 1.0.0 had been measured, and several gates were added after a model showed the problem; the file says so.

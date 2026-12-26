@@ -1,0 +1,282 @@
+{
+  "extractor": "rules-1.34.0",
+  "left_out": 0,
+  "model": "1.1.20",
+  "received": "2026-12-26",
+  "results": {
+    "documents": 53,
+    "every_value_right": {
+      "ci95": [
+        0.2453,
+        0.5094
+      ],
+      "count": 20,
+      "of": 53,
+      "rate": 0.3774
+    },
+    "fields": {
+      "all": {
+        "correct": {
+          "ci95": [
+            0.7007,
+            0.8397
+          ],
+          "count": 225,
+          "of": 291,
+          "rate": 0.7732
+        },
+        "outcomes": {
+          "correct_flagged": 30,
+          "correct_unflagged": 195,
+          "missing": 48,
+          "wrong_flagged": 12,
+          "wrong_unflagged": 6
+        },
+        "wrong_unflagged": {
+          "ci95": [
+            0.0068,
+            0.0382
+          ],
+          "count": 6,
+          "of": 291,
+          "rate": 0.0206
+        }
+      },
+      "currency": {
+        "correct": {
+          "ci95": [
+            0.8077,
+            0.98
+          ],
+          "count": 46,
+          "of": 51,
+          "rate": 0.902
+        },
+        "outcomes": {
+          "correct_flagged": 1,
+          "correct_unflagged": 45,
+          "missing": 5,
+          "wrong_flagged": 0,
+          "wrong_unflagged": 0
+        },
+        "wrong_unflagged": {
+          "ci95": null,
+          "count": 0,
+          "of": 51,
+          "rate": 0.0
+        }
+      },
+      "due_date": {
+        "correct": {
+          "ci95": [
+            0.8571,
+            1.0
+          ],
+          "count": 22,
+          "of": 23,
+          "rate": 0.9565
+        },
+        "outcomes": {
+          "correct_flagged": 1,
+          "correct_unflagged": 21,
+          "missing": 1,
+          "wrong_flagged": 0,
+          "wrong_unflagged": 0
+        },
+        "wrong_unflagged": {
+          "ci95": null,
+          "count": 0,
+          "of": 23,
+          "rate": 0.0
+        }
+      },
+      "iban": {
+        "correct": {
+          "ci95": null,
+          "count": 6,
+          "of": 6,
+          "rate": 1.0
+        },
+        "outcomes": {
+          "correct_flagged": 0,
+          "correct_unflagged": 6,
+          "missing": 0,
+          "wrong_flagged": 0,
+          "wrong_unflagged": 0
+        },
+        "wrong_unflagged": {
+          "ci95": null,
+          "count": 0,
+          "of": 6,
+          "rate": 0.0
+        }
+      },
+      "invoice_date": {
+        "correct": {
+          "ci95": [
+            0.5849,
+            0.8118
+          ],
+          "count": 37,
+          "of": 53,
+          "rate": 0.6981
+        },
+        "outcomes": {
+          "correct_flagged": 7,
+          "correct_unflagged": 30,
+          "missing": 14,
+          "wrong_flagged": 1,
+          "wrong_unflagged": 1
+        },
+        "wrong_unflagged": {
+          "ci95": [
+            0.0,
+            0.0566
+          ],
+          "count": 1,
+          "of": 53,
+          "rate": 0.0189
+        }
+      },
+      "invoice_number": {
+        "correct": {
+          "ci95": [
+            0.5882,
+            0.8302
+          ],
+          "count": 37,
+          "of": 52,
+          "rate": 0.7115
+        },
+        "outcomes": {
+          "correct_flagged": 3,
+          "correct_unflagged": 34,
+          "missing": 11,
+          "wrong_flagged": 2,
+          "wrong_unflagged": 2
+        },
+        "wrong_unflagged": {
+          "ci95": [
+            0.0,
+            0.0962
+          ],
+          "count": 2,
+          "of": 52,
+          "rate": 0.0385
+        }
+      },
+      "total_amount": {
+        "correct": {
+          "ci95": [
+            0.717,
+            0.9245
+          ],
+          "count": 44,
+          "of": 53,
+          "rate": 0.8302
+        },
+        "outcomes": {
+          "correct_flagged": 2,
+          "correct_unflagged": 42,
+          "missing": 6,
+          "wrong_flagged": 1,
+          "wrong_unflagged": 2
+        },
+        "wrong_unflagged": {
+          "ci95": [
+            0.0,
+            0.0943
+          ],
+          "count": 2,
+          "of": 53,
+          "rate": 0.0377
+        }
+      },
+      "vendor_name": {
+        "correct": {
+          "ci95": [
+            0.4906,
+            0.7547
+          ],
+          "count": 33,
+          "of": 53,
+          "rate": 0.6226
+        },
+        "outcomes": {
+          "correct_flagged": 16,
+          "correct_unflagged": 17,
+          "missing": 11,
+          "wrong_flagged": 8,
+          "wrong_unflagged": 1
+        },
+        "wrong_unflagged": {
+          "ci95": [
+            0.0,
+            0.0566
+          ],
+          "count": 1,
+          "of": 53,
+          "rate": 0.0189
+        }
+      }
+    },
+    "found_but_not_printed": {},
+    "predicted": {
+      "correspondence": 1,
+      "invoice": 52
+    },
+    "reasons": {
+      "classification_low_confidence": 28,
+      "currency: field_missing": 7,
+      "currency: ocr_low_confidence": 1,
+      "currency: validation_error": 7,
+      "due_date: field_likely_missed": 2,
+      "due_date: validation_error": 1,
+      "invoice_date: date_order_unknown": 3,
+      "invoice_date: field_low_confidence": 3,
+      "invoice_date: field_missing": 14,
+      "invoice_date: ocr_low_confidence": 2,
+      "invoice_date: validation_error": 14,
+      "invoice_number: field_missing": 11,
+      "invoice_number: number_cut_off": 3,
+      "invoice_number: validation_error": 11,
+      "invoice_number: validation_warning": 3,
+      "letter_date: field_missing": 1,
+      "letter_date: validation_error": 1,
+      "sender: field_missing": 1,
+      "sender: validation_error": 1,
+      "total_amount: field_missing": 6,
+      "total_amount: total_far_from_subtotal": 3,
+      "total_amount: validation_error": 6,
+      "vendor_name: field_low_confidence": 3,
+      "vendor_name: field_missing": 11,
+      "vendor_name: ocr_low_confidence": 1,
+      "vendor_name: validation_error": 11,
+      "vendor_name: vendor_unlabelled": 22
+    },
+    "recognised": {
+      "ci95": [
+        0.9434,
+        1.0
+      ],
+      "count": 52,
+      "of": 53,
+      "rate": 0.9811
+    },
+    "scans": 24,
+    "sent_to_review": {
+      "ci95": [
+        0.6981,
+        0.9057
+      ],
+      "count": 43,
+      "of": 53,
+      "rate": 0.8113
+    },
+    "suppliers": 43,
+    "without_review_and_something_wrong": 1,
+    "wrong_type_accepted": 0
+  },
+  "source": "council-invoices",
+  "split": "test"
+}

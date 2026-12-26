@@ -7,9 +7,9 @@ Open items only. What was done is in the git history.
 - [ ] Real, labelled documents from an intended user. Without them nothing shows how AURORA does in an office, and the rules stay fitted to what they have seen.
 - [ ] The corrections to names and totals in `rules-1.31.0` (in use since 2026-12-26) haven't been proven on new suppliers, so people keep checking totals at first ([results](ai-ml.md#second-test-for-the-corrected-rules)).
 - [ ] Statements and credit notes: the test of the page's evidence had one statement and no credit note ([result](ai-ml.md#when-the-page-itself-shows-that-it-is-an-invoice)).
-- [ ] Scanned invoices: 54.8% of the values right on 23 of them, and three totals wrong without a flag.
-- [ ] Test `rules-1.34.0` on other new invoices: it corrects supplier names and totals that were wrong without a flag ([what it changes](ai-ml.md#names-and-totals-nobody-was-asked-about)).
-- [ ] In the same test, the rule by which an invoice confirms its supplier. It stays switched off until it passes.
+- [ ] Scanned invoices: 64.6% of the values right on the 24 of the latest test, against 87.6% on PDFs with text.
+- [ ] "From" on a payment slip names the customer, not the supplier. One of 53 new invoices skipped review with that mistake ([result](ai-ml.md#names-and-totals-nobody-was-asked-about)).
+- [ ] The rule by which an invoice confirms its supplier stays switched off: 9 names settled, all right, but 10 were needed. It needs another test on new invoices.
 - [ ] Compare the sort code and account number with the supplier's earlier invoices. Only the IBAN is compared, and most British invoices have none.
 - [ ] Values that are wrong without a flag: on DocILE 4.6%, two thirds of them totals.
 - [ ] Unnecessary reviews: 60 of 600 synthetic validation documents.
