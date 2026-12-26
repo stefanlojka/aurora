@@ -4,7 +4,7 @@ AURORA is an AI document-processing and decision-support platform. It ingests do
 
 The focus is **operationalizing ML inside a secure, reliable, auditable workflow**: asynchronous workers with leases, retries and a dead-letter state; confidence-based human review; document-level authorization; an append-only audit log; a model registry with quality gates; and reproducible, measured evaluation. Each task uses the simplest method that works, and no LLM is needed. If you want one, [connect your own](docs/ai-ml.md#connecting-a-language-model), local or hosted: it is off by default, and may only suggest types and values to a reviewer.
 
-**Try it:** [demo on Hugging Face](https://huggingface.co/spaces/stefanlojka/aurora) (or [full window](https://stefanlojka-aurora.static.hf.space)), with recorded results of eleven synthetic documents; no installation or sign-in.
+**Try it:** [demo on Hugging Face](https://huggingface.co/spaces/stefanlojka/aurora) (or [full window](https://stefanlojka-aurora.static.hf.space)), with recorded results of twelve synthetic documents; no installation or sign-in.
 
 **In brief:** what works, what was measured and what isn't shown, on one page: [overview](docs/README.md).
 
@@ -49,6 +49,7 @@ All ports bind to `127.0.0.1` only. If `make up` stops because an older `.env` l
    - `contract-unseen-layout.pdf` is flagged because it uses an unseen layout, so classification confidence is low.
    - `receipt-bakery-scan.png` is taken for an invoice, with low confidence: the model doesn't know receipts. Change its type to Receipt, and the fields are read by the receipt's rules. The shop's name has one wrong letter ("Lindgarden" for "Lindgården"), with a warning. Once you approve the receipt with the right name, the same shop's next receipt gets it.
    - `receipt-swedish-scan.png` is a Swedish receipt. As a receipt, its short date "26-03-14" is read as 14 March 2026, and its total is the cash amount after rounding, 1 704 kr. Both have a warning.
+   - `medical-form-scan.png` is a form in a layout the rules don't know, so its values are missing. If you [connect a language model](docs/ai-ml.md#connecting-a-language-model), it can suggest them.
 2. Open a document. The page viewer highlights where each value was found.
 3. Confirm or correct the flagged fields, then **Approve**. The **History & audit** tab shows every step: OCR, prediction with model version, validation, routing, and your decisions.
 4. As admin, open **Models**.

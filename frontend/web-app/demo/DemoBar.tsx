@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, Paper, Typography } from "@mui/material";
 import { useNavigate } from "react-router";
-import { approvedResults, recordedOn } from "./install";
+import { approvedResults, languageModel, recordedOn } from "./install";
 
 const SOURCE = "https://github.com/stefanlojka/aurora";
 const MENU = 232; // the width of the app's menu
@@ -22,7 +22,7 @@ export function DemoBar() {
             }}>
                 <Typography variant="body2" color="textSecondary" sx={{ flexGrow: 1, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
                     <Box component="b" sx={{ px: 1, py: 0.25, borderRadius: 1, bgcolor: "#fef3c7", color: "#92400e", fontSize: "0.75rem", fontWeight: 600 }}>Demo</Box>
-                    <span>Recorded results of eleven made-up documents. What you enter stays in this tab.</span>
+                    <span>Recorded results of twelve made-up documents. What you enter stays in this tab.</span>
                 </Typography>
                 <Button size="small" onClick={() => setOpen("results")}>Approved results ({results.items.length})</Button>
                 <Button size="small" onClick={() => setOpen("about")}>About</Button>
@@ -39,11 +39,13 @@ export function DemoBar() {
                         <li>Correct the IBAN, for example to <code>SE45 5000 0000 0583 9825 7466</code>, or reject the field. Then approve.</li>
                         <li>See your decisions under <b>History &amp; audit</b>, and what another system would receive under <b>Approved results</b>.</li>
                         <li>Open <b>receipt-bakery-scan.png</b>, which AURORA takes for an invoice. Change its type to Receipt: the fields are filled in again, some of them with a warning. <b>receipt-swedish-scan.png</b> works the same way.</li>
+                        {languageModel && <li>Open <b>medical-form-scan.png</b>, whose layout AURORA doesn't know, and click <b>Suggest type and values</b>. A language model suggests them, and you decide about each: its date can be read in two ways, and the scan lost a letter of the name.</li>}
                     </Typography>
                     <Box sx={{ mt: 2.5, pt: 2, borderTop: 1, borderColor: "divider", "& p": { fontSize: "0.8125rem", color: "#475569" } }}>
                         <Typography variant="body2" color="textSecondary">
                             The documents are synthetic. AURORA processed them on {recordedOn}; this page replays that recording and needs no server.
                             So it can't take your own documents, and its search is simpler.
+                            {languageModel && <> The suggestions are recorded too: {languageModel.model} gave them on {languageModel.recorded_on}, and nothing is sent to it from here.</>}
                         </Typography>
                         <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
                             The sign-in, the workers, the database and the monitoring aren't shown.

@@ -92,14 +92,15 @@ class FakeApi:
 
 def test_a_sample_is_read_as_every_other_type_and_changed_back():
     api = FakeApi()
-    readings = record_demo.read_as_other_types(api, api.get("/documents/1/results"),
-                                               ["contract", "invoice", "receipt"])
+    readings, answers = record_demo.read_as_other_types(api, api.get("/documents/1/results"),
+                                                        ["contract", "invoice", "receipt"], set())
+    assert answers == {}
     assert {t: r["fields"][0]["value"] for t, r in readings.items()} == {"contract": "contract",
                                                                          "receipt": "receipt"}
     assert api.type == "invoice"
     api = FakeApi(forgets=True)
     with pytest.raises(SystemExit, match="not the same after changing the type back"):
-        record_demo.read_as_other_types(api, api.get("/documents/1/results"), ["contract", "invoice"])
+        record_demo.read_as_other_types(api, api.get("/documents/1/results"), ["contract", "invoice"], set())
 
 
 def test_only_untouched_samples_are_recorded():
@@ -114,3 +115,83 @@ def test_only_untouched_samples_are_recorded():
     assert record_demo.problems([a, {**b, "status": "APPROVED"}], expected) == ["b.pdf is APPROVED, not IN_REVIEW"]
     assert record_demo.problems([a, {**b, "document_type": "receipt"}], expected) == [
         "b.pdf has a type set by a person"]
+
+
+class AskedApi:
+    """A document AURORA takes for an invoice. The model names `named`, and gives the value of each type."""
+
+    def __init__(self, named):
+        self.type, self.named, self.decided, self.answers = "invoice", named, False, {}
+
+    def read(self, path, body):
+        if path.endswith("/suggestions"):
+            self.answers.setdefault(self.type, None if self.decided else self.named)
+            return
+        new = json.loads(body)["document_type"]
+        if new == self.type:
+            assert self.answers.pop(new) not in (None, new), "refused: it already has this type"
+        self.type, self.decided = new, True
+
+    def get(self, path):
+        if path.endswith("/suggestions"):
+            done = self.type in self.answers
+            named = self.answers.get(self.type)
+            values = done and named in (None, self.type)
+            return {"asked": [self.type], "status": "ready" if done else "none", "document_type": named,
+                    "items": [self.type] if values else []}
+        return {"fields": [], "validation": [], "run": {"routing": {}}}
+
+
+@pytest.mark.parametrize(("named", "first", "later"), [
+    ("receipt", [], {"invoice": ["invoice"], "receipt": ["receipt"]}),
+    ("contract", [], {"invoice": ["invoice"], "receipt": ["receipt"], "contract": ["contract"]}),
+    ("invoice", ["invoice"], {"invoice": ["invoice"], "receipt": ["receipt"]}),
+])
+def test_the_model_is_asked_wherever_a_visitor_can_ask(named, first, later):
+    results = {"document": {"id": "1", "filename": "a.pdf"}, "prediction": {"label": "invoice"},
+               "fields": [], "validation": [], "run": {"routing": {}}}
+    readings, found = record_demo.asked_and_read(AskedApi(named), results, ["contract", "invoice", "receipt"], "receipt")
+    assert set(readings) == {"contract", "receipt"}
+    assert found["first"]["document_type"] == named and found["first"]["items"] == first
+    assert {t: a["items"] for t, a in found["later"].items()} == later
+
+
+ANSWER = {"asked": ["vendor_name"], "document_type": None, "items": []}
+
+
+@pytest.mark.parametrize(("first", "later", "expected"), [
+    (ANSWER, {}, {"invoice": ANSWER}),                                       # also if the type is changed back
+    (ANSWER | {"document_type": "invoice"}, {"receipt": None}, {"invoice": ANSWER | {"document_type": "invoice"}}),
+    (ANSWER | {"document_type": "receipt"}, {"receipt": ANSWER, "invoice": ANSWER},
+     {"receipt": ANSWER, "invoice": ANSWER}),                                # each is asked again after the decision
+    (None, {}, {}),
+])
+def test_an_answer_counts_later_unless_it_named_another_type(first, later, expected):
+    assert record_demo.suggestions(first, "invoice", later) == {"first": first, "later": expected}
+
+
+def test_without_a_language_model_answers_are_kept_for_the_same_text_only():
+    def recorded(name, text, **more):
+        return {"detail": {"document": {"filename": name}}, "results": {"prediction": {"label": "invoice"}},
+                "pages": [{"text": text}]} | more
+    kept = {"first": ANSWER, "later": {}}
+    before = {"documents": [recorded("a.pdf", "same", suggestions=kept), recorded("b.pdf", "old", suggestions=kept)]}
+    now = [recorded("a.pdf", "same"), recorded("b.pdf", "new")]
+    assert record_demo.kept_suggestions(before, now) == 1
+    assert [d["suggestions"] for d in now] == [kept, {"first": None, "later": {}}]
+    assert record_demo.kept_suggestions({}, now) == 0
+
+
+def test_the_recorded_answers_are_a_real_models_and_stand_on_the_page():
+    """The demo names the model, so no simulated answer may be published."""
+    model = RECORDING["language_model"]
+    assert model["model"].startswith("claude-") and model["service"] == "api.anthropic.com" and model["external"]
+    form = next(d for d in RECORDING["documents"]
+                if d["detail"]["document"]["filename"] == "medical-form-scan.png")
+    items = {i["field"]: i for a in [form["suggestions"]["first"], *form["suggestions"]["later"].values()]
+             for i in a["items"]}
+    assert items["issue_date"]["doubt"] == "date_order" and items["patient_name"]["doubt"] == "lost_marks"
+    for document in RECORDING["documents"]:
+        for answer in document["suggestions"]["later"].values():
+            assert {i["field"] for i in answer["items"]} <= set(answer["asked"])
+            assert all(1 <= i["page"] <= len(document["pages"]) for i in answer["items"])

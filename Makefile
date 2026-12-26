@@ -86,8 +86,19 @@ web-test: ## Browser tests of single screens against a simulated API (no stack n
 web-build: ## Typecheck and build the frontend
 	cd frontend/web-app && npm run build
 
+# With AURORA_LLM_API_KEY in .env, or another DEMO_LLM_URL, the language model's suggestions are recorded
+# anew: about 20 requests with made-up documents. Without, the ones recorded before are kept. The key goes
+# into the disposable stack's .env only, which is deleted at the end.
+DEMO_LLM_URL ?= $(shell grep -q '^AURORA_LLM_API_KEY=.' .env 2>/dev/null && echo https://api.anthropic.com/v1)
+DEMO_LLM_MODEL ?= claude-opus-5-6
+DEMO_LLM_EXTERNAL ?= true
 demo-record: ## Record the samples' results for the public demo, on a disposable second stack
-	@trap './scripts/check-stack.sh stop' EXIT; ./scripts/check-stack.sh start && \
+	@trap './scripts/check-stack.sh stop' EXIT; \
+	if [ -z "$(DEMO_LLM_URL)" ]; then ./scripts/check-stack.sh start; else \
+	./scripts/check-stack.sh start AURORA_LLM_URL=$(DEMO_LLM_URL) AURORA_LLM_MODEL=$(DEMO_LLM_MODEL) \
+		AURORA_LLM_EXTERNAL=$(DEMO_LLM_EXTERNAL) 'AURORA_LLM_GROUPS=*' && \
+	{ grep '^AURORA_LLM_API_KEY=.' .env >> artifacts/check-stack/.env || true; } && \
+	./scripts/check-stack.sh compose --profile llm up --detach --wait worker-suggestions; fi && \
 	./scripts/check-stack.sh script ca-certificate.sh && \
 	$(PY) artifacts/check-stack/scripts/demo_upload.py --base-url https://localhost:18443 && \
 	AURORA_DEMO_PASSWORD="$$(grep '^AURORA_DEMO_PASSWORD=' artifacts/check-stack/.env | tail -1 | cut -d= -f2-)" \

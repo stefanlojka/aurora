@@ -5,7 +5,11 @@
 Uploads nothing: run scripts/demo_upload.py first. Reads the answers of the API as the demo
 reviewer, with AURORA_DEMO_PASSWORD from the environment, and writes them with the page pictures
 to frontend/web-app/demo/recording. Then changes each sample's type to every other type, and
-records the fields the reviewer gets. Refuses a stack that holds anything but the samples as they
+records the fields the reviewer gets.
+
+If a language model is connected to the stack, it is asked about every sample once, as a reviewer
+would, and its answers are recorded as they come. Without one, the answers of the recording before are
+kept for the samples whose text is the same. Refuses a stack that holds anything but the samples as they
 came out of processing: the recording is published.
 """
 
@@ -17,6 +21,7 @@ import json
 import os
 import ssl
 import sys
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -29,6 +34,12 @@ NOT_IN_DEMO = {"documents:upload", "documents:reprocess"}
 OF_THE_ROW = {"id", "created_at"}
 
 sys.path.insert(0, str(ROOT / "backend"))
+
+
+def labels() -> dict[str, str]:
+    """The right type of each sample."""
+    listed = json.loads((ROOT / "samples" / "manifest.json").read_text())["samples"]
+    return {s["file"]: s["label"] for s in listed if "label" in s}
 
 
 def samples() -> dict[str, str]:
@@ -87,16 +98,70 @@ def content(reading: dict) -> dict:
     return rows | {"routing": {**reading["routing"], "review_required": True}}
 
 
-def read_as_other_types(api: Api, results: dict, types: list[str]) -> dict[str, dict]:
-    """What a reviewer gets for each other type. Changes the document, and leaves it with its type."""
+def ask(api: Api, results: dict) -> dict | None:
+    """What the connected language model answers now. None if there is nothing to ask about."""
+    at = f"/documents/{results['document']['id']}/review/suggestions"
+    state = api.get(at)
+    if not state["asked"]:
+        return None
+    asked = state["asked"]
+    api.read(at, b"{}")
+    for _ in range(90):
+        state = api.get(at)
+        if state["status"] != "waiting":
+            break
+        time.sleep(2)
+    if state["status"] != "ready":
+        raise SystemExit(f"{results['document']['filename']}: no suggestions ({state['error']})")
+    return {"asked": asked, "document_type": state["document_type"], "items": state["items"]}
+
+
+def suggestions(first: dict | None, own_type: str, later: dict[str, dict | None]) -> dict:
+    """`first`: asked before anybody decided. `later`: asked after a decision about the type."""
+    if first and first["document_type"] in (None, own_type):  # it wasn't about another type
+        later = {own_type: first} | later
+    return {"first": first, "later": {k: v for k, v in later.items() if v}}
+
+
+def kept_suggestions(before: dict, documents: list[dict]) -> int:
+    """Takes over the answers of an earlier recording for the same texts. How many documents got them."""
+    def texts(d: dict) -> tuple:
+        return (d["detail"]["document"]["filename"], d["results"]["prediction"]["label"],
+                *(p["text"] for p in d["pages"]))
+    old = {texts(d): d["suggestions"] for d in before.get("documents", []) if d.get("suggestions")}
+    for document in documents:
+        document["suggestions"] = old.get(texts(document), {"first": None, "later": {}})
+    return sum(texts(d) in old for d in documents)
+
+
+def read_as_other_types(api: Api, results: dict, types: list[str], ask_as: set[str]) -> tuple[dict, dict]:
+    """What a reviewer gets for each other type, and what the language model answers for the types in
+    `ask_as`. Changes the document, and leaves it with its type."""
+    answers = {}
     at, first = f"/documents/{results['document']['id']}", results["prediction"]["label"]
     readings = {}
     for document_type in [*(t for t in types if t != first), first]:
         api.read(f"{at}/review/classification", json.dumps({"document_type": document_type}).encode())
         readings[document_type] = as_type(api.get(f"{at}/results"))
+        if document_type in ask_as:
+            answers[document_type] = ask(api, results)
     if content(readings.pop(first)) != content(as_type(results)):
         raise SystemExit(f"{results['document']['filename']}: not the same after changing the type back")
-    return readings
+    return readings, answers
+
+
+def asked_and_read(api: Api, results: dict, types: list[str], right: str) -> tuple[dict, dict]:
+    """The readings as every other type, and the model's answers wherever the demo can ask: about the
+    untouched document, and about the values of the type a reviewer then takes over or keeps."""
+    own, first, later = results["prediction"]["label"], ask(api, results), {}
+    named = first["document_type"] if first else None
+    if named not in (None, own):
+        # Keeping the type against the model's: the values can be asked for only after that.
+        api.read(f"/documents/{results['document']['id']}/review/classification",
+                 json.dumps({"document_type": own}).encode())
+        later[own] = ask(api, results)
+    readings, others = read_as_other_types(api, results, types, {named, right} - {None, own})
+    return readings, suggestions(first, own, later | others)
 
 
 def main() -> int:
@@ -140,10 +205,25 @@ def main() -> int:
         "overview": api.get("/overview"),
         "documents": documents,
     }
+    model = api.get(f"/documents/{listed['items'][0]['id']}/review/suggestions")
+    before = json.loads((OUT / "recording.json").read_text()) if (OUT / "recording.json").exists() else {}
+    if model["available"]:
+        recording["language_model"] = {k: model[k] for k in ("model", "service", "external")}
+        recording["language_model"]["recorded_on"] = recording["recorded_on"]
+    else:
+        recording["language_model"] = before.get("language_model")
+        print(f"no language model connected: earlier answers kept for "
+              f"{kept_suggestions(before, documents)} of {len(documents)} documents")
     # Last, because it changes the documents.
+    right = labels()
     for document in documents:
-        document["readings"] = read_as_other_types(api, document["results"],
-                                                   sorted(recording["document_types"]))
+        results = document["results"]
+        types = sorted(recording["document_types"])
+        if model["available"]:
+            document["readings"], document["suggestions"] = asked_and_read(
+                api, results, types, right[results["document"]["filename"]])
+        else:
+            document["readings"], _ = read_as_other_types(api, results, types, set())
     (OUT / "pages").mkdir(parents=True, exist_ok=True)
     for old in (OUT / "pages").glob("*.png"):
         old.unlink()

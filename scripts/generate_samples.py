@@ -13,6 +13,7 @@ The set deliberately covers the paths a reviewer should see:
   * a held-out layout and a noisy scan          -> low confidence -> human review
   * an invoice with an invalid IBAN checksum    -> validation error -> human review
   * two scanned shop receipts                   -> the model doesn't know the type: a reviewer sets it
+  * a scanned form in a layout the rules don't know -> its values are missing: for a connected language model
   * corrupt / encrypted / unsupported files     -> rejected at upload (415/422)
 """
 
@@ -37,6 +38,7 @@ SEED = 20260101
 SCAN_SIZE = (1700, 2200)
 RECEIPT_SIZE = (900, 1100)
 SWEDISH_RECEIPT_SIZE = (900, 1250)
+FORM_SIZE = (1700, 1300)
 SCAN_LEFT = 110  # and the right margin
 SCAN_FONT_SIZE = 28  # pixels, about 10 pt at 200 dpi: the longest sample line fits
 # Pillow stamps image PDFs with the current time unless told otherwise.
@@ -186,6 +188,34 @@ SWEDISH_RECEIPT_FIELDS = {"vendor_name": "Ängsladans Trädgård", "receipt_date
                           "total_amount": "1704.00", "currency": "SEK"}
 
 
+# Written by hand, with the two doubts a suggestion can leave (docs/ai-ml.md): the OCR loses the marks
+# of "Öberg", and nothing says whether 05/03/2026 is in March or May. The labels are ones the rules
+# don't know, checked before.
+FORM = """\
+RIVERSIDE FAMILY PRACTICE
+12 Harbour Road, Eastbrook
+
+FITNESS FOR WORK STATEMENT
+
+Section 1 - Person examined
+Family name     Öberg
+Given name      Ida
+Employer        Nordvik Facility Services
+
+Section 2 - Statement
+The person named above is not fit for work because of illness.
+First day away          5 March 2026
+Last day away           19 March 2026
+
+Section 3 - Completed by the practice
+Doctor in charge        Anna Bergman
+Completed on            05/03/2026
+Signature               A. Bergman
+"""
+FORM_FIELDS = {"patient_name": "Ida Öberg", "issue_date": "2026-03-05", "incapacity_from": "2026-03-05",
+               "incapacity_to": "2026-03-19", "physician_name": "Anna Bergman"}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=Path("samples"))
@@ -229,6 +259,13 @@ def main() -> None:
         manifest.append({"file": filename, "label": "receipt", "template": "written by hand",
                          "expected": "taken for another type -> a reviewer sets the type",
                          "fields": fields, "tags": []})
+
+    (out / "medical-form-scan.png").write_bytes(
+        png_bytes(render_scan(FORM, random.Random(SEED), size=FORM_SIZE)))
+    manifest.append({"file": "medical-form-scan.png", "label": "medical_certificate",
+                     "template": "written by hand",
+                     "expected": "unknown layout -> values missing: a language model can suggest them",
+                     "fields": FORM_FIELDS, "tags": []})
 
     # Files that must be rejected at upload.
     good = render_pdf(["Truncated document"])

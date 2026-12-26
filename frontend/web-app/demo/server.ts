@@ -3,16 +3,20 @@
 // (backend/app/workflows/review.py), and is forgotten when the page is closed.
 import type {
     Approved, AuditEvent, DocumentDetail, DocumentOut, DocumentStatus, Field, FieldSpec, History, Me, ModelVersion, Overview, Page,
-    QueueItem, Results, ReviewDecision, SearchHit,
+    QueueItem, Results, ReviewDecision, SearchHit, Suggestion, Suggestions,
 } from "../src/api/types";
 import { Refused, normalizeInput, validate, type Values } from "./rules";
 
 /** What a reviewer gets when the document has a certain type. */
 export interface Reading { fields: Field[]; validation: Results["validation"]; routing: NonNullable<Results["run"]>["routing"] }
+/** What the language model answered when it was asked for the recording. */
+export interface RecordedAnswer { asked: string[]; document_type: string | null; items: Suggestion[] }
 export interface RecordedDocument {
     detail: DocumentDetail; results: Results; pages: Page[]; history: History;
     /** For every type but the one AURORA chose. */
     readings: Record<string, Reading>;
+    /** `first`: before anybody has decided about the type. `later`: after that, for the types it was asked about. */
+    suggestions: { first: RecordedAnswer | null; later: Record<string, RecordedAnswer> };
 }
 export interface Recording {
     recorded_on: string;
@@ -23,6 +27,7 @@ export interface Recording {
     models: ModelVersion[];
     overview: Overview;
     documents: RecordedDocument[];
+    language_model: { model: string; service: string; external: boolean; recorded_on: string } | null;
 }
 
 /** What GET /api/v1/integration/v1/results answers another system. */
@@ -43,6 +48,12 @@ const notFound = (what: string) => new Problem(404, "not_found", `${what} not fo
 const invalidState = (message: string, details = {}) => new Problem(409, "invalid_state", message, details);
 const refused = (message: string) => new Problem(422, "validation_failed", message);
 
+const WAIT_MS = 1200; // the recorded answer comes a moment later, as a real one does
+const TYPE = "document_type";
+/** As worth_asking and _adds_nothing in backend/app/workflows/suggestions.py. */
+const worthAsking = (f: Field) => f.status === "pending" && (!f.value || f.review_reasons.length > 0);
+const addsNothing = (s: Suggestion, value: string | null) => s.doubt !== "date_order" && value === (s.other ?? s.value);
+
 const shownValue = (f: Field) => f.status === "pending" ? f.value : f.final_value;
 const tally = (values: string[]) => {
     const counts: Record<string, number> = {};
@@ -54,6 +65,8 @@ export class DemoServer {
     private readonly rec: Recording;
     private readonly now: () => Date;
     private nextEvent: number;
+    /** What the visitor asked the language model: document and type -> when, and the recorded answer. */
+    private readonly questions = new Map<string, { at: number; asked: string[]; answer: RecordedAnswer }>();
 
     constructor(recording: Recording, now: () => Date = () => new Date()) {
         this.rec = structuredClone(recording);
@@ -121,13 +134,11 @@ export class DemoServer {
             const d = this.find(second);
             if (method === "GET" && !third) return d.detail;
             if (method === "GET" && !fourth && (third === "results" || third === "pages" || third === "history")) return d[third];
-            // The demo has no language model.
-            if (method === "GET" && third === "review" && fourth === "suggestions") {
-                return { available: false, model: null, service: null, external: false, status: "none", error: null, asked: [], document_type: null, type_open: false, items: [] };
-            }
+            if (method === "GET" && third === "review" && fourth === "suggestions") return this.suggestions(d);
             if (method === "POST" && third === "review") {
                 if (d.results.document.status !== "IN_REVIEW") throw invalidState(`Document is ${d.results.document.status}, not IN_REVIEW`);
                 const comment = typeof body.comment === "string" ? body.comment : null;
+                if (fourth === "suggestions") return this.ask(d);
                 if (fourth === "fields") return this.reviewField(d, fifth, String(body.action), body.value, comment);
                 if (fourth === "classification") return this.reclassify(d, String(body.document_type), comment);
                 if (fourth === "approve") return this.approve(d, comment);
@@ -189,11 +200,58 @@ export class DemoServer {
         return hits.sort((a, b) => Number(b.in_filename || b.fields.length > 0) - Number(a.in_filename || a.fields.length > 0));
     }
 
+    private questionKey(d: RecordedDocument) {
+        return `${d.results.document.id} ${this.typeOf(d)}`;
+    }
+
+    private suggestions(d: RecordedDocument): Suggestions & { recorded_on?: string } {
+        const { document, fields } = d.results;
+        const { first, later } = d.suggestions;
+        const undecided = document.document_type === null;
+        const question = this.questions.get(this.questionKey(d));
+        const recorded = question?.answer ?? (undecided ? first : later[this.typeOf(d)]);
+        const model = this.rec.language_model;
+        if (document.status !== "IN_REVIEW" || !model || !recorded) {
+            return { available: false, model: null, service: null, external: false, status: "none", error: null, asked: [], document_type: null, type_open: false, items: [] };
+        }
+        const open = recorded.asked.filter((name) => name === TYPE ? undecided : fields.some((f) => f.name === name && worthAsking(f)));
+        const ready = question && this.now().getTime() - question.at >= WAIT_MS;
+        const type = ready ? recorded.document_type : null;
+        const pending = fields.filter((f) => f.status === "pending");
+        return {
+            available: true, ...model, error: null, asked: question?.asked ?? open,
+            status: !question ? "none" : ready ? "ready" : "waiting",
+            document_type: type,
+            type_open: Boolean(type && type !== this.typeOf(d) && undecided),
+            items: ready ? recorded.items.filter((s) => pending.some((f) => f.name === s.field && !addsNothing(s, f.value))) : [],
+        };
+    }
+
+    /** Replays the recorded answer. Nothing is sent anywhere. */
+    private ask(d: RecordedDocument): Suggestions {
+        const state = this.suggestions(d);
+        if (!state.available) throw invalidState("No language model is connected");
+        if (state.status === "none") {
+            if (!state.asked.length) throw invalidState("Nothing is missing or in doubt, so there is nothing to ask");
+            const { first, later } = d.suggestions;
+            const answer = (d.results.document.document_type === null ? first : later[this.typeOf(d)])!;
+            this.questions.set(this.questionKey(d), { at: this.now().getTime(), asked: state.asked, answer });
+            this.record(d, "suggestions.request", {
+                run_id: d.results.run!.id, model: state.model, service: state.service, external: state.external,
+                fields: state.asked.filter((name) => name !== TYPE).length, type: state.asked.includes(TYPE),
+            });
+        }
+        return this.suggestions(d);
+    }
+
     private reviewField(d: RecordedDocument, id: string, action: string, value: unknown, comment: string | null): Field {
         const field = d.results.fields.find((f) => f.id === id);
         if (!field) throw notFound("Field");
         const state = () => ({ value: shownValue(field), status: field.status });
         const before = state();
+        const { model, items } = this.suggestions(d);
+        const offered = items.filter((s) => s.field === field.name).flatMap((s) => s.other ? [s.value, s.other] : [s.value]);
+        let suggested = {};
         if (action === "confirm") {
             if (!field.value) throw refused("A missing value cannot be confirmed; enter a correction");
             field.final_value = field.value;
@@ -202,6 +260,7 @@ export class DemoServer {
             if (typeof value !== "string") throw refused("A corrected value is required");
             field.final_value = normalizeInput(field.data_type, value);
             field.status = field.final_value !== field.value ? "corrected" : "confirmed";
+            if (offered.some((o) => normalizeInput(field.data_type, o) === field.final_value)) suggested = { suggested_by: model };
         } else if (action === "reject") {
             if (field.required) throw refused("Required fields cannot be rejected; enter a correction");
             field.final_value = null;
@@ -211,7 +270,7 @@ export class DemoServer {
         }
         field.reviewed_by = this.rec.me.id;
         field.reviewed_at = this.now().toISOString();
-        this.decide(d, `${action}_field`, field.name, before, state(), comment);
+        this.decide(d, `${action}_field`, field.name, before, { ...state(), ...suggested }, comment);
         return field;
     }
 
@@ -219,7 +278,16 @@ export class DemoServer {
         const specs = this.rec.document_types[type];
         if (!specs) throw refused("Unknown document type");
         const previous = this.typeOf(d);
-        if (previous === type) throw refused("Document already has this type");
+        const { type_open, document_type: named, model } = this.suggestions(d);
+        if (previous === type) {
+            if (!type_open) throw refused("Document already has this type");
+            // Against the type the language model named. Now it can be asked for the values.
+            this.questions.delete(this.questionKey(d));
+            this.change(d, { document_type: type });
+            this.decide(d, "confirm_type", "document_type", { document_type: previous }, { document_type: type }, comment);
+            return d.results.document;
+        }
+        const takenOver = type_open && named === type ? { suggested_by: model } : {};
         const { results } = d;
         const reading = structuredClone(d.readings[type]);
         // A field the visitor has decided stays as decided, if the new type has it.
@@ -230,7 +298,7 @@ export class DemoServer {
         const field_reasons = Object.fromEntries(results.fields.filter((f) => f.review_reasons.length).map((f) => [f.name, f.review_reasons]));
         for (const run of [d.detail.run!, results.run!]) run.routing = { ...reading.routing!, review_required: true, field_reasons };
         this.change(d, { document_type: type });
-        this.decide(d, "reclassify", "document_type", { document_type: previous }, { document_type: type }, comment);
+        this.decide(d, "reclassify", "document_type", { document_type: previous }, { document_type: type, ...takenOver }, comment);
         return results.document;
     }
 
@@ -240,6 +308,11 @@ export class DemoServer {
         const specs = this.rec.document_types[type];
         const unresolved = results.fields.filter((f) => f.status === "pending" && f.review_reasons.length).map((f) => f.name);
         if (unresolved.length) throw invalidState("Flagged fields must be reviewed before approval", { fields: unresolved });
+        const { type_open, items: open } = this.suggestions(d);
+        if (type_open) throw invalidState("Decide about the document type the language model suggests before approval");
+        if (open.length) throw invalidState("Decide about the language model's suggestions before approval", { fields: open.map((s) => s.field) });
+        // What the last decision about a field, or the type, says about where the value came from.
+        const suggestedBy = Object.fromEntries(d.history.decisions.map((x) => [x.target, x.after?.suggested_by]));
         const final: Values = Object.fromEntries(results.fields.map((f) => [f.name, shownValue(f)]));
         const now = this.now().toISOString();
         const outcomes = validate(type, specs, final, now.slice(0, 10));
@@ -260,10 +333,12 @@ export class DemoServer {
             provenance: {
                 run_id: results.run!.id, model_name: prediction?.model_name, model_version: prediction?.model_version,
                 dataset_version: prediction?.dataset_version, predicted_type: prediction?.label, predicted_confidence: prediction?.confidence,
-                type_corrected: Boolean(prediction && prediction.label !== type), ruleset_version: this.rec.ruleset_version,
+                type_corrected: Boolean(prediction && prediction.label !== type),
+                ...(suggestedBy[TYPE] ? { type_suggested_by: suggestedBy[TYPE] } : {}), ruleset_version: this.rec.ruleset_version,
                 fields: Object.fromEntries(results.fields.map((f) => [f.name, {
                     status: f.status, page: f.value ? f.page_number : null, span: f.value && f.span_start !== null ? [f.span_start, f.span_end] : null,
                     extractor_version: f.extractor_version, confidence: f.confidence,
+                    ...(suggestedBy[f.name] ? { suggested_by: suggestedBy[f.name] } : {}),
                 }])),
             },
             approved_by: this.rec.me.email, approval_mode: "human", created_at: now,

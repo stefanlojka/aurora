@@ -13,7 +13,8 @@ short_description: Document AI with human review, on sample documents
 
 AURORA reads documents, recognises their type, extracts the values, checks them, and asks a person about anything it isn't sure of. Here you are that person: correct an invalid IBAN, approve the invoice, tell AURORA that a document is a receipt, and see the audit trail and the data another system would receive.
 
-- **The documents are synthetic.** AURORA processed these eleven samples once; this page replays the recorded results in AURORA's own web interface.
+- **The documents are synthetic.** AURORA processed these twelve samples once; this page replays the recorded results in AURORA's own web interface.
+- **The language model's suggestions are recorded too.** In AURORA, connecting one is optional and off by default. It may only suggest: a value must stand on the page, and a person decides about each.
 - **There is no server.** You can't upload documents, and what you enter stays in your browser tab.
 - **Not shown:** the sign-in, the OCR and inference workers, the database and the monitoring. The search is simpler than AURORA's.
 

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from ml.extraction.extractor import RuleBasedExtractor, date_order, shows_month_first
 from scripts import generate_samples as G
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,6 +31,13 @@ def test_the_receipts_values_are_printed_on_it():
     assert G.RECEIPT.startswith(f"{shop}\n") and f"Total {currency}  {total}" in G.RECEIPT
     assert G.SWEDISH_RECEIPT.startswith(f"{G.SWEDISH_RECEIPT_FIELDS['vendor_name']}\n")
     assert "Att betala  1 704,00 kr" in G.SWEDISH_RECEIPT and "Datum 26-03-14" in G.SWEDISH_RECEIPT
+
+
+def test_the_form_holds_both_doubts_and_nothing_the_rules_find():
+    assert "Family name     Öberg\n" in G.FORM and "Completed on            05/03/2026\n" in G.FORM
+    assert date_order([G.FORM]) is None and not shows_month_first([G.FORM])
+    read = RuleBasedExtractor().extract("medical_certificate", [G.FORM], [0.9])
+    assert {e.name for e in read} == set(G.FORM_FIELDS) and not any(e.value for e in read)
 
 
 def test_the_samples_regenerate_identically_with_the_committed_manifest(tmp_path, monkeypatch):

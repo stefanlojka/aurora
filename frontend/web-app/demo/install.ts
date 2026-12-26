@@ -8,6 +8,7 @@ const pictures = files(import.meta.glob("./recording/pages/*.png", { query: "?ur
 
 const recorded = recording as unknown as Recording;
 export const recordedOn = recorded.recorded_on;
+export const languageModel = recorded.language_model;
 const server = new DemoServer(recorded);
 const browserFetch = window.fetch.bind(window);
 

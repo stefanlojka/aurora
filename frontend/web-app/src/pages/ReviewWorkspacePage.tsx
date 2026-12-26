@@ -131,14 +131,17 @@ export function ReviewWorkspacePage() {
 }
 
 /** Offers to ask the connected language model, and says what came of it. */
-function SuggestionsPanel({ state, busy, onAsk }: { state: Suggestions; busy: boolean; onAsk: () => void }) {
+function SuggestionsPanel({ state, busy, onAsk }: { state: Suggestions & { recorded_on?: string }; busy: boolean; onAsk: () => void }) {
     const { status, items, model, service, external, type_open: typeOpen } = state;
     const asked = state.asked.filter((name) => name !== "document_type");
     const askType = asked.length < state.asked.length;
     const open = items.length + (typeOpen ? 1 : 0);
     const what = [askType && "the document type", asked.length > 0 && `values for ${asked.length} field(s)`].filter(Boolean).join(" and ");
     if (status === "none" && state.asked.length === 0) return null; // nothing is missing or in doubt
-    const where = external ? `${service}, a service outside this computer` : `${service} on this computer`;
+    // Only in the public demo, which replays an answer (ADR 0016).
+    const sent = state.recorded_on
+        ? `This demo sends nothing: it replays what ${model} answered on ${state.recorded_on}. In AURORA, the document's whole text would go to ${service}.`
+        : `The document's whole text is sent to ${external ? `${service}, a service outside this computer` : `${service} on this computer`}.`;
     const ask = <Button variant="outlined" size="small" disabled={busy} onClick={onAsk} sx={{ ...TOUCH, flexShrink: 0 }}>{status === "failed" ? "Ask again" : !askType ? "Suggest values" : asked.length ? "Suggest type and values" : "Suggest type"}</Button>;
     return (
         <Paper component="section" aria-label="Suggestions" sx={{ p: 2, mb: 2, display: "flex", gap: 2, alignItems: "center", justifyContent: "space-between", flexWrap: { xs: "wrap", md: "nowrap" } }}>
@@ -150,7 +153,7 @@ function SuggestionsPanel({ state, busy, onAsk }: { state: Suggestions; busy: bo
                     {status === "ready" && (open ? `${open} suggestion(s) need your decision` : "No open suggestions")}
                 </Typography>
                 <Typography variant="body2" color="textSecondary">
-                    {(status === "none" || status === "failed") && `${model} can suggest ${what}: they are missing or in doubt. The document's whole text is sent to ${where}.`}
+                    {(status === "none" || status === "failed") && `${model} can suggest ${what}: they are missing or in doubt. ${sent}`}
                     {status === "waiting" && "You can go on reviewing meanwhile."}
                     {status === "ready" && (typeOpen ? `${model} can be wrong. Decide about the document type first: the fields depend on it.` : items.length ? `${model} can be wrong. Compare each value with the page before you use it.` : `${model} has nothing to add to what is decided.`)}
                 </Typography>

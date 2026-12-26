@@ -164,6 +164,20 @@
       "tags": []
     },
     {
+      "file": "medical-form-scan.png",
+      "label": "medical_certificate",
+      "template": "written by hand",
+      "expected": "unknown layout -> values missing: a language model can suggest them",
+      "fields": {
+        "patient_name": "Ida \u00d6berg",
+        "issue_date": "2026-03-05",
+        "incapacity_from": "2026-03-05",
+        "incapacity_to": "2026-03-19",
+        "physician_name": "Anna Bergman"
+      },
+      "tags": []
+    },
+    {
       "file": "invalid/corrupt.pdf",
       "expected": "malformed PDF -> 422"
     },
