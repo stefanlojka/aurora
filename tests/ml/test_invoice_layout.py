@@ -486,3 +486,15 @@ def test_from_on_a_payment_slip_names_the_customer(heading):
 def test_from_under_any_other_heading_names_the_supplier(heading):
     found = read(page((heading, 0.1, 0.05), ("From", 0.1, 0.1), ("Quarry Lane Works", 0.2, 0.1), *CUSTOMER))
     assert found["vendor_name"].value == "Quarry Lane Works"
+
+
+# --- rules-1.36.0: a line beside one that is printed a little higher ----------------------
+
+
+def test_a_name_beside_a_date_that_stands_higher_stays_whole():
+    """The words' boxes differ by a hair, so only some of them reached the date's line."""
+    text, boxes = page(*CUSTOMER, ("PAYMENT ADVICE", 0.1, 0.8), ("Due Date 5 Jun 2023", 0.55, 0.8255),
+                       ("To:", 0.1, 0.83), ("Quarry", 0.16, 0.8318), ("Lane Ltd", 0.2194, 0.83))
+    assert "Quarry Lane Ltd" in [cell for line in Layout([text], [boxes]).lines for _, cell in line.cells()]
+    found = read((text, boxes))["vendor_name"]
+    assert (found.value, found.review_hints) == ("Quarry Lane Ltd", ())

@@ -110,12 +110,22 @@ def _overlap(a: Box, b: Box) -> float:
     return (min(a[3], b[3]) - max(a[1], b[1])) / max(min(a[3] - a[1], b[3] - b[1]), 1e-6)
 
 
+def _beside_word(a: _Word, b: _Word) -> bool:
+    a, b = (a, b) if a.box[0] <= b.box[0] else (b, a)
+    return b.box[0] >= a.box[2] - 0.002 and _close(a, b) and _overlap(a.box, b.box) > 0.8
+
+
 def lines(page: int, text: str, boxes: Boxes) -> list[Line]:
     words = sorted((_Word(text[s:e], s, box) for s, e, box in boxes if text[s:e].strip()),
                    key=lambda w: (w.box[1] + w.box[3], w.box[0]))
     rows: list[list[_Word]] = []
     for w in words:
-        row = next((r for r in reversed(rows[-4:]) if _overlap(r[0].box, w.box) > 0.5), None)
+        near = rows[:-5:-1]
+        # A date beside it, printed a little higher, mustn't take one word out of a name: a word right
+        # beside one of a row's words, at the same height, belongs to that row if it nearly reaches it.
+        row = (next((r for r in near if _overlap(r[0].box, w.box) > 0.5), None)
+               or next((r for r in near if _overlap(r[0].box, w.box) > 0.3
+                        and any(_beside_word(o, w) for o in r)), None))
         if row is None:
             rows.append([w])
         else:

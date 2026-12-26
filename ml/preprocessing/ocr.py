@@ -876,6 +876,34 @@ def _is_scan(page) -> bool:
     return False
 
 
+# A picture can stand on a page that brings only a footer of its own ("17 Parish Council Agenda"),
+# enough characters to count as the page's text. A page with less text than this, a good part of it
+# covered by pictures, is read from its picture too, and that reading is used if it has more than
+# twice as many words. The text of a scan that was read before has about as many, and is kept.
+SHORT_LAYER_CHARS = 300
+PICTURES_COVER = 0.25
+
+
+def _may_hide_text(page, text: str) -> bool:
+    """Whether pictures on a pdfium page with little text could hold the page's real content."""
+    import pypdfium2.raw as pdfium_c
+
+    width, height = page.get_size()
+    if width <= 0 or height <= 0 or len(text.strip()) >= SHORT_LAYER_CHARS:
+        return False
+    if page.get_rotation() in (90, 270):
+        width, height = height, width
+    covered = 0.0
+    for image in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,)):
+        left, bottom, right, top = image.get_bounds()
+        covered += max(0.0, right - left) * max(0.0, top - bottom)
+    return covered >= PICTURES_COVER * width * height
+
+
+def _says_more(reading: Reading, layer: str) -> bool:
+    return len(_words(reading.text)) > 2 * len(_words(layer))
+
+
 def _looks_turned(image: Image.Image, dpi: int, timeout: int, deadline: float | None = None) -> bool:
     """Tesseract's orientation detection. It errs on some upright pages, so it only decides
     which pages are worth a second look. False when it can't tell (too little text)."""
@@ -971,9 +999,10 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
                         text, tokens = _pdf_text_layer(page)
                     has_layer = len(text.strip()) >= MIN_TEXT_LAYER_CHARS
                     scan = has_layer and _is_scan(page)
+                    hides_text = has_layer and _may_hide_text(page, text)
                     page_dpi = _render_dpi(page, dpi, max_pixels)
                     w_pt, h_pt = page.get_size()
-                    needs_ocr = not has_layer or scan
+                    needs_ocr = not has_layer or scan or hides_text
                     image: Image.Image | None = None
                     if needs_ocr:
                         render_dpi = page_dpi
@@ -992,11 +1021,16 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
                 finally:
                     page.close()
             reading = None
-            if not has_layer:
+            if not has_layer or hides_text:
                 assert image is not None
                 reading = read_image(image, language=language, timeout=timeout,
                                      second_language=second_language, deadline=deadline)
-            elif scan and image is not None and _looks_turned(image, round(page_dpi), timeout, deadline):
+                if hides_text and not _says_more(reading, text):
+                    if scan:
+                        pictures[index] = SecondReading(language, reading.tokens)
+                    reading = None
+            if (reading is None and scan and image is not None
+                    and _looks_turned(image, round(page_dpi), timeout, deadline)):
                 reading = read_image(image, language=language, timeout=timeout, deadline=deadline)
                 if not _contradicts(reading, text):
                     pictures[index] = SecondReading(language, reading.tokens)

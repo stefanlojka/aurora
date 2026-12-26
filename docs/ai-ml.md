@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.35.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.36.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -287,10 +287,26 @@ One of the first two must be among them, unless a label names somebody else as t
 
 - **For the office AURORA was careful, but saved almost no work:** 58 of 61 papers went to a person. The three that didn't were invoices with every value right. The proposed type was right for 34 of the 40 papers that have one.
 - **The biggest cause is a fault:** AURORA didn't read 17 of the 99 invoices at all, 14 of the office's 34. Each is a picture on a page that also has a printed footer with the name of the meeting. The footer has 43 or 44 characters, 40 are enough to count as the page's own text, and the picture is then left unread. A person was asked about all of them, but nothing told them that the page hadn't been read.
-- **The one that skipped review** has the supplier's name on two lines; AURORA took the second line only.
+- **The one that skipped review** has its supplier's name on the payment slip. A due date beside it, printed slightly higher, split that line for AURORA, and the name lost its first word.
 - **Values:** 61.6% right; without the 17 unread invoices 74.1% (80.9% on PDFs with text, 47.1% on scans, several of them handwritten).
 - **Nine more values are wrong without a flag** on invoices that a person checks for another reason: six totals, two dates, one invoice number.
 - **What it doesn't show:** councils aren't the intended user, and one person's reading made the right answers.
+
+**Corrected on the same day.** This is measured on the papers that showed the faults, so it isn't a proof on new ones:
+
+- **Pages with a footer:** if a page has less than 300 characters of its own and pictures cover a quarter of it, the picture is read too. That reading is used if it has more than twice as many words. In our 2,242 different test files it looks at 45 pages and uses the picture on 30. Among them are all 20 invoice pages that had only a footer. Most letters and the quotations keep their own text; a few maps and photographed forms are read badly, with a low confidence that shows it. A page with 300 characters or more of its own is still not read from its picture.
+- **Lines (`rules-1.36.0`):** a word right beside another at the same height stays on its line. On the 399 invoices of all council tests, one value changes: the name above, now right. Two invoices get one more question about a right name; a person saw them anyway.
+
+| | Before | After |
+|---|---|---|
+| 99 invoices: values right | 321 of 521 (61.6%) | 385 of 521 (73.9%) |
+| 99 invoices: skip review with something wrong | 1 | 0 |
+| 99 invoices: wrong values without a flag | 10 | 12 |
+| 99 invoices: sent to review | 91 | 91 |
+| Office's 34 invoices: values right | 78 of 175 (44.6%) | 128 of 175 (73.1%) |
+| Office's 61 papers: sent to review | 58 | 58 |
+
+A person now gets the values to check instead of empty fields, but is asked as often as before, mostly because no label names the supplier or because the type isn't certain enough. The newly read pages also bring three wrong values without a flag, two totals and a name. All three invoices go to a person for other reasons, but nothing points at the wrong value. The 24 invoices in both sets are counted in each.
 
 ## Quality gates
 

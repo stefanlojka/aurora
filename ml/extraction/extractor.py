@@ -126,7 +126,9 @@ from ml.extraction.positions import (
 # to ... and sent to"; "Total Invoice"; "TOTALE:"; the smaller of several totals, and an amount whose
 # VAT and sum are printed too, are checked by a person. 1.33.0 was never released.
 # 1.35.0: "From" on the slip that comes back with the payment is the customer, not the supplier.
-EXTRACTOR_VERSION = "rules-1.35.0"
+# 1.36.0: a word right beside another at the same height is on its line, whatever else is printed there
+# a little higher ("To: Quarry Lane Ltd" beside a due date).
+EXTRACTOR_VERSION = "rules-1.36.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"

@@ -11,7 +11,7 @@ from reportlab.pdfgen import canvas
 from ml.preprocessing import ocr
 from scripts import evaluate_hidden_layers as H
 
-LAYER = "Text of a page that is long enough to be a usable layer"
+LAYER = "\n".join(["Text of a page that is long enough to be a usable layer"] * 6)  # not only a footer
 
 
 def _pdf(*modes: tuple[int, ...], size=(612, 792), text=LAYER) -> bytes:
@@ -23,7 +23,7 @@ def _pdf(*modes: tuple[int, ...], size=(612, 792), text=LAYER) -> bytes:
         for i, mode in enumerate(page):
             block = c.beginText(40, 700 - 200 * i)
             block.setTextRenderMode(mode)
-            block.textLine(text)
+            block.textLines(text)
             c.drawText(block)
         c.showPage()
     c.save()

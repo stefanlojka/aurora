@@ -14,6 +14,7 @@ from ml.extraction.readings import Picture
 from ml.preprocessing import ocr
 
 LAYER = "Text that came with the scan, long enough to be used"
+LINES = 6  # together longer than a footer (ocr.SHORT_LAYER_CHARS)
 
 
 def _pdf(*pages: str) -> bytes:
@@ -26,7 +27,7 @@ def _pdf(*pages: str) -> bytes:
         if kind != "scan":
             text = c.beginText(40, 700)
             text.setTextRenderMode(3 if kind == "hidden" else 0)
-            text.textLine(LAYER)
+            text.textLines([LAYER] * LINES)
             c.drawText(text)
         c.showPage()
     c.save()
