@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.28.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.29.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -33,7 +33,19 @@ Synthetic documents come from code and a seed (`ml/datasets/synthetic.py`). Thir
 - **No copyright:** US federal blank forms, filled with made-up values; Swedish authorities' letters.
 - **Non-commercial only:** DocILE. A model trained on it isn't published.
 
+- **No licence to pass on:** invoices that English parish councils publish. Nothing read from them is committed, only counts.
+
 A test split is used once per question, and rules are written on training data only.
+
+## Real invoices of small British suppliers
+
+**Plan, written on 2026-12-26 before anybody looked at the test invoices.** What does AURORA read on the invoices an average small business gets? English parish councils publish the invoices they pay.
+
+- **Documents:** 220 PDFs from five councils, chosen by nothing but being invoices. At most three per supplier: 56 invoices of 38 suppliers for writing rules, 65 of 37 other suppliers for the test. Files with a quote, several invoices or no invoice are left out.
+- **Right answers:** read from the page by Claude, for the test before AURORA runs on it. A field that isn't printed isn't scored. If the total and the amount still to pay differ, the total isn't scored.
+- **Compared:** `rules-1.28.0` and `rules-1.29.0`, model 1.1.20, on the same readings. Once.
+- **Marks for the new rules, all needed:** at least 75% of the printed values right; at most 3% wrong without a flag; more values right than with the old rules.
+- **If a mark is missed:** the result is published all the same, and these invoices can't be used for another test.
 
 ## Quality gates
 

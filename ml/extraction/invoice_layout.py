@@ -1,0 +1,605 @@
+"""An invoice's values from where they stand on the page (since rules-1.29.0).
+
+Accounting programs print a label with its value beside it, or under it in a table's column, and the
+PDF's own text often has the two far apart. Here the words are put back into the rows a person sees:
+
+* number, dates and total: a label, then a fitting value right of it, else right under it;
+* the total is compared with the VAT: an amount before VAT isn't the total;
+* the supplier: named by a label ("From", the "To:" of a payment slip), or by several signs that agree:
+  the letterhead, whom to pay, the registered company, the e-mail and web address.
+
+Written on the development half of the councils' invoices only (ml/datasets/council.py, docs/ai-ml.md).
+"""
+
+from __future__ import annotations
+
+import re
+from bisect import bisect_left, bisect_right
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field, replace
+from decimal import Decimal
+
+from ml.extraction import parsers as p
+from ml.extraction.positions import Box, Boxes
+
+# An A4 page is that much taller than wide; boxes are shares of the page's width and height.
+_ASPECT = 1.414
+# Words nearer than this many text heights belong together; further apart is another column.
+_CLOSE = 0.9
+# How far right of its label a value on a row of its own may start, as a share of the page's width.
+_REACH = 0.25
+# How far below, in text heights.
+_BELOW = 4.0
+# Strong enough to replace a value the text's order gave.
+BESIDE, UNDER = 0.95, 0.9
+# Without a label, or a name that only the letterhead has: below every field threshold, so a person
+# always checks it.
+UNLABELLED_DATE = ONLY_AMOUNT = ONLY_LETTERHEAD = 0.45
+
+
+@dataclass(frozen=True)
+class Found:
+    raw: str
+    value: str
+    strength: float  # with the parse's quality in it
+    page: int  # from 0
+    parts: tuple[tuple[int, int], ...]
+    unclear: bool = False  # a sign, or digits that don't group as an amount's do
+
+
+@dataclass(frozen=True)
+class _Word:
+    text: str
+    start: int
+    box: Box
+
+
+@dataclass(frozen=True)
+class Line:
+    """Words side by side: joined by a space, or by a tab where a new column starts."""
+
+    page: int
+    words: tuple[_Word, ...]
+    text: str = field(init=False)
+    starts: tuple[int, ...] = field(init=False)
+
+    def __post_init__(self) -> None:
+        text, starts = "", []
+        for i, w in enumerate(self.words):
+            if i:
+                text += " " if _close(self.words[i - 1], w) else "\t"
+            starts.append(len(text))
+            text += w.text
+        object.__setattr__(self, "text", text)
+        object.__setattr__(self, "starts", tuple(starts))
+
+    def parts(self, start: int, end: int) -> tuple[tuple[int, int], ...]:
+        """The places on the page's text of the characters start:end of this line."""
+        out = []
+        for w, s in zip(self.words, self.starts, strict=True):
+            a, b = max(start, s), min(end, s + len(w.text))
+            if a < b:
+                out.append((w.start + a - s, w.start + b - s))
+        return tuple(out)
+
+    def box(self, start: int, end: int) -> Box:
+        boxes = [w.box for w, s in zip(self.words, self.starts, strict=True)
+                 if s < end and s + len(w.text) > start]
+        return (min(b[0] for b in boxes), min(b[1] for b in boxes),
+                max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+    def cells(self) -> Iterator[tuple[int, str]]:
+        """(where it starts, text) of each column's words."""
+        at = 0
+        for cell in self.text.split("\t"):
+            yield at, cell
+            at += len(cell) + 1
+
+
+def _height(w: _Word) -> float:
+    return max(w.box[3] - w.box[1], 0.004)
+
+
+def _close(a: _Word, b: _Word) -> bool:
+    return b.box[0] - a.box[2] < _CLOSE * _ASPECT * min(_height(a), _height(b))
+
+
+def _overlap(a: Box, b: Box) -> float:
+    """The shared height, as a part of the smaller one."""
+    return (min(a[3], b[3]) - max(a[1], b[1])) / max(min(a[3] - a[1], b[3] - b[1]), 1e-6)
+
+
+def lines(page: int, text: str, boxes: Boxes) -> list[Line]:
+    words = sorted((_Word(text[s:e], s, box) for s, e, box in boxes if text[s:e].strip()),
+                   key=lambda w: (w.box[1] + w.box[3], w.box[0]))
+    rows: list[list[_Word]] = []
+    for w in words:
+        row = next((r for r in reversed(rows[-4:]) if _overlap(r[0].box, w.box) > 0.5), None)
+        if row is None:
+            rows.append([w])
+        else:
+            row.append(w)
+    return [Line(page, tuple(sorted(r, key=lambda w: w.box[0]))) for r in rows]
+
+
+# --- one value at a place of a line -------------------------------------------------------
+
+# (end, value, quality, unclear) of a value that starts exactly there
+Reader = Callable[[str, int], tuple[int, int, str, float, bool] | None]
+_GAP = r"[\s:.=#\-–]*"
+_WEEKDAY = r"(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?,?[ ]+)?"
+_DATE = re.compile(rf"{_GAP}{_WEEKDAY}(?P<v>{p.DATE_PATTERN}|{p.SHORT_DATE_PATTERN})(?![\w/])", re.IGNORECASE)
+_AMOUNT = re.compile(
+    rf"[\s:.=]*(?P<minus>[-−(]\s*)?(?P<c1>£|€|\$|(?:{'|'.join(p.CURRENCY_CODES)})\b)?\s*(?P<minus2>[-−]\s*)?"
+    rf"(?P<v>{p.AMOUNT_NUM})(?P<more>[.,]?\d)?\s*(?P<c2>€|(?:{'|'.join(p.CURRENCY_CODES)})\b)?")
+# Digits, maybe with letters, dashes and slashes, or a word in capitals and a number ("KFSI 26").
+_NUMBER = re.compile(r"[\s:.=#\-–]*(?P<v>(?=[A-Za-z\-/]*\d)[A-Za-z0-9][A-Za-z0-9\-/]{0,24}(?![\w£$€]|[.,]\d)"
+                     r"|(?-i:[A-Z]{2,6}) \d{1,10}(?![\w/.,\-]))")
+_CURRENCY = re.compile(rf"£|€|\$|\b(?:{'|'.join(p.CURRENCY_CODES)})\b(?=[ ]?\d)")
+_MONTH = re.compile(rf"(?:{p.MONTH_ALT})\b", re.IGNORECASE)
+
+
+def _date_reader(order: str | None) -> Reader:
+    def read(text: str, at: int) -> tuple[int, int, str, float, bool] | None:
+        m = _DATE.match(text, at)
+        if not m:
+            return None
+        value, quality = p.parse_date(p.expand_short_year(m["v"]) or m["v"], order)
+        return (*m.span("v"), value, quality, False) if value else None
+    return read
+
+
+def _amount(text: str, at: int) -> tuple[int, int, str, float, bool] | None:
+    m = _AMOUNT.match(text, at)
+    # A bare whole number is a count, a percentage or a number of days.
+    if not m or text[m.end():m.end() + 2].strip()[:1] == "%":
+        return None
+    if not (m["c1"] or m["c2"] or re.search(r"[.,]\d{2}$", m["v"])):
+        return None
+    value, quality = p.parse_amount(m["v"])
+    unclear = bool(m["minus"] or m["minus2"] or m["more"]) or quality < 1
+    return (*m.span("v"), value, quality, unclear) if value else None
+
+
+def _number(text: str, at: int) -> tuple[int, int, str, float, bool] | None:
+    m = _NUMBER.match(text, at)
+    if not m or _DATE.match(text, m.start("v")) or _MONTH.match(m["v"]):
+        return None
+    value = " ".join(m["v"].upper().split())
+    return (*m.span("v"), value, 1.0, False) if len(value) < 4 else _checked_number(m, value)
+
+
+def _checked_number(m: re.Match[str], value: str) -> tuple[int, int, str, float, bool] | None:
+    cleaned, quality = p.clean_reference(value)
+    return (*m.span("v"), cleaned, quality, False) if cleaned else None
+
+
+# --- labels -------------------------------------------------------------------------------
+
+_I = re.IGNORECASE
+_NUMBER_LABEL = re.compile(
+    r"\binv(?:oice)?\.?[ \t]*(?:(?:no|num|nr|ref)\b\.?|no\.?(?=\d)|number\b|reference\b|id\b|#)", _I)
+_NUMBER_HEADING = re.compile(r"(?:^|\t|\b(?:tax|vat|remittance)[ ])invoice(?=[ \t]+[A-Za-z]{0,4}\d{3})", _I)
+_DATE_LABEL = re.compile(
+    r"\b(?:invoice(?:[ ]*/[ ]*tax)?[ ]date\b|date[ ]\(tax[ ]?point\)|tax[ ]?point(?:[ ]date)?\b|"
+    r"issue[ ]date\b|date[ ]of[ ](?:issue|invoice)\b|date[ ]issued\b|pro-?[ ]?forma[ ]date\b)", _I)
+_PLAIN_DATE_LABEL = re.compile(
+    r"(?:(?:^|\t)date\b|(?<!due )(?<!order )(?<!ship )(?<!delivery )(?<!despatch )(?<!dispatch )"
+    r"(?<!expiry )(?<!completed )\bdate(?=[ ]?:))", _I)
+_DUE_LABEL = re.compile(
+    r"\b(?:due[ ]date|date[ ]due|payment[ ]due(?:[ ](?:by|date|on))?|pay(?:ment)?[ ]by|due[ ](?:by|on)|"
+    r"payable[ ]by|payment[ ]required[ ]by)\b", _I)
+_INCLUDING_VAT = r"\(?inc(?:l(?:uding|usive)?)?\.?[ ]*(?:of[ ])?(?:vat|tax)\)?"
+# What an invoice comes to, VAT included. Not "gross total": on a broadcaster's invoice that is the
+# amount before the agency's commission.
+_TOTAL_LABEL = re.compile(
+    rf"(?:\binvoice[ ]total(?:[ ]{_INCLUDING_VAT})?|\btotal[ ]invoice[ ](?:value|amount|total)|"
+    rf"\binvoice[ ](?:value|amount)|"
+    rf"\btotal[ ](?:amount[ ])?{_INCLUDING_VAT}|\bgrand[ ]total|\btotal[ ]cost)"
+    r"(?![ ]\(?(?:net|vat|ex))", _I)
+# What is left to pay; the same unless something was paid already.
+_PAYABLE_LABEL = re.compile(
+    r"\b(?:please[ ]pay|amount[ ]outstanding|total[ ](?:sum[ ]|amount[ ])?(?:payable|due|to[ ]pay)|"
+    r"(?:amount|balance)[ ](?:payable|due|to[ ]pay))"
+    r"(?:[ ](?:on|for)[ ]this[ ]invoice)?\b", _I)
+_PLAIN_TOTAL_LABEL = re.compile(
+    r"(?<!sub )(?<!sub-)(?<!net )(?<!nett )(?<!vat )(?<!tax )(?<!line )(?<!goods )(?<!item )(?<![\w-])total\b"
+    r"(?![ \t]*(?:net|vat|v\.a\.t|tax|ex\b|exc|goods|discount|parts|labour|hours|hrs|qty|quantity|days))", _I)
+_VAT_LABEL = re.compile(
+    r"(?<![\w])(?:total[ ])?(?:vat|v\.a\.t\.?|tax)(?:[ ](?:total|amount))?"
+    r"(?:\s*[@(]?[ ]*(?:at[ ])?\d{1,2}(?:\.\d+)?[ ]?%\)?)?"
+    r"(?=[\s:£€$\d(])", _I)
+_NET_LABEL = re.compile(
+    r"\b(?:sub[ -]?total|total[ ]nett?(?:[ ](?:amount|value))?|nett?[ ](?:total|amount)|"
+    r"total[ ]ex(?:c|cl|cluding)?\.?[ ]vat|"
+    r"goods[ ](?:total|value)|total[ ]goods)\b", _I)
+
+
+class Layout:
+    """The pages of an invoice whose words have places."""
+
+    def __init__(self, pages: Sequence[str], page_boxes: Sequence[Boxes | None]) -> None:
+        self.lines = [line for i, (text, boxes) in enumerate(zip(pages, page_boxes, strict=True)) if boxes
+                      for line in lines(i, text, boxes)]
+        self.pages = pages
+        self._on_page = {i: sorted((x for x in self.lines if x.page == i), key=lambda x: x.words[0].box[1])
+                         for i in range(len(pages))}
+        self._tops = {i: [x.words[0].box[1] for x in found] for i, found in self._on_page.items()}
+
+    def _near(self, page: int, top: float, bottom: float) -> Iterator[tuple[Line, int, str, Box]]:
+        """(row, where the cell starts, its text, its box) of the rows between two heights of a page."""
+        # No row is taller than a tenth of the page, so earlier ones needn't be looked at.
+        first = bisect_left(self._tops[page], top - 0.1)
+        for line in self._on_page[page][first:bisect_right(self._tops[page], bottom)]:
+            if line.words[0].box[3] >= top:
+                for at, cell in line.cells():
+                    if cell:
+                        yield line, at, cell, line.box(at, at + len(cell))
+
+    def _shifted(self, line: Line, label: re.Match[str], read: Reader) -> Found | None:
+        """Beside the label, but printed a little higher or lower, so that it is a row of its own."""
+        box = line.box(*label.span())
+        for other, at, _, there in self._near(line.page, box[1], box[3]):
+            if (other is not line and 0 <= there[0] - box[2] < _REACH and _overlap(box, there) > 0.05
+                    and (found := self._at(other, at, read, UNDER))):
+                return found
+        return None
+
+    def _under(self, line: Line, label: re.Match[str], read: Reader) -> Found | None:
+        """In the next row that has anything under the label."""
+        x0, y0, x1, y1 = line.box(*label.span())
+        bottom = y1 + _BELOW * (y1 - y0)
+        for other, at, cell, there in self._near(line.page, y1, bottom):
+            middle = (there[1] + there[3]) / 2
+            if other is line or not y1 < middle < bottom or there[0] > x1 or there[2] < x0:
+                continue
+            if found := self._at(other, at, read, UNDER):
+                return found
+            # Columns that stand close together are one cell: start at the word under the label.
+            for w, start in zip(other.words, other.starts, strict=True):
+                if at <= start < at + len(cell) and w.box[0] <= x1 and w.box[2] >= x0:
+                    return self._at(other, start, read, UNDER)
+            return None
+        return None
+
+    @staticmethod
+    def _at(line: Line, at: int, read: Reader, strength: float) -> Found | None:
+        found = read(line.text, at)
+        if found is None:
+            return None
+        start, end, value, quality, unclear = found
+        return Found(line.text[start:end], value, strength * quality, line.page, line.parts(start, end),
+                     unclear)
+
+    def labelled(self, label: re.Pattern[str], read: Reader, under: bool = True) -> list[Found]:
+        out = []
+        for line in self.lines:
+            for m in label.finditer(line.text):
+                found = self._at(line, m.end(), read, BESIDE)
+                if found is None and under and not re.match(r"[ ][a-z]", line.text[m.end():]):
+                    found = self._under(line, m, read) or self._shifted(line, m, read)
+                if found:
+                    out.append(found)
+        return out
+
+    # --- number and dates ---------------------------------------------------------------
+
+    def number(self) -> Found | None:
+        found = _agreed(self.labelled(_NUMBER_LABEL, _number))
+        if found is None:
+            heading = _agreed(self.labelled(_NUMBER_HEADING, _number, under=False))
+            found = replace(heading, strength=heading.strength * 0.8) if heading else None
+        return found
+
+    def invoice_date(self, order: str | None) -> Found | None:
+        read = _date_reader(order)
+        found = _agreed(self.labelled(_DATE_LABEL, read))
+        if found is None:
+            plain = _agreed(self.labelled(_PLAIN_DATE_LABEL, read, under=False))
+            found = replace(plain, strength=plain.strength * 0.9) if plain else None
+        return found
+
+    def due_date(self, order: str | None) -> Found | None:
+        return _agreed(self.labelled(_DUE_LABEL, _date_reader(order)))
+
+    # --- the total ----------------------------------------------------------------------
+
+    def total(self) -> tuple[Found | None, bool]:
+        """The total, and whether its label says that VAT is in it or it is what to pay."""
+        for label, under in ((_TOTAL_LABEL, True), (_PAYABLE_LABEL, True)):
+            if found := self.labelled(label, _amount, under):
+                return _agreed(found), True
+        if found := self._two_row_total():
+            return found, True
+        plain = self.labelled(_PLAIN_TOTAL_LABEL, _amount, under=False) or self._total_column()
+        if not plain:
+            return None, False
+        agreed = 0.9 if len({f.value for f in plain}) == 1 else 0.75
+        return replace(plain[-1], strength=plain[-1].strength * agreed), False
+
+    def _two_row_total(self) -> Found | None:
+        """"Invoice" and under it "Total", too wide for its column, with the amount beside either."""
+        for upper, lower in zip(self.lines, self.lines[1:], strict=False):
+            for at, cell in lower.cells():
+                if upper.page != lower.page or not re.fullmatch(r"total:?", cell, _I):
+                    continue
+                for a, c in upper.cells():
+                    if (re.fullmatch(r"invoice|grand", c, _I)
+                            and abs(upper.box(a, a + len(c))[0] - lower.box(at, at + len(cell))[0]) < 0.01):
+                        return (self._at(upper, a + len(c), _amount, UNDER)
+                                or self._at(lower, at + len(cell), _amount, UNDER))
+        return None
+
+    def only_amount(self) -> Found | None:
+        """The only amount with a currency on the document, for a person to check: "membership: £12"."""
+        found = [f for line in self.lines for m in re.finditer(_CURRENCY, line.text)
+                 if (f := self._at(line, m.start(), _amount, ONLY_AMOUNT)) and not f.unclear]
+        return found[0] if len({f.value for f in found}) == 1 else None
+
+    def _total_column(self) -> list[Found]:
+        """"Net amount | VAT | Total" with the three amounts under them, if they add up."""
+        out = []
+        for line in self.lines:
+            m = _PLAIN_TOTAL_LABEL.search(line.text)
+            if m and _VAT_LABEL.search(line.text + " ") and (f := self._under(line, m, _amount)):
+                row = next(o for o in self.lines if o.page == f.page and any(
+                    w.start <= f.parts[0][0] < w.start + len(w.text) for w in o.words))
+                amounts = [Decimal(a) for a in _amounts(row.text)]
+                if len(amounts) >= 3 and Decimal(f.value) == sum(amounts[-3:-1]):
+                    out.append(f)
+        return out
+
+    def with_vat(self, total: str | None) -> Found | None:
+        """The amount on the page that is `total` and its VAT, or without a total the net amount and
+        its VAT: `total` is then the amount before VAT."""
+        vat = {Decimal(f.value) for f in self.labelled(_VAT_LABEL, _amount, under=False) if not f.unclear}
+        net = ({Decimal(total)} if total else
+               {Decimal(f.value) for f in self.labelled(_NET_LABEL, _amount, under=False)})
+        sums = {n + v for n in net for v in vat if 0 < v <= n * Decimal("0.3")}
+        if len(sums) != 1:
+            return None
+        gross = sums.pop()
+        for line in reversed(self.lines):
+            for m in re.finditer(p.AMOUNT_NUM, line.text):
+                value, quality = p.parse_amount(m[0])
+                if value and quality == 1 and Decimal(value) == gross:
+                    return Found(m[0], value, UNDER, line.page, line.parts(*m.span()))
+        return None
+
+    # --- the supplier -------------------------------------------------------------------
+
+    def supplier(self) -> tuple[Found | None, bool]:
+        """The supplier, and whether a label names it. Without a label at least two signs agree."""
+        customers = self._customers()
+        labelled = [f for f in self._labelled_suppliers() if _key(f.value) not in customers]
+        if labelled:
+            return labelled[0], True
+        hosts = _hosts("\n".join(self.pages))
+        groups: dict[str, list[tuple[Found, str]]] = {}
+        for f, sign in self._names():
+            key = _key(f.value)
+            if key and key not in customers:
+                same = next((k for k in groups if _same(k, key)), key)
+                groups.setdefault(same, []).append((f, sign))
+        scored = []
+        for key, found in groups.items():
+            signs = {sign for _, sign in found}
+            if any(_fits_host(_key(f.value), h) for f, _ in found for h in hosts):
+                signs.add("site")
+            if signs != {"printed"}:
+                scored.append((sum(_WEIGHT[x] for x in signs), "pay" in signs, key))
+        scored.sort(reverse=True)
+        if not scored or scored[0][0] < 2:
+            return None, False
+        # Two that are as likely: nobody knows, unless they are names of one group ("Hedlund Direct",
+        # "Hedlund Insurance plc").
+        if (len(scored) > 1 and scored[0][:2] == scored[1][:2]
+                and scored[0][2].split()[0] != scored[1][2].split()[0]):
+            return None, False
+        best = [f for f, _ in groups[scored[0][2]]]
+        # With its legal form if it is printed with it, and no more than the name.
+        name = max(best, key=lambda f: (bool(_FORM.search(f.value)), -len(f.value)))
+        if {sign for _, sign in groups[scored[0][2]]} <= {"printed", "top"} and scored[0][0] == 2:
+            name = replace(name, strength=ONLY_LETTERHEAD)
+        return name, False
+
+    def _named(self, line: Line, at: int, cell: str, label_end: int) -> list[tuple[Line, int, str]]:
+        """What a label in this cell names: the rest of the cell, the next cell, or what is under it."""
+        if cell[label_end:].strip(" :.-"):
+            return [(line, at + label_end, cell[label_end:])]
+        beside = at + len(cell) + 1
+        if beside < len(line.text):
+            other = line.text[beside:].split("\t")[0]
+            if not other.endswith(":") and not _CUSTOMER.match(other) and not _FROM.match(other):
+                return [(line, beside, other)]
+        return self._column_under(line.page, line.box(at, at + len(cell)), 4)
+
+    def _customers(self) -> set[str]:
+        out = set()
+        for line in self.lines:
+            for at, cell in line.cells():
+                m = _CUSTOMER.match(cell)
+                if m and not (_SLIP_TO.match(cell) and self._is_slip(line)):
+                    out |= {_key(c) for _, _, c in self._named(line, at, cell, m.end())
+                            if c[:1] == " " or c[:1].isupper()}
+        return out - {""}
+
+    def _column_under(self, page: int, box: Box, rows: int) -> list[tuple[Line, int, str]]:
+        height = box[3] - box[1]
+        top, bottom = box[3] - 0.2 * height, box[3] + 1.8 * rows * height
+        return [(other, at, cell) for other, at, cell, there in self._near(page, top, bottom)
+                if top < there[1] < bottom and abs(there[0] - box[0]) < 0.03][:rows]
+
+    def _is_slip(self, line: Line) -> bool:
+        """"To:" on the slip that the customer sends back with the payment names the supplier."""
+        y = line.words[0].box[1]
+        return any(o.page == line.page and _SLIP.search(o.text) and 0 <= y - o.words[0].box[1] < 0.12
+                   for o in self.lines)
+
+    def _labelled_suppliers(self) -> Iterator[Found]:
+        for line in self.lines:
+            for at, cell in line.cells():
+                m = _FROM.match(cell) or (_SLIP_TO.match(cell) if self._is_slip(line) else None)
+                if m and (named := self._named(line, at, cell, m.end())):
+                    where, start, text = named[0]
+                    if name := _name(text):
+                        yield self._found(where, start + name[0], name[1])
+
+    @staticmethod
+    def _found(line: Line, start: int, name: str) -> Found:
+        value, quality = p.clean_name(name)
+        return Found(name, value or name, 0.92 * quality, line.page, line.parts(start, start + len(name)))
+
+    def _names(self) -> Iterator[tuple[Found, str]]:
+        """Names on the invoice that could be the supplier's, each with the sign for it."""
+        for line, following in zip(self.lines, [*self.lines[1:], None], strict=False):
+            for pattern, sign in _SIGNS:
+                for m in pattern.finditer(line.text):
+                    if name := _name(m["v"]):
+                        start = m.start("v") + name[0]
+                        found = self._found(line, start, name[1])
+                        if following and start + len(name[1]) == len(line.text):
+                            found = self._wrapped(found, following)
+                        yield found, sign
+            if line.page == 0:
+                top = line.words[0].box[1] < 0.4
+                for at, cell in line.cells():
+                    company = _COMPANY.match(cell)
+                    alone = company and (not cell[company.end():].strip(" .") or cell[company.end()] in ",.")
+                    if (alone or (top and _TITLE_CASE.fullmatch(cell))) and (name := _name(cell)):
+                        yield self._found(line, at + name[0], name[1]), "printed"
+
+        if found := self._letterhead():
+            yield found, "top"
+
+    def _letterhead(self) -> Found | None:
+        """The first name on the invoice, if an address, a phone number or an e-mail is under it."""
+        for line in (x for x in self.lines if x.page == 0):
+            for at, cell in line.cells():
+                if _TITLE.fullmatch(cell.strip()) or not (name := _name(cell)):
+                    continue
+                whole = _TITLE_CASE.fullmatch(cell) or _COMPANY.fullmatch(cell)
+                if line.words[0].box[1] > 0.2 or not whole:
+                    return None
+                under = self._column_under(0, line.box(at, at + len(cell)), 5)
+                if any(_CONTACT.search(c) for _, _, c in under):
+                    return self._found(line, at + name[0], name[1])
+                return None
+        return None
+
+    def _wrapped(self, found: Found, following: Line) -> Found:
+        """A company whose legal form is on the next line: "payable to Hedlund" / "Heating Ltd."."""
+        whole = _COMPANY.match(f"{found.raw} {following.text}")
+        if _FORM.search(found.raw) or not whole or following.page != found.page or len(whole[0].split()) > 8:
+            return found
+        value, quality = p.clean_name(whole[0])
+        return Found(whole[0], value or whole[0], 0.92 * quality, found.page,
+                     (*found.parts, *following.parts(0, len(whole[0]) - len(found.raw) - 1)))
+
+
+def _agreed(found: list[Found]) -> Found | None:
+    """The strongest value; weaker if there are different ones, and none if they are as strong."""
+    if not found:
+        return None
+    best = max(found, key=lambda f: f.strength)
+    if len({f.value for f in found}) == 1:
+        return best
+    if len({f.value for f in found if f.strength == best.strength}) > 1:
+        return None
+    return replace(best, strength=best.strength * 0.8)
+
+
+def _amounts(text: str) -> list[str]:
+    return [v for m in re.finditer(p.AMOUNT_NUM, text) if (v := p.parse_amount(m[0])[0])]
+
+
+# --- names --------------------------------------------------------------------------------
+
+_LEGAL = r"(?:Ltd|LTD|ltd|Limited|LIMITED|LLP|PLC|Plc|plc|CIC|CIO|Inc|LLC|GmbH|AB)"
+_FORM = re.compile(rf"\b{_LEGAL}\b")
+_WORD = r"(?:[A-Z0-9][\w'’&.\-]*|\([A-Z][\w ]*\)|&|and|of|the|for|at)"
+_COMPANY = re.compile(rf"[A-Z][\w'’&.\-]*(?: {_WORD}){{0,7}} {_LEGAL}\b")
+_TITLE_CASE = re.compile(rf"[A-Z][\w'’&\-]*(?: {_WORD}){{1,5}}")
+_CUSTOMER = re.compile(
+    r"(?:(?:invoice|bill(?:ed)?|sold|ship(?:ped)?|deliver)[ -]to|to(?=[ ]*[:.]|$)|to(?=[ ](?-i:[A-Z]))|"
+    r"customer(?:[ ]name)?(?![ ](?:no|number|id|order|details|vat|po|ref|account)\b)|"
+    r"client(?:[ ]name)?|recipient|invoice[ ]for|buyer|advertiser|attention|f\.?a\.?o\.?)\b[ ]*[:.\-]*", _I)
+_FROM = re.compile(r"(?:from|sender|issued by)\b(?=[ ]*(?:[:.]|$)|[ ](?-i:[A-Z]))[ .:]*", _I)
+_SLIP = re.compile(r"\b(?:payment|remittance)[ ](?:advice|slip)\b", _I)
+_SLIP_TO = re.compile(r"to[ ]*:[ ]*", _I)
+# How much each sign says that a name is the supplier's.
+_WEIGHT = {"pay": 2, "account": 2, "registered": 2, "site": 2, "printed": 1, "top": 1}
+_TITLE = re.compile(r"(?:(?:tax|vat|sales|pro-?[ ]?forma)[ ])?invoice|page.*|original|copy|\W*", _I)
+# A British postcode, a phone number or an e-mail address
+_CONTACT = re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?[ ]?\d[A-Z]{2}\b|\b0\d{3,4}[ ]?\d{3}[ ]?\d{3,4}\b|\S@\S")
+_PAY_TO = re.compile(
+    r"(?:(?i:payable[ ]to|cheques?[ ]to|payee))[\s:.\-]*[‘’'“\"]?(?P<v>[^\t\n]+)")
+_ACCOUNT_NAME = re.compile(
+    r"(?i:(?:account|acc|a/c|acct)\.?[ ]name|name[ ]of[ ]account)[\s:.\-]*[‘’'“\"]?(?P<v>[^\t\n]+)")
+_REGISTERED = re.compile(
+    rf"(?P<v>[A-Z][\w'’&.\-]*(?: {_WORD}){{0,7}} {_LEGAL})\b"
+    r"(?=[^\n]{0,60}(?i:registered|company[ ](?:reg|no|number)|co[ ]reg))")
+_ACCOUNT_OF = re.compile(
+    rf"(?P<v>[A-Z][\w'’&.\-]*(?: {_WORD}){{0,7}} {_LEGAL})\b(?=[\s,]*(?i:account|a/c|sort[ ]code))")
+# The words of an invoice's own headings: "Invoice Date", "Job Description", "TERMS Net 30".
+_HEADING = re.compile(
+    r"(?:(?:account|address|amount|contact|currency|customer|date|delivery|description|details|due|email|invoice|"
+    r"item|job|name|net|no|number|office|order|page|payment|phone|po|price|quantity|qty|rate|ref|reference|"
+    r"registration|sales|service|site|statement|tax|terms|total|unit|vat|your|our|\d+|days)\b\W*)+", _I)
+_BANK = re.compile(r"\b(?:bank|barclays|natwest|hsbc|santander|lloyds|handelsbanken|building society)\b", _I)
+_SIGNS = ((_PAY_TO, "pay"), (_ACCOUNT_NAME, "account"), (_ACCOUNT_OF, "account"), (_REGISTERED, "registered"))
+# Mail providers and accounting programs, not a supplier's own address.
+_GENERIC_HOSTS = {
+    "gmail", "googlemail", "hotmail", "outlook", "yahoo", "btinternet", "btconnect", "aol",
+    "icloud", "live", "msn", "xero", "quickbooks", "intuit", "sage", "quickfile", "sky", "talktalk",
+    "virginmedia",
+}
+_ENDINGS = {
+    "www", "com", "co", "uk", "org", "net", "gov", "ac", "eu", "ltd", "io",
+}
+_OWN_MAILBOX = re.compile(r"([a-z0-9.\-]{8,})@(?:gmail|hotmail|outlook|yahoo)\.")
+
+
+def _name(text: str) -> tuple[int, str] | None:
+    """(offset, name) of a name at the start of this text, without what follows it."""
+    lead = len(text) - len(text.lstrip(" .:-‘’'“\""))
+    s = text[lead:]
+    if company := _COMPANY.match(s):
+        s = company[0]
+    else:
+        s = re.split(r"[\t,;:”\"]|’(?!\w)|"
+                     r"[ ](?:t/a|trading|and[ ](?:send|quote)|sort|account|acc|a/c|or|with|to|is|was)\b|"
+                     r"[ ][–-][ ]|\.[ ]|[ ]\d{4,}", s)[0].rstrip(" .")
+    if (not 3 <= len(s) <= 70 or (not s[0].isupper() and " " in s) or _BANK.search(s)
+            or re.search(r"\d{3}", s) or _CUSTOMER.fullmatch(s) or _HEADING.fullmatch(s)
+            or not re.search(r"[A-Za-z]{2}", s)):
+        return None
+    return lead, s
+
+
+def _key(name: str) -> str:
+    words = re.findall(r"[a-z0-9]+", re.sub(r"['’]", "", name.casefold()))
+    return " ".join(w for w in words if w not in ("ltd", "limited", "llp", "plc", "cic", "the"))
+
+
+def _same(a: str, b: str) -> bool:
+    return a == b or (min(len(a), len(b)) >= 6 and (a.startswith(b) or b.startswith(a)))
+
+
+def _hosts(text: str) -> set[str]:
+    """The names in e-mail and web addresses: "hedlund-heating" of "info@hedlund-heating.co.uk"."""
+    found = re.findall(r"(?:@|www\.|https?://)([a-z0-9][a-z0-9.\-]*\.[a-z]{2,})", text.lower())
+    out = set()
+    for host in found:
+        parts = [x for x in host.split(".") if x not in _ENDINGS]
+        if parts and parts[-1] not in _GENERIC_HOSTS and len(parts[-1]) >= 3:
+            out.add(re.sub(r"[^a-z0-9]", "", parts[-1]))
+    # "hedlundheating@gmail.com"
+    return out | {re.sub(r"[^a-z0-9]", "", m) for m in _OWN_MAILBOX.findall(text.lower())}
+
+
+def _fits_host(key: str, host: str) -> bool:
+    joined, words = key.replace(" ", ""), key.split()
+    initials = "".join(w[0] for w in words)
+    return ((len(joined) >= 4 and (joined in host or (len(host) >= 5 and host in joined)))
+            or (len(words) >= 3 and initials == host))

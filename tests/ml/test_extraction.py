@@ -1059,13 +1059,18 @@ def test_an_invoice_number_and_date_beside_their_labels_are_found():
 @pytest.mark.parametrize("words", [
     [],
     [("1234567-2", 0.65, 0.12)],                                 # on another line
-    [("1234567-2", 0.85, 0.05)],                                 # in another column
     [("Order", 0.65, 0.05), ("1234567", 0.72, 0.05)],            # something else comes first
     [("Draft", 0.65, 0.05)],
     [("05/28/20", 0.65, 0.05)],                                  # a date is no number
 ])
 def test_what_is_not_beside_the_invoice_label_is_no_invoice_number(words):
     assert _placed_invoice(_placed(*INVOICE_LABELS, *words))["invoice_number"].value is None
+
+
+def test_a_number_in_the_next_column_counts_if_nothing_is_between():
+    """Since rules-1.29.0: accounting programs put labels left and values right."""
+    text, boxes = _placed(*INVOICE_LABELS, ("1234567-2", 0.85, 0.05))
+    assert _placed_invoice((text, boxes))["invoice_number"].value == "1234567-2"
 
 
 def test_a_date_beside_its_label_that_can_be_read_two_ways_is_questioned():

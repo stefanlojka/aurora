@@ -21,6 +21,7 @@ from itertools import accumulate
 from ml.extraction import missed, readings, receipts, spelling
 from ml.extraction import parsers as p
 from ml.extraction.authorities import first_authority
+from ml.extraction.invoice_layout import UNLABELLED_DATE, Found, Layout
 from ml.extraction.opening import STRENGTH as OPENING_STRENGTH
 from ml.extraction.opening import find_agreement_date
 from ml.extraction.parties import find_labelled, find_parties
@@ -109,7 +110,9 @@ from ml.extraction.positions import (
 # 1.27.0: on a Swedish receipt, the Swedish words for total, payment and tax, and short dates with the
 # year first ("26-03-14").
 # 1.28.0: a Swedish receipt's shop gets the marks of å, ä and ö from the second reading.
-EXTRACTOR_VERSION = "rules-1.28.0"
+# 1.29.0: an invoice's number, dates, total and supplier from their places on the page
+# (ml/extraction/invoice_layout.py); "11th May 2023"; the currency from the only sign on the pages.
+EXTRACTOR_VERSION = "rules-1.29.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -212,8 +215,8 @@ _TITLE = r"(?i:(?:tax |commercial |proforma )?invoice)"
 # ("Broadcast Partners Ltd"), but is never made of them alone.
 _LABEL_WORD = re.compile(
     r"(?:account|accounts|address|alt|amount|attention|bill|billing|broadcast|cash|company|contact|"
-    r"customer|date|delivery|description|due|invoice|mailing|no|number|office|order|page|payable|"
-    r"payment|period|phone|postal|product|receipt|reference|remit|remittance|sales|send|ship|"
+    r"customer|date|delivery|description|due|forma|invoice|mailing|no|number|office|order|page|payable|"
+    r"payment|period|phone|postal|pro|product|proforma|receipt|reference|remit|remittance|sales|send|ship|"
     r"shipping|statement|street|tax|terms|to|total|type)", re.IGNORECASE)
 # The company to pay, printed on one line: "REMIT TO Nordvik Media Group". The OCR may drop the
 # space after it.
@@ -354,7 +357,7 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             R(rf"{_NOT_SUB}\btotal\s*:\s*(?P<v>{p.MONEY_PATTERN})", 0.92),
             # Anything else near "total", but not a subtotal, a number of days or a percentage
             # ("Total payment due in 14 days").
-            R(rf"{_NOT_SUB}\btotal\b[^\n\d]{{0,20}}(?P<v>{p.MONEY_PATTERN})(?!\s*(?:days?\b|%))", 0.7),
+            R(rf"{_NOT_SUB}\btotal\b(?!\s*(?:net|vat|tax)\b)[^\n\d]{{0,20}}(?P<v>{p.MONEY_PATTERN})(?!\s*(?:days?\b|%))", 0.7),
         )),
         FieldDef("currency", "currency", ()),  # derived from total_amount
         FieldDef("iban", "iban", (
@@ -828,6 +831,7 @@ def payment_days(pages: list[str]) -> int | None:
     return found.pop() if len(found) == 1 else None
 
 
+_DATE_LINE = re.compile(rf"^[ \t]*(?P<v>{D})[ \t]*$", re.IGNORECASE | re.MULTILINE)
 _COMPANY_LINE = re.compile(rf"^(?![^\n]*:)(?P<v>[^\n]{{3,80}}?\b(?:{COMPANY_FORMS}))\.?[^\S\n]*$", re.MULTILINE)
 
 
@@ -893,6 +897,11 @@ class RuleBasedExtractor:
             results[fdef.name] = self._extract_field(fdef, pages, confs, order)
         if doc_type == "invoice":
             results["vendor_name"] = _checked_vendor(results["vendor_name"], pages)
+            self._iban(pages, confs, results)
+            if p.parse_date(results["invoice_number"].raw_value or "")[0]:  # "Invoice Number" over a date
+                results["invoice_number"] = Extraction("invoice_number", None, None, 0.0, None, None, None)
+            if page_boxes:
+                self._from_layout(pages, confs, page_boxes, results)
             total = results.get("total_amount")
             if total and total.value and total.page_number and total.span_start is not None:
                 text = pages[total.page_number - 1]
@@ -1110,6 +1119,84 @@ class RuleBasedExtractor:
                         "contract_number", v.raw, value, confidence, page_index + 1, v.start, v.end)
             return
 
+    def _from_layout(
+        self, pages: list[str], confs: list[float | None], page_boxes: list[Boxes | None],
+        results: dict[str, Extraction]
+    ) -> None:
+        """An invoice's values from their places (ml/extraction/invoice_layout.py). A value beside or
+        under its label replaces one that the text's order gave."""
+        layout, order = Layout(pages, page_boxes), _short_date_order(pages)
+
+        def put(name: str, found: Found, hints: tuple[str, ...] = ()) -> None:
+            confidence = round(found.strength * _ocr_factor(confs[found.page]), 4)
+            start, end = found.parts[0][0], found.parts[-1][1]
+            results[name] = Extraction(name, found.raw, found.value, confidence, found.page + 1,
+                                       min(start, end), max(start, end), hints, parts=found.parts)
+
+        def date_hints(raw: str) -> tuple[str, ...]:
+            long = p.expand_short_year(raw) or raw
+            return (DATE_ORDER_UNKNOWN,) if order is None and p.date_order_ambiguous(long) else ()
+
+        old = results["invoice_number"]
+        in_place = old.value and any(_in_spans(s, e, old.spans) for s, e, _ in page_boxes[old.page_number - 1] or ())
+        if (number := layout.number()) and number.value != old.value and (in_place or not old.value):
+            put("invoice_number", number)
+        for name, day in (("invoice_date", layout.invoice_date(order)), ("due_date", layout.due_date(order))):
+            if day and day.value != results[name].value and (
+                    not results[name].value or day.strength > results[name].confidence):
+                put(name, day, date_hints(day.raw))
+        if not results["invoice_date"].value:
+            self._date_alone(pages, confs, results, order)
+
+        total, known = layout.total()
+        old = results["total_amount"]
+        if total and (not old.value or old.confidence < 0.9 or known) and total.value != old.value:
+            put("total_amount", total, (AMOUNT_UNCLEAR,) if total.unclear else ())
+        if not known and (gross := layout.with_vat(results["total_amount"].value)):
+            put("total_amount", gross)
+        if not results["total_amount"].value and (only := layout.only_amount()):
+            put("total_amount", only)
+
+        vendor = results["vendor_name"]
+        if vendor.value and VENDOR_UNLABELLED not in vendor.review_hints:
+            return
+        supplier, labelled = layout.supplier()
+        if supplier:
+            put("vendor_name", supplier, () if labelled else (VENDOR_UNLABELLED,))
+
+    @staticmethod
+    def _iban(pages: list[str], confs: list[float | None], results: dict[str, Extraction]) -> None:
+        """No IBAN that starts with no country's code ("VF77BBHW6HJ754724", a vehicle's number). One that
+        goes on in the next line, if its check digits are right."""
+        found = results["iban"]
+        if found.value and found.value[:2] not in p.IBAN_LENGTHS:
+            results["iban"] = found = Extraction("iban", None, None, 0.0, None, None, None)
+        if found.value:
+            return
+        for page_index, text in enumerate(pages):
+            for m in re.finditer(r"\bIBAN\b[\s:.]*(?P<v>[A-Z]{2}\d{2}[A-Z0-9 \n]{11,45})", text):
+                at = [i for i, c in enumerate(m["v"]) if not c.isspace()][:p.IBAN_LENGTHS.get(m["v"][:2], 0)]
+                value, quality = p.normalize_iban(m["v"][:at[-1] + 1]) if at else (None, 0.0)
+                if value and quality == 1 and len(value) == p.IBAN_LENGTHS[value[:2]]:
+                    start, end = m.start("v"), m.start("v") + at[-1] + 1
+                    confidence = round(0.95 * _ocr_factor(confs[page_index]), 4)
+                    results["iban"] = Extraction("iban", text[start:end], value, confidence, page_index + 1, start, end)
+                    return
+
+    def _date_alone(
+        self, pages: list[str], confs: list[float | None], results: dict[str, Extraction], order: str | None
+    ) -> None:
+        """The only date that has a line of the first page to itself, for a person to check."""
+        found = {}
+        for m in _DATE_LINE.finditer(pages[0] if pages else ""):
+            value, quality = p.parse_date(m["v"], order)
+            if value:
+                found.setdefault(value, (m, quality))
+        if len(found) == 1:
+            value, (m, quality) = found.popitem()
+            confidence = round(UNLABELLED_DATE * quality * _ocr_factor(confs[0]), 4)
+            results["invoice_date"] = Extraction("invoice_date", m["v"], value, confidence, 1, *m.span("v"))
+
     def _placed_beside_invoice(
         self, pages: list[str], confs: list[float | None], page_boxes: list[Boxes | None],
         results: dict[str, Extraction]
@@ -1237,4 +1324,9 @@ class RuleBasedExtractor:
             if m:
                 return Extraction("currency", m.group(0), m.group(0), 0.6, page_index + 1,
                                   m.start(), m.end())
+        # "£" at the lines' amounts but not at the total: the only sign on the document.
+        signs = [(i, m) for i, text in enumerate(pages) for m in re.finditer(_SYMBOL, text)]
+        if len({m[0] for _, m in signs}) == 1:
+            page_index, m = signs[0]
+            return Extraction("currency", m[0], p.parse_currency(m[0]), 0.6, page_index + 1, m.start(), m.end())
         return Extraction("currency", None, None, 0.0, None, None, None)

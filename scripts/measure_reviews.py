@@ -71,12 +71,13 @@ class NoOcrArtifact:
         return b'{"pages": []}'
 
 
-def load(package: Path) -> tuple[LoadedModel, dict]:
-    """The model as the worker holds it. Only for packages trained here: loading one runs code."""
+def load(package: Path, *, any_rules: bool = False) -> tuple[LoadedModel, dict]:
+    """The model as the worker holds it. Only for packages trained here: loading one runs code.
+    With `any_rules`, it may have been released with other extraction rules than the code has."""
     metadata = json.loads((package / "metadata.json").read_text())
     if problems := ml_environment.mismatches(metadata["environment"]):
         raise SystemExit("trained with other ML library versions: " + "; ".join(problems))
-    if metadata["extractor_version"] != EXTRACTOR_VERSION:
+    if not any_rules and metadata["extractor_version"] != EXTRACTOR_VERSION:
         raise SystemExit(f"released with {metadata['extractor_version']}, but the code has "
                          f"{EXTRACTOR_VERSION}")
     return LoadedModel(

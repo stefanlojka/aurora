@@ -1,0 +1,199 @@
+"""Invoices whose values stand beside or under their label (ml/extraction/invoice_layout.py).
+
+Every invoice here is made up; no value comes from a real document.
+"""
+
+import time
+
+import pytest
+
+from ml.extraction.extractor import DATE_ORDER_UNKNOWN, VENDOR_UNLABELLED, RuleBasedExtractor
+from ml.extraction.invoice_layout import Layout
+
+WIDTH, HEIGHT = 0.009, 0.012  # of a character, of a line
+
+
+def page(*placed: tuple[str, float, float], order: list[int] | None = None) -> tuple[str, list]:
+    """(text, boxes) of phrases with their places. The text has a phrase per line, in this order."""
+    text, boxes = "", []
+    for i in order or range(len(placed)):
+        phrase, x, y = placed[i]
+        for word in phrase.split(" "):
+            boxes.append((len(text), len(text) + len(word), (x, y, x + WIDTH * len(word), y + HEIGHT)))
+            text += word + " "
+            x += WIDTH * (len(word) + 0.6)
+        text = text[:-1] + "\n"
+    return text, boxes
+
+
+def read(*pages: tuple[str, list]) -> dict:
+    texts, boxes = zip(*pages, strict=True)
+    found = RuleBasedExtractor().extract("invoice", list(texts), page_boxes=list(boxes))
+    for e in found:  # every value can be shown at its place
+        for start, end in e.spans:
+            assert texts[e.page_number - 1][start:end].strip()
+    return {e.name: e for e in found}
+
+
+def test_values_beside_labels_that_the_text_has_apart():
+    """The PDF lists the labels first and the values after everything else."""
+    found = read(page(
+        ("Invoice No.", 0.1, 0.10), ("Invoice/Tax Date", 0.1, 0.13), ("Due Date", 0.1, 0.16),
+        ("Quarry Lane Works", 0.1, 0.3), ("00731", 0.5, 0.10), ("03-JUN-2026", 0.5, 0.13), ("30/06/26", 0.5, 0.16)))
+    assert found["invoice_number"].value == "00731"
+    assert found["invoice_date"].value == "2026-06-03"
+    assert found["due_date"].value == "2026-06-30"
+
+
+def test_values_under_the_headings_of_a_table():
+    found = read(page(
+        ("Account", 0.1, 0.2), ("Invoice Date", 0.3, 0.2), ("Invoice Number", 0.5, 0.2), ("Invoice Value", 0.75, 0.2),
+        ("48213", 0.1, 0.22), ("31/05/2026", 0.3, 0.22), ("7204411", 0.5, 0.22), ("£318.20", 0.75, 0.22)))
+    assert found["invoice_number"].value == "7204411"
+    assert found["invoice_date"].value == "2026-05-31"
+    assert (found["total_amount"].value, found["currency"].value) == ("318.20", "GBP")
+
+
+def test_the_customers_number_is_not_the_invoices():
+    """In the text the customer's number comes right after "Invoice No."."""
+    found = read(page(("Customer No.", 0.5, 0.1), ("Invoice No.", 0.5, 0.12), ("26000114", 0.7, 0.1),
+                      ("80107733", 0.7, 0.12)))
+    assert found["invoice_number"].value == "80107733"
+
+
+@pytest.mark.parametrize(("printed", "number"), [
+    ("Invoice No 507", "507"), ("INVOICE # 001", "001"), ("Invoice Number KFSI 26", "KFSI 26"),
+    ("Invoice No4 of 2022", "4"), ("INVOICE QF5758", "QF5758"), ("Invoice Ref QH67886", "QH67886"),
+    ("Please use invoice number as reference", None), ("Invoice Number 12/05/2026", None),
+])
+def test_numbers_as_small_companies_print_them(printed, number):
+    assert read(page((printed, 0.1, 0.1)))["invoice_number"].value == number
+
+
+@pytest.mark.parametrize(("printed", "day"), [
+    ("Invoice Date: 11th May 2023", "2023-05-11"), ("Date (Tax Point) 1 March 2022", "2022-03-01"),
+    ("Invoice date Thu 22-May-2025", "2025-05-22"), ("Invoice Date: 17/02/25", "2025-02-17"),
+    ("Issue date 2 June 2025", "2025-06-02"),
+])
+def test_dates_as_british_invoices_print_them(printed, day):
+    assert read(page((printed, 0.1, 0.1)))["invoice_date"].value == day
+
+
+def test_a_short_date_that_can_be_read_two_ways_is_questioned():
+    found = read(page(("Invoice Date: 05/06/25", 0.1, 0.1)))["invoice_date"]
+    assert found.value == "2025-06-05"
+    assert DATE_ORDER_UNKNOWN in found.review_hints
+
+
+def test_a_date_without_a_label_is_always_checked():
+    alone = read(page(("Quarry Lane Works", 0.1, 0.05), ("19th June 2022", 0.1, 0.2)))["invoice_date"]
+    assert alone.value == "2022-06-19"
+    assert alone.confidence < 0.475  # the released model's field threshold
+    assert read(page(("19 June 2022", 0.1, 0.2), ("21 June 2022", 0.1, 0.3)))["invoice_date"].value is None
+
+
+NET = (("Total Net Amount", 0.5, 0.7), ("£", 0.8, 0.7), ("150.00", 0.85, 0.7))
+VAT = (("VAT @ 20%", 0.5, 0.72), ("£", 0.8, 0.72), ("30.00", 0.85, 0.72))
+
+
+@pytest.mark.parametrize("label", ["Invoice Total", "Total Inc VAT", "TOTAL PAYABLE", "AMOUNT PAYABLE", "GRAND TOTAL",
+                                   "Total Sum Payable", "Total due on this Invoice", "Total"])
+def test_the_total_is_the_amount_with_vat(label):
+    found = read(page(*NET, *VAT, (label, 0.5, 0.74), ("£", 0.8, 0.74), ("180.00", 0.85, 0.74)))["total_amount"]
+    assert found.value == "180.00"
+    assert found.confidence > 0.6
+
+
+def test_a_total_before_vat_is_replaced_by_the_amount_with_it():
+    found = read(page(("TOTAL £650.00", 0.6, 0.5), ("VAT @ 20% £130.00", 0.6, 0.52), ("To transfer £780.00", 0.6, 0.54)))
+    assert found["total_amount"].value == "780.00"
+
+
+def test_a_total_nobody_can_read_is_the_net_amount_and_its_vat():
+    """Some PDFs' fonts give the digits of another script for the amount that counts."""
+    found = read(page(("180.00 GBP", 0.1, 0.1), ("Subtotal 150.00", 0.6, 0.5), ("Total VAT 20% 30.00", 0.6, 0.52),
+                      ("Amount due GBP ൬൳൫.൫൫", 0.6, 0.54)))
+    assert found["total_amount"].value == "180.00"
+
+
+def test_a_total_column_counts_only_if_it_adds_up():
+    heading = (("Net amount", 0.3, 0.5), ("VAT", 0.55, 0.5), ("Total", 0.8, 0.5))
+    right = read(page(*heading, ("£ 200.00", 0.3, 0.52), ("£ 40.00", 0.55, 0.52), ("£ 240.00", 0.8, 0.52)))
+    assert right["total_amount"].value == "240.00"
+    line = read(page(*heading, ("£ 200.00", 0.3, 0.52), ("£ 40.00", 0.55, 0.52), ("£ 75.00", 0.8, 0.52)))
+    assert line["total_amount"].value is None
+
+
+def test_the_only_amount_is_a_suggestion_for_a_person():
+    found = read(page(("Invoice", 0.1, 0.1), ("Our membership fee remains at £12 for the year", 0.1, 0.3)))
+    assert (found["total_amount"].value, found["currency"].value) == ("12.00", "GBP")
+    assert found["total_amount"].confidence < 0.475
+
+
+def test_the_amount_before_a_commission_is_not_the_total():
+    found = read(page(("Gross Total $1,000.00", 0.6, 0.5), ("Agency Commission $150.00", 0.6, 0.52),
+                      ("Net Due $850.00", 0.6, 0.54), ("Amount Due $850.00", 0.6, 0.56)))
+    assert found["total_amount"].value == "850.00"
+
+
+CUSTOMER = (("Invoice To", 0.1, 0.2), ("Amberfield Town Council", 0.1, 0.22), ("AB1 2CD", 0.1, 0.24))
+
+
+@pytest.mark.parametrize("supplier", [
+    (("From", 0.6, 0.2), ("Quarry Lane Maintenance Limited", 0.6, 0.22)),
+    (("From", 0.5, 0.2), ("Quarry Lane Maintenance Limited", 0.65, 0.2)),
+    (("PAYMENT ADVICE", 0.1, 0.8), ("To:", 0.1, 0.83), ("Quarry Lane Maintenance Limited", 0.2, 0.83)),
+])
+def test_a_supplier_named_by_a_label(supplier):
+    found = read(page(*CUSTOMER, *supplier))["vendor_name"]
+    assert found.value == "Quarry Lane Maintenance Limited"
+    assert VENDOR_UNLABELLED not in found.review_hints
+
+
+@pytest.mark.parametrize("signs", [
+    (("Please make cheques payable to Quarry Lane Works", 0.1, 0.8),),
+    (("Acc. Name", 0.1, 0.8), ("Quarry Lane Works", 0.3, 0.8)),
+    (("Quarry Lane Works", 0.6, 0.05), ("accounts@quarrylaneworks.co.uk", 0.6, 0.07)),
+])
+def test_a_supplier_found_by_signs_that_agree_is_checked_by_a_person(signs):
+    found = read(page(*CUSTOMER, *signs))["vendor_name"]
+    assert found.value == "Quarry Lane Works"
+    assert VENDOR_UNLABELLED in found.review_hints
+
+
+def test_a_name_that_goes_on_in_the_next_line():
+    found = read(page(*CUSTOMER, ("Please make cheques payable to Quarry", 0.1, 0.8), ("Lane Ltd.", 0.1, 0.815)))
+    assert found["vendor_name"].value == "Quarry Lane Ltd"
+
+
+def test_neither_the_customer_nor_the_bank_is_the_supplier():
+    found = read(page(*CUSTOMER, ("Account Name: Example Bank plc", 0.1, 0.8),
+                      ("clerk@amberfieldtowncouncil.example.org", 0.1, 0.26)))
+    assert found["vendor_name"].value is None
+
+
+def test_a_name_that_only_the_letterhead_has_is_always_checked():
+    found = read(page(("Rowan’s Garden Services", 0.1, 0.03), ("4 Hazel Way, Amberfield", 0.1, 0.05),
+                      ("AB1 2CD", 0.1, 0.07), *CUSTOMER))["vendor_name"]
+    assert found.value == "Rowan’s Garden Services"
+    assert found.confidence < 0.475
+
+
+def test_an_iban_over_two_lines_and_a_vehicle_that_has_none():
+    found = read(page(("IBAN GB33 BUKB", 0.1, 0.8), ("2020 1555 5555 55", 0.1, 0.82), ("Weight 0.00", 0.1, 0.84)))
+    assert found["iban"].value == "GB33BUKB20201555555555"
+    assert read(page(("VIN: VF77BBHW6HJ000724", 0.1, 0.3)))["iban"].value is None
+
+
+def test_a_page_without_places_is_read_as_text():
+    text, _ = page(("Invoice No: 80107733", 0.1, 0.1))
+    found = {e.name: e.value for e in RuleBasedExtractor().extract("invoice", [text, text], page_boxes=[None, []])}
+    assert found["invoice_number"] == "80107733"
+
+
+def test_a_long_page_is_searched_quickly():
+    text, boxes = page(*[(f"Invoice Total To Date Quarry Lane Works From {i}", 0.1, 0.001 * i) for i in range(900)])
+    started = time.perf_counter()
+    layout = Layout([text], [boxes])
+    layout.number(), layout.invoice_date(None), layout.due_date(None), layout.total(), layout.supplier()
+    assert time.perf_counter() - started < 3

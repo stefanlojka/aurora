@@ -66,17 +66,17 @@ class GivenType:
         return docile.LABEL, 1.0, {docile.LABEL: 1.0}, 0.0
 
 
-def routed(model: LoadedModel, output: InferenceOutput) -> Routing:
+def routed(model: LoadedModel, output: InferenceOutput, received: date = RECEIVED) -> Routing:
     """What the application decides for a first invoice from an unknown supplier."""
     label = output.classification.label
     by_name = {f.name: f.value for f in output.fields}
     values = {spec.name: by_name.get(spec.name) for spec in fields_for(label)}
-    terms = (label, output.fields, RECEIVED, output.payment_days)
-    return route(output.classification, output.fields, validation.validate(label, values, RECEIVED),
+    terms = (label, output.fields, received, output.payment_days)
+    return route(output.classification, output.fields, validation.validate(label, values, received),
                  classification_threshold=model.classification_threshold,
                  field_threshold=model.field_threshold,
                  only_day_first_is_possible=not output.shows_month_first
-                 and day_first_is_certain(label, output.fields, RECEIVED),
+                 and day_first_is_certain(label, output.fields, received),
                  day_first_fits_terms=day_first_fits(*terms),
                  day_first_fits_usual_terms=day_first_fits_usual_terms(*terms),
                  vendor_in_letterhead=output.vendor_in_letterhead,
