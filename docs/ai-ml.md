@@ -452,6 +452,8 @@ All 171 scans of the council tests were gone through, 879 printed values. 621 we
 - **Right answers:** written before AURORA reads anything, for number, dates, supplier, total, currency and IBAN, where the page prints them.
 - **If a mark is missed:** the result is published all the same.
 
+**Result (2026-12-27): not run, too few scans.** The 97 packs, 3,958 pages, had 3 scanned invoices: 2 printed, 1 filled in by hand. Most picture pages are letters, forms, plans and photos. AURORA read none of it, so nothing is known yet about new scans. The packs are deleted; the 3 scans are kept, unread, for a later test with the same marks.
+
 ## Quality gates
 
 `ml/training/quality_gates.json` holds the limits. A version that misses one, or has no result for it, can't be promoted. The most important ones allow **no wrong type to be accepted** on layouts, form families, senders or sources left out of training. The limits for calibration were changed after 1.0.0 had been measured, and several gates were added after a model showed the problem; the file says so.
