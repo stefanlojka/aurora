@@ -13,6 +13,7 @@ The point of the project is the part around the model: when a prediction may be 
 | [API](api.md) | Sign-in, permissions, errors, integration |
 | [Operations](operations.md) | Running, alerts, backup, retention, limits |
 | [Testing](testing.md) | Test layers, CI, dependencies |
+| [Trial plan](trial-plan.md) | Draft for a trial with a real office |
 | [To do](todo.md) | Open items only |
 
 `evaluation/` holds the measured results that tests, CI or one-time checks read. Longer plans, reports and the results of replaced models were removed on 2026-12-25. They are in the git history up to commit `9d8b03b`.

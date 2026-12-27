@@ -4,7 +4,7 @@ Open items only. What was done is in the git history.
 
 ## Needs real documents or a decision
 
-- [ ] Real, labelled documents from an intended user. The papers of small councils are the nearest so far: nothing wrong got through, but 58 of 61 went to a person ([result](ai-ml.md#an-offices-own-papers)).
+- [ ] Real, labelled documents from an intended user. The papers of small councils are the nearest so far: nothing wrong got through, but 58 of 61 went to a person ([result](ai-ml.md#an-offices-own-papers)). Next: find an office for the [trial](trial-plan.md).
 - [ ] The corrections to names and totals in `rules-1.31.0` (in use since 2026-12-26) haven't been proven on new suppliers, so people keep checking totals at first ([results](ai-ml.md#second-test-for-the-corrected-rules)).
 - [ ] Statements and credit notes: the test of the page's evidence had one statement and no credit note ([result](ai-ml.md#when-the-page-itself-shows-that-it-is-an-invoice)).
 - [ ] Scanned invoices: 76.0% of the values right on scans used before, after the correction of 2026-12-27 ([result](ai-ml.md#scans-table-lines-and-dates)). It still has to hold on new scans: the packs searched for a [test](ai-ml.md#test-of-the-scans) had only 3, and it needs 40. Next: 40 known invoices, [printed and scanned](ai-ml.md#test-on-printed-and-scanned-invoices); new suppliers' scans stay open. On [simulated scans](ai-ml.md#simulated-scans) the correction helped at every level.
