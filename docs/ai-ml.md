@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.37.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.38.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -318,6 +318,42 @@ Since `rules-1.37.0` (2026-12-26) AURORA also reads the British sort code and ac
 - **No side effects:** no other value changes, two invoices get a question about the account, and none goes to a person only for that.
 - **What the memory would save:** played through in the order of the files, as if a person had approved every invoice, it answers 21 of the 26 questions about a right name on a supplier's third or later invoice, and 8 invoices skip review. The sets hold at most four invoices per supplier, so they can't show what an office with regular suppliers gets.
 - **What the warning costs:** in the same run 10 invoices show another account than the supplier's earlier ones. 8 print a different one. The other 2 look like misread digits on scans.
+
+### Totals nobody was asked about
+
+On the 399 invoices of all council tests 23 totals were wrong, 15 of them without a flag. `rules-1.38.0` (2026-12-27) corrects the causes that can be told from the page, and has a person check the rest:
+
+- **Not an amount:** a time ("Total Hours:Minutes 12:00"), and eight digits or more in a row without a currency, which are a reference.
+- **Labels:** "Incl Vat", "Total Charge" and "Amount of … due" name the total. "Total: Nett" and "Total Goods" name a part of it.
+- **Nothing confirms it:** a person checks the total if it isn't printed twice, two amounts don't add up to it, and no amount is it without its VAT. This applies to scans, because digits are misread there, to weak labels, and to bare whole numbers ("Total: 18 HOURS"). A clearly labelled total in a PDF's own text isn't questioned.
+- **Before VAT:** a person also checks an amount if the same amount with a usual VAT on it is printed.
+
+**Measured on the invoices the rules were written on, so this proves nothing for new ones:**
+
+| | `rules-1.37.0` | `rules-1.38.0` |
+|---|---|---|
+| 399 invoices: totals wrong without a flag | 15 | 0 |
+| Totals wrong with a flag | 8 | 13 |
+| Right totals with a flag | 19 | 45 |
+| Sent to review | 363 | 363 |
+| 600 synthetic documents: flagged with nothing wrong | 60 | 60 |
+
+- **What it costs:** 26 more right totals carry a flag, all on invoices a person sees anyway. Asked on every page, the same question would have taken the synthetic documents from 60 to 129. On pictures of invoices whose amounts don't add up it asks nearly always: 575 of 620 right totals in FATURA's training sample, to catch one wrong one.
+
+### Test of the totals, and of regular suppliers
+
+**Plan, written on 2026-12-27 after the rules were finished and before any of the packs was opened.** Do the corrections to totals hold on new invoices, and does AURORA ask less about suppliers it knows?
+
+- **Documents:** 115 packs that councils publish for their meetings, chosen by file name and size only. Each invoice is cut out at the page breaks before AURORA reads it. Payslips, applications and private letters are left out, and the rest of the packs is deleted after the test.
+- **Part 1, totals:** every invoice in the 31 packs not used before, at most three per supplier and none that is among the 399. At least 40. Those of suppliers used before count, but are also reported apart.
+  - **Compared:** `rules-1.37.0` and `rules-1.38.0`, model 1.1.20, the same readings. Once.
+  - **Marks, all needed:** fewer totals wrong without a flag than before, and at most 1 in 50 invoices; at least as many totals right; no invoice skips review with a wrong total; at most 1 in 20 invoices goes to a person only because of the new question.
+- **Part 2, regular suppliers:** the invoices of the 84 packs used before, with their repeats, and of the new packs of two of the four new councils. Each council is an office of its own, and its invoices arrive in the order of the packs' dates. If there are too many to read by eye, the newest packs count, back to 200 invoices.
+  - **Played through:** after each invoice a person approves the right name and account. The memory is empty at the start.
+  - **Marks, all needed:** the memory never lets a wrong name pass; from a supplier's third invoice on it answers at least half of the questions about a right name.
+  - **Reported without a mark:** invoices that skip review because of it, and questions about a changed account, right and wrong.
+- **Right answers:** written before AURORA runs on them: the total for part 1, the supplier's name and account for part 2, and the other printed values where time allows.
+- **If a mark is missed:** the result is published all the same.
 
 ## Quality gates
 

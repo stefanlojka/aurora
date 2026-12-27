@@ -100,7 +100,7 @@ def test_a_reading_of_other_receipts_is_refused(tmp_path):
     _reading(path, "r1", "TOTAL 92.50\n", sha="0" * 64)
     with pytest.raises(ValueError, match="different image"):
         sroie.load(archive, split)
-    _reading(path, "r1", "TOTAL 92.50\n")
+    _reading(path, "r1", "TOTAL 92.50\nCASH 92.50\n")
     docs, manifest = sroie.load(archive, split)
     assert docs[0].fields == {"total_amount": "92.50"} and manifest["shops"] == 1
     assert evaluate_receipts.count(docs)["outcomes"]["right"] == 1
@@ -129,9 +129,9 @@ def test_the_used_half_has_two_parts_with_different_shops(tmp_path):
 
 def test_the_counts():
     r = evaluate_receipts.count([
-        _receipt("TOTAL: 92.50\n", "92.50"), _receipt("TOTAL: 92.52\n", "92.50"),
-        _receipt("TOTAL: 80.00\n", "92.50", "b"), _receipt("THANK YOU\n", "92.50", "b"),
-        _receipt("TOTAL: 1.00\n", None)])
+        _receipt("TOTAL: 92.50\nCASH 92.50\n", "92.50"), _receipt("TOTAL: 92.52\nCASH 92.52\n", "92.50"),
+        _receipt("TOTAL: 80.00\nCASH 80.00\n", "92.50", "b"), _receipt("THANK YOU\n", "92.50", "b"),
+        _receipt("TOTAL: 1.00\nCASH 1.00\n", None)])
     assert r["labelled"] == 4
     assert r["outcomes"] == {"right": 1, "right_flagged": 0, "wrong": 2, "wrong_flagged": 0, "missing": 1}
     assert r["wrong_by_at_most_0.05"] == 1 and r["shops_with_a_wrong_total"] == 2
@@ -141,7 +141,7 @@ def test_the_counts():
 def test_the_check_compares_with_the_released_rules(monkeypatch):
     # The released rules come from git, and CI has only the newest commit.
     monkeypatch.setattr(evaluate_receipts, "rules_before", evaluate_receipts.RuleBasedExtractor)
-    r = evaluate_receipts.compare([_receipt("TOTAL: 92.50\n", "92.50"), _receipt("THANK YOU\n", "1.00")],
+    r = evaluate_receipts.compare([_receipt("TOTAL: 92.50\nCASH 92.50\n", "92.50"), _receipt("THANK YOU\n", "1.00")],
                                   evaluate_receipts.ONCE["check"][1])
     assert r["before"]["outcomes"] == r["after"]["outcomes"]
     assert r["right_without_a_flag_before"]["right"] == 1 and all(r["limits"].values())

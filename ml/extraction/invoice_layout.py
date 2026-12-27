@@ -206,18 +206,22 @@ _INCLUDING_VAT = r"\(?inc(?:l(?:uding|usive)?)?\.?[ ]*(?:of[ ])?(?:vat|tax)\)?"
 _TOTAL_LABEL = re.compile(
     rf"(?:\binvoice[ ]total(?:[ ]{_INCLUDING_VAT})?|\btotal[ ]invoice[ ](?:value|amount|total)|"
     rf"\binvoice[ ](?:value|amount)|"
-    rf"\btotal[ ](?:amount[ ])?{_INCLUDING_VAT}|\btotal[ ]invoice\b|\bgrand[ ]total|\btotal[ ]cost)"
+    rf"\btotal[ ](?:amount[ ])?{_INCLUDING_VAT}|\btotal[ ]invoice\b|\bgrand[ ]total|"
+    r"\btotal[ ]c(?:ost|harge)\b)"
     r"(?![ ]\(?(?:net|vat|ex))", _I)
+# "Incl Vat" on its own, under "Total: Nett" and "Vat". Only beside its amount: over a column it is a price's.
+_INCLUDING_CELL = re.compile(rf"(?:^|(?<=\t)){_INCLUDING_VAT}(?=[ ]?:?[ ]?[\t£€$\d])", _I)
 # What is left to pay; the same unless something was paid already.
 _PAYABLE_LABEL = re.compile(
     r"\b(?:please[ ]pay|amount[ ]outstanding|total[ ](?:sum[ ]|amount[ ])?(?:payable|due|to[ ]pay)|"
-    r"(?:amount|balance)[ ](?:payable|due|to[ ]pay))"
+    r"(?:amount|balance)[ ](?:payable|due|to[ ]pay)|amount[ ]of[ ][a-z]+[ ]due)"
     r"(?:[ ](?:on|for)[ ]this[ ]invoice)?\b", _I)
 # A scan's "TOTAL£" can read "TOTALE".
 _PLAIN_TOTAL_LABEL = re.compile(
     r"(?<!sub )(?<!sub-)(?<!net )(?<!nett )(?<!vat )(?<!tax )(?<!line )(?<!goods )(?<!item )"
     r"(?<![\w-])total(?:[e€£](?=[ ]?:))?(?!\w)"
-    r"(?![ \t]*(?:net|vat|v\.a\.t|tax|ex\b|exc|goods|discount|parts|labour|hours|hrs|qty|quantity|days))", _I)
+    r"(?![ \t:]*(?:nett?|vat|v\.a\.t|tax|ex\b|exc|goods|discount|parts|labour|hours|hrs|qty|quantity|"
+    r"days))", _I)
 _VAT_LABEL = re.compile(
     r"(?<![\w])(?:total[ ])?(?:vat|v\.a\.t\.?|tax)(?:[ ](?:total|amount))?"
     r"(?:\s*[@(]?[ ]*(?:at[ ])?\d{1,2}(?:\.\d+)?[ ]?%\)?)?"
@@ -231,7 +235,7 @@ _CELL_ENDS = r"(?=[ ]?:?[ ]?(?:[\t£€$\d]|$))"
 _NET_CELL = re.compile(rf"(?:^|(?<=\t))nett?(?:[ ](?:total|amount|value))?{_CELL_ENDS}", _I)
 _GROSS_CELL = re.compile(rf"(?:^|(?<=\t))gross(?:[ ](?:total|amount|value))?{_CELL_ENDS}", _I)
 # The usual rates, British and Swedish.
-_VAT_RATES = tuple(map(Decimal, ("0.05", "0.06", "0.12", "0.20", "0.25")))
+VAT_RATES = tuple(map(Decimal, ("0.05", "0.06", "0.12", "0.20", "0.25")))
 
 
 class Layout:
@@ -327,7 +331,7 @@ class Layout:
 
     def total(self) -> tuple[Found | None, bool]:
         """The total, and whether its label says that VAT is in it or it is what to pay."""
-        for label, under in ((_TOTAL_LABEL, True), (_PAYABLE_LABEL, True)):
+        for label, under in ((_TOTAL_LABEL, True), (_INCLUDING_CELL, False), (_PAYABLE_LABEL, True)):
             if found := self.labelled(label, _amount, under):
                 return _agreed(found), True
         if found := self._two_row_total() or self._gross():
@@ -396,11 +400,11 @@ class Layout:
         value = Decimal(total)
         printed = {Decimal(a) for line in self.lines for a in _amounts(line.text)}
         if any(value - v not in printed for v in self._values(_VAT_LABEL)
-               if v > 0 and any(abs(value * rate - v) <= Decimal("0.01") for rate in _VAT_RATES)):
+               if v > 0 and any(abs(value * rate - v) <= Decimal("0.01") for rate in VAT_RATES)):
             return True
-        # Or both the VAT on it and their sum are printed, whatever stands beside them.
-        return value > 0 and any(abs(value * rate - v) <= Decimal("0.01") and value + v in printed
-                                 for rate in _VAT_RATES for v in printed if v > 0)
+        # Or the amount with the VAT on it is printed, whatever stands beside it.
+        return value > 0 and any(abs(value * (1 + rate) - v) <= Decimal("0.01")
+                                 for rate in VAT_RATES for v in printed if v > value)
 
     def only_amount(self) -> Found | None:
         """The only amount with a currency on the document, for a person to check: "membership: £12"."""

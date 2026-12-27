@@ -1,6 +1,6 @@
 {
   "model": "document-classifier 1.1.20",
-  "extractor": "rules-1.37.0",
+  "extractor": "rules-1.38.0",
   "ruleset": "2026.4",
   "dataset": "synthetic-1.1.0-s42-ac3c4a39eb",
   "split": "validation",
@@ -68,6 +68,12 @@
           "documents_something_wrong": 15,
           "values_right": 0,
           "values_wrong": 16
+        },
+        "total_not_confirmed": {
+          "documents_nothing_wrong": 0,
+          "documents_something_wrong": 8,
+          "values_right": 3,
+          "values_wrong": 5
         },
         "amount_unclear": {
           "documents_nothing_wrong": 0,
@@ -183,6 +189,12 @@
           "values_right": 10,
           "values_wrong": 0
         },
+        "total_not_confirmed": {
+          "documents_nothing_wrong": 0,
+          "documents_something_wrong": 8,
+          "values_right": 3,
+          "values_wrong": 5
+        },
         "vendor_unlabelled": {
           "documents_nothing_wrong": 4,
           "documents_something_wrong": 4,
@@ -268,6 +280,12 @@
         "documents_something_wrong": 15,
         "values_right": 0,
         "values_wrong": 16
+      },
+      "total_not_confirmed": {
+        "documents_nothing_wrong": 0,
+        "documents_something_wrong": 8,
+        "values_right": 3,
+        "values_wrong": 5
       },
       "amount_unclear": {
         "documents_nothing_wrong": 0,
@@ -361,6 +379,12 @@
           "values_right": 0,
           "values_wrong": 16
         },
+        "total_not_confirmed": {
+          "documents_nothing_wrong": 0,
+          "documents_something_wrong": 8,
+          "values_right": 3,
+          "values_wrong": 5
+        },
         "amount_unclear": {
           "documents_nothing_wrong": 0,
           "documents_something_wrong": 6,
@@ -446,6 +470,12 @@
           "values_right": 0,
           "values_wrong": 16
         },
+        "total_not_confirmed": {
+          "documents_nothing_wrong": 0,
+          "documents_something_wrong": 8,
+          "values_right": 3,
+          "values_wrong": 5
+        },
         "amount_unclear": {
           "documents_nothing_wrong": 0,
           "documents_something_wrong": 6,
@@ -530,6 +560,12 @@
           "documents_something_wrong": 15,
           "values_right": 0,
           "values_wrong": 16
+        },
+        "total_not_confirmed": {
+          "documents_nothing_wrong": 0,
+          "documents_something_wrong": 8,
+          "values_right": 3,
+          "values_wrong": 5
         },
         "amount_unclear": {
           "documents_nothing_wrong": 0,

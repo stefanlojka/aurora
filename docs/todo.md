@@ -5,6 +5,7 @@ Open items only. What was done is in the git history.
 ## Needs real documents or a decision
 
 - [ ] Real, labelled documents from an intended user. The papers of small councils are the nearest so far: nothing wrong got through, but 58 of 61 went to a person ([result](ai-ml.md#an-offices-own-papers)).
+- [ ] The question about totals that nothing confirms (`rules-1.38.0`) has to hold on new invoices ([plan](ai-ml.md#test-of-the-totals-and-of-regular-suppliers)).
 - [ ] The corrections to names and totals in `rules-1.31.0` (in use since 2026-12-26) haven't been proven on new suppliers, so people keep checking totals at first ([results](ai-ml.md#second-test-for-the-corrected-rules)).
 - [ ] Statements and credit notes: the test of the page's evidence had one statement and no credit note ([result](ai-ml.md#when-the-page-itself-shows-that-it-is-an-invoice)).
 - [ ] Scanned invoices: 64.6% of the values right on the 24 of the latest test, against 87.6% on PDFs with text.

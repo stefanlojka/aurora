@@ -439,7 +439,7 @@ def test_lines_that_are_not_the_vendor_are_not_taken(text):
     assert _invoice(text)["vendor_name"].value is None
 
 
-INVOICE_TEXT = "Invoice number INV-1042\nTOTAL : 870.74 USD\n"
+INVOICE_TEXT = "Invoice number INV-1042\nAmount 870.74\nTOTAL : 870.74 USD\n"
 
 
 def _words(text, low=()):
@@ -1263,3 +1263,46 @@ def test_extraction_regexes_resist_unicode_whitespace_redos():
     parties.find_parties("This agreement is made between A" + "\u2003" * 10_000 + "!")
     RuleBasedExtractor().extract("correspondence", [evil_from, evil_behalf], [None, None])
     assert time.perf_counter() - started < 0.25
+
+
+# --- is the total an amount, and does anything else on the invoice confirm it? -------------
+
+@pytest.mark.parametrize("text, total", [
+    ("Total Hours:Minutes 12:00\nTotal Labour Cost £252.00\n", "252.00"),     # a time
+    ("AMOUNT DUE:\n490011223 £45.00\nTotal £45.00\n", "45.00"),              # the invoice's number
+    ("Total: Nett £150.00\nTotal £180.00\n", "180.00"),                       # the amount before VAT
+    ("Total Goods. £150.00\nTotal £180.00\n", "180.00"),
+])
+def test_what_stands_near_the_word_total_isnt_always_it(text, total):
+    assert _invoice(text)["total_amount"].value == total
+
+
+@pytest.mark.parametrize("text, confirmed", [
+    ("Item 45.00\nTotal: £45.00\n", True),                        # printed twice
+    ("Net 150.00\nVAT 30.00\nTotal: £180.00\n", True),            # adds up
+    ("Net 150.00\nTotal: £180.00\n", True),                       # with the usual VAT on it
+    ("Item 45.00\nItem 30.00\nTotal: £15.00\n", False),           # "£75.00" misread
+    ("Pay 22.50 now and later\nTotal: £45.00\n", False),          # printed once, so not twice 22.50
+    ("Total: £45.00\n", False),
+])
+def test_a_total_on_a_scan_needs_something_that_confirms_it(text, confirmed):
+    scan, own_text = _invoice(text, page_confidences=[0.95])["total_amount"], _invoice(text)["total_amount"]
+    assert ("total_not_confirmed" not in scan.review_hints) is confirmed
+    assert "total_not_confirmed" not in own_text.review_hints  # its digits can't be misread
+
+
+def test_a_weakly_labelled_total_or_a_bare_number_is_checked_on_any_page():
+    for text in ("Total hall hire 45.00\nDeposit 30.00\n", "Total: 18 HOURS\nHire £117.00\n"):
+        assert "total_not_confirmed" in _invoice(text)["total_amount"].review_hints
+
+
+def test_an_amount_right_behind_a_comma_has_lost_its_first_digits():
+    total = _invoice("TOTAL: El ,212.95\n1,212.95\n")["total_amount"]
+    assert "amount_unclear" in total.review_hints
+
+
+def test_a_page_full_of_amounts_is_checked_quickly():
+    text = "\n".join(f"Item {i} £{i}.{i % 100:02}" for i in range(1, 4000)) + "\nTotal: £9999999.99\n"
+    started = time.perf_counter()
+    assert "total_not_confirmed" in _invoice(text, page_confidences=[0.95])["total_amount"].review_hints
+    assert time.perf_counter() - started < 5

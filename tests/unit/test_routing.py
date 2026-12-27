@@ -48,7 +48,7 @@ def test_a_receipt_always_asks_for_a_person():
 
 
 @pytest.mark.parametrize(("name", "hint", "says"), [
-    ("total_amount", receipts.TOTAL_NOT_CONFIRMED, "check that it is the amount paid"),
+    ("total_amount", receipts.TOTAL_NOT_CONFIRMED, "Nothing else on the document confirms this total"),
     ("vendor_name", receipts.SHOP_UNCERTAIN, "guessed from its place on the receipt"),
 ])
 def test_a_receipts_hints_tell_the_reviewer_what_to_check(name, hint, says):

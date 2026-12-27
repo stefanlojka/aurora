@@ -338,6 +338,27 @@ def test_a_total_with_its_vat_isnt_doubted(net, vat, total):
     assert (found.value, found.review_hints) == (total, ())
 
 
+@pytest.mark.parametrize("placed", [
+    (("Total:", "Nett 150.00"), ("Vat 20%", "31.00"), ("Incl Vat", "181.00")),
+    (("Totals", "140.00"), ("Total Charge", "181.00"), ("Less Paid", "50.00"), ("Balance Due", "131.00")),
+    (("Pledge total:", "£1000"), ("Amount of pledge due:", "181.00")),
+])
+def test_other_names_of_the_total(placed):
+    assert read(_totals(*placed))["total_amount"].value == "181.00"
+
+
+def test_a_price_column_with_the_vat_in_it_is_not_the_total():
+    found = read(page(("Item", 0.1, 0.3), ("Incl Vat", 0.8, 0.3), ("Chair", 0.1, 0.32), ("12.00", 0.8, 0.32),
+                      ("Total", 0.6, 0.5), ("£36.00", 0.8, 0.5)))
+    assert found["total_amount"].value == "36.00"
+
+
+def test_an_amount_whose_sum_with_the_vat_is_printed_too_is_checked():
+    """"Invoice Total 109.00 . 130.80": the net amount, then the one with VAT."""
+    total = read(page(("Invoice Total", 0.5, 0.5), ("150.00", 0.7, 0.5), (".", 0.8, 0.5), ("180.00", 0.85, 0.5)))
+    assert TOTAL_BEFORE_VAT in total["total_amount"].review_hints
+
+
 # --- does the invoice itself show who the supplier is? ------------------------------------
 
 PAID = ("Please make cheques payable to Quarry Lane Works", 0.1, 0.8)

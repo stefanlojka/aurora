@@ -8,7 +8,7 @@ from app.core.storage import StorageError, ocr_artifact_key
 from workers.inference.engine import LoadedModel, infer
 from workers.runner import StageTimeLimit
 
-TEXT = "INVOICE\nInvoice number INV-1042\nTotal amount due: 870.74 EUR\n"
+TEXT = "Amount 870.74\nINVOICE\nInvoice number INV-1042\nTotal amount due: 870.74 EUR\n"
 
 
 class FakeClassifier:

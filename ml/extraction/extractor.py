@@ -14,14 +14,16 @@ from __future__ import annotations
 
 import re
 from bisect import bisect_right
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from itertools import accumulate
 
 from ml.extraction import bank_account, missed, readings, receipts, spelling
 from ml.extraction import parsers as p
 from ml.extraction.authorities import first_authority
-from ml.extraction.invoice_layout import UNLABELLED_DATE, Found, Layout
+from ml.extraction.invoice_layout import UNLABELLED_DATE, VAT_RATES, Found, Layout
 from ml.extraction.opening import STRENGTH as OPENING_STRENGTH
 from ml.extraction.opening import find_agreement_date
 from ml.extraction.parties import find_labelled, find_parties
@@ -129,7 +131,10 @@ from ml.extraction.positions import (
 # 1.36.0: a word right beside another at the same height is on its line, whatever else is printed there
 # a little higher ("To: Quarry Lane Ltd" beside a due date).
 # 1.37.0: the sort code and account number of an invoice (ml/extraction/bank_account.py).
-EXTRACTOR_VERSION = "rules-1.37.0"
+# 1.38.0: an invoice's total that nothing else on it confirms is checked by a person; a time or a
+# reference isn't an amount; "Incl Vat", "Total Charge" and "Amount of ... due" name the total, "Total:
+# Nett" and "Total Goods" don't.
+EXTRACTOR_VERSION = "rules-1.38.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -376,7 +381,8 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             R(rf"{_NOT_SUB}{_NOT_PART}\btotal\s*:\s*(?P<v>{p.MONEY_PATTERN})", 0.92),
             # Anything else near "total", but not a subtotal, a number of days or a percentage
             # ("Total payment due in 14 days").
-            R(rf"{_NOT_SUB}{_NOT_PART}\btotal\b(?!\s*(?:net|vat|tax)\b)[^\n\d]{{0,20}}(?P<v>{p.MONEY_PATTERN})(?!\s*(?:days?\b|%))", 0.7),
+            R(rf"{_NOT_SUB}{_NOT_PART}\btotal\b(?!\s*:?\s*(?:nett?|vat|tax|goods)\b)"
+              rf"[^\n\d]{{0,20}}(?P<v>{p.MONEY_PATTERN})(?!\s*(?:days?\b|%))", 0.7),
         )),
         FieldDef("currency", "currency", ()),  # derived from total_amount
         FieldDef("iban", "iban", (
@@ -627,6 +633,8 @@ CURRENCY_MARKS_DOUBLED = "currency_marks_doubled"
 # OCR had dropped or changed the total's first digit ("795.13" read as "95.13") or read a
 # trailing "$" as a digit ("197.10 $" as "197.108"). Discounts and tax stay well inside.
 TOTAL_FAR_FROM_SUBTOTAL = "total_far_from_subtotal"
+# A total this sure stands right beside a label that means nothing else.
+CLEAR_LABEL = 0.9
 # The VAT printed beside the total isn't in it ("Invoice Value 200.00", "VAT 40.00").
 TOTAL_BEFORE_VAT = "total_before_vat"
 # A second reading of a scanned page, with Swedish data only, has other letters where a person's
@@ -684,9 +692,29 @@ def _whole_amount(text: str, start: int, end: int) -> tuple[int, bool]:
     if re.match(r"[.,]\d(?!\d)", text[end:end + 3]) and not re.search(r"[.,]\d\d$", text[start:end]):
         return end + 2, False  # "100.5"
     before, after = text[max(0, start - 8):start], text[end:end + 8]
-    unclear = (re.match(r"[.,]\d", after) or _MINUS_BEFORE.search(before) or _MINUS_AFTER.match(after)
+    # "El ,212.95": what stands before the comma are digits read as letters.
+    unclear = (re.match(r"[.,]\d", after) or before.endswith(",") or _MINUS_BEFORE.search(before) or _MINUS_AFTER.match(after)
                or (_BRACKET_BEFORE.search(before) and _BRACKET_AFTER.match(after)))
     return end, not unclear
+
+
+def _not_money(text: str, start: int, end: int, printed: str) -> bool:
+    """A time ("Total Hours:Minutes 12:00"), or a reference: eight digits in a row without a currency."""
+    return bool(re.match(r":\d\d(?!\d)", text[end:end + 4]) or (printed.strip().isdigit() and end - start >= 8))
+
+
+def _confirmed(total: str, pages: list[str]) -> bool:
+    """Whether something else on the invoice speaks for its total: it is printed again, or another
+    amount is it without its VAT, or two others add up to it."""
+    value = Decimal(total)
+    printed = Counter(Decimal(v) for text in pages for m in re.finditer(p.MONEY_PATTERN, text)
+                      if (m["cur1"] or m["cur2"] or re.search(r"[.,]\d\d$", m["num1"] or m["num2"]))
+                      and (v := p.parse_amount(m["num1"] or m["num2"])[0]))
+    if printed[value] > 1:
+        return True
+    parts = {v for v in printed if 0 < v < value}
+    return any((value - v in parts and (value - v != v or printed[v] > 1))
+               or any(abs(value - v * (1 + rate)) <= Decimal("0.01") for rate in VAT_RATES) for v in parts)
 
 
 def _in_spans(start: int, end: int, spans: tuple[tuple[int, int], ...]) -> bool:
@@ -943,6 +971,12 @@ class RuleBasedExtractor:
                     total.review_hints = (*total.review_hints, CURRENCY_MARKS_DOUBLED)
                 if _far_from_subtotal(total.value, text, total.span_start):
                     total.review_hints = (*total.review_hints, TOTAL_FAR_FROM_SUBTOTAL)
+                # Digits are misread on scans. A clear label in a PDF's own text needs no second proof.
+                # A bare whole number can be a count ("Total: 2 hours").
+                if ((confs[total.page_number - 1] is not None or total.confidence < CLEAR_LABEL
+                     or text[total.span_start:total.span_end].isdigit())
+                        and not _confirmed(total.value, pages)):
+                    total.review_hints = (*total.review_hints, receipts.TOTAL_NOT_CONFIRMED)
             results["currency"] = self._currency(pages, confs, total)
             if page_boxes:
                 self._placed_beside_invoice(pages, confs, page_boxes, results)
@@ -1035,6 +1069,8 @@ class RuleBasedExtractor:
                         if not num:
                             continue
                         start, end = start + num.start(), start + num.end()
+                        if _not_money(text, start, end, m["v"]):
+                            continue
                         end, clear = _whole_amount(text, start, end)
                         raw = text[start:end]
                     hints = (rule.review_hint,) if rule.review_hint else ()

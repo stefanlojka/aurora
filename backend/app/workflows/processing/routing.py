@@ -128,8 +128,8 @@ REVIEW_HINT_MESSAGES = {
     ),
     "digit_misread": "The number ends in a letter that looks like a digit; check the number",
     "total_not_confirmed": (
-        "Nothing else on the receipt confirms this total, or another amount contradicts it; check that "
-        "it is the amount paid"
+        "Nothing else on the document confirms this total, or another amount contradicts it; check it "
+        "against the page"
     ),
     "date_year_first": (
         "The date is printed without the century and was read year first, as in Sweden; check it"
