@@ -25,6 +25,7 @@ from app.core.storage import get_storage
 from app.documents.models import Document
 from app.workflows import processing, retention
 from app.workflows.models import ApprovedResult
+from scripts.evaluate_regular_suppliers import Memory
 from tests.integration.helpers import connected_as, run_ocr, upload
 from tests.integration.test_result_changes import decide, decide_fields
 from workers.inference import engine
@@ -257,6 +258,11 @@ def test_what_counts_as_the_same_account(receive, approve, vendor, new_account, 
     assert vendor(doc_id) == ((False, 2) if same else (True, 0))
     printed = {name for name, value in zip(("iban", "account_number"), now, strict=True) if value}
     assert new_account(doc_id) == (set() if same else printed)
+    # scripts/evaluate_regular_suppliers.py compares accounts by itself, and has to do it like the database.
+    memory = Memory()
+    for _ in range(2):
+        memory.approve("Nordvik Bygg AB", *(value or "" for value in approved))
+    assert memory.look_up("NORDVIK  Bygg AB", *(value or "" for value in now)) == (2 if same else 0, not same)
 
 
 def test_a_changed_account_is_known_once_approved(receive, approve, new_account):

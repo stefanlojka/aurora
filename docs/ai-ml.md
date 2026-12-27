@@ -355,6 +355,40 @@ On the 399 invoices of all council tests 23 totals were wrong, 15 of them withou
 - **Right answers:** written before AURORA runs on them: the total for part 1, the supplier's name and account for part 2, and the other printed values where time allows.
 - **If a mark is missed:** the result is published all the same.
 
+**Result (2026-12-27): totals met all their marks; regular suppliers missed one.** Run once. Reports: `evaluation/external-council-seventh-totals-rules-*.json` and `evaluation/regular-suppliers-rules-1.38.0.json`.
+
+**Part 1:** 80 invoices of 49 suppliers, 57 of them scans.
+
+| Mark | `rules-1.37.0` | `rules-1.38.0` | |
+|---|---|---|---|
+| Totals wrong without a flag: fewer, at most 1 | 2 | 0 | met |
+| Totals right: at least as many | 73 | 73 | met |
+| Wrong total on an invoice that skips review: none | 0 | 0 | met |
+| To a person only because of the new question: at most 4 | | 0 | met |
+
+- **Small numbers:** the new rules caught two wrong totals, and 5 more right ones carry a flag (6, now 11). 69 of 80 go to a person with either version.
+- **Suppliers used before** have 34 of the 80 invoices, new ones 46. Each group had one of the two wrong totals.
+- **Other values wrong without a flag:** 2 invoice numbers (a postcode, and O for 0), 1 date and 2 names, once the three below are taken off. The date and both names come from an **email's header** printed above the invoice: the sender counts as the supplier, once with the address behind the name. That one skipped review.
+
+**Part 2:** 197 invoices of 66 suppliers at five councils.
+
+| Mark | Result | |
+|---|---|---|
+| Wrong names the memory lets pass: none | 0 of 24 | met |
+| Questions about a right name answered from the third invoice on: at least half | 12 of 50 | **missed** |
+
+- **Why:** 25 of the 38 questions left are about how surely the name was read (`field_low_confidence`), which the memory doesn't settle, even though name and account are those of two approved invoices. 23 of them are one gardener's. The other 13 have no account AURORA could compare, or one that nobody had approved under that name twice.
+- **Skip review because of the memory:** 5 invoices (172 to a person without it, 167 with it). Name and account were right on all five.
+- **Changed accounts:** one supplier really had a new bank account, and AURORA asked. It also asked about two that printed an account for the first time. Two others it didn't: one used another company's name and was asked about as a new supplier, one was handwritten. 5 questions were needless: 4 because the customer had been read as the supplier, 1 because of a misread digit.
+- **Accounts:** 139 of 158 printed ones read right, 2 wrong, 17 not found.
+
+**Departures from the plan.** The first two were decided before the run:
+
+- 8 invoices in the packs of two councils were among the 399 and were left out, so two of the new packs weren't entirely new.
+- Pro formas were left out, as in the earlier tests, and pages that also show somebody's pay.
+- The right answers lacked a name the page prints on 3 invoices of part 1 and 1 of part 2. The reports count them as wrong; no mark depends on them.
+- 63 older invoices beyond the limit were cut out too and are kept for a later test; AURORA has not read them. The packs are deleted.
+
 ## Quality gates
 
 `ml/training/quality_gates.json` holds the limits. A version that misses one, or has no result for it, can't be promoted. The most important ones allow **no wrong type to be accepted** on layouts, form families, senders or sources left out of training. The limits for calibration were changed after 1.0.0 had been measured, and several gates were added after a model showed the problem; the file says so.
