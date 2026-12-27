@@ -136,7 +136,9 @@ from ml.extraction.positions import (
 # Nett" and "Total Goods" don't.
 # 1.39.0: nothing of an invoice is read from the header of an email printed above it
 # (ml/extraction/email_header.py).
-EXTRACTOR_VERSION = "rules-1.39.0"
+# 1.40.0: more ways to print an invoice's date ("05-OCT-23", "2026 Sep 08", "23rd" read as marks); a
+# postcode is no invoice number; two form rules for cells that are read as rows.
+EXTRACTOR_VERSION = "rules-1.40.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -166,7 +168,7 @@ LAST_FIRST = rf"{_PERSON_WORD},[ \t]*{_PERSON_WORD}(?:[ \t][A-ZÅÄÖÉÜ][\w'�
 # The rest of a label's line, then the start of the next line (where a box's value is read).
 _NEXT_LINE = r"[^\n]*\n[ \t_|]*"
 # A numbered label at the start of a line: "1 Name", "18B. ", "6. "
-_ITEM = r"^[ \t]*(?:\(?\d{1,2}[A-Za-z]?[.)]?[ \t]+)?"
+_ITEM = r"^[ \t_|]*(?:\(?\d{1,2}[A-Za-z]?[.)]?[ \t]+)?"
 MULTI = re.MULTILINE
 # Not right after "sub " or "sub-": "SUB TOTAL" is a subtotal ("SUB_TOTAL" never matches \btotal).
 _NOT_SUB = r"(?<!sub )(?<!sub-)"
@@ -467,6 +469,9 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             # SF 2801, SF 3107: "Date (mm/dd/yyyy)" with the date under it
             R(rf"^[ \t]*date[ \t]*\(mm/dd/yyyy\)[ \t]*\n[ \t_|]*(?P<v>{D})", 0.88,
               re.IGNORECASE | re.MULTILINE),
+            # The same forms with their cells read as rows: the date ends the second or third line
+            R(rf"signature[ \t]*\(do not print\)[ \t|]*date[ \t]*\(mm/dd/yy(?:yy)?\)[ \t]*\n"
+              rf"(?:[^\n]*\n){{0,2}}?[^\n]*?(?P<v>{D})[ \t]*$", 0.88, re.IGNORECASE | re.MULTILINE),
             # SBA-5C: "SIGNATURE OF JOINT APPLICANT", the boxes' names for both signers, and the
             # applicant's date first
             R(rf"joint applicant[ \t]*\n[ \t]*month day year(?: month day year)?[ \t]*\n[ \t_|]*{_BOXED_DATE}",
@@ -887,7 +892,8 @@ def payment_days(pages: list[str]) -> int | None:
     return found.pop() if len(found) == 1 else None
 
 
-_DATE_LINE = re.compile(rf"^[ \t]*(?P<v>{D})[ \t]*$", re.IGNORECASE | re.MULTILINE)
+# Not "20-10-12": that can be a bank's sort code.
+_DATE_LINE = re.compile(rf"^[ \t]*(?P<v>{D}|{p.WRITTEN_DATE_PATTERN})[ \t]*$", re.IGNORECASE | re.MULTILINE)
 _COMPANY_LINE = re.compile(rf"^(?![^\n]*:)(?P<v>[^\n]{{3,80}}?\b(?:{COMPANY_FORMS}))\.?[^\S\n]*$", re.MULTILINE)
 
 
@@ -1207,8 +1213,7 @@ class RuleBasedExtractor:
                                        min(start, end), max(start, end), hints, parts=found.parts)
 
         def date_hints(raw: str) -> tuple[str, ...]:
-            long = p.expand_short_year(raw) or raw
-            return (DATE_ORDER_UNKNOWN,) if order is None and p.date_order_ambiguous(long) else ()
+            return (DATE_ORDER_UNKNOWN,) if order is None and p.date_order_ambiguous(p.usual_date(raw)) else ()
 
         old = results["invoice_number"]
         in_place = old.value and any(_in_spans(s, e, old.spans) for s, e, _ in page_boxes[old.page_number - 1] or ())
@@ -1279,7 +1284,7 @@ class RuleBasedExtractor:
         """The only date that has a line of the first page to itself, for a person to check."""
         found = {}
         for m in _DATE_LINE.finditer(pages[0] if pages else ""):
-            value, quality = p.parse_date(m["v"], order)
+            value, quality = p.parse_date(p.usual_date(m["v"]), order)
             if value:
                 found.setdefault(value, (m, quality))
         if len(found) == 1:

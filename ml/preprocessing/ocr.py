@@ -34,7 +34,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 log = logging.getLogger("aurora.ocr.pdf")
 
@@ -237,6 +237,68 @@ def _denoised(image: Image.Image) -> Image.Image:
     return image.filter(ImageFilter.MedianFilter(3))
 
 
+# Tesseract skips words in a table's narrow cells, such as the number and the date in the box of an
+# invoice. So the upright lines are erased before a page is read (docs/ai-ml.md); without the others
+# too, it read more rows as columns. Shorter lines can be a letter's stroke; thicker ones are a
+# heading's or a bar. As shares of the page's long side: 9 mm long and 1.5 mm thick on A4.
+RULE_LENGTH, RULE_THICK = 0.03, 0.005
+# Darker than this gray level, or than this share of the paper's where a photo is dim.
+_RULE_DARK, _RULE_DARK_SHARE = 160, 0.75
+
+
+def _shifted(mask: Image.Image, by: int, down: bool) -> Image.Image:
+    out = Image.new("L", mask.size, 0)
+    out.paste(mask, (0, by) if down else (by, 0))
+    return out
+
+
+def _doubling(length: int) -> list[int]:
+    """Shifts that together cover `length` pixels, each at most as far as those before it reach."""
+    steps, covered = [], 1
+    while covered < length:
+        steps.append(min(covered, length - covered))
+        covered += steps[-1]
+    return steps
+
+
+def _runs(mask: Image.Image, length: int, down: bool) -> Image.Image:
+    """The white pixels of a mask that lie in a run of at least `length` along a row or a column:
+    shrunk by shifting and comparing, and grown back the same way."""
+    for by in _doubling(length):
+        mask = ImageChops.darker(mask, _shifted(mask, by, down))
+    for by in _doubling(length):
+        mask = ImageChops.lighter(mask, _shifted(mask, -by, down))
+    return mask
+
+
+def _grown(mask: Image.Image, by: int) -> Image.Image:
+    for down in (False, True):
+        for step in _doubling(by):
+            mask = ImageChops.lighter(mask, ImageChops.lighter(_shifted(mask, step, down),
+                                                               _shifted(mask, -step, down)))
+    return mask
+
+
+def _without_rules(image: Image.Image) -> Image.Image:
+    """A grayscale page without the upright lines of its tables and boxes; the same image if it has none."""
+    side = max(image.size)
+    paper = _percentile(image.histogram(), 0.5)
+    limit = min(_RULE_DARK, _RULE_DARK_SHARE * paper)
+    dark = image.point([255 if level < limit else 0 for level in range(256)])
+    thick = max(6, round(RULE_THICK * side))
+    long = _runs(dark, max(20, round(RULE_LENGTH * side)), down=True)
+    rules = ImageChops.subtract(long, _runs(long, thick, down=False))
+    if rules.getbbox() is None:
+        return image
+    # The dark between white letters is thin too: nothing is erased in a dark cell or right beside it.
+    cells = _grown(_runs(_runs(dark, thick, down=False), thick, down=True), 2 * thick)
+    rules = ImageChops.subtract(rules, cells)
+    if rules.getbbox() is None:
+        return image
+    # A pixel more on each side: a line's edges are gray.
+    return ImageChops.lighter(image, rules.filter(ImageFilter.MaxFilter(3)))
+
+
 # Tesseract reads a page tilted by 2 degrees almost as well as a straight one, and one tilted by 3
 # or 5 degrees badly (5% and 15% of the characters wrong) without being less confident, so its
 # confidence can't choose between the readings. A page tilted by at least MIN_TILT is read
@@ -376,11 +438,12 @@ def read_image(
 
 def _second_reading(image: Image.Image, reading: Reading, language: str, timeout: int,
                     psm: int, deadline: float | None = None) -> SecondReading:
-    """Straightened, filtered, turned and enlarged as the kept reading was, so the places match. A
-    failure is recorded, not raised: the first reading is complete without it."""
+    """Straightened, without upright lines, filtered, turned and enlarged as the kept reading was, so the
+    places match. A failure is recorded, not raised: the first reading is complete without it."""
     prepared = _preprocess(image)
     if reading.straightened:
         prepared = _straightened(prepared, reading.straightened)
+    prepared = _without_rules(prepared)
     if reading.denoised:
         prepared = _denoised(prepared)
     if reading.turned:
@@ -425,7 +488,9 @@ def _read_image(
 
 
 def _read_prepared(read: Callable[[Image.Image], Reading], prepared: Image.Image) -> Reading:
-    """A grayscale page's reading: enlarged if small, filtered if noisy, turned if upside down."""
+    """A grayscale page's reading: without upright lines, enlarged if small, filtered if noisy,
+    turned if upside down."""
+    prepared = _without_rules(prepared)
     reading = _read_scaled(read, prepared)
     denoised = False
     if noise_level(prepared) >= NOISY:

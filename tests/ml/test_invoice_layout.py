@@ -85,6 +85,41 @@ def test_dates_as_british_invoices_print_them(printed, day):
     assert read(page((printed, 0.1, 0.1)))["invoice_date"].value == day
 
 
+@pytest.mark.parametrize(("printed", "day"), [
+    ("05-OCT-23", "2023-10-05"), ("28/Sep/2025", "2025-09-28"), ("25.Apr.25", "2025-04-25"),
+    ("1Nov 2026", "2026-11-01"), ("2026 Sep 08", "2026-09-08"), ("16.11.25", "2025-11-16"),
+    ("17 / 06 / 2026", "2026-06-17"),
+    ("23rd April 20 26", "2026-04-23"),  # a PDF's text with a space in the year
+    ('23"! April 2026', "2026-04-23"), ("27” February 2026", "2026-02-27"),  # a scan's raised letters
+    ("1%t June 2026", "2026-06-01"),
+])
+def test_dates_as_scans_and_small_companies_have_them(printed, day):
+    found = read(page(("Invoice Date", 0.1, 0.10), (printed, 0.3, 0.10)))
+    assert (found["invoice_date"].value, found["invoice_date"].review_hints) == (day, ())
+
+
+@pytest.mark.parametrize("printed", ["34 June 2026", "5 Oct 20 14:05", "99.99.99"])
+def test_what_is_no_date_is_left_to_a_person(printed):
+    assert read(page(("Invoice Date", 0.1, 0.10), (printed, 0.3, 0.10)))["invoice_date"].value is None
+
+
+def test_one_date_for_the_invoice_and_the_delivery():
+    """Marketplaces print one label over two lines, with the date beside the second."""
+    found = read(page(("Invoice date /", 0.6, 0.10), ("Delivery date", 0.6, 0.115), ("10.02.2026", 0.75, 0.115)))
+    assert found["invoice_date"].value == "2026-02-10"
+
+
+def test_a_written_date_on_a_line_of_its_own_is_checked_and_a_sort_code_is_none():
+    found = read(page(("INVOICE", 0.4, 0.10), ('23"! April 2026', 0.4, 0.12), ("20-10-12", 0.4, 0.5)))
+    assert found["invoice_date"].value == "2026-04-23"
+    assert found["invoice_date"].confidence < 0.475
+
+
+def test_the_postcode_beside_the_label_is_not_the_invoices_number():
+    found = read(page(("Invoice Number", 0.6, 0.10), ("QX22 4JD", 0.78, 0.10), ("INV-3172", 0.6, 0.12)))
+    assert found["invoice_number"].value == "INV-3172"
+
+
 def test_a_short_date_that_can_be_read_two_ways_is_questioned():
     found = read(page(("Invoice Date: 05/06/25", 0.1, 0.1)))["invoice_date"]
     assert found.value == "2025-06-05"

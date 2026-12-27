@@ -7,7 +7,7 @@ Open items only. What was done is in the git history.
 - [ ] Real, labelled documents from an intended user. The papers of small councils are the nearest so far: nothing wrong got through, but 58 of 61 went to a person ([result](ai-ml.md#an-offices-own-papers)).
 - [ ] The corrections to names and totals in `rules-1.31.0` (in use since 2026-12-26) haven't been proven on new suppliers, so people keep checking totals at first ([results](ai-ml.md#second-test-for-the-corrected-rules)).
 - [ ] Statements and credit notes: the test of the page's evidence had one statement and no credit note ([result](ai-ml.md#when-the-page-itself-shows-that-it-is-an-invoice)).
-- [ ] Scanned invoices: 64.6% of the values right on the 24 of the latest test, against 87.6% on PDFs with text.
+- [ ] Scanned invoices: 76.0% of the values right on scans used before, after the correction of 2026-12-27 ([result](ai-ml.md#scans-table-lines-and-dates)). It still has to hold on new scans.
 - [ ] Names and totals wrong without a flag: in each of the last two tests on new invoices one skipped review with a wrong supplier name ([latest](ai-ml.md#an-offices-own-papers)). `rules-1.36.0` corrects the latest and still has to hold on new ones. On invoices that are reviewed anyway, 12 values in 99 invoices are wrong without a flag, 8 of them totals.
 - [ ] The rule by which an invoice confirms its supplier stays switched off: 9 and then 2 names settled, all right, but 10 were needed.
 - [ ] Known suppliers: the memory, corrected on 2026-12-27, answers 37 of 50 questions about a right name on invoices used before. A test on new ones didn't contain the corrected case, so it still has to hold at an office with regular suppliers ([result](ai-ml.md#test-of-the-memory-corrected)).

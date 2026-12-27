@@ -137,15 +137,20 @@ def lines(page: int, text: str, boxes: Boxes) -> list[Line]:
 
 # (end, value, quality, unclear) of a value that starts exactly there
 Reader = Callable[[str, int], tuple[int, int, str, float, bool] | None]
-_GAP = r"[\s:.=#\-–]*"
+_GAP = r"[\s:.=#|\"\-–]*"
 _WEEKDAY = r"(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?,?[ ]+)?"
-_DATE = re.compile(rf"{_GAP}{_WEEKDAY}(?P<v>{p.DATE_PATTERN}|{p.SHORT_DATE_PATTERN})(?![\w/])", re.IGNORECASE)
+# Marketplaces print "Invoice date / Delivery date" over one date, often in two lines.
+_DATE = re.compile(rf"{_GAP}(?:/?\s*delivery date\s*)?{_WEEKDAY}"
+                   rf"(?P<v>{p.DATE_PATTERN}|{p.SHORT_DATE_PATTERN}|{p.LOOSE_DATE_PATTERN})(?![\w/])",
+                   re.IGNORECASE)
 _AMOUNT = re.compile(
     rf"[\s:.=]*(?P<minus>[-−(]\s*)?(?P<c1>£|€|\$|(?:{'|'.join(p.CURRENCY_CODES)})\b)?\s*(?P<minus2>[-−]\s*)?"
     rf"(?P<v>{p.AMOUNT_NUM})(?P<more>[.,]?\d)?\s*(?P<c2>€|(?:{'|'.join(p.CURRENCY_CODES)})\b)?")
 # Digits, maybe with letters, dashes and slashes, or a word in capitals and a number ("KFSI 26").
 _NUMBER = re.compile(r"[\s:.=#\-–]*(?P<v>(?=[A-Za-z\-/]*\d)[A-Za-z0-9][A-Za-z0-9\-/]{0,24}(?![\w£$€]|[.,]\d)"
                      r"|(?-i:[A-Z]{2,6}) \d{1,10}(?![\w/.,\-]))")
+# "QX22 4JD" beside "Invoice Number" belongs to the address in the next column.
+_POSTCODE = re.compile(r"[A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2}\b")
 _CURRENCY = re.compile(rf"£|€|\$|\b(?:{'|'.join(p.CURRENCY_CODES)})\b(?=[ ]?\d)")
 _MONTH = re.compile(rf"(?:{p.MONTH_ALT})\b", re.IGNORECASE)
 
@@ -155,7 +160,7 @@ def _date_reader(order: str | None) -> Reader:
         m = _DATE.match(text, at)
         if not m:
             return None
-        value, quality = p.parse_date(p.expand_short_year(m["v"]) or m["v"], order)
+        value, quality = p.parse_date(p.usual_date(m["v"]), order)
         return (*m.span("v"), value, quality, False) if value else None
     return read
 
@@ -174,7 +179,7 @@ def _amount(text: str, at: int) -> tuple[int, int, str, float, bool] | None:
 
 def _number(text: str, at: int) -> tuple[int, int, str, float, bool] | None:
     m = _NUMBER.match(text, at)
-    if not m or _DATE.match(text, m.start("v")) or _MONTH.match(m["v"]):
+    if not m or any(x.match(text, m.start("v")) for x in (_DATE, _POSTCODE, _MONTH)):
         return None
     value = " ".join(m["v"].upper().split())
     return (*m.span("v"), value, 1.0, False) if len(value) < 4 else _checked_number(m, value)
@@ -195,7 +200,7 @@ _DATE_LABEL = re.compile(
     r"\b(?:invoice(?:[ ]*/[ ]*tax)?[ ]date\b|date[ ]\(tax[ ]?point\)|tax[ ]?point(?:[ ]date)?\b|"
     r"issue[ ]date\b|date[ ]of[ ](?:issue|invoice)\b|date[ ]issued\b|pro-?[ ]?forma[ ]date\b)", _I)
 _PLAIN_DATE_LABEL = re.compile(
-    r"(?:(?:^|\t)date\b|(?<!due )(?<!order )(?<!ship )(?<!delivery )(?<!despatch )(?<!dispatch )"
+    r"(?:(?:^|\t)dated?\b|(?<!due )(?<!order )(?<!ship )(?<!delivery )(?<!despatch )(?<!dispatch )"
     r"(?<!expiry )(?<!completed )\bdate(?=[ ]?:))", _I)
 _DUE_LABEL = re.compile(
     r"\b(?:due[ ]date|date[ ]due|payment[ ]due(?:[ ](?:by|date|on))?|pay(?:ment)?[ ]by|due[ ](?:by|on)|"

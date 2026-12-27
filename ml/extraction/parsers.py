@@ -94,6 +94,39 @@ def expand_short_year(raw: str) -> str | None:
     return f"{m[1]}/{m[3]}/{m[4] if len(m[4]) == 4 else '20' + m[4]}" if m else None
 
 
+# Dates that small companies and scans have and DATE_PATTERN doesn't: "05-OCT-23", "28/Sep/2025",
+# "1Nov 2026", "2026 Sep 08", "06.11.25", "07 / 06 / 2026". A scan often reads the raised "rd" of
+# "23rd April" as marks. Only for a place where a date is expected: two digits as a year, or spaces
+# around the strokes, are too often something else.
+# A PDF's text can have a space in the year ("20 26"), which isn't 2020.
+_SHORT_OR_LONG_YEAR = r"(?:20[ ]?\d{2}(?![\d:])|\d{2}(?![ ]?\d))"
+_RAISED = r"(?:[ ]?(?:st|nd|rd|th)\b|[^\w\s.,/\-]{1,2}[a-z]?(?=[ ]))"
+WRITTEN_DATE_PATTERN = (
+    rf"(?:\d{{1,2}}{_RAISED}?[ ./\-]{{0,3}}(?:{MONTH_ALT})[ .,/\-]{{0,3}}{_SHORT_OR_LONG_YEAR}"
+    rf"|20\d{{2}}[ ./\-](?:{MONTH_ALT})[ ./\-]\d{{1,2}}(?!\d))"
+)
+LOOSE_DATE_PATTERN = (
+    rf"(?:{WRITTEN_DATE_PATTERN}|\d{{1,2}}(?P<_mark>[ ]?[./\-][ ]?)\d{{1,2}}(?P=_mark){_SHORT_OR_LONG_YEAR})"
+)
+_LOOSE_DATE = re.compile(LOOSE_DATE_PATTERN, re.IGNORECASE)
+
+
+def usual_date(raw: str) -> str:
+    """A date as LOOSE_DATE_PATTERN finds it in a form that parse_date reads; any other text as it is.
+    Two digits always mean 20yy."""
+    raw = raw.strip()
+    if re.fullmatch(DATE_PATTERN, raw, re.IGNORECASE) or not _LOOSE_DATE.fullmatch(raw):
+        return raw
+    # The raised letters may have been read as a mark and a letter, which is no part of the date.
+    parts = re.findall(rf"\d+|{MONTH_ALT}", raw, re.IGNORECASE)
+    if len(parts[0]) == 4:
+        parts.reverse()
+    day, month, *rest = parts
+    year = "".join(rest).removeprefix("20") if len(rest) > 1 else rest[0]
+    year = year if len(year) == 4 else f"20{year}"
+    return f"{day}/{month}/{year}" if month.isdigit() else f"{day} {month} {year}"
+
+
 def date_order_ambiguous(raw: str) -> bool:
     """A numeric date that reads as two different dates ("03/04/2025"), whichever order."""
     m = _NUMERIC_DATE.fullmatch(raw.strip())

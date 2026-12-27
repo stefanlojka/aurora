@@ -246,3 +246,18 @@ def test_a_date_in_boxes_is_read_month_first(field, form, printed, value):
 ])
 def test_other_dates_in_parts_are_not_read(field, text):
     assert _get(field[0], "Form\n" + text, field[1]).value is None
+
+
+# --- cells read as rows (since the upright lines are erased before a page is read) ---------------
+
+@pytest.mark.parametrize("year", ["yy", "yyyy"])
+def test_the_date_at_the_end_of_the_lines_beside_it(year):
+    text = (f"Any false statement is punishable by a Signature (Do not print) Date (mm/dd/{year})\n"
+            "fine of not more than $10,000 or imprisonment of\n"
+            "not more than 5 years, or both. (18 U.S.C. 1001) 08/15/2026\nApplicant's Checklist\n")
+    assert _get("application", text, "application_date").value == "2026-08-15"
+
+
+def test_a_line_left_beside_the_label_is_no_part_of_it():
+    text = "| PATIENT NAME, ADDRESS, TELEPHONE and MEDICARE ID\nFatima Strand, 2457 Main Avenue, Riverton, OR 81271\n"
+    assert _get("medical_certificate", text, "patient_name").value == "Fatima Strand"

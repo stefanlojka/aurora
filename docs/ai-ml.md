@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.39.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.40.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -414,6 +414,27 @@ On the 399 invoices of all council tests 23 totals were wrong, 15 of them withou
 
 - **Those 28:** name, account, invoice number, dates and total were compared with the text of the page, and all are right. 23 are one gardener's, at three councils.
 - **Email headers:** of the stored readings of real and filled-in documents, 9 documents have one. Nothing changes on the other six that matters: they aren't invoices and still go to a person. DocILE isn't stored here any more, so it wasn't looked at. Three invoices of the council tests now get the right supplier: 2 were wrong without a flag, and on the third the sender's name stood for the company's. One loses its date, which stood only in the email, and goes to a person.
+
+### Scans: table lines and dates
+
+All 171 scans of the council tests were gone through, 879 printed values. 621 were right. Of the other 258, the OCR had lost 121 and the rules had missed 137 that were in the text.
+
+- **Upright lines:** Tesseract skips words in narrow table cells, such as the number and date in an invoice's box. Thin upright lines are now erased before a page is read (`ml/preprocessing/ocr.py`), except in dark cells with white words. In a dim photo, "dark" is measured against the paper.
+- **Dates (`rules-1.40.0`):** "05-OCT-23", "28/Sep/2025", "2026 Sep 08", "23rd April" with the "rd" read as marks, and one date for "Invoice date / Delivery date". A postcode beside "Invoice Number" isn't the number.
+
+| 171 scans, used before, so not a proof | `rules-1.39.0` | With both |
+|---|---|---|
+| Values right | 621 of 879 (70.6%) | 668 (76.0%) |
+| Invoice dates right | 107 of 167 | 131 |
+| Totals right | 132 of 168 | 138 |
+| Supplier names right | 88 of 165 | 87 |
+| Values wrong without a flag | 11 | 8 |
+| Sent to review | 160 | 160 |
+
+- **PDFs with text:** 17 more dates right on the 308 invoices, none worse.
+- **Other documents, samples:** 25 Swedish letters read the same. 38 US forms have 3 more values right and none worse, after two form rules learned that cells are now read as rows. 40 receipts: one total better, one worse. 40 generated invoices: one name worse.
+- **Tried and dropped:** 300 instead of 200 dpi, Tesseract's other page modes, English only, and erasing the lines across as well. Each read fewer values, or more of them wrong without a flag.
+- **Still lost:** handwriting, very small pictures, and most names that stand only in a logo.
 
 ## Quality gates
 
