@@ -436,6 +436,22 @@ All 171 scans of the council tests were gone through, 879 printed values. 621 we
 - **Tried and dropped:** 300 instead of 200 dpi, Tesseract's other page modes, English only, and erasing the lines across as well. Each read fewer values, or more of them wrong without a flag.
 - **Still lost:** handwriting, very small pictures, and most names that stand only in a logo.
 
+### Test of the scans
+
+**Plan, written on 2026-12-27 after the correction was finished and before any of the packs was opened.** Does the correction hold on scans AURORA has never seen?
+
+- **Documents:** 97 packs that six British councils and an American fire station publish for their meetings, chosen by search excerpt, file name and size. No website used before. Each scanned invoice is cut out at the page breaks before AURORA reads it, at most three per supplier. A scan is a page whose words are a picture, also if a scanner has put its own text behind it. Payslips, applications and private letters are left out, and the rest of the packs is deleted after the test.
+- **How many:** at least 40 British scans. If there are fewer, the user decides before anything is read. The American bills are reported apart and have no marks.
+- **Compared:** the version before (`main`, `rules-1.39.0`) and the new one (`rules-1.40.0`), each with its own reading of the same files, model 1.1.20. Once.
+- **Marks, all needed, on the British scans:**
+  - at least 3 percentage points more of the printed values right;
+  - more invoice dates right;
+  - no more values wrong without a flag;
+  - totals, invoice numbers and supplier names: of each at most one fewer right;
+  - no invoice that skips review with a wrong value, unless it did so before.
+- **Right answers:** written before AURORA reads anything, for number, dates, supplier, total, currency and IBAN, where the page prints them.
+- **If a mark is missed:** the result is published all the same.
+
 ## Quality gates
 
 `ml/training/quality_gates.json` holds the limits. A version that misses one, or has no result for it, can't be promoted. The most important ones allow **no wrong type to be accepted** on layouts, form families, senders or sources left out of training. The limits for calibration were changed after 1.0.0 had been measured, and several gates were added after a model showed the problem; the file says so.
