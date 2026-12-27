@@ -216,9 +216,19 @@ def test_a_known_suppliers_name_is_not_questioned(approvals, asks, recorded):
     assert r.as_dict()["known_supplier_invoices"] == recorded
 
 
+@pytest.mark.parametrize(("hints", "approvals", "asks"), [
+    (["vendor_unlabelled"], 2, False),
+    (["vendor_unlabelled"], 1, True),
+    ([], 2, True),  # it had a label, so the doubt is another one
+])
+def test_a_known_supplier_also_settles_that_nothing_else_backs_the_name(hints, approvals, asks):
+    r = route_dates(hints, confidence=0.4, supplier_approvals=approvals)
+    assert ("letter_date" in r.field_reasons) is asks
+
+
 def test_a_known_supplier_settles_nothing_else():
     r = route_dates(["vendor_unlabelled", "ocr_low_confidence"], confidence=0.4, supplier_approvals=2)
-    assert [x["code"] for x in r.field_reasons["letter_date"]] == ["extraction_uncertain", "field_low_confidence"]
+    assert [x["code"] for x in r.field_reasons["letter_date"]] == ["extraction_uncertain"]
     assert "low confidence" in r.field_reasons["letter_date"][0]["message"]
     assert route_dates(["date_order_unknown"], supplier_approvals=2).review_required
     assert route_dates([], supplier_approvals=2).known_supplier_invoices == 0  # it had a label

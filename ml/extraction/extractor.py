@@ -20,7 +20,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from itertools import accumulate
 
-from ml.extraction import bank_account, missed, readings, receipts, spelling
+from ml.extraction import bank_account, email_header, missed, readings, receipts, spelling
 from ml.extraction import parsers as p
 from ml.extraction.authorities import first_authority
 from ml.extraction.invoice_layout import UNLABELLED_DATE, VAT_RATES, Found, Layout
@@ -134,7 +134,9 @@ from ml.extraction.positions import (
 # 1.38.0: an invoice's total that nothing else on it confirms is checked by a person; a time or a
 # reference isn't an amount; "Incl Vat", "Total Charge" and "Amount of ... due" name the total, "Total:
 # Nett" and "Total Goods" don't.
-EXTRACTOR_VERSION = "rules-1.38.0"
+# 1.39.0: nothing of an invoice is read from the header of an email printed above it
+# (ml/extraction/email_header.py).
+EXTRACTOR_VERSION = "rules-1.39.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -949,6 +951,8 @@ class RuleBasedExtractor:
         `pictures` (optional) are our own readings of the pages whose text came with the file:
         any value the picture doesn't show at its place gets `text_differs_from_page`."""
         confs = page_confidences or [None] * len(pages)
+        if doc_type == "invoice":
+            pages = [email_header.without(text) for text in pages]
         order = date_order(pages)
         results: dict[str, Extraction] = {}
         for fdef in FIELDS.get(doc_type, ()):

@@ -286,7 +286,9 @@ def route(
     `vendor_in_letterhead`: a vendor without a label needs none, because the name stands at the top
     and the supplier isn't known with another account only.
     `vendor_is_shown`: nor then, because several signs agree, under the same condition.
-    `supplier_approvals`: the earlier invoices with this vendor and account that people approved.
+    `supplier_approvals`: the earlier invoices with this vendor and account that people approved. Enough
+    of them also answer the low confidence of a vendor without a label: it says that nothing else on the
+    page backs the name, and the account does. Doubts about how the name was read stay.
     `account_is_new`: people approved invoices of this vendor, but none with this account. The account
     needs review then, whoever names the vendor. An invoice without one gives nothing to look at.
     `type_is_shown`: an unsure type needs no review, because the document itself shows it."""
@@ -336,6 +338,8 @@ def route(
             elif out is not None and LIKELY_MISSED in out.review_hints:
                 add(spec.name, "field_likely_missed", _likely_missed_message(spec.label))
             continue
+        known_supplier = (VENDOR_UNLABELLED in out.review_hints
+                          and supplier_approvals >= KNOWN_SUPPLIER_INVOICES)
         for hint in out.review_hints:
             if hint == DATE_ORDER_UNKNOWN and dates_are_day_first:
                 routing.dates_settled_by_setting.append(spec.name)
@@ -349,7 +353,7 @@ def route(
             if hint == DATE_ORDER_UNKNOWN and day_first_fits_usual_terms:
                 routing.dates_settled_by_usual_terms.append(spec.name)
                 continue
-            if hint == VENDOR_UNLABELLED and supplier_approvals >= KNOWN_SUPPLIER_INVOICES:
+            if hint == VENDOR_UNLABELLED and known_supplier:
                 routing.known_supplier_invoices = supplier_approvals
                 continue
             if hint == VENDOR_UNLABELLED and vendor_in_letterhead:
@@ -359,7 +363,7 @@ def route(
                 routing.vendor_settled_by_signs = True
                 continue
             add(spec.name, "extraction_uncertain", _hint_message(hint, out))
-        if out.confidence is not None and out.confidence < field_threshold:
+        if out.confidence is not None and out.confidence < field_threshold and not known_supplier:
             add(
                 spec.name,
                 "field_low_confidence",

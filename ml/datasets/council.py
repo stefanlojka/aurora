@@ -24,8 +24,8 @@ A fourth, a fifth and a sixth set, test splits only, are in `data/external/counc
 
 The seventh is in two parts: `council-seventh-totals/`, and `council-seventh-regular/` with the
 invoices of five councils in the order of their meetings, whose `regular.json` has the office, the day
-and the printed account of each (`scripts/evaluate_regular_suppliers.py`). `council-seventh-older/` has
-invoices nobody has tested on yet.
+and the printed account of each (`scripts/evaluate_regular_suppliers.py`). `council-seventh-older/` has the
+older ones that were left over, and `council-seventh-memory/` those of them that no test had used.
 
 **Split.** `development` may be looked at to write rules. `test` holds other suppliers; it was
 opened only after the rules were finished, and is used once.

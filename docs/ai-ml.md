@@ -377,7 +377,7 @@ On the 399 invoices of all council tests 23 totals were wrong, 15 of them withou
 | Wrong names the memory lets pass: none | 0 of 24 | met |
 | Questions about a right name answered from the third invoice on: at least half | 12 of 50 | **missed** |
 
-- **Why:** 25 of the 38 questions left are about how surely the name was read (`field_low_confidence`), which the memory doesn't settle, even though name and account are those of two approved invoices. 23 of them are one gardener's. The other 13 have no account AURORA could compare, or one that nobody had approved under that name twice.
+- **Why:** 25 of the 38 questions left have a low confidence as their reason (`field_low_confidence`): the name only stands in the letterhead, and nothing else on the page backs it. The memory doesn't settle that, even though name and account are those of two approved invoices. 23 of them are one gardener's. The other 13 have no account AURORA could compare, or one that nobody had approved under that name twice.
 - **Skip review because of the memory:** 5 invoices (172 to a person without it, 167 with it). Name and account were right on all five.
 - **Changed accounts:** one supplier really had a new bank account, and AURORA asked. It also asked about two that printed an account for the first time. Two others it didn't: one used another company's name and was asked about as a new supplier, one was handwritten. 5 questions were needless: 4 because the customer had been read as the supplier, 1 because of a misread digit.
 - **Accounts:** 139 of 158 printed ones read right, 2 wrong, 17 not found.
@@ -387,7 +387,18 @@ On the 399 invoices of all council tests 23 totals were wrong, 15 of them withou
 - 8 invoices in the packs of two councils were among the 399 and were left out, so two of the new packs weren't entirely new.
 - Pro formas were left out, as in the earlier tests, and pages that also show somebody's pay.
 - The right answers lacked a name the page prints on 3 invoices of part 1 and 1 of part 2. The reports count them as wrong; no mark depends on them.
-- 63 older invoices beyond the limit were cut out too and are kept for a later test; AURORA has not read them. The packs are deleted.
+- 63 older invoices beyond the limit were cut out too. The packs are deleted.
+- 88 of part 2's 197 invoices were in earlier tests already, as the plan allowed. None of part 1's was.
+
+### Test of the memory, corrected
+
+**Plan, written on 2026-12-27 after the corrections and before AURORA read any of these invoices.**
+
+- **Corrected:** two approved invoices with the same name and account now also answer the low confidence of a name without a label. Doubts about how it was read stay. `rules-1.39.0` reads none of an invoice's values from the header of an email printed above it.
+- **Documents:** 33 of the 63 older invoices left over from the last test, two councils, 2022 to 2024. The other 30 are 9 that part 1 of that test had, 19 from earlier tests, a quotation, and a slip nobody can read. They are played through in the same way with an empty memory. The right names and accounts are written first. Once.
+- **Marks, both needed:** the memory never lets a wrong name pass; from a supplier's third invoice on it answers at least half of the questions about a right name.
+- **What it can't show:** only 9 of the 33 are a supplier's third or later invoice, and most of the suppliers were in the last test.
+- **Reported without a mark:** both corrections on the invoices used before.
 
 ## Quality gates
 
