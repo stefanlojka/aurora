@@ -1023,9 +1023,14 @@ def extract_pdf(data: bytes, *, dpi: int = 200, language: str = DEFAULT_LANGUAGE
             reading = None
             if not has_layer or hides_text:
                 assert image is not None
-                reading = read_image(image, language=language, timeout=timeout,
-                                     second_language=second_language, deadline=deadline)
-                if hides_text and not _says_more(reading, text):
+                try:
+                    reading = read_image(image, language=language, timeout=timeout,
+                                         second_language=second_language, deadline=deadline)
+                except OcrError:
+                    # A scan keeps its own text, and the check below says that nothing was compared.
+                    if not (hides_text and scan and check_text_layers):
+                        raise
+                if reading and hides_text and not _says_more(reading, text):
                     if scan:
                         pictures[index] = SecondReading(language, reading.tokens)
                     reading = None

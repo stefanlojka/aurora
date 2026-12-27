@@ -36,7 +36,7 @@ def invoice() -> Image.Image:
 
 
 @needs_tesseract
-@pytest.mark.parametrize("share", [0.6, 1.0])  # beside the footer, and under it
+@pytest.mark.parametrize("share", [0.4, 0.6, 1.0])  # beside the footer, and under it
 def test_the_picture_is_read_with_its_footer(invoice, share):
     (page,) = ocr.extract_pdf(_pdf(invoice, share), render_previews=False, check_text_layers=True)
     assert (page.method, page.picture) == ("ocr", None) and page.confidence > 0.6
@@ -73,10 +73,17 @@ def test_a_small_picture_or_a_longer_text_needs_no_reading(monkeypatch, share, l
 
 
 def test_a_picture_that_cannot_be_read_in_time_fails_the_document(monkeypatch):
-    """As for any scan: a footer alone would look like a page that was read."""
+    """As for a scan without text: a footer alone would look like a page that was read. A scan with text of
+    its own keeps it, if the check of that text then says that nothing was compared."""
     def fail(image, **kwargs):
         raise ocr.OcrError("timed out", retryable=True)
 
     monkeypatch.setattr(ocr, "read_image", fail)
     with pytest.raises(ocr.OcrError, match="timed out"):
-        ocr.extract_pdf(_pdf(Image.new("L", (300, 300), 200), 0.6), render_previews=False)
+        ocr.extract_pdf(_pdf(Image.new("L", (300, 300), 200), 0.4), render_previews=False,
+                        check_text_layers=True)
+    scan = _pdf(Image.new("L", (300, 300), 200), 1.0)
+    with pytest.raises(ocr.OcrError, match="timed out"):
+        ocr.extract_pdf(scan, render_previews=False, check_text_layers=False)
+    (page,) = ocr.extract_pdf(scan, render_previews=False, check_text_layers=True)
+    assert (page.method, page.text.strip()) == ("text_layer", FOOTER) and "timed out" in page.picture.error
