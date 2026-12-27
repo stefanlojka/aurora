@@ -595,3 +595,111 @@ def test_a_name_beside_a_date_that_stands_higher_stays_whole():
     assert "Quarry Lane Ltd" in [cell for line in Layout([text], [boxes]).lines for _, cell in line.cells()]
     found = read((text, boxes))["vendor_name"]
     assert (found.value, found.review_hints) == ("Quarry Lane Ltd", ())
+
+
+# --- labels seen on councils' scans (1.41.0) ------------------------------------------------
+
+@pytest.mark.parametrize(("printed", "number"), [
+    ("INVOICE: 1204/26", "1204/26"), ("INVOICE > 408-7315", "408-7315"), ("VAT Invoice HZLP/26/27/15", "HZLP/26/27/15"),
+    ("Invoice Number: INV_5540917", "INV_5540917"), ("Invoice\\No5021", "5021"), ("Bill number qx-INV90817", "QX-INV90817"),
+    ("Bill reference Q715 KD", "Q715 KD"),
+])
+def test_more_labels_of_the_number(printed, number):
+    found = read(page((printed, 0.1, 0.1)))["invoice_number"]
+    assert found.value == number
+    assert found.confidence > 0.475
+
+
+def test_a_bill_reference_beside_its_label():
+    found = read(page(("Bill reference", 0.6, 0.1), ("Q802 7T", 0.8, 0.1)))["invoice_number"]
+    assert found.value == "Q802 7T"
+
+
+def test_a_number_label_under_the_title():
+    found = read(page(("Invoice", 0.7, 0.1), ("Number:", 0.7, 0.12), ("3380917", 0.8, 0.12)))["invoice_number"]
+    assert found.value == "3380917"
+    alone = read(page(("Account", 0.7, 0.1), ("Number:", 0.7, 0.12), ("3380917", 0.8, 0.12)))["invoice_number"]
+    assert alone.value is None
+
+
+def test_a_house_number_beside_the_label_is_not_the_invoices():
+    found = read(page(("Invoice Number", 0.6, 0.1), ("18 Hazel Road", 0.78, 0.1), ("INV-7083", 0.6, 0.115)))
+    assert found["invoice_number"].value == "INV-7083"
+
+
+@pytest.mark.parametrize(("placed", "number"), [
+    ((("INVOICE", 0.7, 0.1), ("SI-5570418", 0.7, 0.12)), "SI-5570418"),
+    ((("INVOICE", 0.4, 0.1), ("Amberfield", 0.1, 0.15), ("No.", 0.7, 0.2), ("07700123", 0.8, 0.2)), "07700123"),
+    ((("INVOICE", 0.4, 0.1), ("INV-GB-900800700-2026-556677", 0.7, 0.3)), "INV-GB-900800700-2026-556677"),
+])
+def test_what_is_only_likely_the_number_is_checked_by_a_person(placed, number):
+    found = read(page(*placed))["invoice_number"]
+    assert found.value == number
+    assert found.confidence < 0.475
+
+
+@pytest.mark.parametrize("placed", [
+    (("INVOICE", 0.7, 0.1), ("12/05/2026", 0.7, 0.12)),
+    (("INVOICE", 0.7, 0.1), ("QX22 4JD", 0.7, 0.12)),
+    (("INVOICE", 0.4, 0.1), ("Amberfield", 0.1, 0.15), ("No. 07700123", 0.7, 0.2), ("No. 07700124", 0.7, 0.22)),
+    (("Tel. No. 01632 960123", 0.1, 0.1),),
+    (("Please pay each invoice 30 days after its date", 0.1, 0.1),),
+])
+def test_no_number_is_made_up(placed):
+    assert read(page(*placed))["invoice_number"].value is None
+
+
+MARKET = (("Payment reference ID 3Qxy", 0.57, 0.1), ("Amberfield Town Council", 0.1, 0.2), ("AB1 2CD", 0.1, 0.22))
+
+
+@pytest.mark.parametrize(("seller", "name"), [
+    ("Sold by QUARRY LANE LTD", "QUARRY LANE LTD"), ("Sold by Quarry Lane Limited", "Quarry Lane Limited"),
+    ("Sold by quarry hedlund maoyi", "quarry hedlund maoyi"), ("Sold by Hedlund Co", "Hedlund Co"),
+])
+def test_the_seller_on_a_marketplace_is_the_supplier_and_checked_by_a_person(seller, name):
+    found = read(page(*MARKET, (seller, 0.57, 0.12), ("Paid", 0.57, 0.08)))["vendor_name"]
+    assert (found.value, found.review_hints) == (name, (VENDOR_UNLABELLED,))
+
+
+def test_sold_by_names_a_member_of_the_staff_on_other_invoices():
+    found = read(page(("Quarry Lane Ltd", 0.1, 0.03), ("Sold by Rowan Hill", 0.57, 0.12), *CUSTOMER))["vendor_name"]
+    assert found.value == "Quarry Lane Ltd"
+
+
+def test_the_supplier_in_the_column_beside_the_date_is_checked_by_a_person():
+    column = (("Invoice Date", 0.55, 0.1), ("Quarry Lane Services", 0.77, 0.1), ("29 Jul 2026", 0.55, 0.115),
+              ("7 Hazel Road", 0.77, 0.115), ("Amberfield", 0.77, 0.13), ("AB1 2CD", 0.77, 0.145))
+    found = read(page(("INVOICE", 0.1, 0.1), *column))["vendor_name"]
+    assert (found.value, found.review_hints) == ("Quarry Lane Services", (VENDOR_UNLABELLED,))
+    assert read(page(("INVOICE", 0.1, 0.1), *column[:3]))["vendor_name"].value is None
+    paid = ("Please make cheques payable to Hedlund Works", 0.1, 0.8)  # says more than the column
+    assert read(page(("INVOICE", 0.1, 0.1), *column, paid))["vendor_name"].value == "Hedlund Works"
+
+
+@pytest.mark.parametrize("payee", [
+    (("Please make cheques payable to", 0.1, 0.8), ("“Quarry Lane Associations”", 0.1, 0.815)),
+    (("Please make cheques payable to Quarry Lane Associations and", 0.1, 0.8),),
+    (("Please make cheques payable to Quarry Lane Associations and BACS payments to:", 0.1, 0.8),),
+    (("Cheque made payable to Quarry Lane Associations for £ 17.50", 0.1, 0.8),),
+    (("By BACS: — Quarry Lane Associations", 0.1, 0.8),),
+    (("By BACS: Example Bank Amberfield, s/c 12-34-56. Or cheques payable to Quarry Lane Associations", 0.1, 0.8),),
+])
+def test_the_payee_without_what_is_printed_around_it(payee):
+    assert read(page(*CUSTOMER, *payee))["vendor_name"].value == "Quarry Lane Associations"
+
+
+def test_by_bacs_a_sort_code_is_no_payee():
+    assert read(page(*CUSTOMER, ("By BACS: Sort Code 12-34-56", 0.1, 0.8)))["vendor_name"].value is None
+
+
+def test_a_council_that_sends_the_invoice_has_its_whole_name():
+    found = read(page(("South Quarry", 0.1, 0.03), ("www.southquarry.gov.uk", 0.1, 0.05), *CUSTOMER,
+                      ("By BACS: South Quarry District Council", 0.1, 0.8)))["vendor_name"]
+    assert found.value == "South Quarry District Council"
+
+
+def test_the_new_rules_read_any_page_quickly():
+    began = time.perf_counter()
+    for words in ("INVOICE ", "No. 1234 ", "INV-", "Sold by ", "Invoice Date\t", "18 Hazel ", "payable to ", "1-"):
+        read(page(*((words * 12, 0.05, 0.01 + i * 0.012) for i in range(80))))
+    assert time.perf_counter() - began < 8

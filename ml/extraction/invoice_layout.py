@@ -35,7 +35,7 @@ _BELOW = 4.0
 BESIDE, UNDER = 0.95, 0.9
 # Without a label, or a name that only the letterhead has: below every field threshold, so a person
 # always checks it.
-UNLABELLED_DATE = ONLY_AMOUNT = ONLY_LETTERHEAD = ONE_OF_SEVERAL = 0.45
+UNLABELLED_DATE = UNLABELLED_NUMBER = ONLY_AMOUNT = ONLY_LETTERHEAD = ONE_OF_SEVERAL = 0.45
 
 
 @dataclass(frozen=True)
@@ -148,11 +148,17 @@ _AMOUNT = re.compile(
     rf"(?P<v>{p.AMOUNT_NUM})(?P<more>[.,]?\d)?\s*(?P<c2>€|(?:{'|'.join(p.CURRENCY_CODES)})\b)?")
 # Digits, maybe with letters, dashes and slashes, or a word in capitals and a number ("KFSI 26").
 # Marketplaces print up to 28 characters. A run of more than 40 is no number, and never cut to one.
-_NUMBER = re.compile(r"[\s:.=#\-–]*(?P<v>(?=[A-Za-z\-/]*\d)(?![A-Za-z0-9\-/]{41})"
-                     r"[A-Za-z0-9][A-Za-z0-9\-/]{0,39}(?![\w£$€]|[.,]\d)"
+_NUMBER = re.compile(r"[\s:.=#>\-–]*(?:\|\s+)?(?P<v>(?=[A-Za-z_\-/]*\d)(?![\w\-/]{41})"
+                     r"[A-Za-z0-9][A-Za-z0-9_\-/]{0,39}(?![\w£$€]|[.,]\d)"
                      r"|(?-i:[A-Z]{2,6}) \d{1,10}(?![\w/.,\-]))")
 # "QX22 4JD" beside "Invoice Number" belongs to the address in the next column.
 _POSTCODE = re.compile(r"[A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2}\b")
+# So does the "18" of "18 Hazel Road".
+_STREET = re.compile(r"\d{1,4}[A-Za-z]?,?[ ](?:[A-Z][\w'’]*[ ]){1,3}"
+                     r"(?:Road|Rd|Street|St|Lane|Row|Avenue|Ave|Close|"
+                     r"Drive|Way|Court|Place|Square|Crescent|Terrace|Gardens|Park|Hill|Green|Yard|Mews)\b")
+# A telephone company's bill: "Q715 KD", alone in its cell.
+_BILL_NUMBER = re.compile(r"[\s:.#]*(?P<v>(?=[A-Z]*\d)[A-Z0-9]{3,6}[ ][A-Z0-9]{2,4})(?=\t|$)")
 _CURRENCY = re.compile(rf"£|€|\$|\b(?:{'|'.join(p.CURRENCY_CODES)})\b(?=[ ]?\d)")
 _MONTH = re.compile(rf"(?:{p.MONTH_ALT})\b", re.IGNORECASE)
 
@@ -181,10 +187,15 @@ def _amount(text: str, at: int) -> tuple[int, int, str, float, bool] | None:
 
 def _number(text: str, at: int) -> tuple[int, int, str, float, bool] | None:
     m = _NUMBER.match(text, at)
-    if not m or any(x.match(text, m.start("v")) for x in (_DATE, _POSTCODE, _MONTH)):
+    if not m or any(x.match(text, m.start("v")) for x in (_DATE, _POSTCODE, _STREET, _MONTH)):
         return None
     value = " ".join(m["v"].upper().split())
     return (*m.span("v"), value, 1.0, False) if len(value) < 4 else _checked_number(m, value)
+
+
+def _bill_number(text: str, at: int) -> tuple[int, int, str, float, bool] | None:
+    m = _BILL_NUMBER.match(text, at)
+    return _checked_number(m, m["v"]) if m and not _POSTCODE.fullmatch(m["v"]) else _number(text, at)
 
 
 def _checked_number(m: re.Match[str], value: str) -> tuple[int, int, str, float, bool] | None:
@@ -196,8 +207,19 @@ def _checked_number(m: re.Match[str], value: str) -> tuple[int, int, str, float,
 
 _I = re.IGNORECASE
 _NUMBER_LABEL = re.compile(
-    r"\binv(?:oice)?\.?[ \t]*(?:(?:no|num|nr|ref)\b\.?|no\.?(?=\d)|number\b|reference\b|id\b|#)", _I)
-_NUMBER_HEADING = re.compile(r"(?:^|\t|\b(?:tax|vat|remittance)[ ])invoice(?=[ \t]+[A-Za-z]{0,4}\d{3})", _I)
+    r"\binv(?:oice)?[.\\]?[ \t]*(?:(?:no|num|nr|ref)\b\.?|no\.?(?=\d)|number\b|reference\b|id\b|#)", _I)
+# "INVOICE 20417", "INVOICE: 1204/24", "VAT Invoice HZLP/26/27/15"
+_NUMBER_HEADING = re.compile(r"(?:^|\t|\b(?:tax|vat|remittance)[ ])invoice"
+                             r"(?=(?:[ \t]*[:>][ \t]*|[ \t]+)(?:[A-Za-z]{0,4}\d{3}|[A-Za-z]{1,6}/\d))", _I)
+_BILL_LABEL = re.compile(r"\bbill[ ](?:number|no\b\.?|reference|ref\b\.?)", _I)
+# "Number:" under the title "Invoice".
+_BARE_NUMBER_LABEL = re.compile(r"(?:^|(?<=\t))(?:number|no\.?)(?=[ ]?:)", _I)
+# What is probably the number, for a person to check: under the title, "No. 07700123" without saying
+# of what, a number that calls itself an invoice's.
+_TITLE_ALONE = re.compile(r"(?:(?:^|(?<=\t))(?:(?:tax|vat)[ ])?(?i:invoice)|\bINVOICE)(?=[ ]?\W?(?:\t|$))")
+_UNDER_TITLE = re.compile(r"(?=[A-Za-z]{0,5}[\-/]?\d[\d\-/]{3})[\w\-/]+(?=\t|$)")
+_NO_LABEL = re.compile(r"(?:^|(?<=\t))no\.(?=[ \t]*\d{5,}(?:\t|$))", _I)
+_SELF_NAMED = re.compile(r"(?<![\w\-/])(?:[A-Z]{2,3}-[A-Z]{3}-)?INV[\-_/]?(?:[A-Z]{2}-)?(?=\d[\d\-/]{3})")
 _DATE_LABEL = re.compile(
     r"\b(?:invoice(?:[ ]*/[ ]*tax)?[ ]date\b|date[ ]\(tax[ ]?point\)|tax[ ]?point(?:[ ]date)?\b|"
     r"issue[ ]date\b|date[ ]of[ ](?:issue|invoice)\b|date[ ]issued\b|pro-?[ ]?forma[ ]date\b)", _I)
@@ -321,7 +343,38 @@ class Layout:
         if found is None:
             heading = _agreed(self.labelled(_NUMBER_HEADING, _number, under=False))
             found = replace(heading, strength=heading.strength * 0.8) if heading else None
-        return found
+        if found is None:
+            found = _agreed(self.labelled(_BILL_LABEL, _bill_number)) or self._number_under_title()
+        return found or self._likely_number()
+
+    def _number_under_title(self) -> Found | None:
+        """"Number:" with its value, right under the title "Invoice"."""
+        out = []
+        for line in self.lines:
+            for m in _BARE_NUMBER_LABEL.finditer(line.text):
+                box = line.box(*m.span())
+                above = self._near(line.page, box[1] - _BELOW * (box[3] - box[1]), box[1])
+                titled = any(_TITLE_START.match(cell) and abs(there[0] - box[0]) < 0.05
+                             for _, _, cell, there in above)
+                if titled and (found := self._at(line, m.end(), _number, BESIDE * 0.8)):
+                    out.append(found)
+        return _agreed(out)
+
+    def _likely_number(self) -> Found | None:
+        """The only one of its kind on the invoice."""
+        def under_title(text: str, at: int) -> tuple[int, int, str, float, bool] | None:
+            return _number(text, at) if _UNDER_TITLE.match(text, at) else None
+
+        for likely in (
+            [f for x in self.lines for m in _SELF_NAMED.finditer(x.text)
+             if (f := self._at(x, m.start(), _number, UNDER))],
+            [f for x in self.lines for m in _TITLE_ALONE.finditer(x.text)
+             if x.page == 0 and x.words[0].box[1] < 0.4 and (f := self._under(x, m, under_title))],
+            self.labelled(_NO_LABEL, _number, under=False),
+        ):
+            if likely and len({f.value for f in likely}) == 1:
+                return replace(likely[0], strength=min(likely[0].strength, UNLABELLED_NUMBER))
+        return None
 
     def invoice_date(self, order: str | None) -> Found | None:
         read = _date_reader(order)
@@ -457,12 +510,15 @@ class Layout:
         labelled = [f for f in self._labelled_suppliers() if _key(f.value) not in customers]
         if labelled:
             return labelled[0], True
+        if (seller := self._seller()) and _key(seller.value) not in customers:
+            return seller, False  # a person checks it: scans lose letters in names nobody has seen before
         groups = self._signs(customers)
         scored = [(sum(_WEIGHT[x] for x in signs), "pay" in signs, key)
                   for key, (_, signs) in groups.items() if signs != {"printed"}]
         scored.sort(reverse=True)
         if not scored or scored[0][0] < 2:
-            return None, False
+            beside = filter(None, map(self._beside_date, self.lines))
+            return next((f for f in beside if _key(f.value) not in customers), None), False
         # Two that are as likely: nobody knows, unless they are names of one group ("Hedlund Direct",
         # "Hedlund Insurance plc").
         if (len(scored) > 1 and scored[0][:2] == scored[1][:2]
@@ -470,7 +526,7 @@ class Layout:
             return None, False
         best, signs = groups[scored[0][2]]
         # With its legal form if it is printed with it, and no more than the name.
-        name = max(best, key=lambda f: (bool(_FORM.search(f.value)), -len(f.value)))
+        name = max(best, key=lambda f: (bool(_WHOLE.search(f.value)), -len(f.value)))
         if signs <= {"printed", "top"} and scored[0][0] == 2:
             name = replace(name, strength=ONLY_LETTERHEAD)
         return name, False
@@ -577,6 +633,46 @@ class Layout:
                     if name := _name(text):
                         yield self._found(where, start + name[0], name[1])
 
+    def _seller(self) -> Found | None:
+        """Who sells through a marketplace: "Sold by Hedlund Ltd". On other invoices that can be a member
+        of the staff."""
+        if not any(_MARKETPLACE.search(line.text) for line in self.lines):
+            return None
+        for line in self.lines:
+            for at, cell in line.cells():
+                if (m := _SOLD_BY.match(cell)) and (named := self._named(line, at, cell, m.end())):
+                    where, start, text = named[0]
+                    if name := _name(text):
+                        return self._found(where, start + name[0], name[1])
+                    if _SMALL_NAME.fullmatch(text):  # some sellers' names have no capitals
+                        return self._found(where, start + len(text) - len(text.lstrip()), text.strip())
+        return None
+
+    def _beside_date(self, line: Line) -> Found | None:
+        """The name over an address in the column right of "Invoice Date", which has its date under it, as
+        a widespread accounting program prints it."""
+        for m in _DATE_HEADING.finditer(line.text):
+            at = m.end() + 1
+            cell = line.text[at:].split("\t")[0]
+            if (not (name := _name(cell)) or not (_TITLE_CASE.fullmatch(cell) or _COMPANY.fullmatch(cell))
+                    or not self._under(line, m, _date_reader(None))):
+                continue
+            address = self._column_under(line.page, line.box(at, at + len(cell)), 8)
+            if any(_CONTACT.search(c) or _STREET.match(c) or _COUNTRY.fullmatch(c) for _, _, c in address):
+                return self._found(line, at + name[0], name[1])
+        return None
+
+    def _payee_below(self, line: Line) -> Found | None:
+        """"Please make cheques payable to" at the end of a line, and the name in the next one."""
+        if not (m := _PAY_TO_END.search(line.text)):
+            return None
+        box = line.box(m.start(), len(line.text))
+        height = box[3] - box[1]
+        for other, at, cell, there in self._near(line.page, box[3], box[3] + height):
+            if other is not line and there[1] > box[1] + 0.4 * height and (name := _name(cell)):
+                return self._found(other, at + name[0], name[1]) if _TITLE_CASE.match(name[1]) else None
+        return None
+
     @staticmethod
     def _found(line: Line, start: int, name: str) -> Found:
         value, quality = p.clean_name(name)
@@ -594,6 +690,8 @@ class Layout:
                         if following and start + len(name[1]) == len(line.text):
                             found = self._wrapped(found, following)
                         yield found, sign
+            if found := self._payee_below(line):
+                yield found, "pay"
             if line.page == 0:
                 top = line.words[0].box[1] < 0.4
                 for at, cell in line.cells():
@@ -712,6 +810,9 @@ _CUSTOMER = re.compile(
     r"customer(?:[ ]name)?(?![ ](?:no|number|id|order|details|vat|po|ref|account)\b)|"
     r"client(?:[ ]name)?|recipient|invoice[ ]for|buyer|advertiser|attention|f\.?a\.?o\.?)\b[ ]*[:.\-]*", _I)
 _FROM = re.compile(r"(?:from|sender|issued by)\b(?=[ ]*(?:[:.]|$)|[ ](?-i:[A-Z]))[ .:]*", _I)
+_SOLD_BY = re.compile(r"sold[ ]by\b[ ]*:?", _I)
+_MARKETPLACE = re.compile(r"\bpayment reference id\b|\binvoice date ?/ ?delivery\b|\bamazon\b", _I)
+_SMALL_NAME = re.compile(r"[ ]*[a-z]+(?:[ ][a-z]+){1,7}[ ]*")
 _SLIP = re.compile(r"\b(?:payment|remittance)[ ](?:advice|slip)\b", _I)
 # The same, or only "REMITTANCE", as the heading of a slip. Not "Invoice/Remittance Advice": the whole page.
 _SLIP_HEADING = re.compile(r"\W*(?:payment[ ](?:advice|slip)|remittance(?:[ ](?:advice|slip))?)\W*", _I)
@@ -720,9 +821,15 @@ _SLIP_TO = re.compile(r"to[ ]*:[ ]*", _I)
 _WEIGHT = {"pay": 2, "account": 2, "registered": 2, "site": 2, "printed": 1, "top": 1}
 _TITLE = re.compile(r"(?:(?:tax|vat|sales|pro-?[ ]?forma)[ ])?invoice|page.*|original|copy|\W*", _I)
 # A British postcode, a phone number or an e-mail address
+_TITLE_START = re.compile(r"(?:(?:tax|vat)[ ])?invoice(?:[ ]\W?\w?\W?)?$", _I)
+_DATE_HEADING = re.compile(r"(?:^|(?<=\t))invoice[ ]date(?=\t)", _I)
+_COUNTRY = re.compile(r"united kingdom|gbr?|england|scotland|wales", _I)
+_WHOLE = re.compile(rf"\b(?:{_LEGAL}\b|(?:Parish|Town|District|County|Borough|City) Council$)")
 _CONTACT = re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?[ ]?\d[A-Z]{2}\b|\b0\d{3,4}[ ]?\d{3}[ ]?\d{3,4}\b|\S@\S")
 _PAY_TO = re.compile(
     r"(?:(?i:payable[ ]to|cheques?[ ]to|payee))[\s:.\-]*[‘’'“\"]?(?P<v>[^\t\n]+)")
+_BACS_TO = re.compile(r"\b(?i:by)[ ]?BACS[ ]*:[\s—–\-]*(?P<v>[A-Z][\w'’&.]+[ ][A-Z][^\t\n]*)")
+_PAY_TO_END = re.compile(r"\b(?:payable|cheques?)[ ]to[ ]?[:.]?$", _I)
 _ACCOUNT_NAME = re.compile(
     r"(?i:(?:account|acc|a/c|acct)\.?[ ]name|name[ ]of[ ]account)[\s:.\-]*[‘’'“\"]?(?P<v>[^\t\n]+)")
 _REGISTERED = re.compile(
@@ -734,9 +841,11 @@ _ACCOUNT_OF = re.compile(
 _HEADING = re.compile(
     r"(?:(?:account|address|amount|contact|currency|customer|date|delivery|description|details|due|email|invoice|"
     r"item|job|name|net|no|number|office|order|page|payment|phone|po|price|quantity|qty|rate|ref|reference|"
-    r"registration|sales|service|site|statement|tax|terms|total|unit|vat|your|our|\d+|days)\b\W*)+", _I)
+    r"registration|sales|service|site|sort|code|statement|tax|terms|total|unit|vat|your|our|\d+|"
+    r"days)\b\W*)+", _I)
 _BANK = re.compile(r"\b(?:bank|barclays|natwest|hsbc|santander|lloyds|handelsbanken|building society)\b", _I)
-_SIGNS = ((_PAY_TO, "pay"), (_ACCOUNT_NAME, "account"), (_ACCOUNT_OF, "account"), (_REGISTERED, "registered"))
+_SIGNS = ((_PAY_TO, "pay"), (_BACS_TO, "pay"), (_ACCOUNT_NAME, "account"), (_ACCOUNT_OF, "account"),
+          (_REGISTERED, "registered"))
 # Mail providers and accounting programs, not a supplier's own address.
 _GENERIC_HOSTS = {
     "gmail", "googlemail", "hotmail", "outlook", "yahoo", "btinternet", "btconnect", "aol",
@@ -759,6 +868,7 @@ def _name(text: str) -> tuple[int, str] | None:
         s = re.split(r"[\t,;:”\"]|’(?!\w)|"
                      r"[ ](?:t/a|trading|and[ ](?!(?:of|the|for|at)\b)[a-z]+|within|quoting|"
                      r"sort|account|acc|a/c|or|with|to|is|was)\b|"
+                     r"[ ]and(?:[ ](?=BACS\b)|$)|[ ]for[ ](?=[£$€\d])|"
                      r"[ ][–-][ ]|\.[ ]|[ ]\d{4,}", s)[0].rstrip(" .")
     if (not 3 <= len(s) <= 70 or (not s[0].isupper() and " " in s) or _BANK.search(s)
             or re.search(r"\d{3}", s) or _CUSTOMER.fullmatch(s) or _HEADING.fullmatch(s)

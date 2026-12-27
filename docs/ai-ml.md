@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.40.2`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.41.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -487,6 +487,25 @@ All 171 scans of the council tests were gone through, 879 printed values. 621 we
 - Supplier names and invoice numbers stay the weak point: about half are right, and most of the others are missing or flagged.
 - Left out by the plan's rules: an invoice used before, and two rent letters to private people. The right answers were written by Claude from the pictures. The small, handwritten and turned pages were checked enlarged, the others on overview sheets.
 - **Corrected in `rules-1.40.2`:** numbers of up to 40 characters are read whole, longer ones not at all, and a number that ends in one hyphen or slash is flagged. On the same readings the 10 cut numbers are right and the broken one is flagged: 484 of 668 values right (72.5%), 1 wrong without a flag. These scans showed the mistake, so this is no new test, and the table stays as it came out. Nothing changes on the invoices of the earlier council tests; on 1,460 training documents from other sources one reference gets the new flag.
+
+#### Why names and numbers were missed
+
+118 supplier names and invoice numbers were still missed or wrong with `rules-1.40.2`. In 87 of them Tesseract had read the right value and the rules didn't take it; 31 were misread, handwritten or only in a logo. `rules-1.41.0` corrects the causes that have a label or a fixed place:
+
+- **Supplier:** "Sold by" on a marketplace's invoice; the whole name behind "payable to" and "By BACS:", also in the next line; the column beside the invoice date, if nothing else names a supplier. A person still checks each of them: on one older invoice the text had lost a letter of the seller's name.
+- **Number:** "INVOICE: 1204/26", "VAT Invoice", "Bill number", "Bill reference", "Number:" under the title. A house number beside the label isn't one. A number without such a label is only a suggestion with low confidence.
+- **Not done:** names that only the letterhead has (20), because guessing there could name the customer.
+
+| Same readings, `rules-1.40.2` → `rules-1.41.0` | These 127 scans | 692 older council invoices |
+|---|---|---|
+| Values right | 484 → 532 of 668 (79.6%) | 2,217 → 2,251 of 2,748 |
+| Supplier names right | 60 → 86 of 127 | 24 more |
+| Invoice numbers right | 69 → 91 of 120 | 10 more |
+| Right values lost | 0 | 0 |
+| Wrong without a flag | 1 → 1 | 12 → 12 |
+| Sent to a person | 125 → 125 | 616 → 616 |
+
+The rules were written on these scans, so 79.6% isn't a test result. Only new scans can show what they are worth.
 
 ### Test on printed and scanned invoices
 

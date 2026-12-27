@@ -141,7 +141,10 @@ from ml.extraction.positions import (
 # 1.40.1: a line of only full stops under a supplier's name no longer ends the reading with an error.
 # 1.40.2: numbers of up to 40 characters are read whole and longer ones not at all, instead of cut at
 # 25 or 30; a number that ends in one hyphen or slash is questioned.
-EXTRACTOR_VERSION = "rules-1.40.2"
+# 1.41.0: more labels of an invoice's number ("INVOICE: 1204/26", "Bill number", "Number:" under the title)
+# and likely ones for a person to check; no house number is one; the supplier from "Sold by" on a
+# marketplace's invoice, whole names behind "payable to" and "By BACS:", and the column beside the date.
+EXTRACTOR_VERSION = "rules-1.41.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
