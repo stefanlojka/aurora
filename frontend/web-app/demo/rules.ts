@@ -55,6 +55,16 @@ export function normalizeInput(dataType: string, typed: string): string {
         return `${digits}.${cents.padEnd(2, "0")}`;
     }
     if (dataType === "iban") return value.replaceAll(" ", "").toUpperCase();
+    if (dataType === "sort_code") {
+        const digits = value.replace(/[\s-]/g, "");
+        if (!/^[0-9]{6}$/.test(digits)) throw new Refused("Sort codes have six digits, e.g. 10-20-30");
+        return `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4)}`;
+    }
+    if (dataType === "account_number") {
+        const digits = value.replace(/\s/g, "");
+        if (!/^[0-9]{8}$/.test(digits)) throw new Refused("Account numbers have eight digits; put zeros before a shorter one");
+        return digits;
+    }
     if (dataType === "currency" || dataType === "reference") return value.toUpperCase();
     return value.replace(/\s+/g, " ");
 }

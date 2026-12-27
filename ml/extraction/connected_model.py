@@ -59,6 +59,9 @@ DESCRIPTIONS = {
                     "single item",
     "currency": "the currency of the total, as printed",
     "iban": "the seller's bank account number (IBAN)",
+    "sort_code": "the six-digit sort code of the seller's British bank account; not the customer's",
+    "account_number": "the eight-digit number of the seller's British bank account; not a customer "
+                      "account number",
     "contract_number": "the number or reference of this contract",
     "party_a": "the first party named in the contract",
     "party_b": "the second party named in the contract",

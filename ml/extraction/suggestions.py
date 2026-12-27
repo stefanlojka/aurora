@@ -19,8 +19,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from ml.extraction import bank_account, readings
 from ml.extraction import parsers as p
-from ml.extraction import readings
 from ml.extraction.extractor import FIELDS, REF, date_order, shows_month_first
 
 MAX_CHARACTERS = 60_000  # a longer document isn't sent: cutting it could hide the right value
@@ -256,6 +256,10 @@ def _parse(field: str, raw: str, order: str | None) -> str | None:
             return p.parse_amount(raw)[0]
         case "iban":
             return p.normalize_iban(raw)[0]
+        case "sort_code":
+            return bank_account.sort_code(raw)
+        case "account_number":
+            return bank_account.account_number(raw)
         case "reference":
             # As the rules read one: no spaces and at least one digit, so not "PAGE 5 OF 5"
             return p.clean_reference(raw)[0] if re.fullmatch(REF, raw.strip(), re.IGNORECASE) else None

@@ -47,6 +47,7 @@ from app.workflows.models import (
     StageExecution,
     ValidationResult,
 )
+from app.workflows.schemas import fields_for
 
 # The stages in the order they run, so that a page never shows the inference before its OCR.
 STAGE_ORDER = (case({"ocr": 0, "inference": 1}, value=StageExecution.stage, else_=2), StageExecution.stage)
@@ -88,19 +89,16 @@ def results(session: Session, principal: Principal, document_id: uuid.UUID) -> d
     pred = session.scalar(
         select(ClassificationPrediction).where(ClassificationPrediction.run_id == run.id)
     )
-    fields = list(
-        session.scalars(
-            select(ExtractedField)
-            .where(ExtractedField.run_id == run.id)
-            .order_by(ExtractedField.created_at, ExtractedField.name)
-        )
+    # As the type lists its fields. The time of creation can be the same for two of them.
+    place = {spec.name: i for i, spec in enumerate(
+        fields_for(document.document_type or (pred.label if pred else "")))}
+    fields = sorted(
+        session.scalars(select(ExtractedField).where(ExtractedField.run_id == run.id)),
+        key=lambda f: (place.get(f.name, len(place)), f.name),
     )
-    checks = list(
-        session.scalars(
-            select(ValidationResult)
-            .where(ValidationResult.run_id == run.id)
-            .order_by(ValidationResult.phase, ValidationResult.rule_id)
-        )
+    checks = sorted(
+        session.scalars(select(ValidationResult).where(ValidationResult.run_id == run.id)),
+        key=lambda c: (c.phase, c.rule_id, place.get(c.field_name or "", len(place)), c.field_name or ""),
     )
     approved = session.scalar(
         select(ApprovedResult).where(

@@ -165,8 +165,7 @@ def _judge(
     received = document.created_at.date()  # so that processing it again later gives the same answer
     found = {f.name: f.value for f in fields}
     outcomes = validation.validate(label, {spec.name: found.get(spec.name) for spec in fields_for(label)})
-    other_iban = ((reading.vendor_in_letterhead or reading.vendor_is_shown)
-                  and _known_with_another_iban(session, document, fields))
+    new_account = _account_is_new(session, document, label, fields)
     routing = route(
         output.classification.model_copy(update={"label": label}), fields, outcomes,
         classification_threshold=classification_threshold,
@@ -177,39 +176,46 @@ def _judge(
         day_first_fits_terms=day_first_fits(label, fields, received, output.payment_days),
         day_first_fits_usual_terms=day_first_fits_usual_terms(
             label, fields, received, output.payment_days),
-        vendor_in_letterhead=reading.vendor_in_letterhead and not other_iban,
-        vendor_is_shown=reading.vendor_is_shown and not other_iban,
+        vendor_in_letterhead=reading.vendor_in_letterhead and not new_account,
+        vendor_is_shown=reading.vendor_is_shown and not new_account,
         supplier_approvals=_supplier_approvals(session, document, fields),
+        account_is_new=new_account,
         ocr_checks_skipped=output.ocr_checks_skipped,
         type_is_shown=output.type_is_shown and label == output.classification.label,
     )
     return outcomes, routing
 
 
+def _account(fields: dict[str, FieldOutput]) -> tuple[str, str]:
+    """The invoice's IBAN and its British account, as the database compares them; '' if not read."""
+    iban, sort_code, number = (f.value if (f := fields.get(name)) else None
+                               for name in ("iban", "sort_code", "account_number"))
+    return iban or "", f"{sort_code} {number}" if sort_code and number else ""
+
+
 def _supplier_approvals(session: Session, document: Document, read: list[FieldOutput]) -> int:
-    """How many earlier invoices of the document's group, with this vendor and this IBAN, people
-    approved. Asked only when the vendor would be flagged. The same name with another IBAN counts
+    """How many earlier invoices of the document's group, with this vendor and this account, people
+    approved. Asked only when the vendor would be flagged. The same name with another account counts
     for nothing: that is how invoice fraud looks."""
     fields = {f.name: f for f in read}
-    vendor, iban = fields.get("vendor_name"), fields.get("iban")
+    vendor, account = fields.get("vendor_name"), _account(fields)
     if vendor is None or not vendor.value or VENDOR_UNLABELLED not in vendor.review_hints:
         return 0
-    if iban is None or not iban.value:  # an invalid one was never approved
+    if not any(account):  # an invalid IBAN was never approved
         return 0
     return session.scalar(
-        select(func.aurora_supplier_approvals(document.id, vendor.value, iban.value))) or 0
+        select(func.aurora_supplier_approvals(document.id, vendor.value, *account))) or 0
 
 
-def _known_with_another_iban(session: Session, document: Document, read: list[FieldOutput]) -> bool:
+def _account_is_new(session: Session, document: Document, label: str, read: list[FieldOutput]) -> bool:
     """Whether people approved invoices of this vendor in the document's group, but none with this
-    IBAN, or with none if this one has none. The vendor is then questioned wherever the name stands:
-    that is how invoice fraud looks."""
+    account, or with none if this one has none: that is how invoice fraud looks."""
     fields = {f.name: f for f in read}
-    vendor, iban = fields.get("vendor_name"), fields.get("iban")
-    if vendor is None or not vendor.value or VENDOR_UNLABELLED not in vendor.review_hints:
+    vendor = fields.get("vendor_name")
+    if label != "invoice" or vendor is None or not vendor.value:
         return False
-    return bool(session.scalar(select(func.aurora_supplier_iban_is_new(
-        document.id, vendor.value, iban.value if iban and iban.value else ""))))
+    return bool(session.scalar(select(func.aurora_supplier_account_is_new(
+        document.id, vendor.value, *_account(fields)))))
 
 
 def _store_prediction(

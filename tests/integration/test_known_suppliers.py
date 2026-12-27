@@ -1,6 +1,6 @@
 """A vendor without a label on the invoice isn't flagged once people have approved two earlier
-invoices with the same name and the same valid IBAN, or when the name stands at the top of the page
-and isn't known with another IBAN (docs/ai-ml.md).
+invoices with the same name and the same account, or when the name stands at the top of the page
+and isn't known with another account. A known supplier's new account is flagged (docs/ai-ml.md).
 
 The inference stage runs here as the worker's restricted role, which can't read those approvals.
 """
@@ -35,8 +35,9 @@ pytestmark = pytest.mark.integration
 IBAN = "SE4550000000058398257466"
 OTHER_IBAN = "GB82WEST12345698765432"
 INVALID_IBAN = "SE4650000000058398257466"
-CALL = "SELECT aurora_supplier_approvals(gen_random_uuid(), 'a', 'b')"
-CALL_IBAN = "SELECT aurora_supplier_iban_is_new(gen_random_uuid(), 'a', 'b')"
+ACCOUNT, OTHER_ACCOUNT = "10-20-30 12345678", "10-20-30 12345679"
+CALL = "SELECT aurora_supplier_approvals(gen_random_uuid(), 'a', 'b', 'c')"
+CALL_ACCOUNT = "SELECT aurora_supplier_account_is_new(gen_random_uuid(), 'a', 'b', 'c')"
 
 
 @pytest.fixture
@@ -55,7 +56,7 @@ def receive(client, auth, production_model, worker):
     numbers = itertools.count(1001)
 
     def make(vendor="Nordvik Bygg AB", iban=IBAN, group="finance", labelled=False, top=False,
-             signs=False) -> str:
+             signs=False, account=None) -> str:
         pdf = io.BytesIO()
         page = canvas.Canvas(pdf)
         name = f"Vendor: {vendor}" if labelled else vendor
@@ -65,6 +66,7 @@ def receive(client, auth, production_model, worker):
                 "Bill to: Lakeside County",
                 "Description Quantity Price", "Subtotal: 800.00 EUR", "Total amount due: 870.74 EUR",
                 f"IBAN: {iban}" if iban else "Payment by card",
+                *([f"Sort code: {account[:8]} Account number: {account[9:]}"] if account else []),
                 *([f"Payable to {vendor}", "office@nordvikbygg.co.uk"] if signs else []))):
             page.drawString(60, 780 - 22 * i, line)
         page.save()
@@ -197,6 +199,75 @@ def settled_by(what: str, session, doc_id: str) -> bool:
     return event.details[f"vendor_settled_by_{what}"]
 
 
+@pytest.fixture
+def new_account(client, auth):
+    """The fields that ask about an account nobody approved for this supplier."""
+    def look(doc_id: str) -> set[str]:
+        r = client.get(f"/api/v1/documents/{doc_id}/results", headers=auth("reviewer")).json()
+        return {f["name"] for f in r["fields"]
+                if any(reason["code"] == "supplier_account_new" for reason in f["review_reasons"])}
+    return look
+
+
+def test_a_british_account_makes_a_supplier_known(receive, approve, vendor, new_account, session):
+    for _ in range(2):
+        doc_id = receive(iban=None, account=ACCOUNT)
+        assert vendor(doc_id) == (True, 0)
+        approve(doc_id)
+    third = receive(iban=None, account=ACCOUNT)
+    assert vendor(third) == (False, 2) and new_account(third) == set()
+    event = session.scalar(select(AuditEvent).where(
+        AuditEvent.action == "routing.decided", AuditEvent.resource_id == third))
+    assert "12345678" not in str(event.details)
+    changed = receive(iban=None, account=OTHER_ACCOUNT)
+    assert vendor(changed) == (True, 0) and new_account(changed) == {"account_number"}
+    nothing = receive(iban=None)
+    assert vendor(nothing) == (True, 0) and new_account(nothing) == set()
+
+
+@pytest.mark.parametrize("labelled, top", [(True, False), (False, True)])
+def test_a_changed_account_is_questioned_whoever_names_the_vendor(
+        receive, approve, new_account, labelled, top):
+    first = receive(iban=None, account=ACCOUNT, labelled=labelled, top=top)
+    assert new_account(first) == set()  # nobody knows this supplier yet
+    approve(first)
+    assert new_account(receive(iban=None, account=ACCOUNT, labelled=labelled, top=top)) == set()
+    assert new_account(receive(iban=None, account=OTHER_ACCOUNT, labelled=labelled, top=top,
+                               vendor="NORDVIK  Bygg AB")) == {"account_number"}
+    assert new_account(receive(iban=OTHER_IBAN, labelled=labelled, top=top)) == {"iban"}
+    assert new_account(receive(iban=None, account=OTHER_ACCOUNT, labelled=labelled, top=top,
+                               vendor="Nordvik Media AB")) == set()
+
+
+@pytest.mark.parametrize("approved, now, same", [
+    ((IBAN, ACCOUNT), (IBAN, ACCOUNT), True),
+    ((IBAN, None), (IBAN, ACCOUNT), True),  # approved before AURORA read sort codes
+    ((IBAN, ACCOUNT), (IBAN, None), True),
+    ((IBAN, ACCOUNT), (None, ACCOUNT), True),
+    ((None, ACCOUNT), (IBAN, ACCOUNT), False),  # nobody approved this IBAN
+    ((IBAN, ACCOUNT), (IBAN, OTHER_ACCOUNT), False),
+    ((IBAN, ACCOUNT), (OTHER_IBAN, ACCOUNT), False),
+    ((IBAN, None), (None, ACCOUNT), False),
+    ((None, None), (None, ACCOUNT), False),
+])
+def test_what_counts_as_the_same_account(receive, approve, vendor, new_account, approved, now, same):
+    for _ in range(2):
+        approve(receive(iban=approved[0], account=approved[1]))
+    doc_id = receive(iban=now[0], account=now[1])
+    assert vendor(doc_id) == ((False, 2) if same else (True, 0))
+    printed = {name for name, value in zip(("iban", "account_number"), now, strict=True) if value}
+    assert new_account(doc_id) == (set() if same else printed)
+
+
+def test_a_changed_account_is_known_once_approved(receive, approve, new_account):
+    approve(receive(iban=None, account=ACCOUNT))
+    changed = receive(iban=None, account=OTHER_ACCOUNT)
+    assert new_account(changed) == {"account_number"}
+    approve(changed)
+    assert new_account(receive(iban=None, account=OTHER_ACCOUNT)) == set()
+    assert new_account(receive(iban=None, account=ACCOUNT)) == set()
+
+
 def test_a_name_at_the_top_is_not_questioned(receive, approve, vendor, session):
     first = receive(top=True)
     assert vendor(first) == (False, 0) and settled_by("letterhead", session, first)
@@ -271,14 +342,14 @@ def test_the_worker_learns_a_number_and_nothing_else(receive, approve, worker):
     approve(receive())
     with worker() as s:
         assert s.scalar(text(CALL)) == 0
-        assert s.scalar(text(CALL_IBAN)) is False
+        assert s.scalar(text(CALL_ACCOUNT)) is False
     with worker() as s, pytest.raises(ProgrammingError, match="permission denied"):
         s.execute(text("SELECT fields FROM approved_results"))
 
 
 def test_nobody_else_may_ask_also_after_a_restore(database):
     """A restored function is open to everyone until `init` has set the rights."""
-    functions = {db_roles.SUPPLIER_APPROVALS: CALL, db_roles.SUPPLIER_IBAN_IS_NEW: CALL_IBAN}
+    functions = {db_roles.SUPPLIER_APPROVALS: CALL, db_roles.SUPPLIER_ACCOUNT_IS_NEW: CALL_ACCOUNT}
     with get_engine().begin() as conn:
         for function in functions:
             conn.execute(text(f"GRANT EXECUTE ON FUNCTION {function} TO PUBLIC"))

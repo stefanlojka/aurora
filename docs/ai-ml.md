@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.36.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.37.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -126,7 +126,7 @@ The model's confidence stays as it is, and the run and the audit record say when
 | Skipped review with a wrong or missing value | 0 | 0 |
 
 - **None of 1,501 other documents is taken for an invoice:** 277 receipts, 102 contracts, 250 letters, 300 US forms, 138 US TV-station orders and contracts, 434 synthetic documents. The model calls 530 of them invoices. Four receipts headed "Tax Invoice" passed the first draft, and the words of a till were added because of them.
-- **Why most invoices still go to review:** no label names the supplier on 78 of them. That question ends after two approved invoices with the same name and IBAN.
+- **Why most invoices still go to review:** no label names the supplier on 78 of them. That question ends after two approved invoices with the same name and account.
 - **Not measured: real British quotations, statements, credit notes and orders.** They look most like invoices, and only made-up ones are in the tests.
 
 **Plan of the test, written on 2026-12-26 before anybody looked for the documents.** Does the evidence hold on new suppliers, and on the documents that look most like invoices?
@@ -174,7 +174,7 @@ One of the first two must be among them, unless a label names somebody else as t
 - **36 names without a label are settled this way, all of them right.** 103 are still asked about, among them all 19 wrong ones.
 - **The first draft settled two cut-off names.** The short form had borrowed the signs of the whole name. Now a name needs the signs itself.
 - **Little else tests it:** on 800 FATURA and 62 VRDU invoices it settles no name, right or wrong.
-- **Not covered: a changed bank account without an IBAN.** AURORA doesn't read sort codes and account numbers, which most British invoices have instead. Until now, the question about the name made a person look at such an invoice.
+- **Not covered then: a changed bank account without an IBAN.** Since `rules-1.37.0` [AURORA reads British accounts too](#suppliers-people-have-already-approved).
 
 **Plan of the test, written on 2026-12-26 before anybody looked for the invoices.** Are the settled names right on suppliers the rule wasn't written on?
 
@@ -294,7 +294,7 @@ One of the first two must be among them, unless a label names somebody else as t
 
 **Corrected on the same day.** This is measured on the papers that showed the faults, so it isn't a proof on new ones:
 
-- **Pages with a footer:** if a page has less than 300 characters of its own and pictures cover a quarter of it, the picture is read too. That reading is used if it has more than twice as many words. In our 2,242 different test files it looks at 45 pages and uses the picture on 30. Among them are all 20 invoice pages that had only a footer. Most letters and the quotations keep their own text; a few maps and photographed forms are read badly, with a low confidence that shows it. A page with 300 characters or more of its own is still not read from its picture.
+- **Pages with a footer:** if a page has less than 300 characters of its own and pictures cover a quarter of it, the picture is read too. That reading is used if it has more than twice as many words. In our 2,242 different test files it looks at 45 pages and uses the picture on 30. Among them are all 20 invoice pages that had only a footer. Most letters and the quotations keep their own text; a few maps and photographed forms are read badly, with a low confidence that shows it. A page with 300 characters or more of its own is still not read from its picture. If the picture can't be read, a scan keeps its own text and a person is told that nothing was compared; any other page fails, as a scan without text does.
 - **Lines (`rules-1.36.0`):** a word right beside another at the same height stays on its line. On the 399 invoices of all council tests, one value changes: the name above, now right. Two invoices get one more question about a right name; a person saw them anyway.
 
 | | Before | After |
@@ -307,6 +307,17 @@ One of the first two must be among them, unless a label names somebody else as t
 | Office's 61 papers: sent to review | 58 | 58 |
 
 A person now gets the values to check instead of empty fields, but is asked as often as before, mostly because no label names the supplier or because the type isn't certain enough. The newly read pages also bring three wrong values without a flag, two totals and a name. All three invoices go to a person for other reasons, but nothing points at the wrong value. The 24 invoices in both sets are counted in each.
+
+### Suppliers people have already approved
+
+On the 399 invoices of all council tests, 363 go to a person, 76 of them only because no label names the supplier. 8 of those 76 names are wrong, so the question can't simply be dropped. After two approved invoices with the same name and the same account it isn't asked any more, but only 24 of the 399 print an IBAN.
+
+Since `rules-1.37.0` (2026-12-26) AURORA also reads the British sort code and account number ([rule](../ml/extraction/bank_account.py), ADR 0021): both or neither, and nothing if a page shows two accounts. They are optional fields, and nobody is asked if they are missing.
+
+- **Reading:** the rule was written on 54 invoices. On the 345 others it read 244 of 266 that print a sort code label. Three small corrections came after that, so today's 293 of 310 over all 399 isn't an independent result. Most of the rest have blank, covered or damaged details. The seven numbers read without a label beside them were compared with the page's text, and all are right.
+- **No side effects:** no other value changes, two invoices get a question about the account, and none goes to a person only for that.
+- **What the memory would save:** played through in the order of the files, as if a person had approved every invoice, it answers 21 of the 26 questions about a right name on a supplier's third or later invoice, and 8 invoices skip review. The sets hold at most four invoices per supplier, so they can't show what an office with regular suppliers gets.
+- **What the warning costs:** in the same run 10 invoices show another account than the supplier's earlier ones. 8 print a different one. The other 2 look like misread digits on scans.
 
 ## Quality gates
 

@@ -30,6 +30,8 @@ from decimal import Decimal
 TEMPLATE_SETS = {"v1": "1.0.0", "v2": "1.1.0", "v3": "1.2.0"}
 GENERATOR_VERSION = TEMPLATE_SETS["v2"]
 
+# Invoice fields that no synthetic document prints. "Nothing to find, nothing found" isn't scored for them.
+NEVER_PRINTED = frozenset({"sort_code", "account_number"})
 LABELS = ["invoice", "contract", "application", "medical_certificate", "correspondence"]
 
 # Relative frequencies (realistic imbalance: invoices dominate a mailroom).

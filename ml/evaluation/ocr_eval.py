@@ -25,6 +25,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
+from ml.datasets.synthetic import NEVER_PRINTED
 from ml.evaluation import metrics as M
 from ml.evaluation.metrics import bootstrap_ci
 from ml.extraction.extractor import RuleBasedExtractor
@@ -485,6 +486,8 @@ def extraction_records(docs: Sequence, texts: dict[str, list[str]] | None,
         found = {e.name: e for e in extractor.extract(d.label, pages, confs)}
         for name in extractor.field_names(d.label):
             e = found.get(name)
+            if name in NEVER_PRINTED and not (e and e.value):
+                continue
             records.append((name, d.fields.get(name), e.value if e else None,
                             e.confidence if e else None))
     return records

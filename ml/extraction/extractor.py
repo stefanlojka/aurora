@@ -18,7 +18,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from itertools import accumulate
 
-from ml.extraction import missed, readings, receipts, spelling
+from ml.extraction import bank_account, missed, readings, receipts, spelling
 from ml.extraction import parsers as p
 from ml.extraction.authorities import first_authority
 from ml.extraction.invoice_layout import UNLABELLED_DATE, Found, Layout
@@ -128,7 +128,8 @@ from ml.extraction.positions import (
 # 1.35.0: "From" on the slip that comes back with the payment is the customer, not the supplier.
 # 1.36.0: a word right beside another at the same height is on its line, whatever else is printed there
 # a little higher ("To: Quarry Lane Ltd" beside a due date).
-EXTRACTOR_VERSION = "rules-1.36.0"
+# 1.37.0: the sort code and account number of an invoice (ml/extraction/bank_account.py).
+EXTRACTOR_VERSION = "rules-1.37.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -261,7 +262,7 @@ class Rule:
 @dataclass(frozen=True)
 class FieldDef:
     name: str
-    kind: str  # date | money | currency | iban | name | org | reference | text | service
+    kind: str  # date | money | currency | iban | sort_code | account_number | name | org | reference | text | service
     rules: tuple[Rule, ...]
 
 
@@ -382,6 +383,8 @@ FIELDS: dict[str, tuple[FieldDef, ...]] = {
             R(rf"IBAN\)?\s*[:.]?\s*(?P<v>{p.IBAN_BODY})\b", 0.97, 0),
             R(rf"\b(?P<v>{p.IBAN_BODY})\b", 0.75, 0),
         )),
+        FieldDef("sort_code", "sort_code", ()),  # both by ml/extraction/bank_account.py
+        FieldDef("account_number", "account_number", ()),
     ),
     "contract": (
         FieldDef("contract_number", "reference", (
@@ -595,6 +598,8 @@ PARSERS: dict[str, Callable[[str], tuple[str | None, float]]] = {
     "date": p.parse_date,
     "money": p.parse_amount,
     "iban": p.normalize_iban,
+    "sort_code": lambda s: (bank_account.sort_code(s), 1.0),
+    "account_number": lambda s: (bank_account.account_number(s), 1.0),
     "name": p.clean_person_name,
     "org": p.clean_name,
     "reference": p.clean_reference,
@@ -612,7 +617,8 @@ LOW_WORD_CONFIDENCE = 0.6
 # On a receipt nothing else confirms the shop's name, often printed in large or decorated letters, or a
 # digit of the date (docs/ai-ml.md).
 LOW_RECEIPT_CONFIDENCE = {"vendor_name": 0.9, "receipt_date": 0.8}
-WORD_CONFIDENCE_KINDS = {"date", "currency", "iban", "name", "org", "reference", "text", "service"}
+WORD_CONFIDENCE_KINDS = {"date", "currency", "iban", "sort_code", "account_number", "name", "org", "reference",
+                         "text", "service"}
 OCR_LOW_CONFIDENCE = "ocr_low_confidence"
 # "TOTAL : $22.34 EUR": a symbol before the amount and a code after it. On FATURA's training
 # sample this was the OCR reading a leading "5" as "$" (522.34 EUR), so a digit is missing.
@@ -924,6 +930,7 @@ class RuleBasedExtractor:
         if doc_type == "invoice":
             results["vendor_name"] = _checked_vendor(results["vendor_name"], pages)
             self._iban(pages, confs, results)
+            self._british_account(pages, confs, results)
             if p.parse_date(results["invoice_number"].raw_value or "")[0]:  # "Invoice Number" over a date
                 results["invoice_number"] = Extraction("invoice_number", None, None, 0.0, None, None, None)
             if page_boxes:
@@ -1214,6 +1221,17 @@ class RuleBasedExtractor:
                     confidence = round(0.95 * _ocr_factor(confs[page_index]), 4)
                     results["iban"] = Extraction("iban", text[start:end], value, confidence, page_index + 1, start, end)
                     return
+
+    @staticmethod
+    def _british_account(
+        pages: list[str], confs: list[float | None], results: dict[str, Extraction]
+    ) -> None:
+        if (found := bank_account.find(pages)) is None:
+            return
+        text, confidence = pages[found.page], round(0.95 * _ocr_factor(confs[found.page]), 4)
+        for name, (start, end) in (("sort_code", found.sort_code), ("account_number", found.account_number)):
+            raw = text[start:end]
+            results[name] = Extraction(name, raw, PARSERS[name](raw)[0], confidence, found.page + 1, start, end)
 
     def _date_alone(
         self, pages: list[str], confs: list[float | None], results: dict[str, Extraction], order: str | None

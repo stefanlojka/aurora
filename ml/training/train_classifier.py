@@ -44,7 +44,7 @@ from ml.datasets.combined import (
     source_of,
 )
 from ml.datasets.forms import FORM_SETS
-from ml.datasets.synthetic import LABELS, TEMPLATE_SETS
+from ml.datasets.synthetic import LABELS, NEVER_PRINTED, TEMPLATE_SETS
 from ml.evaluation import external_eval
 from ml.evaluation import metrics as M
 from ml.evaluation.report import render_report
@@ -78,6 +78,8 @@ def evaluate_extraction(extractor: RuleBasedExtractor, docs, labels: list[str] |
         for name in names:
             truth = d.fields.get(name) if doc_type == d.label or name in d.fields else None
             e = found.get(name)
+            if name in NEVER_PRINTED and not (e and e.value):
+                continue
             records.append((name, truth, e.value if e else None, e.confidence if e else None))
     return records
 

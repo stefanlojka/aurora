@@ -175,9 +175,9 @@ def test_a_backup_restores_into_an_empty_system(stack, private_key):
     stack.assert_consistent(document, pages=1)
     # The backup leaves out who may call the functions that know a supplier's approvals.
     for role, allowed in (("aurora_inference", "t"), ("aurora_ocr", "f"), ("aurora_api", "f")):
-        for function in ("aurora_supplier_approvals", "aurora_supplier_iban_is_new"):
+        for function in ("aurora_supplier_approvals", "aurora_supplier_account_is_new"):
             assert query("select has_function_privilege('" + role + "', '" + function
-                         + "(uuid, text, text)', 'EXECUTE')", document) == [[allowed]], (role, function)
+                         + "(uuid, text, text, text)', 'EXECUTE')", document) == [[allowed]], (role, function)
     # It also works: the restored database and the restored model belong together.
     assert stack.finish(stack.upload(small_document()), 60)["status"] == "IN_REVIEW"
 

@@ -10,7 +10,7 @@ Open items only. What was done is in the git history.
 - [ ] Scanned invoices: 64.6% of the values right on the 24 of the latest test, against 87.6% on PDFs with text.
 - [ ] Names and totals wrong without a flag: in each of the last two tests on new invoices one skipped review with a wrong supplier name ([latest](ai-ml.md#an-offices-own-papers)). `rules-1.36.0` corrects the latest and still has to hold on new ones. On invoices that are reviewed anyway, 12 values in 99 invoices are wrong without a flag, 8 of them totals.
 - [ ] The rule by which an invoice confirms its supplier stays switched off: 9 and then 2 names settled, all right, but 10 were needed.
-- [ ] Compare the sort code and account number with the supplier's earlier invoices. Only the IBAN is compared, and most British invoices have none.
+- [ ] Known suppliers by their British account: how many questions it saves can only be seen at an office with regular suppliers ([so far](ai-ml.md#suppliers-people-have-already-approved)).
 - [ ] Values that are wrong without a flag: on DocILE 4.6%, two thirds of them totals.
 - [ ] Unnecessary reviews: 60 of 600 synthetic validation documents.
 - [ ] Letters `Å`, `Ä`, `Ö` lost in names on scans, and handwriting. Both need a better OCR engine.

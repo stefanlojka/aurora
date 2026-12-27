@@ -80,6 +80,16 @@ def normalize_input(data_type: str, value: str) -> str:
         return value.upper()
     if data_type in {"iban", "reference"}:
         return value.replace(" ", "").upper() if data_type == "iban" else value.upper()
+    if data_type == "sort_code":
+        digits = re.sub(r"[\s-]", "", value)
+        if not re.fullmatch(r"[0-9]{6}", digits):
+            raise ValidationFailed("Sort codes have six digits, e.g. 10-20-30")
+        return f"{digits[:2]}-{digits[2:4]}-{digits[4:]}"
+    if data_type == "account_number":
+        digits = re.sub(r"\s", "", value)
+        if not re.fullmatch(r"[0-9]{8}", digits):
+            raise ValidationFailed("Account numbers have eight digits; put zeros before a shorter one")
+        return digits
     return re.sub(r"\s+", " ", value)
 
 

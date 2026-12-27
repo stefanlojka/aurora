@@ -70,7 +70,7 @@ export function ReasonChips({ reasons, explain = false }: { reasons: Reason[]; e
 export function KnownSupplier({ field, routing }: { field: Field; routing?: Routing | null }) {
     if (field.name !== "vendor_name" || field.status === "corrected") return null;
     const why = routing?.known_supplier_invoices
-        ? `Known supplier: confirmed on ${routing.known_supplier_invoices} earlier invoices with this IBAN`
+        ? `Known supplier: confirmed on ${routing.known_supplier_invoices} earlier invoices with this account`
         : routing?.vendor_settled_by_letterhead ? "No label names the vendor: this name stands at the top of the page"
         : routing?.vendor_settled_by_signs && "No label names the vendor: several signs on the invoice agree on this name, such as who is paid and the web address";
     return why ? <Typography variant="caption" color="textSecondary" component="div">{why}</Typography> : null;

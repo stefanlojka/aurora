@@ -74,8 +74,14 @@ OCR_READINGS_DIFFER = "ocr_readings_differ"
 # else at that place, or it couldn't be read.
 TEXT_DIFFERS_FROM_PAGE = "text_differs_from_page"
 PAGE_NOT_COMPARED = "page_not_compared"
-# So many earlier invoices with the same name and IBAN, approved by people, answer that.
+# So many earlier invoices with the same name and account, approved by people, answer that.
 KNOWN_SUPPLIER_INVOICES = 2
+# What names the account to pay into. Asked about if a known supplier's invoice has another one.
+ACCOUNT_FIELDS = ("iban", "account_number")
+NEW_ACCOUNT = (
+    "People approved invoices of this supplier before, but none with this account. Before anything is "
+    "paid into it, ask the supplier through a contact you already know, not one from this invoice"
+)
 
 REVIEW_HINT_MESSAGES = {
     "possibly_truncated": "The value ends at a line break without a terminator and may be incomplete",
@@ -268,6 +274,7 @@ def route(
     vendor_in_letterhead: bool = False,
     vendor_is_shown: bool = False,
     supplier_approvals: int = 0,
+    account_is_new: bool = False,
     ocr_checks_skipped: bool = False,
     type_is_shown: bool = False,
 ) -> Routing:
@@ -277,9 +284,11 @@ def route(
     `day_first_fits_terms`: nor then, because of `day_first_fits`.
     `day_first_fits_usual_terms`: nor then, because of `day_first_fits_usual_terms`.
     `vendor_in_letterhead`: a vendor without a label needs none, because the name stands at the top
-    and no approved invoice of this name has another IBAN.
+    and the supplier isn't known with another account only.
     `vendor_is_shown`: nor then, because several signs agree, under the same condition.
-    `supplier_approvals`: the earlier invoices with this vendor and IBAN that people approved.
+    `supplier_approvals`: the earlier invoices with this vendor and account that people approved.
+    `account_is_new`: people approved invoices of this vendor, but none with this account. The account
+    needs review then, whoever names the vendor. An invoice without one gives nothing to look at.
     `type_is_shown`: an unsure type needs no review, because the document itself shows it."""
     routing = Routing(
         review_required=False,
@@ -356,6 +365,8 @@ def route(
                 "field_low_confidence",
                 f"Extraction confidence {out.confidence:.2f} (< {field_threshold:.2f})",
             )
+        if account_is_new and spec.name in ACCOUNT_FIELDS:
+            add(spec.name, "supplier_account_new", NEW_ACCOUNT)
 
     for outcome in outcomes:
         if outcome.passed:

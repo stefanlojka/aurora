@@ -193,7 +193,7 @@ test("pages that can't be loaded are reported", async ({ page, api }) => {
 
 for (const [name, path] of [["review page", "/review/doc-1"], ["document page", "/documents/doc-1"]]) {
     test(`the ${name} says why a known supplier raises no question`, async ({ page, api }) => {
-        const note = page.getByText("Known supplier: confirmed on 2 earlier invoices with this IBAN");
+        const note = page.getByText("Known supplier: confirmed on 2 earlier invoices with this account");
         const routing = { review_required: false, decision: "straight_through", document_reasons: [], field_reasons: {}, classification_threshold: 0.6, field_threshold: 0.5 };
         const show = (vendor: Parameters<typeof field>[1], invoices?: number) => {
             const shown = run({ routing: { ...routing, known_supplier_invoices: invoices } });

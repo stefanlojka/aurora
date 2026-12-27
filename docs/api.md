@@ -58,4 +58,4 @@ Free text (search words, reasons) goes in the request body, never in the address
  "provenance": {"model_name": "document-classifier", "model_version": "1.1.20", "type_corrected": false, "run_id": "3cc7…"}}
 ```
 
-Values are normalised: ISO dates, amounts as decimal strings, IBANs without spaces. New fields can appear at any time. A new document type raises the number after the point in `schema_version`; a removed or renamed field raises the one before it, and the path version. **Set results of types you don't know aside** instead of failing.
+Values are normalised: ISO dates, amounts as decimal strings, IBANs without spaces, sort codes as `10-20-30`. New fields can appear at any time. A new document type raises the number after the point in `schema_version`; a removed or renamed field raises the one before it, and the path version. **Set results of types you don't know aside** instead of failing.

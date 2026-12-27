@@ -29,10 +29,10 @@ from app.core.config import Settings
 # table -> privileges. Column lists restrict a privilege to those columns. EXECUTE is for a function.
 Grants = dict[str, tuple[str, ...]]
 
-# Returns how many of a supplier's invoices people approved, and nothing else (migration 0009).
-SUPPLIER_APPROVALS = "aurora_supplier_approvals(uuid, text, text)"
-# Returns whether people approved this supplier's invoices only with another IBAN (migration 0013).
-SUPPLIER_IBAN_IS_NEW = "aurora_supplier_iban_is_new(uuid, text, text)"
+# Returns how many of a supplier's invoices people approved, and nothing else (migration 0021).
+SUPPLIER_APPROVALS = "aurora_supplier_approvals(uuid, text, text, text)"
+# Returns whether people approved this supplier's invoices only with another account (migration 0021).
+SUPPLIER_ACCOUNT_IS_NEW = "aurora_supplier_account_is_new(uuid, text, text, text)"
 
 
 def _stage(documents: str = "", runs: str = "") -> Grants:
@@ -61,7 +61,7 @@ INFERENCE_GRANTS: Grants = {
     "document_pages": ("SELECT",),
     "model_versions": ("SELECT",),
     SUPPLIER_APPROVALS: ("EXECUTE",),
-    SUPPLIER_IBAN_IS_NEW: ("EXECUTE",),
+    SUPPLIER_ACCOUNT_IS_NEW: ("EXECUTE",),
     # DELETE replaces the results of a retried attempt.
     "classification_predictions": ("SELECT", "INSERT", "DELETE"),
     "extracted_fields": ("SELECT", "INSERT", "DELETE"),
@@ -177,7 +177,7 @@ def ensure_role(conn: Connection, role: str, password: str, grants: Grants) -> N
         cur.execute(sql.SQL("REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {}").format(name))
         cur.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(name))
         # PostgreSQL lets everyone call a new function, and a restore creates it anew.
-        for function in (SUPPLIER_APPROVALS, SUPPLIER_IBAN_IS_NEW):
+        for function in (SUPPLIER_APPROVALS, SUPPLIER_ACCOUNT_IS_NEW):
             cur.execute(sql.SQL("REVOKE ALL ON FUNCTION " + function + " FROM PUBLIC, {}").format(name))
     grant(conn, role, grants)
 

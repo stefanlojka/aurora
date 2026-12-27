@@ -7,13 +7,13 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from app.audit.models import AuditEvent
 from app.core.config import get_settings
 from app.core.db import get_session_factory
 from app.workflows import processing
-from app.workflows.models import TypeReading
+from app.workflows.models import ExtractedField, TypeReading, ValidationResult
 from app.workflows.schemas import DOCUMENT_TYPES
 from tests.integration.helpers import process, run_ocr, upload
 from workers.inference import tasks as inference_tasks
@@ -147,6 +147,21 @@ def test_a_decided_field_stays_as_decided_and_the_others_are_replaced(client, au
     assert (after["total_amount"]["status"], after["total_amount"]["final_value"]) == ("corrected", "12.50")
     assert after["receipt_date"]["value"] and after["receipt_date"]["status"] == "pending"
     assert after["receipt_date"]["bboxes"] and after["receipt_date"]["page_number"] == 1
+
+
+def test_fields_and_checks_stand_in_the_types_order(client, auth, uploaded, session):
+    """Also if they were written in the same microsecond, and after a change of the type and back."""
+    _retype(client, auth, uploaded, "receipt")
+    _retype(client, auth, uploaded, "invoice")
+    same = func.now()
+    for model in (ExtractedField, ValidationResult):
+        session.execute(update(model).values(created_at=same))
+    session.commit()
+    results = _results(client, auth, uploaded)
+    names = [f.name for f in DOCUMENT_TYPES["invoice"]]
+    assert [f["name"] for f in results["fields"]] == names
+    present = [c["field_name"] for c in results["validation"] if c["rule_id"] == "required_field_present"]
+    assert present == [f.name for f in DOCUMENT_TYPES["invoice"] if f.required]
 
 
 def test_a_receipt_says_why_a_person_checks_it_and_the_first_decision_is_kept(client, auth, uploaded):

@@ -201,6 +201,14 @@ def test_a_part_of_a_longer_value_is_dropped(field, answer):
     assert values({"currency": "kr"}, ["Skriv ut 100 sidor"])[1] == {"currency": "not on the page"}  # "skriv"
 
 
+def test_a_british_account_is_normalised_and_must_stand_on_the_page():
+    pages = ["Sort code: 10 20 30 Account no: 12345678"]
+    found, rejected = values({"sort_code": "10 20 30", "account_number": "12345678"}, pages)
+    assert {k: v for k, (v, _) in found.items()} == {"sort_code": "10-20-30", "account_number": "12345678"}
+    _, rejected = values({"sort_code": "10 20 31", "account_number": "2345678"}, pages)
+    assert rejected == {"sort_code": "not on the page", "account_number": "not readable"}
+
+
 def test_whole_values_stand_beside_marks_and_other_words():
     answer = {"invoice_number": "INV-12345", "total_amount": "1154.00 SEK", "vendor_name": "Nordlund Bygg AB",
               "iban": "SE45 5000 0000 0583 9825 7466", "currency": "kr"}

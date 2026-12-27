@@ -16,7 +16,7 @@ SCHEMA_VERSION = "1.1"
 @dataclass(frozen=True)
 class FieldSpec:
     name: str
-    data_type: str  # text | date | money | currency | iban | reference
+    data_type: str  # text | date | money | currency | iban | sort_code | account_number | reference
     required: bool
     label: str
 
@@ -30,6 +30,8 @@ DOCUMENT_TYPES: dict[str, list[FieldSpec]] = {
         FieldSpec("total_amount", "money", True, "Total amount"),
         FieldSpec("currency", "currency", True, "Currency"),
         FieldSpec("iban", "iban", False, "IBAN"),
+        FieldSpec("sort_code", "sort_code", False, "Sort code"),
+        FieldSpec("account_number", "account_number", False, "Account number"),
     ],
     "contract": [
         FieldSpec("contract_number", "reference", True, "Contract number"),

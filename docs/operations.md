@@ -12,6 +12,8 @@ make logs
 
 `init` runs at every start: migrations, database roles, buckets, demo users, and the first model if there is none. **Before an upgrade, run `make backup`,** and upgrade while no document is in progress.
 
+After the upgrade to `rules-1.37.0`, each supplier known without an IBAN is asked about once more: nobody has approved its sort code and account number yet.
+
 ## Settings
 
 All in `.env`, prefixed `AURORA_`, checked at start. `GET /api/v1/admin/config` shows them without secrets. Every setting is in `.env.example` or `backend/app/core/config.py`; `API_PROCESSES` is in `docker-compose.yml`.
