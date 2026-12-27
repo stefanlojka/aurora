@@ -269,6 +269,14 @@ def test_half_a_name_is_completed_when_nothing_else_supports_it():
     assert found.confidence < 0.475
 
 
+@pytest.mark.parametrize("mark", [".", "..", ". ."])
+def test_a_speck_under_the_letterhead_is_no_second_half_of_the_name(mark):
+    """Scans have specks, which are read as full stops."""
+    found = read(page(("Quarry Lane Heating Ltd", 0.1, 0.03), (mark, 0.1, 0.045), ("AB1 2CD", 0.1, 0.06), *CUSTOMER))
+    assert found["vendor_name"].value == "Quarry Lane Heating Ltd"
+    read(page(("Quarry Lane Heating", 0.1, 0.03), (mark, 0.1, 0.045), ("AB1 2CD", 0.1, 0.06), *CUSTOMER))
+
+
 def test_the_last_word_of_a_long_name_belongs_to_it_in_any_size():
     found = read(page(("Quarry Lane Heating and Plumbing", 0.1, 0.03), ("Services Ltd.", 0.1, 0.045), ("AB1 2CD", 0.1, 0.06),
                       ("Invoice To", 0.1, 0.3), ("Amberfield Town Council", 0.1, 0.32)))["vendor_name"]

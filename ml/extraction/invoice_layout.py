@@ -653,6 +653,8 @@ class Layout:
             return None
         below, start, rest = under[0]
         rest = rest.rstrip(" .")
+        if not rest:  # a speck, read as a full stop
+            return None
         there = below.box(start, start + len(rest))
         height, other = box[3] - box[1], there[3] - there[1]
         if (abs(there[0] - box[0]) > 0.01 or there[1] - box[3] > height

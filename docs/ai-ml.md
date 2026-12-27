@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.40.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.40.1`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -453,6 +453,46 @@ All 171 scans of the council tests were gone through, 879 printed values. 621 we
 - **If a mark is missed:** the result is published all the same.
 
 **Result (2026-12-27): not run, too few scans.** The 97 packs, 3,958 pages, had 3 scanned invoices: 2 printed, 1 filled in by hand. Most picture pages are letters, forms, plans and photos. AURORA read none of it, so nothing is known yet about new scans. The packs are deleted; the 3 scans are kept, unread, for a later test with the same marks.
+
+### Test on printed and scanned invoices
+
+**Plan, written on 2026-12-27 before anything was printed.** No source with 40 new scanned British invoices was found that may be used. So real invoices AURORA already knows as PDFs are printed and scanned on an ordinary scanner. Does the correction hold on scans it has never seen?
+
+- **What it can't show:** how AURORA reads suppliers it has never seen. The rules were written with some of these invoices in view, and all were read in earlier tests. New are only the paper, the printer and the scanner. A clean printout is also easier to read than much of what an office receives.
+- **Documents:** 40 invoices, 46 pages, from 40 suppliers, drawn by lot (seed 20261227) from the 220 in the first six sets that are in pounds, have at most two pages, are text and not a picture, and have right answers for number, date, supplier and total. Nobody looked at how AURORA had done on them. One page whose font broke in copying and those that aren't A4 are printed from a picture at 400 dpi.
+- **Scanning:** all pages, some put in slightly crooked. A page is scanned again only if it is missing or cut off, and that is decided before AURORA reads anything. If a page can't be had, its invoice is left out and the result says so.
+- **Right answers:** those written for the earlier tests, unchanged.
+- **Compared:** `rules-1.39.0` (commit `1671042`) and `rules-1.40.0`, each with its own reading of the same scans, model 1.1.20. Once.
+- **Marks:** the five of the [test of the scans](#test-of-the-scans), unchanged. If the old version already reads the clean printouts well, there may be no room for 3 points more. The mark is then missed all the same.
+- **Reported besides:** both versions on the same invoices as PDFs, to show what the paper costs.
+- **If a mark is missed:** the result is published all the same.
+
+### Simulated scans
+
+**Plan, written on 2026-12-27 before any page was made.** The same question on computed scans, while the printed ones aren't there yet. It doesn't replace them: the damage is computed, and a real scanner also makes shadows, folds, streaks and uneven light.
+
+- **Documents:** one invoice from each of the 109 suppliers the draw above left over, chosen by the same lot. The 40 for the printer stay unread as scans.
+- **Damage:** the levels good, fair and poor that `ml/evaluation/ocr_eval.py` had long before the correction, unchanged: 200, 150 and 120 dpi in grey, turned by 0.5, 1.5 and 2.5 degrees, with specks, blur, noise and JPEG compression. Each page is a picture without text. Each invoice is read at all three levels.
+- **Compared:** `rules-1.39.0` and `rules-1.40.0`, each with its own reading, and both on the PDFs themselves. Model 1.1.20. Once.
+- **Marks:** the five of the [test of the scans](#test-of-the-scans), at each level. They say whether the correction helps here; the open question about real new scans stays open whatever comes out.
+
+**Result (2026-12-27): the correction helps at every level; all marks met on good and fair scans, one missed on poor ones.** 109 invoices with 608 printed values:
+
+| | PDF | good | fair | poor |
+|---|---|---|---|---|
+| Values right, `rules-1.39.0` | 88.2% | 78.0% | 58.7% | 23.7% |
+| Values right, `rules-1.40.0` | 89.8% | 82.6% | 65.5% | 26.6% |
+| Values better / worse | 10 / 0 | 30 / 2 | 45 / 4 | 28 / 10 |
+| Invoice dates right, of 109 | 94, now 102 | 75, now 90 | 50, now 62 | 18, now 23 |
+| Totals right, of 109 | 104, now 104 | 92, now 97 | 69, now 82 | 18, now 21 |
+| Wrong without a flag | 0, now 0 | 4, now 4 | 4, now 4 | 6, now 4 |
+| Sent to a person | 91, now 91 | 102, now 102 | 108, now 108 | 109, now 109 |
+
+- **Missed:** on poor scans 18 more values are right, 2.96 points; 3 were needed.
+- **Nothing wrong skipped review,** at any level, in either version.
+- **A fault, in both versions:** 5 of the 327 scans (4 fair, 1 poor) can't be processed. The search for a supplier's name over two lines fails when the line below is only a full stop, as a speck can be. They count as failed. One more poor scan gave no text at all.
+- **Corrected in `rules-1.40.1`:** the 5 are processed and go to a person. The same readings then have 66.9% right on fair scans and 27.0% on poor ones; the other 431 results are the same. The marks above stay as they came out.
+- **Limits:** the invoices were known, some from writing the rules, and the damage is computed.
 
 ## Quality gates
 

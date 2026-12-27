@@ -138,7 +138,8 @@ from ml.extraction.positions import (
 # (ml/extraction/email_header.py).
 # 1.40.0: more ways to print an invoice's date ("05-OCT-23", "2026 Sep 08", "23rd" read as marks); a
 # postcode is no invoice number; two form rules for cells that are read as rows.
-EXTRACTOR_VERSION = "rules-1.40.0"
+# 1.40.1: a line of only full stops under a supplier's name no longer ends the reading with an error.
+EXTRACTOR_VERSION = "rules-1.40.1"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
