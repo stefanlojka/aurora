@@ -46,6 +46,6 @@ Reported besides: the share AURORA had doubts about and why, types recognised, w
 ## Before it can start
 
 - [ ] An office agrees to this plan, the marks included.
-- [ ] The [printed and scanned invoices](ai-ml.md#test-on-printed-and-scanned-invoices) are tested, so the office knows what to expect of scans.
+- [x] Scanned invoices are [tested](ai-ml.md#test-on-scans-from-three-councils), so the office knows what to expect of them: 71.0% of the values right, nearly all go to a person.
 - [ ] A command that compares AURORA's readings with the list of right answers and prints only counts. `review-outcomes` shows what reviewers changed, but not what they overlooked.
 - [ ] Installed on the office's computer: its own certificate, backups on another drive, the [host watch](operations.md#the-host-watch), and one backup restored as a test.

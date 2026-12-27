@@ -139,7 +139,9 @@ from ml.extraction.positions import (
 # 1.40.0: more ways to print an invoice's date ("05-OCT-23", "2026 Sep 08", "23rd" read as marks); a
 # postcode is no invoice number; two form rules for cells that are read as rows.
 # 1.40.1: a line of only full stops under a supplier's name no longer ends the reading with an error.
-EXTRACTOR_VERSION = "rules-1.40.1"
+# 1.40.2: numbers of up to 40 characters are read whole and longer ones not at all, instead of cut at
+# 25 or 30; a number that ends in one hyphen or slash is questioned.
+EXTRACTOR_VERSION = "rules-1.40.2"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -193,8 +195,9 @@ _BOXED_DATE = (rf"(?P<month>\d{{2}}){_EDGE}(?P<day>\d{{2}}){_EDGE}"
 _UNREAD_START = r"(?:(?!\b(?:to|until|and)\b)[^\n]){4,40}?"
 ORG = r"[A-ZÅÄÖÉÜ][\w'’\-.&,()]*(?: [\w'’\-.&,()]+){0,8}"
 # A number has a digit. Without one, the word behind an empty label is taken for the number
-# ("Invoice number:" with "Supplier: ..." under it).
-REF = r"(?=[A-Z\-/]{0,29}\d)[A-Z0-9][A-Z0-9\-/]{3,29}"
+# ("Invoice number:" with "Supplier: ..." under it). A run of more than 40 characters is none, and
+# never cut to one.
+REF = r"(?=[A-Z\-/]{0,39}\d)(?![A-Z0-9\-/]{41})[A-Z0-9][A-Z0-9\-/]{3,39}"
 # Letters from Swedish authorities (ADR 0011: from the training letters' development sample only).
 # The sender's own labels for its reference: "Dnr", "Diarienummer", "Vårt dnr", "Ärendenummer".
 # The recipient's ("Er beteckning", "Ert dnr") come with "er"/"ert" before them and are not taken.
@@ -663,6 +666,9 @@ PAGE_NOT_COMPARED = "page_not_compared"
 # fits behind none of the numbers that were read right (docs/ai-ml.md).
 NUMBER_CUT_OFF = "number_cut_off"
 _MORE_DIGITS = re.compile(r"[.:,]\d|[ \t]{1,2}\d{1,6}(?:-\d+)?(?![\d.,/:]\d)(?!\w)")
+# "INV-GB-1234567890-2024-": the end is on the next line or was lost. Two hyphens are filling
+# ("00000731--").
+_ENDS_OPEN = re.compile(r"[^\W_][-/]$")
 # In a letter, a line of only a few digits right under the reference: its end, wrapped
 # ("0054/TGG" over "2025").
 _DIGITS_LINE_BELOW = re.compile(r"[ \t]*\n[ \t]*\d{1,6}[ \t]*(?:\n|$)")
@@ -1016,6 +1022,7 @@ class RuleBasedExtractor:
             e = results[fdef.name]
             if (fdef.kind == "reference" and e.value and e.page_number and e.span_end is not None
                     and (_MORE_DIGITS.match(pages[e.page_number - 1], e.span_end)
+                         or _ENDS_OPEN.search(pages[e.page_number - 1][e.span_start:e.span_end])
                          or (doc_type == "correspondence"
                              and _DIGITS_LINE_BELOW.match(pages[e.page_number - 1], e.span_end)))):
                 e.review_hints = (*e.review_hints, NUMBER_CUT_OFF)

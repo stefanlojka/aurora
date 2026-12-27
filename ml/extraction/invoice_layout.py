@@ -147,7 +147,9 @@ _AMOUNT = re.compile(
     rf"[\s:.=]*(?P<minus>[-−(]\s*)?(?P<c1>£|€|\$|(?:{'|'.join(p.CURRENCY_CODES)})\b)?\s*(?P<minus2>[-−]\s*)?"
     rf"(?P<v>{p.AMOUNT_NUM})(?P<more>[.,]?\d)?\s*(?P<c2>€|(?:{'|'.join(p.CURRENCY_CODES)})\b)?")
 # Digits, maybe with letters, dashes and slashes, or a word in capitals and a number ("KFSI 26").
-_NUMBER = re.compile(r"[\s:.=#\-–]*(?P<v>(?=[A-Za-z\-/]*\d)[A-Za-z0-9][A-Za-z0-9\-/]{0,24}(?![\w£$€]|[.,]\d)"
+# Marketplaces print up to 28 characters. A run of more than 40 is no number, and never cut to one.
+_NUMBER = re.compile(r"[\s:.=#\-–]*(?P<v>(?=[A-Za-z\-/]*\d)(?![A-Za-z0-9\-/]{41})"
+                     r"[A-Za-z0-9][A-Za-z0-9\-/]{0,39}(?![\w£$€]|[.,]\d)"
                      r"|(?-i:[A-Z]{2,6}) \d{1,10}(?![\w/.,\-]))")
 # "QX22 4JD" beside "Invoice Number" belongs to the address in the next column.
 _POSTCODE = re.compile(r"[A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2}\b")

@@ -10,6 +10,7 @@ import pytest
 from ml.extraction.extractor import (
     DATE_ORDER_UNKNOWN,
     NAME_IMPLAUSIBLE,
+    NUMBER_CUT_OFF,
     TOTAL_BEFORE_VAT,
     VENDOR_UNLABELLED,
     RuleBasedExtractor,
@@ -74,6 +75,38 @@ def test_the_customers_number_is_not_the_invoices():
 ])
 def test_numbers_as_small_companies_print_them(printed, number):
     assert read(page((printed, 0.1, 0.1)))["invoice_number"].value == number
+
+
+LONG = "INV-GB-1234567890-2024-12345"
+
+
+@pytest.mark.parametrize("number", [LONG, "DS/ASE/INV/GB/2024/123456789", LONG + "678", "INV-GB-" + "1" * 33])
+@pytest.mark.parametrize("places", [((0.5, 0.1), (0.7, 0.1)), ((0.5, 0.1), (0.5, 0.115))])
+def test_a_long_number_is_read_whole(number, places):
+    """Marketplaces print 28 characters. The number was cut at a hyphen, without a warning."""
+    found = read(page(("Invoice #", *places[0]), (number, *places[1]), ("Total payable £24.99", 0.5, 0.3)))
+    assert (found["invoice_number"].value, found["invoice_number"].review_hints) == (number, ())
+
+
+def test_a_number_that_is_too_long_is_missing_and_not_cut():
+    number = LONG + "-" + "1" * 12  # 41 characters
+    for boxes in (True, False):
+        text, places = page(("Invoice number:", 0.1, 0.1), (number, 0.4, 0.1))
+        found = read((text, places)) if boxes else {
+            e.name: e for e in RuleBasedExtractor().extract("invoice", [f"Invoice number: {number}\n"])}
+        assert found["invoice_number"].value is None
+
+
+@pytest.mark.parametrize("printed", ["INV-GB-1234567890-2024-", "INV/2024/"])
+def test_a_number_that_ends_in_a_hyphen_is_questioned(printed):
+    """Its end is on the next line or was lost in the scan."""
+    found = read(page(("Invoice #", 0.5, 0.1), (printed, 0.7, 0.1)))["invoice_number"]
+    assert (found.value, NUMBER_CUT_OFF in found.review_hints) == (printed, True)
+
+
+def test_hyphens_that_fill_the_place_behind_a_number_are_no_warning():
+    found = read(page(("Invoice Number", 0.5, 0.1), ("00000731--", 0.7, 0.1)))["invoice_number"]
+    assert (found.value, found.review_hints) == ("00000731--", ())
 
 
 @pytest.mark.parametrize(("printed", "day"), [

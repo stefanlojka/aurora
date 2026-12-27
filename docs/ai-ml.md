@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.40.1`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.40.2`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -453,6 +453,40 @@ All 171 scans of the council tests were gone through, 879 printed values. 621 we
 - **If a mark is missed:** the result is published all the same.
 
 **Result (2026-12-27): not run, too few scans.** The 97 packs, 3,958 pages, had 3 scanned invoices: 2 printed, 1 filled in by hand. Most picture pages are letters, forms, plans and photos. AURORA read none of it, so nothing is known yet about new scans. The packs are deleted; the 3 scans are kept, unread, for a later test with the same marks.
+
+### Test on scans from three councils
+
+**Plan, written on 2026-12-27, after the files were chosen and before AURORA read any of them.** The first page of six of them had been looked at, only to see whether they are scans. Does the correction hold on real scans AURORA has never seen?
+
+- **Documents:** 35 bundles of paid invoices, 105 MB, that three English parish councils publish. Chosen by file name and size. Files of the same councils were used before, so some suppliers may be known; none of these files was.
+- **An invoice counts** if its page is a picture (a scanner's own text behind it doesn't matter), it is a bill with a number, a date or a total, and it wasn't used before, also not as another copy. At most three per supplier, the first ones in the order of the files. Payslips, private people's letters and claims, statements, receipts and order confirmations are left out. Pages are cut out as they are, not straightened or turned.
+- **How many:** at least 40. If there are fewer, nothing is read.
+- **Compared:** `rules-1.39.0` (commit `1671042`) and `rules-1.40.1`, each with its own reading, model 1.1.20. Once.
+- **Marks:** the five of the [test of the scans](#test-of-the-scans), unchanged.
+- **Right answers:** written before AURORA reads anything, from the picture alone. Handwritten notes aren't values, but an invoice written by hand counts.
+- **Reported besides:** invoices of suppliers AURORA has met before, and of new ones, apart.
+- **If a mark is missed:** the result is published all the same. The pages that aren't used are deleted.
+
+**Result (2026-12-27): all five marks met, the correction holds on new scans.** 409 of the 412 pages are pictures. 127 invoices from 73 suppliers count, 97 of them from 60 suppliers AURORA had never met.
+
+| Values right | 1.39.0 | 1.40.1 | of |
+|---|---|---|---|
+| All | 434 (65.0%) | 474 (71.0%) | 668 |
+| Invoice date | 69 | 89 | 124 |
+| Total | 100 | 109 | 126 |
+| Invoice number | 59 | 59 | 120 |
+| Supplier name | 58 | 60 | 127 |
+| Due date | 40 | 42 | 49 |
+| Currency | 103 | 110 | 116 |
+| IBAN | 5 | 5 | 6 |
+
+- 44 values became right and 4 were lost.
+- Known suppliers went from 63.2% to 70.6%, new ones from 65.5% to 71.1%.
+- 125 of the 127 went to a person (126 before). Both that skipped review have every value right. 27 invoices have every value right (22 before), and 120 were recognised as invoices, as before.
+- **12 values are wrong without a flag, as many as before.** All are on invoices that a person sees anyway. 10 are invoice numbers longer than 25 characters, cut at a hyphen (made-up example: `INV-GB-1234567890-2024` instead of `INV-GB-1234567890-2024-12345`). In one more the scan lost the end of such a number. The last is an invoice date that 1.39.0 didn't find and 1.40.1 reads with a wrong year.
+- Supplier names and invoice numbers stay the weak point: about half are right, and most of the others are missing or flagged.
+- Left out by the plan's rules: an invoice used before, and two rent letters to private people. The right answers were written by Claude from the pictures. The small, handwritten and turned pages were checked enlarged, the others on overview sheets.
+- **Corrected in `rules-1.40.2`:** numbers of up to 40 characters are read whole, longer ones not at all, and a number that ends in one hyphen or slash is flagged. On the same readings the 10 cut numbers are right and the broken one is flagged: 484 of 668 values right (72.5%), 1 wrong without a flag. These scans showed the mistake, so this is no new test, and the table stays as it came out. Nothing changes on the invoices of the earlier council tests; on 1,460 training documents from other sources one reference gets the new flag.
 
 ### Test on printed and scanned invoices
 
