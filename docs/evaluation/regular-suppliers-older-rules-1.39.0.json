@@ -1,0 +1,47 @@
+{
+  "extractor": "rules-1.39.0",
+  "model": "1.1.20",
+  "received": "2026-12-27",
+  "results": {
+    "accounts": {
+      "asked_though_unchanged": 0,
+      "changed": 1,
+      "changed_and_asked": 0,
+      "printed": 26,
+      "read_right": 22
+    },
+    "documents": 33,
+    "invoices_per_office": [
+      19,
+      14
+    ],
+    "names": {
+      "correct": 24,
+      "missing": 8,
+      "wrong": 1
+    },
+    "new_question_about_a_right_name": 0,
+    "questions_about_a_right_name": {
+      "all": 12,
+      "answered": 2,
+      "from_the_third_invoice": 3,
+      "left_account_misread": 1,
+      "left_no_account_printed": 0,
+      "left_reasons": {
+        "vendor_unlabelled": 1
+      }
+    },
+    "review_because_of_memory": 0,
+    "sent_to_review": {
+      "with_memory": 26,
+      "without_memory": 26
+    },
+    "skips_review_because_of_memory": 0,
+    "third_or_later": 9,
+    "wrong_name_let_through_by_memory": 0,
+    "wrong_name_without_question": {
+      "with_memory": 0,
+      "without_memory": 0
+    }
+  }
+}

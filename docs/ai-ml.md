@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.38.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.39.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -399,6 +399,21 @@ On the 399 invoices of all council tests 23 totals were wrong, 15 of them withou
 - **Marks, both needed:** the memory never lets a wrong name pass; from a supplier's third invoice on it answers at least half of the questions about a right name.
 - **What it can't show:** only 9 of the 33 are a supplier's third or later invoice, and most of the suppliers were in the last test.
 - **Reported without a mark:** both corrections on the invoices used before.
+
+**Result (2026-12-27): both marks met, but the test says nothing about the correction.** Run once. Reports: `evaluation/regular-suppliers-older-rules-1.39.0.json` and, for the invoices used before, `evaluation/regular-suppliers-rules-1.39.0.json`.
+
+- **New invoices:** the memory let no wrong name pass and answered 2 of 3 questions. The case it was corrected for didn't come up: `rules-1.38.0` with the old memory gives the same answers. The third question stayed because the account wasn't read.
+
+**On the invoices used before, so not a proof:**
+
+| 197 invoices of part 2 | Before | Corrected |
+|---|---|---|
+| Questions about a right name answered from the third invoice on | 12 of 50 | 37 of 50 |
+| Skip review because of the memory | 5 | 28 |
+| Wrong names the memory lets pass | 0 | 0 |
+
+- **Those 28:** name, account, invoice number, dates and total were compared with the text of the page, and all are right. 23 are one gardener's, at three councils.
+- **Email headers:** of the stored readings of real and filled-in documents, 9 documents have one. Nothing changes on the other six that matters: they aren't invoices and still go to a person. DocILE isn't stored here any more, so it wasn't looked at. Three invoices of the council tests now get the right supplier: 2 were wrong without a flag, and on the third the sender's name stood for the company's. One loses its date, which stood only in the email, and goes to a person.
 
 ## Quality gates
 

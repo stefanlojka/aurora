@@ -121,7 +121,9 @@ def summarize(records: Sequence[dict]) -> dict:
     regular = [r for r in records if r["nth"] >= REGULAR and r["name"] == "correct" and r["asked"][0]]
     left = [r for r in regular if r["asked"][1]]
     return {
-        "documents": len(records), "invoices_per_office": sorted(Counter(r["office"] for r in records).values(), reverse=True),
+        "documents": len(records),
+        # Counts only: the reports are public and don't name the offices.
+        "invoices_per_office": sorted(Counter(r["office"] for r in records).values(), reverse=True),
         "third_or_later": count(lambda r: r["nth"] >= REGULAR),
         "names": dict(Counter(r["name"] or "not printed" for r in records)),
         "wrong_name_without_question": {

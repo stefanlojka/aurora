@@ -11,13 +11,6 @@
       "read_right": 139
     },
     "documents": 197,
-    "names": {
-      "correct": 139,
-      "missing": 33,
-      "not printed": 1,
-      "wrong": 24
-    },
-    "new_question_about_a_right_name": 2,
     "invoices_per_office": [
       63,
       49,
@@ -25,6 +18,13 @@
       34,
       15
     ],
+    "names": {
+      "correct": 139,
+      "missing": 33,
+      "not printed": 1,
+      "wrong": 24
+    },
+    "new_question_about_a_right_name": 2,
     "questions_about_a_right_name": {
       "all": 101,
       "answered": 12,
