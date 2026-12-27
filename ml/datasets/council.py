@@ -27,7 +27,8 @@ invoices of five councils in the order of their meetings, whose `regular.json` h
 and the printed account of each (`scripts/evaluate_regular_suppliers.py`). `council-seventh-older/` has the
 older ones that were left over, and `council-seventh-memory/` those of them that no test had used.
 
-The ninth, a test split only, is in `council-ninth/council-invoices/`: scans of three councils.
+The ninth and the tenth, test splits only, are in `council-ninth/council-invoices/` and
+`council-tenth/council-invoices/`: scans of three and of five councils.
 
 **Split.** `development` may be looked at to write rules. `test` holds other suppliers; it was
 opened only after the rules were finished, and is used once.

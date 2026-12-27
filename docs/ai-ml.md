@@ -507,6 +507,46 @@ All 171 scans of the council tests were gone through, 879 printed values. 621 we
 
 The rules were written on these scans, so 79.6% isn't a test result. Only new scans can show what they are worth.
 
+#### Test of the rules on scans from five other councils
+
+**Plan, written on 2026-12-27, after the files were chosen and before anybody went through their pages or AURORA read any.** Small previews of the first page of some files had been looked at, only to see whether they are scans. Are the rules of `rules-1.41.0` worth anything on invoices they weren't written on?
+
+- **Documents:** 23 files, 122 MB, that five English and Welsh councils publish. None of these councils was used before. Chosen by file name, size and preview from the file lists of the council websites that allow automated requests.
+- **An invoice counts** under the rules of the [test on three councils](#test-on-scans-from-three-councils), unchanged: a picture, a bill with a number, a date or a total, not used before, at most three per supplier, the first ones in the order of the files.
+- **How many:** at least 40. If there are fewer, nothing is read.
+- **Compared:** `rules-1.40.2` (commit `82e2f54`) and `rules-1.41.0` (commit `6acd440`) on the same reading by Tesseract, which didn't change between them. Model 1.1.20. Once.
+- **Marks:**
+  1. Supplier names and invoice numbers, taken together: at least 5 percentage points more are right.
+  2. At most 2 values that were right are lost.
+  3. No more values are wrong without a flag than before.
+  4. Totals and invoice dates: neither has more than one right value fewer.
+  5. No invoice with something wrong newly skips the review.
+- **Right answers:** written before AURORA reads anything, from the picture alone. Handwritten notes aren't values, but an invoice written by hand counts.
+- **Reported besides:** suppliers AURORA has met before and new ones, apart.
+- **If a mark is missed:** the result is published all the same. The pages that aren't used are deleted.
+
+**Result (2026-12-27): all five marks met, but the gain is about a third of that on the scans the rules were written on.** 194 invoices from 131 suppliers count, 185 of them from 125 suppliers AURORA had never met.
+
+| Values right, same reading | 1.40.2 | 1.41.0 | of |
+|---|---|---|---|
+| All | 798 (74.7%) | 821 (76.9%) | 1,068 |
+| Names and numbers together | 223 (59.6%) | 246 (65.8%) | 374 |
+| Supplier name | 111 | 114 | 194 |
+| Invoice number | 112 | 132 | 180 |
+| Invoice date | 134 | 134 | 191 |
+| Due date | 85 | 85 | 105 |
+| Total | 168 | 168 | 194 |
+| Currency | 179 | 179 | 191 |
+| IBAN | 9 | 9 | 13 |
+
+- **The number rules hold, the name rules hardly matter here:** 20 more numbers are right, but only 3 more names. On the scans they were written on it was 22 and 26. Names are right on 59% of the invoices.
+- 23 values became right, none was lost. Two more numbers are read wrong instead of not at all, both flagged. 60 invoices have every value right (50 before).
+- **17 values are wrong without a flag, as many as before.** All are on invoices that a person sees anyway. 6 are totals (3 of them lost the pence, which stand in a column of their own), 6 are invoice numbers (3 cut at a space, 3 misread by a digit or letter), 4 are supplier names and 1 is a date.
+- 187 of the 194 went to a person (188 before). Of the 7 that skipped review, 4 have every value right. The other 3, of one supplier, lack the due date and have nothing wrong; both versions let them pass.
+- Known suppliers: 50 of 52 values right with both. New ones: 73.6% before, 75.9% now.
+- 175 were recognised as invoices with both. One, a photo of a handwritten slip, gave no text at all.
+- **Limits:** 144 of the 194 come from one council. Pro-forma invoices were counted, because they ask for payment; the plan didn't say so. The right answers were written by Claude from the pictures. Before the reading, the upper part of nearly every page was compared a second time, enlarged. That corrected one invoice number.
+
 ### Test on printed and scanned invoices
 
 **Plan, written on 2026-12-27 before anything was printed.** No source with 40 new scanned British invoices was found that may be used. So real invoices AURORA already knows as PDFs are printed and scanned on an ordinary scanner. Does the correction hold on scans it has never seen?
