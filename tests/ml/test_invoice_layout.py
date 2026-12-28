@@ -549,6 +549,16 @@ def test_a_total_whose_pound_sign_the_scan_read_as_a_letter():
     assert found["total_amount"].value == "180.00"
 
 
+def test_the_pence_in_a_column_of_their_own():
+    found = read(page(
+        ("Sub Total", 0.1, 0.5), ("£344 00", 0.6, 0.5), ("VAT @ 20%", 0.1, 0.53), ("£68 80", 0.6, 0.53),
+        ("BALANCE DUE", 0.1, 0.56), ("£412 80", 0.6, 0.56), order=[0, 2, 4, 1, 3, 5]))
+    total = found["total_amount"]
+    assert (total.value, total.raw_value) == ("412.80", "412 80")
+    assert len(total.parts) == 2  # both places are shown
+    assert "amount_unclear" in total.review_hints
+
+
 def test_total_invoice_is_the_total():
     found = read(_totals(("Total Net Amount", "150.00"), ("Total Invoice", "180.00"), ("Total", "6.00")))
     assert found["total_amount"].value == "180.00"

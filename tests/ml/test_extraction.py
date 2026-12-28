@@ -866,6 +866,30 @@ def test_an_amount_that_is_not_clear_is_reviewed(printed, value, unclear):
     assert ("amount_unclear" in total.review_hints) is unclear
 
 
+@pytest.mark.parametrize(("printed", "raw", "value"), [
+    ("£412 65", "412 65", "412.65"), ("£1,412 65", "1,412 65", "1412.65"), ("£1 412 65", "1 412 65", "1412.65"),
+    ("GBP 412 65", "412 65", "412.65"), ("£412 | 65", "412 | 65", "412.65"), ("£412 65°", "412 65", "412.65"),
+])
+def test_pence_that_stand_apart_belong_to_the_total(printed, raw, value):
+    found = _invoice(f"Invoice number: A-1234\nTOTAL {printed}\nTerms strictly net\n")
+    total = found["total_amount"]
+    assert (total.raw_value, total.value) == (raw, value)
+    assert "amount_unclear" in total.review_hints
+    assert found["currency"].value == "GBP"
+
+
+@pytest.mark.parametrize("printed", [
+    "£412 65 £412", "£412 12 months", "£412 6", "£412 65%", "£412 65.00", "£412\n65", "£412 00", "412 65"])
+def test_other_digits_behind_a_total_are_not_its_pence(printed):
+    total = _invoice(f"Invoice number: A-1234\nTOTAL {printed}\n")["total_amount"]
+    assert total.value == "412.00"
+    assert "amount_unclear" not in total.review_hints
+
+
+def test_a_total_with_its_pence_keeps_them():
+    assert _invoice("Invoice number: A-1234\nTOTAL £412.65 20\n")["total_amount"].value == "412.65"
+
+
 @pytest.mark.parametrize("printed", ["1 500,00 KR", "1 500,00 Kr", "1 500,00 kr"])
 def test_the_swedish_currency_in_any_case(printed):
     assert _invoice(f"Amount to pay: {printed}\n")["currency"].value == "SEK"

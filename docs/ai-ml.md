@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.41.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.42.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -546,6 +546,7 @@ The rules were written on these scans, so 79.6% isn't a test result. Only new sc
 - Known suppliers: 50 of 52 values right with both. New ones: 73.6% before, 75.9% now.
 - 175 were recognised as invoices with both. One, a photo of a handwritten slip, gave no text at all.
 - **Limits:** 144 of the 194 come from one council. Pro-forma invoices were counted, because they ask for payment; the plan didn't say so. The right answers were written by Claude from the pictures. Before the reading, the upper part of nearly every page was compared a second time, enlarged. That corrected one invoice number.
+- **Corrected in `rules-1.42.0`:** pence that stand apart from the total (made-up example: "£412 65") are read with it, if a currency stands before the amount and nothing but the pence behind it in the line. A person always checks such a total. On the same readings 5 totals become right, 3 of them wrong without a flag before: 826 of 1,068 values right (77.3%), 14 wrong without a flag. These scans showed the mistake, so this is no new test, and the table stays as it came out. Nothing changes on 860 older council invoices.
 
 ### Test on printed and scanned invoices
 

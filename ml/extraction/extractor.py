@@ -144,7 +144,8 @@ from ml.extraction.positions import (
 # 1.41.0: more labels of an invoice's number ("INVOICE: 1204/26", "Bill number", "Number:" under the title)
 # and likely ones for a person to check; no house number is one; the supplier from "Sold by" on a
 # marketplace's invoice, whole names behind "payable to" and "By BACS:", and the column beside the date.
-EXTRACTOR_VERSION = "rules-1.41.0"
+# 1.42.0: an invoice's total whose pence stand apart from it ("£313 73"), for a person to check.
+EXTRACTOR_VERSION = "rules-1.42.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -715,6 +716,26 @@ def _whole_amount(text: str, start: int, end: int) -> tuple[int, bool]:
     return end, not unclear
 
 
+# "£313 73": the pence in a column of their own, or the scan lost the point. Only at the end of the line:
+# "£6,680 22 $6,680" and "£10,000 12 Months" count something else.
+_PENCE_APART = re.compile(r"[ \t]*[ \t|][ \t]*(?P<pence>\d{2})(?=[ \t|°*'’.]*(?:\n|$))")
+_CURRENCY_BEFORE = re.compile(rf"(?:{_SYMBOL}|{_CODE})[ \t]*$")
+
+
+def _with_pence(total: Extraction, text: str) -> Extraction:
+    """An invoice's total with the pence that stand apart from it, for a person to check."""
+    start, end = total.span_start, total.span_end
+    if (start is None or end is None or not total.value.endswith(".00")
+            or re.search(r"[.,]\d\d$", text[start:end])
+            or not _CURRENCY_BEFORE.search(text[max(0, start - 6):start])
+            or not (m := _PENCE_APART.match(text, end)) or m["pence"] == "00"):
+        return total
+    return replace(total, raw_value=text[start:m.end("pence")], span_end=m.end("pence"),
+                   value=f"{total.value[:-2]}{m['pence']}",
+                   parts=(*total.parts, m.span("pence")) if total.parts else (),
+                   review_hints=tuple(dict.fromkeys((*total.review_hints, AMOUNT_UNCLEAR))))
+
+
 def _not_money(text: str, start: int, end: int, printed: str) -> bool:
     """A time ("Total Hours:Minutes 12:00"), or a reference: eight digits in a row without a currency."""
     return bool(re.match(r":\d\d(?!\d)", text[end:end + 4]) or (printed.strip().isdigit() and end - start >= 8))
@@ -986,6 +1007,7 @@ class RuleBasedExtractor:
             total = results.get("total_amount")
             if total and total.value and total.page_number and total.span_start is not None:
                 text = pages[total.page_number - 1]
+                total = results["total_amount"] = _with_pence(total, text)
                 if (re.search(rf"(?:{_SYMBOL})[ \t]*$", text[max(0, total.span_start - 3):total.span_start])
                         and re.match(rf"[ \t]*{_CODE}", text[total.span_end:])):
                     total.review_hints = (*total.review_hints, CURRENCY_MARKS_DOUBLED)
