@@ -179,6 +179,9 @@ class Settings(BaseSettings):
     # is in March or April, except on a document that shows a month-first date. Only for
     # installations that receive no month-first documents: those would be read wrongly, unflagged.
     date_order: Literal["unknown", "day-first"] = "unknown"
+    # The names of the organisation AURORA works for, separated by semicolons. A supplier with one of
+    # them gets a warning: on an invoice that was received, it is the customer.
+    own_names: str = ""
     # AI governance: approval always requires a human by default. Enabling this
     # lets results with no review reasons be approved by the system actor.
     auto_approve_straight_through: bool = False
@@ -247,6 +250,10 @@ class Settings(BaseSettings):
             if not is_safe_url(getattr(self, name)):
                 raise RuntimeError(
                     f"AURORA_{name.upper()} must start with https:// (http:// only for localhost)")
+
+    @property
+    def own_name_list(self) -> list[str]:
+        return [v.strip() for v in self.own_names.split(";") if v.strip()]
 
     @property
     def llm_group_list(self) -> list[str]:

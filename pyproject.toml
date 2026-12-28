@@ -199,4 +199,5 @@ exhaustive = true
 layers = [
   "submission | results | recovery",
   "stages | routing",
+  "own_name",
 ]

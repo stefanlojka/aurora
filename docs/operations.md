@@ -22,6 +22,7 @@ All in `.env`, prefixed `AURORA_`, checked at start. `GET /api/v1/admin/config` 
 |---|---|
 | `PROFILE` | `development`, `test`, `demo`, `production`. The last two refuse weak secrets; production has no demo users |
 | `DATE_ORDER` | `day-first` stops the question whether 03/04 is in March or April. Not if American documents can arrive |
+| `OWN_NAMES` | Your organisation's names, separated by semicolons. As the supplier, they get a [warning](ai-ml.md#your-own-organisation-as-the-supplier) |
 | `AUTO_APPROVE_STRAIGHT_THROUGH` | Approve unflagged documents without a person (off). Needs `make up` |
 | `RETENTION_DAYS`, `OLD_RUN_FILES_DAYS` | Delete documents after 365 days, files of replaced runs after 30; 0 turns it off |
 | `OCR_SECOND_LANGUAGE`, `OCR_CHECK_TEXT_LAYERS` | The two extra readings that find misread names and hidden text |

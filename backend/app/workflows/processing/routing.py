@@ -7,11 +7,13 @@ attention.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from app.workflows import validation
 from app.workflows.contracts import ClassificationOutput, FieldOutput
+from app.workflows.processing.own_name import is_own_name
 from app.workflows.schemas import fields_for
 from app.workflows.validation import RuleOutcome
 
@@ -81,6 +83,10 @@ ACCOUNT_FIELDS = ("iban", "account_number")
 NEW_ACCOUNT = (
     "People approved invoices of this supplier before, but none with this account. Before anything is "
     "paid into it, ask the supplier through a contact you already know, not one from this invoice"
+)
+OWN_NAME = (
+    "This is your own organisation's name, or nearly. If your organisation is only the customer here, "
+    "enter the supplier instead"
 )
 
 REVIEW_HINT_MESSAGES = {
@@ -275,6 +281,7 @@ def route(
     vendor_is_shown: bool = False,
     supplier_approvals: int = 0,
     account_is_new: bool = False,
+    own_names: Iterable[str] = (),
     ocr_checks_skipped: bool = False,
     type_is_shown: bool = False,
 ) -> Routing:
@@ -291,6 +298,7 @@ def route(
     page backs the name, and the account does. Doubts about how the name was read stay.
     `account_is_new`: people approved invoices of this vendor, but none with this account. The account
     needs review then, whoever names the vendor. An invoice without one gives nothing to look at.
+    `own_names`: a vendor with one of them needs review, whatever else speaks for the name.
     `type_is_shown`: an unsure type needs no review, because the document itself shows it."""
     routing = Routing(
         review_required=False,
@@ -371,6 +379,8 @@ def route(
             )
         if account_is_new and spec.name in ACCOUNT_FIELDS:
             add(spec.name, "supplier_account_new", NEW_ACCOUNT)
+        if spec.name == "vendor_name" and is_own_name(out.value, own_names):
+            add(spec.name, "own_organisation", OWN_NAME)
 
     for outcome in outcomes:
         if outcome.passed:

@@ -215,6 +215,7 @@ def effective_config(
         "classification_threshold_override": settings.classification_threshold_override,
         "field_threshold_override": settings.field_threshold_override,
         "date_order": settings.date_order,
+        "own_names": settings.own_name_list,
         "ocr_second_language": settings.ocr_second_language,
         "ocr_check_text_layers": settings.ocr_check_text_layers,
         "language_model": {

@@ -49,7 +49,8 @@ def _letters(text: str) -> str:
     return "".join(c for c in text.casefold() if c.isalnum())
 
 
-def _core(name: str) -> str:
+def name_core(name: str) -> str:
+    """A company's name as it is compared, without endings such as "Ltd"."""
     words = re.findall(r"[^\W_]+", name.casefold())
     while words and words[-1] in _ENDINGS:
         words.pop()
@@ -106,7 +107,7 @@ def find(text: str, approved: Iterable[str], read: str | None = None) -> Shop | 
     top, places = _top(text)
     fits = []
     for letters, name in names.items():
-        core = _core(name)
+        core = name_core(name)
         if not SHORTEST <= len(letters) <= LONGEST or len(core) < SHORTEST_CORE or not _nearest(core, top):
             continue
         if place := _nearest(letters, top):

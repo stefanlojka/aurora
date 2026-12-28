@@ -373,3 +373,19 @@ def test_the_function_cannot_be_led_to_other_tables(database):
                                  "WHERE proname LIKE 'aurora_supplier_%'")).all()
     assert len(rows) == 2
     assert all(r.prosecdef and r.proconfig == ["search_path=pg_catalog, pg_temp"] for r in rows)
+
+
+def test_the_own_organisation_as_the_supplier_is_questioned(client, auth, receive, approve, monkeypatch):
+    def reasons(doc_id: str) -> tuple[str, list[str]]:
+        r = client.get(f"/api/v1/documents/{doc_id}/results", headers=auth("reviewer")).json()
+        field = next(f for f in r["fields"] if f["name"] == "vendor_name")
+        return field["value"], [reason["code"] for reason in field["review_reasons"]]
+
+    approve(receive())
+    approve(receive())
+    assert reasons(receive()) == ("Nordvik Bygg AB", [])  # a known supplier
+    monkeypatch.setattr(get_settings(), "own_names", "Lakeside County;Nordvik Bygg")
+    assert reasons(receive()) == ("Nordvik Bygg AB", ["own_organisation"])  # the name stays
+    assert reasons(receive(vendor="Nordvik Media AB", labelled=True)) == ("Nordvik Media AB", [])
+    config = client.get("/api/v1/admin/config", headers=auth("admin")).json()
+    assert config["own_names"] == ["Lakeside County", "Nordvik Bygg"]

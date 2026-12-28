@@ -180,6 +180,7 @@ def _judge(
         vendor_is_shown=reading.vendor_is_shown and not new_account,
         supplier_approvals=_supplier_approvals(session, document, fields),
         account_is_new=new_account,
+        own_names=settings.own_name_list,
         ocr_checks_skipped=output.ocr_checks_skipped,
         type_is_shown=output.type_is_shown and label == output.classification.label,
     )

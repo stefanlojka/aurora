@@ -565,7 +565,7 @@ The rules were written on these scans, so 79.6% isn't a test result. Only new sc
 
 `rules-1.43.0` reads the payment details, the sentences and the slip. Who is paid now comes before a name that only stands at the top or fits a web address. **A person checks every name found this way:** the new signs propose a name, but don't settle one.
 
-- **Not done:** names that only the letterhead has, because guessing there could name the customer. On 5 of the 194 invoices the customer is still taken for the supplier, always flagged. AURORA doesn't know the name of the organisation it works for; with it, that couldn't happen.
+- **Not done:** names that only the letterhead has, because guessing there could name the customer. On 5 of the 194 invoices the customer is still taken for the supplier, always flagged. A [setting](#your-own-organisation-as-the-supplier) now adds a warning that says so.
 
 | Same readings, `rules-1.42.0` → `rules-1.43.0` | These 194 scans | 127 earlier scans | 733 older council invoices |
 |---|---|---|---|
@@ -576,6 +576,15 @@ The rules were written on these scans, so 79.6% isn't a test result. Only new sc
 | Sent to a person | 187 → 187 | 125 → 125 | 653 → 653 |
 
 Nothing changes on 1,000 training invoices from two other sources. The rules were written on the 194 scans, so 80.9% isn't a test result. Only new scans can show what they are worth.
+
+### Your own organisation as the supplier
+
+On an invoice you receive, your own name is the customer's. Set `AURORA_OWN_NAMES` in `.env`, with semicolons between several names, and run `make up`. If AURORA reads one of them as the supplier, the reviewer gets the warning "own organisation". The setting is empty by default.
+
+- **Only a warning** (decided on 2026-12-28): the name stays, because you may issue invoices yourself. Such a document always goes to a person, also when the name has a label or belongs to a known supplier.
+- **What counts as the same name:** the whole name, whatever its capitals, spaces and punctuation, with or without "The" and endings such as "Ltd". From ten letters on, one may be misread. With more, neighbours such as "East" and "West Sussex County Council" would be mixed up.
+- **Measured** on the stored readings of the 1,054 council invoices, with the names of seven councils set: the warning appears on 4 of the 5 new scans where the customer was taken for the supplier, and on none of their right names. The fifth name has three misread letters and is flagged for another reason. On the 860 older invoices it appears on 9 wrong names and on 1 right one, an invoice the council issued itself.
+- **Not covered:** documents processed before the setting was made, until they are processed again, and names a reviewer types or a connected language model suggests.
 
 ### Test on printed and scanned invoices
 
