@@ -23,7 +23,7 @@ from itertools import accumulate
 from ml.extraction import bank_account, email_header, missed, readings, receipts, spelling
 from ml.extraction import parsers as p
 from ml.extraction.authorities import first_authority
-from ml.extraction.invoice_layout import UNLABELLED_DATE, VAT_RATES, Found, Layout
+from ml.extraction.invoice_layout import NO_NAME, UNLABELLED_DATE, VAT_RATES, Found, Layout
 from ml.extraction.opening import STRENGTH as OPENING_STRENGTH
 from ml.extraction.opening import find_agreement_date
 from ml.extraction.parties import find_labelled, find_parties
@@ -145,7 +145,11 @@ from ml.extraction.positions import (
 # and likely ones for a person to check; no house number is one; the supplier from "Sold by" on a
 # marketplace's invoice, whole names behind "payable to" and "By BACS:", and the column beside the date.
 # 1.42.0: an invoice's total whose pence stand apart from it ("£313 73"), for a person to check.
-EXTRACTOR_VERSION = "rules-1.42.0"
+# 1.43.0: more of an invoice's own words name its supplier, for a person to check: "Please make payment to",
+# "Please pay", "Account holder", a name right over the sort code, "... is a trading name of", "remains the
+# property of", "agent on behalf of", "Invoice From:", a payment slip whose heading the scan pulled apart.
+# Who is paid comes before a name that only stands at the top; "this address" and "Unit 2 ..." are no names.
+EXTRACTOR_VERSION = "rules-1.43.0"
 
 D = p.DATE_PATTERN
 NAME = r"[A-ZÅÄÖÉÜ][\w'’\-.]+(?: [A-ZÅÄÖÉÜ&][\w'’\-.&]+){0,6}"
@@ -720,6 +724,10 @@ def _whole_amount(text: str, start: int, end: int) -> tuple[int, bool]:
 # "£6,680 22 $6,680" and "£10,000 12 Months" count something else.
 _PENCE_APART = re.compile(r"[ \t]*[ \t|][ \t]*(?P<pence>\d{2})(?=[ \t|°*'’.]*(?:\n|$))")
 _CURRENCY_BEFORE = re.compile(rf"(?:{_SYMBOL}|{_CODE})[ \t]*$")
+
+
+# The first line of an address: "Unit 2 Quarry Farm".
+_PLACE = re.compile(r"(?:unit|suite|floor|flat|p\.?o\.? box)\b[ ]?\d", re.IGNORECASE)
 
 
 def _with_pence(total: Extraction, text: str) -> Extraction:
@@ -1366,7 +1374,10 @@ class RuleBasedExtractor:
             return
         placed = [(i, v) for i, (text, boxes) in enumerate(zip(pages, page_boxes, strict=True)) if boxes
                   for v in payees(text, boxes)
-                  if not all(_LABEL_WORD.fullmatch(w) for w in re.findall(r"\w+", v.raw))]
+                  if not all(_LABEL_WORD.fullmatch(w) for w in re.findall(r"\w+", v.raw))
+                  and not NO_NAME.match(v.raw) and not _PLACE.match(v.raw)
+                  # A single word doesn't replace a name that another sign gave.
+                  and not (vendor.value and v.strength == SHORT_STRENGTH and not is_call_sign(v.raw))]
         names = [(i, v) for i, v in placed if v.strength != SHORT_STRENGTH] or placed
         if not names:
             return

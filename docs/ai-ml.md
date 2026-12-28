@@ -7,7 +7,7 @@ Use the simplest reliable method for each task, and quote measured numbers only.
 ## What runs
 
 - **Classifier:** TF-IDF with logistic regression, calibrated on validation data. Production is `document-classifier` 1.1.20, trained on synthetic data only.
-- **Extraction:** rules (`ml/extraction`, now `rules-1.42.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
+- **Extraction:** rules (`ml/extraction`, now `rules-1.43.0`) with typed parsers. Each value has a confidence and its place on the page. Rules can doubt their own match, and then a person is asked. 1.1.20 was measured with `rules-1.22.0`; *Models* in the app shows both.
 - **Thresholds** come from validation data: type 0.971, field 0.475.
 - **Text:** a PDF's own text, or Tesseract with English and Swedish.
 
@@ -547,6 +547,35 @@ The rules were written on these scans, so 79.6% isn't a test result. Only new sc
 - 175 were recognised as invoices with both. One, a photo of a handwritten slip, gave no text at all.
 - **Limits:** 144 of the 194 come from one council. Pro-forma invoices were counted, because they ask for payment; the plan didn't say so. The right answers were written by Claude from the pictures. Before the reading, the upper part of nearly every page was compared a second time, enlarged. That corrected one invoice number.
 - **Corrected in `rules-1.42.0`:** pence that stand apart from the total (made-up example: "£412 65") are read with it, if a currency stands before the amount and nothing but the pence behind it in the line. A person always checks such a total. On the same readings 5 totals become right, 3 of them wrong without a flag before: 826 of 1,068 values right (77.3%), 14 wrong without a flag. These scans showed the mistake, so this is no new test, and the table stays as it came out. Nothing changes on 860 older council invoices.
+- **A wrong answer, found on 2026-12-28:** one invoice prints its payee over two lines, and only the second had been written down. AURORA was right with both versions. With the answer corrected, both columns have one supplier name more (112 and 115 of 194) and one value more (799 and 822). No mark changes. The table stays as it came out.
+
+#### Why names were still missed
+
+80 supplier names of these 194 scans were missing or wrong with `rules-1.42.0`:
+
+| Cause | Invoices |
+|---|---|
+| Payment details in words the rules didn't know, or a name right over the sort code | 20 |
+| Something else taken, or the name cut or joined | 18 |
+| Not readable: handwriting, logos, misread letters | 16 |
+| A sentence names the supplier: a trading name, whose property the goods are, for whom an agent sells | 15 |
+| Only the letterhead has the name | 8 |
+| The heading of the payment slip is read in pieces, so its "To:" looked like the customer | 2 |
+| The wrong answer above | 1 |
+
+`rules-1.43.0` reads the payment details, the sentences and the slip. Who is paid now comes before a name that only stands at the top or fits a web address. **A person checks every name found this way:** the new signs propose a name, but don't settle one.
+
+- **Not done:** names that only the letterhead has, because guessing there could name the customer. On 5 of the 194 invoices the customer is still taken for the supplier, always flagged. AURORA doesn't know the name of the organisation it works for; with it, that couldn't happen.
+
+| Same readings, `rules-1.42.0` → `rules-1.43.0` | These 194 scans | 127 earlier scans | 733 older council invoices |
+|---|---|---|---|
+| Values right | 827 → 864 of 1,068 (80.9%) | 532 → 539 of 668 | 2,328 → 2,344 of 2,897 |
+| Supplier names right | 115 → 152 of 194 | 86 → 93 of 127 | 513 → 529 |
+| Right values lost | 0 | 0 | 0 |
+| Wrong without a flag | 14 → 13 | 1 → 1 | 13 → 13 |
+| Sent to a person | 187 → 187 | 125 → 125 | 653 → 653 |
+
+Nothing changes on 1,000 training invoices from two other sources. The rules were written on the 194 scans, so 80.9% isn't a test result. Only new scans can show what they are worth.
 
 ### Test on printed and scanned invoices
 

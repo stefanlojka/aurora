@@ -713,3 +713,96 @@ def test_the_new_rules_read_any_page_quickly():
     for words in ("INVOICE ", "No. 1234 ", "INV-", "Sold by ", "Invoice Date\t", "18 Hazel ", "payable to ", "1-"):
         read(page(*((words * 12, 0.05, 0.01 + i * 0.012) for i in range(80))))
     assert time.perf_counter() - began < 8
+
+
+def _checked_name(*placed) -> str | None:
+    """The supplier's name; whatever names it here, a person has to check it."""
+    vendor = read(page(("INVOICE", 0.1, 0.05), ("Invoice to: Alder Town Council", 0.1, 0.2), ("Total", 0.5, 0.6),
+                       ("£41.20", 0.7, 0.6), *placed))["vendor_name"]
+    assert vendor.value is None or VENDOR_UNLABELLED in vendor.review_hints
+    return vendor.value
+
+
+@pytest.mark.parametrize(("sentence", "name"), [
+    ("Please make payments to Rowan Hill Services, account 1234", "Rowan Hill Services"),
+    ("Payment to Bank Account: Quarry Lane Ltd | Acc No: 12345678", "Quarry Lane Ltd"),
+    ("BACS Payments: Rowan & Hill Mowers", "Rowan & Hill Mowers"),
+    ("Please pay The Hazel Trust", "The Hazel Trust"),
+    ("Rowan Services is a trading name of Hedlund County Council", "Hedlund County Council"),
+    ("rowan.example is a trading name of Hedlund Group Limited an example company", "Hedlund Group Limited"),
+    ("Rowan UK is a trading name of Hed/und Direct Lid. Registered Office", "Rowan UK"),
+    ("Goods remain the property of Hazel Supplies Ltd until paid in full", "Hazel Supplies Ltd"),
+    ("acts only as a limited commercial agent on behalf of HAZEL ASSOCIATION OF CLUBS for the sale",
+     "HAZEL ASSOCIATION OF CLUBS"),
+])
+def test_a_sentence_names_the_supplier(sentence, name):
+    assert _checked_name((sentence, 0.1, 0.8)) == name
+
+
+@pytest.mark.parametrize("sentence", [
+    "Please make payment to the following account", "Please pay By BACS", "Please pay Within 30 Days",
+    "Payments to Our Bank Account", "PLEASE SEND ALL CHEQUES TO THIS ADDRESS", "Please pay Total Amount",
+    "Please make payment to Barclays Bank", "All goods remain the property of The Company until paid"])
+def test_a_sentence_about_the_payment_can_name_nobody(sentence):
+    assert _checked_name((sentence, 0.1, 0.8)) is None
+
+
+@pytest.mark.parametrize("placed", [
+    [("Please make payment to:", 0.1, 0.70), ("Rowan Hill Services", 0.1, 0.72)],
+    [("Please transfer funds to:", 0.1, 0.70), ("Mr Rowan Hill Services", 0.1, 0.72)],
+    [("Please make payment to:", 0.1, 0.70), ("Account Rowan Hill Services", 0.1, 0.72)],
+    [("Please make payment to:", 0.1, 0.70), ("Account", 0.1, 0.72), ("Rowan Hill Services", 0.3, 0.72)],
+    [("ACCOUNT HOLDER", 0.1, 0.70), ("Rowan Hill Services", 0.4, 0.70)],
+    [("Name: Rowan Hill Services", 0.1, 0.70), ("Account: 12345678", 0.1, 0.72), ("Sort code: 00-00-00", 0.1, 0.74)],
+    [("Rowan Hill Services", 0.1, 0.70), ("Acc No 12345678", 0.1, 0.72), ("Sort Code 000000", 0.1, 0.74)],
+    [("Rowan Hill Services", 0.1, 0.70), ("Hazel Bank plc", 0.1, 0.72), ("Sort Code 000000", 0.1, 0.74)],
+    [("Payable to", 0.4, 0.3), ("Invoice #", 0.7, 0.3), ("Rowan Hill Services", 0.4, 0.32), ("77", 0.7, 0.32)],
+    [("PAYM E N T ADVI C E", 0.1, 0.70), ("To: Rowan Hill Services", 0.1, 0.73)],
+    [("PAYMENT", 0.1, 0.71), ("ADVICE", 0.3, 0.69), ("To: Rowan Hill Services", 0.1, 0.74),
+     ("Please make payments to: Hazel Lane Holdings", 0.1, 0.6)],
+    [("Account name: Mr Hazel Lane t/a Rowan Hill Services", 0.1, 0.7), ("Rowan Hill Services", 0.1, 0.9)],
+    [("Invoice From:", 0.6, 0.3), ("Rowan Hill Services", 0.6, 0.32)],
+])
+def test_the_payment_details_name_the_supplier(placed):
+    assert _checked_name(*placed) == "Rowan Hill Services"
+
+
+def test_a_name_over_a_customers_account_number_is_not_the_payee():
+    assert _checked_name(("Hazel Parish Hall", 0.1, 0.70), ("Account No 4471", 0.1, 0.72)) is None
+
+
+def test_a_company_whose_number_is_in_the_next_line():
+    assert _checked_name(("you must pay that sum. Hazel 2 Business Limited", 0.1, 0.70),
+                         ("company registered no. 01234567", 0.1, 0.72)) == "Hazel 2 Business Limited"
+
+
+def test_who_is_paid_comes_before_a_name_at_the_top():
+    placed = [("Alder Parish Clerk", 0.1, 0.05), ("clerk@alder.example", 0.1, 0.07), ("INVOICE", 0.5, 0.05),
+              ("Total", 0.5, 0.6), ("£41.20", 0.7, 0.6)]
+    paid = read(page(*placed, ("Please make payments to Rowan Hill Services", 0.1, 0.8)))["vendor_name"]
+    assert paid.value == "Rowan Hill Services"
+    cheque = read(page(*placed, ("Account name: Hazel Holdings", 0.1, 0.78),
+                       ("Cheques payable to Rowan Hill Services", 0.1, 0.8)))["vendor_name"]
+    assert cheque.value == "Rowan Hill Services"  # who is paid, before whose account it is
+
+
+def test_the_payment_details_have_the_whole_name():
+    vendor = read(page(("Hazel Hall", 0.1, 0.05), ("Hazel Hall Trust", 0.1, 0.08), ("Main Street", 0.1, 0.10),
+                       ("Address cheques to Hazel Hall Trust", 0.1, 0.8)))["vendor_name"]
+    assert vendor.value == "Hazel Hall Trust"
+
+
+@pytest.mark.parametrize("sentence", ["Please make payments to Rowan Hill Services",
+                                      "Goods remain the property of Rowan Hill Services"])
+def test_the_new_signs_settle_no_name_without_a_person(sentence):
+    layout = Layout(*map(list, zip(page(
+        ("Rowan Hill Services", 0.1, 0.05), ("1 Quarry Lane", 0.1, 0.07), ("01234 567890", 0.1, 0.09),
+        ("Invoice to: Alder Town Council", 0.1, 0.2), (sentence, 0.1, 0.8)), strict=True)))
+    assert not layout.backs_letterhead("Rowan Hill Services")
+    assert not layout.shows_supplier("Rowan Hill Services")
+
+
+def test_an_address_beside_a_payment_label_is_no_name():
+    vendor = read(page(("Cheques payable to: Rowan & Co. Ltd", 0.1, 0.80),
+                       ("Remittance Address: Unit 2 Quarry Farm, Hazel Hill", 0.1, 0.82)))["vendor_name"]
+    assert vendor.value == "Rowan & Co. Ltd"

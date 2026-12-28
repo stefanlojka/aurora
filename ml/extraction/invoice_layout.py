@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from bisect import bisect_left, bisect_right
+from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
@@ -507,16 +508,21 @@ class Layout:
     def supplier(self) -> tuple[Found | None, bool]:
         """The supplier, and whether a label names it. Without a label at least two signs agree."""
         customers = self._customers()
-        labelled = [f for f in self._labelled_suppliers() if _key(f.value) not in customers]
-        if labelled:
-            return labelled[0], True
+        labelled = [(f, how) for f, how in self._labelled_suppliers() if _key(f.value) not in customers]
+        for wanted in ("sure", "slip"):
+            if named := next((f for f, how in labelled if how == wanted), None):
+                return named, wanted == "sure"
         if (seller := self._seller()) and _key(seller.value) not in customers:
             return seller, False  # a person checks it: scans lose letters in names nobody has seen before
         groups = self._signs(customers)
-        scored = [(sum(_WEIGHT[x] for x in signs), "pay" in signs, key)
+        # Who is paid comes first, then whose account it is, then a name that only stands at the top or
+        # fits a web address.
+        scored = [(sum(_WEIGHT[x] for x in signs), 2 * ("pay" in signs) + ("account" in signs), key)
                   for key, (_, signs) in groups.items() if signs != {"printed"}]
         scored.sort(reverse=True)
         if not scored or scored[0][0] < 2:
+            if labelled:
+                return labelled[0][0], False
             beside = filter(None, map(self._beside_date, self.lines))
             return next((f for f in beside if _key(f.value) not in customers), None), False
         # Two that are as likely: nobody knows, unless they are names of one group ("Hedlund Direct",
@@ -525,8 +531,11 @@ class Layout:
                 and scored[0][2].split()[0] != scored[1][2].split()[0]):
             return None, False
         best, signs = groups[scored[0][2]]
-        # With its legal form if it is printed with it, and no more than the name.
-        name = max(best, key=lambda f: (bool(_WHOLE.search(f.value)), -len(f.value)))
+        # As the payment details and another place have it ("Hazel Hall Trust", not "Hazel Hall"), with its
+        # legal form if it is printed with it, and no more than the name.
+        keys = Counter(_key(f.value) for f in best)
+        paid = {k for f, sign in self._names() if sign in ("pay", "account") and keys[k := _key(f.value)] > 1}
+        name = max(best, key=lambda f: (bool(_WHOLE.search(f.value)), _key(f.value) in paid, -len(f.value)))
         if signs <= {"printed", "top"} and scored[0][0] == 2:
             name = replace(name, strength=ONLY_LETTERHEAD)
         return name, False
@@ -555,7 +564,7 @@ class Layout:
         customers = self._customers()
         key = _key(name)
         # Of this name in full: "Hazel" isn't paid if "Hazel Heating" is.
-        names = [(_key(f.value), sign) for f, sign in self._names()]
+        names = [(_key(f.value), sign) for f, sign in self._names(likely=False)]
         own = {sign for k, sign in names if k == key and key not in customers}
         if any(_fits_host(key, h) for h in _hosts("\n".join(self.pages))):
             own.add("site")
@@ -574,7 +583,7 @@ class Layout:
         too: it has a legal form, or whom to pay, the registered company or the web address says the
         same, and none of these names somebody else."""
         customers, key = self._customers(), _key(name)
-        own = {sign for f, sign in self._names() if _key(f.value) == key} - {"printed", "top"}
+        own = {sign for f, sign in self._names(likely=False) if _key(f.value) == key} - {"printed", "top"}
         site = any(_fits_host(key, h) for h in _hosts("\n".join(self.pages)))
         others = any(signs - {"printed", "top"} and all(not _same(_key(f.value), key) for f in found)
                      for found, signs in self._signs(customers).values())
@@ -611,9 +620,16 @@ class Layout:
 
     def _is_slip(self, line: Line) -> bool:
         """"To:" on the slip that the customer sends back with the payment names the supplier."""
+        # Scans pull its large heading apart: "PAYM E N T ADVI C E", or "ADVICE" on a row of its own.
+        return self._is_clear_slip(line) or self._slip_above(line, lambda o: any(
+            _SPACED_SLIP.fullmatch(re.sub(r"\s", "", cell)) for _, cell in o.cells()))
+
+    def _is_clear_slip(self, line: Line) -> bool:
+        return self._slip_above(line, lambda o: bool(_SLIP.search(o.text)))
+
+    def _slip_above(self, line: Line, heads: Callable[[Line], bool]) -> bool:
         y = line.words[0].box[1]
-        return any(o.page == line.page and _SLIP.search(o.text) and 0 <= y - o.words[0].box[1] < 0.12
-                   for o in self.lines)
+        return any(o.page == line.page and 0 <= y - o.words[0].box[1] < 0.12 and heads(o) for o in self.lines)
 
     def _slip_sender(self, line: Line, cell: str) -> re.Match[str] | None:
         """"From" on that slip names who pays, the customer."""
@@ -622,16 +638,20 @@ class Layout:
                     and any(_SLIP_HEADING.fullmatch(c) for _, c in o.cells()) for o in self.lines)
         return _FROM.match(cell) if under else None
 
-    def _labelled_suppliers(self) -> Iterator[Found]:
+    def _labelled_suppliers(self) -> Iterator[tuple[Found, str]]:
+        """Each with how sure its label is. Unless it is "sure", a person checks the name."""
         for line in self.lines:
             for at, cell in line.cells():
                 if self._slip_sender(line, cell):
                     continue
                 m = _FROM.match(cell) or (_SLIP_TO.match(cell) if self._is_slip(line) else None)
-                if m and (named := self._named(line, at, cell, m.end())):
+                likely = _INVOICE_FROM.match(cell) if m is None else None
+                if (m := m or likely) and (named := self._named(line, at, cell, m.end())):
                     where, start, text = named[0]
                     if name := _name(text):
-                        yield self._found(where, start + name[0], name[1])
+                        sure = _FROM.match(cell) or (not likely and self._is_clear_slip(line))
+                        yield (self._found(where, start + name[0], name[1]),
+                               "sure" if sure else "period" if likely else "slip")
 
     def _seller(self) -> Found | None:
         """Who sells through a marketplace: "Sold by Hedlund Ltd". On other invoices that can be a member
@@ -673,24 +693,88 @@ class Layout:
                 return self._found(other, at + name[0], name[1]) if _TITLE_CASE.match(name[1]) else None
         return None
 
+    def _payment_below(self, line: Line) -> Found | None:
+        """The same for "Please make payment to:"."""
+        if not (m := _PAYMENT_TO_END.search(line.text)):
+            return None
+        # The name lines up with the sentence, not with these words in it.
+        box = line.box(line.text.rfind("\t", 0, m.start()) + 1, len(line.text.rstrip()))
+        for other, at, cell in self._column_under(line.page, box, 1):
+            if re.fullmatch(r"(?:account|name|payee)[ ]?:?", cell, _I):  # with the name in the next column
+                at += len(cell) + 1
+                cell = other.text[at:].split("\t")[0]
+            label = _ACCOUNT_LABEL.match(cell)
+            start = label.end() if label else 0
+            if name := _payee(cell[start:]):
+                return self._found(other, at + start + name[0], name[1])
+        return None
+
+    def _bank_account(self, line: Line) -> Iterator[Found]:
+        """Whose account it is, next to a sort code: "Name: Rowan Hill", or a name alone right over it."""
+        for at, cell in line.cells():
+            label = _ACCOUNT_LABEL.match(cell)
+            start = label.end() if label else 0
+            if not (name := _payee(cell[start:])):
+                continue
+            under = [c for _, _, c in self._column_under(line.page, line.box(at, at + len(cell)), 3)]
+            if not any(_SORT_CODE.match(c) for c in under):
+                continue
+            alone = name[0] + len(name[1]) >= len(cell.rstrip(" ."))
+            if label or (alone and (_ACCOUNT_LINE.match(under[0]) or _BANK.search(under[0]))):
+                yield self._found(line, at + start + name[0], name[1])
+
+    def _under_heading(self, line: Line, m: re.Match[str]) -> Found | None:
+        """"Payable to" as the heading of a column, with another heading beside it."""
+        label = m[0][:m.start("v") - m.start()]
+        if "\t" not in label or not _COLUMN.match(m["v"]):
+            return None
+        end = m.start() + len(label.rstrip(" \t:.-"))
+        for other, at, cell in self._column_under(line.page, line.box(m.start(), end), 1):
+            if name := _payee(cell):
+                return self._found(other, at + name[0], name[1])
+        return None
+
     @staticmethod
     def _found(line: Line, start: int, name: str) -> Found:
         value, quality = p.clean_name(name)
         return Found(name, value or name, 0.92 * quality, line.page, line.parts(start, start + len(name)))
 
-    def _names(self) -> Iterator[tuple[Found, str]]:
-        """Names on the invoice that could be the supplier's, each with the sign for it."""
+    def _names(self, likely: bool = True) -> Iterator[tuple[Found, str]]:
+        """Names on the invoice that could be the supplier's, each with the sign for it. `likely`: also
+        from the sentences that no test on new invoices has proven yet. They propose a name, but don't
+        settle one without a person."""
         second_halves = set()
         for line, following in zip(self.lines, [*self.lines[1:], None], strict=False):
             for pattern, sign in _SIGNS:
                 for m in pattern.finditer(line.text):
-                    if name := _name(m["v"]):
-                        start = m.start("v") + name[0]
-                        found = self._found(line, start, name[1])
-                        if following and start + len(name[1]) == len(line.text):
-                            found = self._wrapped(found, following)
+                    if likely and pattern is _PAY_TO and (found := self._under_heading(line, m)):
                         yield found, sign
-            if found := self._payee_below(line):
+                        continue
+                    if not (name := _name(m["v"])) or NO_NAME.match(name[1]):
+                        continue
+                    # "Account name: Rowan Hill t/a Quarry Lane Garden": a person's business has the second.
+                    trade = _TRADING_AS.search(m["v"]) if likely and not _FORM.search(name[1]) else None
+                    if trade and (business := _payee(trade["v"])):
+                        at = m.start("v") + trade.start("v") + business[0]
+                        yield self._found(line, at, business[1]), sign
+                        continue
+                    start = m.start("v") + name[0]
+                    found = self._found(line, start, name[1])
+                    if following and start + len(name[1]) == len(line.text):
+                        found = self._wrapped(found, following)
+                    yield found, sign
+            for pattern, sign in _SENTENCES if likely else ():
+                for m in pattern.finditer(line.text):
+                    group = next((g for g in ("w", "v") if _payee(m.groupdict().get(g) or "")), None)
+                    if group and (name := _payee(m[group])):
+                        yield self._found(line, m.start(group) + name[0], name[1]), sign
+            if (likely and following and following.page == line.page
+                    and _REGISTERED_BELOW.match(following.text)
+                    and (m := _COMPANY_AT_END.search(line.text))):
+                yield self._found(line, m.start("v"), m["v"]), "registered"
+            for found in self._bank_account(line) if likely else ():
+                yield found, "account"
+            if found := self._payee_below(line) or (self._payment_below(line) if likely else None):
                 yield found, "pay"
             if line.page == 0:
                 top = line.words[0].box[1] < 0.4
@@ -811,11 +895,14 @@ _CUSTOMER = re.compile(
     r"client(?:[ ]name)?|recipient|invoice[ ]for|buyer|advertiser|attention|f\.?a\.?o\.?)\b[ ]*[:.\-]*", _I)
 _FROM = re.compile(r"(?:from|sender|issued by)\b(?=[ ]*(?:[:.]|$)|[ ](?-i:[A-Z]))[ .:]*", _I)
 _SOLD_BY = re.compile(r"sold[ ]by\b[ ]*:?", _I)
+# "Invoice From:" can also be over a period, so a person checks the name.
+_INVOICE_FROM = re.compile(r"invoice[ ]from\b[ ]*[:.]*[ ]*", _I)
 _MARKETPLACE = re.compile(r"\bpayment reference id\b|\binvoice date ?/ ?delivery\b|\bamazon\b", _I)
 _SMALL_NAME = re.compile(r"[ ]*[a-z]+(?:[ ][a-z]+){1,7}[ ]*")
 _SLIP = re.compile(r"\b(?:payment|remittance)[ ](?:advice|slip)\b", _I)
 # The same, or only "REMITTANCE", as the heading of a slip. Not "Invoice/Remittance Advice": the whole page.
 _SLIP_HEADING = re.compile(r"\W*(?:payment[ ](?:advice|slip)|remittance(?:[ ](?:advice|slip))?)\W*", _I)
+_SPACED_SLIP = re.compile(r"\W*(?:p?ayment|remittance)?(?:advice|slip)\W*", _I)
 _SLIP_TO = re.compile(r"to[ ]*:[ ]*", _I)
 # How much each sign says that a name is the supplier's.
 _WEIGHT = {"pay": 2, "account": 2, "registered": 2, "site": 2, "printed": 1, "top": 1}
@@ -831,12 +918,38 @@ _PAY_TO = re.compile(
 _BACS_TO = re.compile(r"\b(?i:by)[ ]?BACS[ ]*:[\s—–\-]*(?P<v>[A-Z][\w'’&.]+[ ][A-Z][^\t\n]*)")
 _PAY_TO_END = re.compile(r"\b(?:payable|cheques?)[ ]to[ ]?[:.]?$", _I)
 _ACCOUNT_NAME = re.compile(
-    r"(?i:(?:account|acc|a/c|acct)\.?[ ]name|name[ ]of[ ]account)[\s:.\-]*[‘’'“\"]?(?P<v>[^\t\n]+)")
+    r"(?i:(?:account|acc|a/c|acct)\.?[ ](?:name|holder)|name[ ]of[ ]account)"
+    r"[\s:.\-]*[‘’'“\"]?(?P<v>[^\t\n]+)")
 _REGISTERED = re.compile(
     rf"(?P<v>[A-Z][\w'’&.\-]*(?: {_WORD}){{0,7}} {_LEGAL})\b"
     r"(?=[^\n]{0,60}(?i:registered|company[ ](?:reg|no|number)|co[ ]reg))")
 _ACCOUNT_OF = re.compile(
     rf"(?P<v>[A-Z][\w'’&.\-]*(?: {_WORD}){{0,7}} {_LEGAL})\b(?=[\s,]*(?i:account|a/c|sort[ ]code))")
+# Sentences that name the supplier (since rules-1.43.0). What follows must look like a name.
+_PAYMENT_TO = (r"(?i:(?:make[ ])?payments?(?:[ ]by[ ]BACS)?[ ]to(?:[ ]bank[ ]account)?|"
+               r"bacs[ ]payments?(?:[ ]to)?(?=[ ]?:)|transfer[ ]funds[ ]to)")
+_SENTENCES = (
+    (re.compile(rf"\b{_PAYMENT_TO}[ ]?[:.\-]*[ \t]?[‘’'“\"]?(?P<v>[A-Z][^\t\n|]+)"), "pay"),
+    (re.compile(r"\b(?i:please[ ]pay)[ ]?:?[ ](?P<v>[A-Z][^\t\n|]+)"), "pay"),
+    (re.compile(r"(?P<v>[^\t\n.]{3,60}?)[ ]is[ ]a[ ]trading[ ](?:name|style)[ ]of[ ](?P<w>[^\t\n]+)"),
+     "registered"),
+    (re.compile(r"\b(?i:remains?[ ]the[ ]property[ ]of)[ ](?P<v>[A-Z][^\t\n]+)"), "registered"),
+    (re.compile(r"\b(?i:agent[ ](?:on[ ]behalf[ ])?of)[ ](?P<v>[A-Z][^\t\n]+)"), "registered"),
+)
+_TRADING_AS = re.compile(r"[ ](?i:t/a|trading[ ]as)[ ](?P<v>[A-Z][^\t\n|]+)")
+_PAYMENT_TO_END = re.compile(rf"\b{_PAYMENT_TO}[ ]?[:.]?[ ]*$")
+_ACCOUNT_LABEL = re.compile(
+    r"(?:bank[ ]account|account|name|payee)(?:[ ]?:[ ]*|[ ](?=[A-Z]))(?!(?:no|number)\b)", _I)
+_SORT_CODE = re.compile(r"sort(?:ing)?[ ]?code|sort\b|s/c\b", _I)
+_ACCOUNT_LINE = re.compile(r"sort(?:ing)?[ ]?code|(?:account|acc|a/c)\b\.?[ ]?(?:no|number|num)\b", _I)
+_REGISTERED_BELOW = re.compile(r"\W*company[ ](?:registered|registration|reg|no|number)\b", _I)
+_COMPANY_AT_END = re.compile(rf"(?P<v>[A-Z][\w'’&.\-]*(?: {_WORD}){{0,7}} {_LEGAL})\.?$")
+_COLUMN = re.compile(r"(?:invoice|date|due|amount|project|submitted)\b", _I)
+# How a sentence goes on that names nobody: "cheques to THIS ADDRESS", "Please pay By BACS".
+NO_NAME = re.compile(r"(?:this|that|these|by|within|on|in|at|us|our|your|if|when|via|direct|online|"
+                      r"the[ ](?:following|above|below|address|account|bank|company|seller|supplier))\b", _I)
+_NO_NAME_WORDS = re.compile(r"\b(?:details|bacs|payments?|banking|remittance|transfer|information|invoice|"
+                            r"total|amount|account|balance|regards|thanks?|terms)\b", _I)
 # The words of an invoice's own headings: "Invoice Date", "Job Description", "TERMS Net 30".
 _HEADING = re.compile(
     r"(?:(?:account|address|amount|contact|currency|customer|date|delivery|description|details|due|email|invoice|"
@@ -866,7 +979,8 @@ def _name(text: str) -> tuple[int, str] | None:
         s = company[0]
     else:
         s = re.split(r"[\t,;:”\"]|’(?!\w)|"
-                     r"[ ](?:t/a|trading|and[ ](?!(?:of|the|for|at)\b)[a-z]+|within|quoting|"
+                     r"[ ](?:t/a|trading|at[ ]the[ ](?=address|above)|and[ ](?!(?:of|the|for|at)\b)[a-z]+|"
+                     r"within|quoting|"
                      r"sort|account|acc|a/c|or|with|to|is|was)\b|"
                      r"[ ]and(?:[ ](?=BACS\b)|$)|[ ]for[ ](?=[£$€\d])|"
                      r"[ ][–-][ ]|\.[ ]|[ ]\d{4,}", s)[0].rstrip(" .")
@@ -875,6 +989,26 @@ def _name(text: str) -> tuple[int, str] | None:
             or not re.search(r"[A-Za-z]{2}", s)):
         return None
     return lead, s
+
+
+def _payee(text: str) -> tuple[int, str] | None:
+    """(offset, name) of a name in a sentence about the payment: only a company, or words that all have a
+    capital, without what follows."""
+    if not (found := _name(text)):
+        return None
+    lead, name = found
+    if title := re.match(r"(?:Mr|Mrs|Ms|Miss)\.? ", name):
+        lead, name = lead + title.end(), name[title.end():]
+    name = re.split(r"[ ](?:Account|Acc|A/C|Sort|Bank|BACS|IBAN)\b", name)[0]
+    if _COMPANY.fullmatch(name):
+        return lead, name
+    if not (m := _TITLE_CASE.match(name)):
+        return None
+    name = re.sub(r"(?: (?:and|of|the|for|at|&))+$", "", m[0])
+    if (" " not in name or NO_NAME.match(name) or _NO_NAME_WORDS.search(name) or _HEADING.fullmatch(name)
+            or _CUSTOMER.match(name) or re.search(r"\d{3}", name)):
+        return None
+    return lead, name
 
 
 def _key(name: str) -> str:
