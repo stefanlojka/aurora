@@ -84,7 +84,7 @@ More: [architecture](docs/architecture.md), [decisions](docs/decisions.md), [AI 
 | Workers | Own runner (`workers/runner.py`): child processes with soft and hard time limits, taking stages from PostgreSQL; the maintenance worker runs the reconciler and the daily cleanups from the `scheduled_jobs` timetable |
 | OCR | Text layer via PDFium when present, otherwise Tesseract 5 with word boxes |
 | ML | scikit-learn: TF-IDF + logistic regression, sigmoid-calibrated; rule-based extraction with provenance |
-| Storage | PostgreSQL 17 (state, audit, full-text search), MinIO (S3 API) |
+| Storage | PostgreSQL 19 (state, audit, full-text search), MinIO (S3 API) |
 | Frontend | React 19, TypeScript, Vite, MUI, TanStack Query |
 | Observability | JSON logs with request ids, Prometheus metrics and alerts, Grafana dashboard |
 | Quality | pytest (unit, ML, integration against real services), Playwright, Ruff, import-linter, editorconfig-checker, GitHub Actions |

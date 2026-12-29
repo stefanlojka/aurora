@@ -173,7 +173,7 @@ services:
     networks: [data, workers]
     logging: *logging
     security_opt: ["no-new-privileges:true"]
-    # The pinned PostgreSQL 17 image without gosu, started as the postgres user (ADR 0013).
+    # The pinned PostgreSQL 19 image without gosu, started as the postgres user (ADR 0013).
     build: { context: ., dockerfile: infrastructure/docker/postgres.Dockerfile }
     image: aurora/postgres:local
     environment:
@@ -185,7 +185,9 @@ services:
               "-c", "ssl_cert_file=/tls/public.crt", "-c", "ssl_key_file=/tls/private.key",
               "-c", "hba_file=/etc/aurora/pg_hba.conf"]
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # The server keeps its files in <major version>/docker and refuses to start beside older ones
+      # (scripts/upgrade-database.sh, ADR 0022).
+      - postgres-data:/var/lib/postgresql
       - ./infrastructure/postgres:/etc/aurora:ro
       - certs-postgres:/tls:ro
       - certs-public:/certs:ro
