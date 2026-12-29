@@ -19,7 +19,6 @@ Open items only. What was done is in the git history.
 
 ## Operations
 
-- [ ] MinIO image update (Dependabot's pull request): wait until 2026-12-28, 7 days after the image was built, then merge if CI passes.
 - [ ] Set up the host watch's cron job and a mail server. Nothing outside the host notices when the host stops.
 - [ ] Backups are on the same disk as AURORA.
 
