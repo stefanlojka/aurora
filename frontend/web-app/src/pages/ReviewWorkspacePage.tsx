@@ -423,7 +423,7 @@ function ReviewWorkspace({ id }: { id: string }) {
                         <Paper sx={{ p: 2.5, mt: 2 }}>
                             <TextField fullWidth size="small" label="Comment (optional, stored with the decision)" value={comment} onChange={(e) => setComment(e.target.value)} sx={{ mb: 1.5 }} />
                             <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: { xs: "wrap", md: "nowrap" } }}>
-                                <Button variant="contained" sx={TOUCH} disabled={typeOpen || unresolved.length > 0 || approve.isPending} onClick={() => approve.mutate()}>Approve</Button>
+                                <Button variant="contained" data-testid="approve" sx={TOUCH} disabled={typeOpen || unresolved.length > 0 || approve.isPending} onClick={() => approve.mutate()}>Approve</Button>
                                 <Button color="error" sx={TOUCH} onClick={() => { reject.reset(); setRejectOpen(true); }}>Reject document</Button>
                                 {typeOpen && <Typography variant="caption" color="textSecondary">The document type still needs a decision</Typography>}
                                 {!typeOpen && unresolved.length > 0 && <Typography variant="caption" color="textSecondary">{unresolved.length}{unresolved.length === flagged.length ? " flagged" : ""} field(s) still need a decision</Typography>}

@@ -13,6 +13,7 @@ The set deliberately covers the paths a reviewer should see:
   * a held-out layout and a noisy scan          -> low confidence -> human review
   * an invoice with an invalid IBAN checksum    -> validation error -> human review
   * two scanned shop receipts                   -> the model doesn't know the type: a reviewer sets it
+  * a poor scan of an invoice                 -> a reviewer compares the values with the page
   * a scanned form in a layout the rules don't know -> its values are missing: for a connected language model
   * corrupt / encrypted / unsupported files     -> rejected at upload (415/422)
 """
@@ -39,6 +40,7 @@ SCAN_SIZE = (1700, 2200)
 RECEIPT_SIZE = (900, 1100)
 SWEDISH_RECEIPT_SIZE = (900, 1250)
 FORM_SIZE = (1700, 1300)
+INVOICE_SIZE = (1700, 1400)
 SCAN_LEFT = 110  # and the right margin
 SCAN_FONT_SIZE = 28  # pixels, about 10 pt at 200 dpi: the longest sample line fits
 # Pillow stamps image PDFs with the current time unless told otherwise.
@@ -188,6 +190,37 @@ SWEDISH_RECEIPT_FIELDS = {"vendor_name": "Ängsladans Trädgård", "receipt_date
                           "total_amount": "1704.00", "currency": "SEK"}
 
 
+# Written by hand once, before AURORA read it, and not adjusted to the result. The VAT number's check digit
+# is wrong, so it can't be a real company's; the IBAN is a made-up one with a right checksum, as in the
+# other samples. 1 568.88 is the 25% VAT on 6 275.50.
+INVOICE_IBAN = Values(random.Random(SEED)).iban()
+INVOICE = f"""\
+Kvarngårdens Rörtjänst AB
+Verkstadsgatan 9, 211 34 Västerholm
+VAT reg. no: SE556834129201
+
+INVOICE
+
+Invoice number: 2026-0187
+Invoice date: 12 February 2026
+Due date: 14 March 2026
+Customer: Västerholm Municipality
+
+Repair of a hot water pipe, 6 h x 780.00  4 680.00
+Pipes and fittings  1 245.50
+Travel  350.00
+
+Net amount  6 275.50
+VAT 25%  1 568.88
+Total to pay  SEK 7 844.38
+
+Please pay to IBAN {Values.spaced_iban(INVOICE_IBAN)}
+Payment terms: 30 days"""
+INVOICE_FIELDS = {"invoice_number": "2026-0187", "invoice_date": "2026-02-12", "due_date": "2026-03-14",
+                  "vendor_name": "Kvarngårdens Rörtjänst AB", "total_amount": "7844.38", "currency": "SEK",
+                  "iban": INVOICE_IBAN}
+
+
 # Written by hand, with the two doubts a suggestion can leave (docs/ai-ml.md): the OCR loses the marks
 # of "Öberg", and nothing says whether 05/03/2026 is in March or May. The labels are ones the rules
 # don't know, checked before.
@@ -259,6 +292,12 @@ def main() -> None:
         manifest.append({"file": filename, "label": "receipt", "template": "written by hand",
                          "expected": "taken for another type -> a reviewer sets the type",
                          "fields": fields, "tags": []})
+
+    (out / "invoice-poor-scan.png").write_bytes(
+        png_bytes(render_scan(INVOICE, random.Random(SEED), quality="poor", size=INVOICE_SIZE)))
+    manifest.append({"file": "invoice-poor-scan.png", "label": "invoice", "template": "written by hand",
+                     "expected": "poor scan -> expected to need review",
+                     "fields": INVOICE_FIELDS, "tags": []})
 
     (out / "medical-form-scan.png").write_bytes(
         png_bytes(render_scan(FORM, random.Random(SEED), size=FORM_SIZE)))

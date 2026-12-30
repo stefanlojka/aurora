@@ -1,6 +1,8 @@
 """The sample generator: scans draw every letter, and regenerated files diff cleanly."""
 import json
 import random
+import re
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -31,6 +33,19 @@ def test_the_receipts_values_are_printed_on_it():
     assert G.RECEIPT.startswith(f"{shop}\n") and f"Total {currency}  {total}" in G.RECEIPT
     assert G.SWEDISH_RECEIPT.startswith(f"{G.SWEDISH_RECEIPT_FIELDS['vendor_name']}\n")
     assert "Att betala  1 704,00 kr" in G.SWEDISH_RECEIPT and "Datum 26-03-14" in G.SWEDISH_RECEIPT
+
+
+def test_the_poor_invoices_values_are_printed_on_it_and_add_up():
+    f = G.INVOICE_FIELDS
+    assert G.INVOICE.startswith(f"{f['vendor_name']}\n") and f"Invoice number: {f['invoice_number']}\n" in G.INVOICE
+    assert "Invoice date: 12 February 2026\nDue date: 14 March 2026\n" in G.INVOICE
+    assert Decimal("4680.00") + Decimal("1245.50") + Decimal("350.00") == Decimal("6275.50")
+    assert Decimal("6275.50") + Decimal("1568.88") == Decimal(f["total_amount"])
+    from app.workflows.validation import iban_is_valid
+    assert iban_is_valid(f["iban"]) and f["iban"] in G.INVOICE.replace(" ", "")
+    # Nobody's company number: its check digit is wrong.
+    digits = [int(d) for d in re.search(r"SE(\d{10})01", G.INVOICE).group(1)]
+    assert sum(sum(divmod(d * (2 - i % 2), 10)) for i, d in enumerate(digits)) % 10
 
 
 def test_the_form_holds_both_doubts_and_nothing_the_rules_find():

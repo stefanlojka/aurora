@@ -164,6 +164,22 @@
       "tags": []
     },
     {
+      "file": "invoice-poor-scan.png",
+      "label": "invoice",
+      "template": "written by hand",
+      "expected": "poor scan -> expected to need review",
+      "fields": {
+        "invoice_number": "2026-0187",
+        "invoice_date": "2026-02-12",
+        "due_date": "2026-03-14",
+        "vendor_name": "Kvarng\u00e5rdens R\u00f6rtj\u00e4nst AB",
+        "total_amount": "7844.38",
+        "currency": "SEK",
+        "iban": "SE3802089381502128823576"
+      },
+      "tags": []
+    },
+    {
       "file": "medical-form-scan.png",
       "label": "medical_certificate",
       "template": "written by hand",
