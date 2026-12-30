@@ -182,6 +182,22 @@ def test_without_a_language_model_answers_are_kept_for_the_same_text_only():
     assert record_demo.kept_suggestions({}, now) == 0
 
 
+def test_only_the_samples_without_an_answer_are_asked_about_and_only_the_same_model():
+    def recorded(name, **more):
+        return {"detail": {"document": {"filename": name}}, "results": {"prediction": {"label": "invoice"}},
+                "pages": [{"text": "same"}]} | more
+    model = {"model": "m", "service": "s", "external": True}
+    none = {"first": None, "later": {}}
+    before = {"language_model": model | {"recorded_on": "2026-12-26"}, "documents": [
+        recorded("a.pdf", suggestions={"first": ANSWER, "later": {}}), recorded("b.pdf", suggestions=none)]}
+    now = [recorded("a.pdf"), recorded("b.pdf"), recorded("c.pdf")]
+    asked = record_demo.keep_and_ask_the_rest(before, now, model)
+    assert [d["detail"]["document"]["filename"] for d in asked] == ["b.pdf", "c.pdf"]
+    assert now[0]["suggestions"]["first"] == ANSWER
+    with pytest.raises(SystemExit, match="needs the model"):
+        record_demo.keep_and_ask_the_rest(before, now, model | {"model": "other"})
+
+
 def test_the_recorded_answers_are_a_real_models_and_stand_on_the_page():
     """The demo names the model, so no simulated answer may be published."""
     model = RECORDING["language_model"]

@@ -88,7 +88,8 @@ web-build: ## Typecheck and build the frontend
 
 # With AURORA_LLM_API_KEY in .env, or another DEMO_LLM_URL, the language model's suggestions are recorded
 # anew: about 20 requests with made-up documents. Without, the ones recorded before are kept. The key goes
-# into the disposable stack's .env only, which is deleted at the end.
+# into the disposable stack's .env only, which is deleted at the end. DEMO_ONLY_NEW=1 asks only about samples
+# that have no earlier answer.
 DEMO_LLM_URL ?= $(shell grep -q '^AURORA_LLM_API_KEY=.' .env 2>/dev/null && echo https://api.anthropic.com/v1)
 DEMO_LLM_MODEL ?= claude-opus-5-6
 DEMO_LLM_EXTERNAL ?= true
@@ -102,7 +103,7 @@ demo-record: ## Record the samples' results for the public demo, on a disposable
 	./scripts/check-stack.sh script ca-certificate.sh && \
 	$(PY) artifacts/check-stack/scripts/demo_upload.py --base-url https://localhost:18443 && \
 	AURORA_DEMO_PASSWORD="$$(grep '^AURORA_DEMO_PASSWORD=' artifacts/check-stack/.env | tail -1 | cut -d= -f2-)" \
-	$(PY) scripts/record_demo.py --base-url https://localhost:18443 --ca artifacts/check-stack/artifacts/internal-ca.pem
+	$(PY) scripts/record_demo.py --base-url https://localhost:18443 --ca artifacts/check-stack/artifacts/internal-ca.pem $(if $(DEMO_ONLY_NEW),--only-new)
 
 demo-site: ## Build the public demo into frontend/web-app/dist-demo and show it on http://localhost:4175
 	cd frontend/web-app && npm run build:demo && npx vite preview -c vite.demo.config.ts --port 4175 --strictPort

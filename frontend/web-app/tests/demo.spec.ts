@@ -137,6 +137,12 @@ test("on a poor scan of an invoice only the supplier's name is missing, and a vi
     await expect(approve).toBeDisabled();
     await expect(demo.getByText("1 flagged field(s) still need a decision")).toBeVisible();
     const vendor = demo.getByTestId("field-vendor_name");
+    // The language model only has the text that was read, so it repeats the misreading.
+    const panel = demo.getByRole("region", { name: "Suggestions" });
+    await expect(panel).toContainText("recorded on 2026-12-30");
+    await panel.getByRole("button", { name: /^Suggest/ }).click();
+    await expect(demo.getByTestId("suggestion-vendor_name")).toContainText("Kvarngardens Rértjanst:AB");
+    await expect(approve).toBeDisabled();
     await vendor.getByRole("button", { name: "correct vendor_name" }).click();
     await vendor.getByLabel("vendor_name value").fill("Kvarngårdens Rörtjänst AB");
     await vendor.getByRole("button", { name: "Save" }).click();
