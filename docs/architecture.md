@@ -24,7 +24,7 @@ flowchart LR
 | Application (`backend/app`: `api`, `workflows`, `mlops`, `documents`, `identity`, `audit`, `core`) | Python 3.14, FastAPI, Pydantic 2, SQLAlchemy 2, Alembic |
 | Workers (`workers/ocr`, `inference`, `maintenance`, `backup`, `suggestions`) | Child processes under `workers/runner.py`, which enforces time limits |
 | Models and rules (`ml/`) | scikit-learn, rules, PDFium, Tesseract 5. Imports nothing from `app` or `workers` |
-| Storage | PostgreSQL 17, MinIO through the S3 API |
+| Storage | PostgreSQL 19, MinIO through the S3 API |
 
 Eight import-linter contracts enforce the module boundaries in CI. The API never imports `ml`.
 

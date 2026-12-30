@@ -6,6 +6,7 @@ image from them.
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -35,6 +36,15 @@ def test_ci_starts_the_images_of_compose(name):
                            capture_output=True, text=True, check=True)
     assert found.stdout.strip() == expected
     assert '"$image"' in started[0]
+
+
+def test_the_backup_client_has_the_servers_major_version():
+    """An older pg_dump refuses a newer server, and Dependabot updates only the server's image."""
+    server = re.match(r"postgres:(\d+)-", _base("postgres.Dockerfile")).group(1)
+    client = re.search(r"postgresql-client-(\d+)", (ROOT / "infrastructure/docker/backup.Dockerfile").read_text())
+    assert client.group(1) == server
+    # The upgrade script moves the data to this version, so it has to be adapted with it.
+    assert f"/var/lib/postgresql/{server}/new" in (ROOT / "scripts/upgrade-database.sh").read_text()
 
 
 def test_ci_builds_and_scans_every_image_that_compose_builds():

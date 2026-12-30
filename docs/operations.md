@@ -12,6 +12,17 @@ make logs
 
 `init` runs at every start: migrations, database roles, buckets, demo users, and the first model if there is none. **Before an upgrade, run `make backup`,** and upgrade while no document is in progress.
 
+**From PostgreSQL 17 to 19** (installations from before 2026-12-30, once). Until this is done, `make up` fails and `docker compose logs postgres` says that there is older data; nothing is lost.
+
+```bash
+make backup                                 # before updating the code
+scripts/upgrade-database.sh                 # after it: copies the data and compares every table
+make up
+scripts/upgrade-database.sh --remove-old    # later, when everything works
+```
+
+After a failure, run the script again: the old data stays until you remove it. To go back to the earlier version instead, check out its commit, run `make reset` and `make up`, and restore the backup. A backup made with 17 can be restored into 19, but not the other way round.
+
 After the upgrade to `rules-1.37.0`, each supplier known without an IBAN is asked about once more: nobody has approved its sort code and account number yet.
 
 ## Settings
