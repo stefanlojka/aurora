@@ -1,4 +1,4 @@
-# OCR worker: Tesseract + pdfium. No ML training/inference dependencies.
+# OCR worker: Tesseract + pdfium, and NumPy for a page's tilt. No ML training/inference dependencies.
 FROM python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
 # One thread per Tesseract: the worker's processes read pages side by side, and Tesseracts that
 # each use every core slow each other down (ADR 0004, "Threads").

@@ -37,6 +37,7 @@ api = [
 ]
 ocr = [
   "aurora[core]",
+  "numpy>=2.0",
   "pillow>=11.0",
   "pypdfium2>=4.30",
 ]
