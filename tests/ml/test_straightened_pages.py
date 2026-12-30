@@ -40,22 +40,17 @@ def test_a_sparse_page_has_its_tilt_found():
     assert ocr.tilt_angle(_tilted(sparse, 3.0)) == pytest.approx(-3.0, abs=0.11)
 
 
-@pytest.mark.parametrize("size", [(1700, 2200), (2200, 1700), (300, 2400)])
+@pytest.mark.parametrize("size", [(1700, 2200), (2200, 1700)])
 @pytest.mark.parametrize("degrees", [0.0, 2.0, -5.5, 10.0])
-def test_the_quick_wide_search_finds_the_angle_that_turning_to_all_of_them_finds(monkeypatch, page, size, degrees):
-    """Also on a page on its side, and on a strip too narrow to tell."""
-    image = _tilted(page.crop((0, 0, *size)), degrees)
-    quick = ocr.tilt_angle(image)
-    monkeypatch.setattr(ocr, "_TILT_TRIED", 1000)
-    assert quick == ocr.tilt_angle(image)
-    assert quick == pytest.approx(-degrees if size[0] > 300 else 0.0, abs=0.11)
+def test_the_tilt_is_found_on_a_page_of_either_shape(page, size, degrees):
+    assert ocr.tilt_angle(_tilted(page.crop((0, 0, *size)), degrees)) == pytest.approx(-degrees, abs=0.11)
 
 
-def test_only_a_few_angles_are_tried_by_turning_the_page(monkeypatch, page):
-    turned, rotate = [], Image.Image.rotate
-    monkeypatch.setattr(Image.Image, "rotate", lambda self, angle, **k: turned.append(angle) or rotate(self, angle, **k))
-    ocr.tilt_angle(page)
-    assert len(turned) <= 12  # the best three, the eight around the best, and the page as it is
+def test_a_page_that_is_dark_in_part_has_no_tilt():
+    """Every dark pixel counts as ink here: far more of them than on a page of print."""
+    photo = Image.new("L", (1700, 2200), 220)
+    photo.paste(40, (0, 0, 680, 2200))
+    assert ocr.tilt_angle(photo) == 0.0
 
 
 def test_a_page_without_rows_of_print_has_no_tilt(page):

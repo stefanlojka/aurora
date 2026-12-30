@@ -30,10 +30,10 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 log = logging.getLogger("aurora.ocr.pdf")
@@ -308,10 +308,6 @@ MIN_TILT = 2.0
 MAX_TILT = 10.0  # tilts are looked for up to this many degrees either way
 # The page is reduced to this long side for estimating its tilt: rows of print stay apart.
 _TILT_SIDE = 1000
-# Turning it to all of about 50 angles takes a quarter of a second. So the wide search squeezes it to
-# this width and shifts its columns instead, and only the best few angles are tried by turning. The
-# very best alone isn't always the right one: a page of a real invoice tilted by 7 degrees was missed.
-_TILT_COLUMNS, _TILT_TRIED = 64, 3
 # Ink and paper must differ by this many gray levels, or there is nothing to go by.
 _TILT_CONTRAST = 30
 # A tilt counts only if its rows are this much sharper than the page's as it is.
@@ -339,7 +335,8 @@ def _tilt(image: Image.Image) -> tuple[float, float]:
     """The best turn and how much sharper its rows are than the page's as it is.
 
     Each candidate turn of the page's ink is summed row by row. Rows of print and the white rows
-    between them differ most when the page is straight. The wide search only picks the candidates."""
+    between them differ most when the page is straight. Only the ink's pixels are turned, not the
+    image: they are a few percent of a page."""
     small = image.copy()
     small.thumbnail((_TILT_SIDE, _TILT_SIDE))
     histogram = small.histogram()
@@ -348,37 +345,29 @@ def _tilt(image: Image.Image) -> tuple[float, float]:
     if paper - dark < _TILT_CONTRAST:
         return 0.0, 1.0
     cut = (dark + paper) / 2
-    ink = small.point(lambda v: 255 if v < cut else 0)
+    width, height = small.size
+    y, x = np.nonzero(np.asarray(small) < cut)
+    x, y = x - (width - 1) / 2, y - (height - 1) / 2  # turned around the middle
     seen: dict[int, float] = {}
 
     def sharpness(tenths: int) -> float:
         if tenths not in seen:
-            turned = ink.rotate(tenths / 10, resample=Image.Resampling.BILINEAR, expand=True)
-            seen[tenths] = _row_contrast(turned)
+            sin, cos = math.sin(math.radians(tenths / 10)), math.cos(math.radians(tenths / 10))
+            turned_width = math.ceil(width * cos + height * abs(sin))
+            turned_height = math.ceil(height * cos + width * abs(sin))
+            at = y * cos - x * sin + turned_height / 2 + 0.5
+            row = at.astype(np.intp)
+            lower = at - row  # a pixel between two rows counts for both, by its share
+            ink = (np.bincount(row, 1 - lower, turned_height + 3)
+                   + np.bincount(row + 1, lower, turned_height + 3))
+            # As gray levels, 0 to 255: a wider page with the same print has paler rows.
+            seen[tenths] = float((np.diff(np.round(ink * 255 / turned_width)) ** 2).sum())
         return seen[tenths]
 
-    width, height = ink.size
-    columns = min(_TILT_COLUMNS, width)
-    squeezed = ink.resize((columns, height), Image.Resampling.BOX)
-    margin = math.ceil(width / 2 * math.tan(math.radians(MAX_TILT))) + 1  # nothing is shifted off the page
-
-    def roughly(tenths: int) -> float:
-        slope = math.tan(math.radians(tenths / 10)) * width / columns
-        return _row_contrast(squeezed.transform(
-            (columns, height + 2 * margin), Image.Transform.AFFINE,
-            (1, 0, 0, slope, 1, -margin - slope * columns / 2), resample=Image.Resampling.BILINEAR))
-
     limit = round(MAX_TILT * 10)
-    wide = sorted(range(-limit, limit + 1, 5), key=lambda t: (roughly(t), -abs(t)), reverse=True)
-    best = max(wide[:_TILT_TRIED], key=lambda t: (sharpness(t), -abs(t)))
+    best = max(range(-limit, limit + 1, 5), key=lambda t: (sharpness(t), -abs(t)))
     best = max(range(best - 4, best + 5), key=lambda t: (sharpness(t), -abs(t)))
     return best / 10, sharpness(best) / sharpness(0) if sharpness(0) else 1.0
-
-
-def _row_contrast(ink: Image.Image) -> float:
-    """How much the rows of a page differ from the next ones in their amount of ink."""
-    rows = ink.resize((1, ink.height), Image.Resampling.BOX).tobytes()
-    return sum((b - a) ** 2 for a, b in pairwise(rows))
 
 
 def _straightened(image: Image.Image, angle: float) -> Image.Image:
