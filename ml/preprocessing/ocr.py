@@ -642,7 +642,7 @@ def _render_png(image: Image.Image, max_side: int = 1600) -> bytes:
     preview = image.convert("RGB")
     preview.thumbnail((max_side, max_side))
     buf = io.BytesIO()
-    preview.save(buf, format="PNG", optimize=True)
+    preview.save(buf, format="PNG")  # optimize=True takes six times as long and saves 1%
     return buf.getvalue()
 
 
