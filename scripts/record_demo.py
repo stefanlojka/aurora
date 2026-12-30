@@ -9,7 +9,8 @@ records the fields the reviewer gets.
 
 If a language model is connected to the stack, it is asked about every sample once, as a reviewer
 would, and its answers are recorded as they come. Without one, the answers of the recording before are
-kept for the samples whose text is the same. Refuses a stack that holds anything but the samples as they
+kept for the samples whose text is the same. With --only-new the same model is asked only about the samples
+that have no earlier answer. Refuses a stack that holds anything but the samples as they
 came out of processing: the recording is published.
 """
 
@@ -134,6 +135,16 @@ def kept_suggestions(before: dict, documents: list[dict]) -> int:
     return sum(texts(d) in old for d in documents)
 
 
+def keep_and_ask_the_rest(before: dict, documents: list[dict], model: dict) -> list[dict]:
+    """Takes over the earlier answers, and returns the documents that have none: they are to be asked about.
+    Both must be the same model's, because the demo names one."""
+    earlier = before.get("language_model") or {}
+    if any(earlier.get(k) != model[k] for k in ("model", "service", "external")):
+        raise SystemExit(f"--only-new needs the model of the recording before: {earlier.get('model')}")
+    kept_suggestions(before, documents)
+    return [d for d in documents if not (d["suggestions"]["first"] or d["suggestions"]["later"])]
+
+
 def read_as_other_types(api: Api, results: dict, types: list[str], ask_as: set[str]) -> tuple[dict, dict]:
     """What a reviewer gets for each other type, and what the language model answers for the types in
     `ask_as`. Changes the document, and leaves it with its type."""
@@ -172,6 +183,8 @@ def main() -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--ca", type=Path, required=True, help="the stack's certificate authority (PEM)")
+    parser.add_argument("--only-new", action="store_true",
+                        help="ask the language model only about samples without an earlier answer")
     args = parser.parse_args()
     if urllib.parse.urlsplit(args.base_url).scheme != "https":
         raise SystemExit("--base-url must be an https URL")
@@ -210,8 +223,12 @@ def main() -> int:
     if model["available"]:
         recording["language_model"] = {k: model[k] for k in ("model", "service", "external")}
         recording["language_model"]["recorded_on"] = recording["recorded_on"]
+        to_ask = documents
+        if args.only_new:
+            to_ask = keep_and_ask_the_rest(before, documents, recording["language_model"])
+            recording["language_model"]["recorded_on"] = before["language_model"]["recorded_on"]
     else:
-        recording["language_model"] = before.get("language_model")
+        recording["language_model"], to_ask = before.get("language_model"), []
         print(f"no language model connected: earlier answers kept for "
               f"{kept_suggestions(before, documents)} of {len(documents)} documents")
     # Last, because it changes the documents.
@@ -219,9 +236,11 @@ def main() -> int:
     for document in documents:
         results = document["results"]
         types = sorted(recording["document_types"])
-        if model["available"]:
+        if any(document is d for d in to_ask):
             document["readings"], document["suggestions"] = asked_and_read(
                 api, results, types, right[results["document"]["filename"]])
+            if document["suggestions"]["first"]:
+                document["suggestions"]["recorded_on"] = recording["recorded_on"]
         else:
             document["readings"], _ = read_as_other_types(api, results, types, set())
     (OUT / "pages").mkdir(parents=True, exist_ok=True)

@@ -39,7 +39,7 @@ export function DemoBar() {
                         AURORA reads documents, recognises their type, extracts the values and checks them. What it isn't sure of goes to a person: here, that is you. <b>The tour takes a minute</b> and follows one invoice with a wrong IBAN until it is approved. More to try:
                     </Typography>
                     <Typography variant="body2" component="ul" sx={{ pl: 3, "& li": { mb: 0.75 } }}>
-                        <li>Open <b>invoice-poor-scan.png</b>, a crooked and blurred scan. AURORA can't make out the supplier's name, so it asks you.</li>
+                        <li>Open <b>invoice-poor-scan.png</b>, a crooked and blurred scan. AURORA can't make out the supplier's name, so it asks you.{languageModel && " A suggestion doesn't replace a look at the page here."}</li>
                         <li>Open <b>receipt-bakery-scan.png</b>, which AURORA takes for an invoice. Change its type to Receipt: the fields are filled in again, some of them with a warning. <b>receipt-swedish-scan.png</b> works the same way.</li>
                         {languageModel && <li>Open <b>medical-form-scan.png</b>, whose layout AURORA doesn't know, and click <b>Suggest type and values</b>. A language model suggests them, and you decide about each.</li>}
                     </Typography>

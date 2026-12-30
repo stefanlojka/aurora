@@ -16,7 +16,7 @@ export interface RecordedDocument {
     /** For every type but the one AURORA chose. */
     readings: Record<string, Reading>;
     /** `first`: before anybody has decided about the type. `later`: after that, for the types it was asked about. */
-    suggestions: { first: RecordedAnswer | null; later: Record<string, RecordedAnswer> };
+    suggestions: { first: RecordedAnswer | null; later: Record<string, RecordedAnswer>; /** If on another day than the others. */ recorded_on?: string };
 }
 export interface Recording {
     recorded_on: string;
@@ -219,7 +219,7 @@ export class DemoServer {
         const type = ready ? recorded.document_type : null;
         const pending = fields.filter((f) => f.status === "pending");
         return {
-            available: true, ...model, error: null, asked: question?.asked ?? open,
+            available: true, ...model, recorded_on: d.suggestions.recorded_on ?? model.recorded_on, error: null, asked: question?.asked ?? open,
             status: !question ? "none" : ready ? "ready" : "waiting",
             document_type: type,
             type_open: Boolean(type && type !== this.typeOf(d) && undecided),
